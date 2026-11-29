@@ -116,6 +116,12 @@ const xAccount = "@arkorendev";
     {googleVerification && <meta name="google-site-verification" content={googleVerification} />}
     {bingVerification && <meta name="msvalidate.01" content={bingVerification} />}
     <script
+      is:inline
+      async
+      src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9814799490323520"
+      crossorigin="anonymous"
+    ></script>
+    <script
       type="application/ld+json"
       set:html={serializeStructuredData({
         "@context": "https://schema.org",
