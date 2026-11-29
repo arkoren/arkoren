@@ -32,10 +32,10 @@ type Client struct {
 	// requestTimeout publishes the current discovery or invocation deadline to
 	// concurrent SDK HTTP requests without mutating http.Client configuration.
 	requestTimeout atomic.Int64
-	// timedOut records whether the latest request ended at its own deadline. The
-	// SDK formats response-body read failures with %v, so the error chain alone
-	// cannot report a deadline reached while the body was still being read.
-	timedOut atomic.Bool
+	// latestRequest holds the context of the most recent request. The SDK formats
+	// response-body read failures with %v, so only the context's cause can tell
+	// that a deadline was reached while the body was still being read.
+	latestRequest atomic.Pointer[context.Context]
 	// cleanupContext retains the command owner separately from the SDK's detached
 	// session context. Immutable interface snapshots are published atomically so
 	// a DELETE can observe cancellation without racing phase transitions.
@@ -220,26 +220,31 @@ func (client *Client) requestContext(request *http.Request) (context.Context, co
 	ctx := request.Context()
 	timeout := time.Duration(client.requestTimeout.Load())
 
-	client.timedOut.Store(false)
+	var cancel context.CancelFunc
 
-	if timeout == 0 {
-		return context.WithCancel(ctx)
+	if timeout > 0 {
+		ctx, cancel = context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
+	} else {
+		ctx, cancel = context.WithCancel(ctx)
 	}
 
-	ctx, cancel := context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
-	stop := context.AfterFunc(ctx, func() {
-		client.timedOut.Store(errors.Is(context.Cause(ctx), errRequestTimeout))
-	})
+	client.latestRequest.Store(&ctx)
 
-	return ctx, func() {
-		stop()
-		cancel()
-	}
+	return ctx, cancel
 }
 
 // errRequestTimeout marks a request that ended at its own --request-timeout
 // deadline rather than at the caller's cancellation or command deadline.
 var errRequestTimeout = errors.New("request timeout")
+
+// requestTimedOut reports whether the most recent request ended at its own
+// deadline. A context's cause is set before Done closes, so it is already
+// visible when the failure that deadline caused reaches the caller.
+func (client *Client) requestTimedOut() bool {
+	latest := client.latestRequest.Load()
+
+	return latest != nil && errors.Is(context.Cause(*latest), errRequestTimeout)
+}
 
 // cleanupRequestContext preserves the SDK's own cancellation while adding the
 // command owner's cancellation and a short local upper bound. AfterFunc invokes
@@ -405,7 +410,7 @@ func (client *Client) transportError(ctx context.Context, err error) error {
 		return failure
 	}
 
-	if errors.Is(err, context.DeadlineExceeded) || client.timedOut.Load() {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errRequestTimeout) || client.requestTimedOut() {
 		timeout := time.Duration(client.requestTimeout.Load())
 
 		return console.Fail(console.TypeUnreachable, []console.Step{{Text: "Raise --request-timeout, or check that the inspector is healthy"}},
