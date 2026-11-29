@@ -1817,6 +1817,27 @@ func TestTimeoutIsExitOne(t *testing.T) {
 	rg.run("-request-timeout", "50ms", "public:routes").expectFail(t, 1, "did not answer within 50ms")
 }
 
+// TestTimeoutDuringResponseBodyIsExitOne checks a deadline reached mid-response.
+// The SDK drops the deadline from body-read errors, so the client must report it.
+func TestTimeoutDuringResponseBodyIsExitOne(t *testing.T) {
+	t.Parallel()
+
+	stalled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // Drain the POST so disconnect cancellation is observable.
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"jsonrpc":`)) // A partial body; the client disconnects on its deadline.
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(stalled.Close)
+
+	rg := newRig(t)
+	rg.env[remote.EnvURL] = stalled.URL
+
+	rg.run("--request-timeout", "50ms", "public:routes").expectFail(t, 1, "did not answer within 50ms")
+}
+
 // TestUnhealthyAppIsExitOne checks interpretation of a failing health report.
 // The report stays on stdout without an additional stderr diagnostic.
 func TestUnhealthyAppIsExitOne(t *testing.T) {
