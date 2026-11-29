@@ -1309,6 +1309,8 @@ test("development blog banners remain inline and follow the seasonal toggle", as
       root: resolve(directory, "site"),
       logLevel: "silent",
       server: { host: "127.0.0.1", port: 0 },
+      // The toolbar uses performance APIs that page.clock replaces; this journey tests the site only.
+      devToolbar: { enabled: false },
     });
     await page.addInitScript(() =>
       localStorage.setItem(
