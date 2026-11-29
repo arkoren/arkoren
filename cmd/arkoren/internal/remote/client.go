@@ -32,6 +32,10 @@ type Client struct {
 	// requestTimeout publishes the current discovery or invocation deadline to
 	// concurrent SDK HTTP requests without mutating http.Client configuration.
 	requestTimeout atomic.Int64
+	// timedOut records whether the latest request ended at its own deadline. The
+	// SDK formats response-body read failures with %v, so the error chain alone
+	// cannot report a deadline reached while the body was still being read.
+	timedOut atomic.Bool
 	// cleanupContext retains the command owner separately from the SDK's detached
 	// session context. Immutable interface snapshots are published atomically so
 	// a DELETE can observe cancellation without racing phase transitions.
@@ -216,12 +220,26 @@ func (client *Client) requestContext(request *http.Request) (context.Context, co
 	ctx := request.Context()
 	timeout := time.Duration(client.requestTimeout.Load())
 
-	if timeout > 0 {
-		return context.WithTimeout(ctx, timeout)
+	client.timedOut.Store(false)
+
+	if timeout == 0 {
+		return context.WithCancel(ctx)
 	}
 
-	return context.WithCancel(ctx)
+	ctx, cancel := context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
+	stop := context.AfterFunc(ctx, func() {
+		client.timedOut.Store(errors.Is(context.Cause(ctx), errRequestTimeout))
+	})
+
+	return ctx, func() {
+		stop()
+		cancel()
+	}
 }
+
+// errRequestTimeout marks a request that ended at its own --request-timeout
+// deadline rather than at the caller's cancellation or command deadline.
+var errRequestTimeout = errors.New("request timeout")
 
 // cleanupRequestContext preserves the SDK's own cancellation while adding the
 // command owner's cancellation and a short local upper bound. AfterFunc invokes
@@ -387,7 +405,7 @@ func (client *Client) transportError(ctx context.Context, err error) error {
 		return failure
 	}
 
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) || client.timedOut.Load() {
 		timeout := time.Duration(client.requestTimeout.Load())
 
 		return console.Fail(console.TypeUnreachable, []console.Step{{Text: "Raise --request-timeout, or check that the inspector is healthy"}},
