@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real Git merge-tree fixtures protect selection from silently omitting PR work.
+# Real Git fixtures protect selection from silently omitting PR or main-push work.
 set -euo pipefail
 
 if [[ $# -eq 1 && ( "$1" == --help || "$1" == -h ) ]]; then
@@ -47,6 +47,7 @@ fixture() {
   export CI_PR_BASE_SHA
   CI_PR_BASE_SHA=$(git rev-parse HEAD)
   export CI_EVENT_NAME=pull_request
+  unset CI_PUSH_BASE_SHA
   : > "$scratch/output"
   : > "$scratch/error"
 }
@@ -63,11 +64,11 @@ merge_pr() {
 
 select_work() {
   bash "$selector" > "$scratch/output" 2> "$scratch/error" || fail 'selector failed'
-  jq -e 'type == "object" and .schema == 1' "$scratch/output" >/dev/null || fail 'invalid plan'
+  jq -e 'type == "object" and .schema == 2' "$scratch/output" >/dev/null || fail 'invalid plan'
 }
 
 expect() {
-  jq -e "$1" "$scratch/output" >/dev/null || fail "unexpected plan: $1"
+  jq -e "$@" "$scratch/output" >/dev/null || fail "unexpected plan: ${*: -1}"
 }
 
 expect_full() {
@@ -77,7 +78,7 @@ expect_full() {
   modules=$(sed -n 's/^modules=//p' <<< "$inventory")
   integration=$(sed -n 's/^integration=//p' <<< "$inventory")
   jq -e --argjson modules "$modules" --argjson integration "$integration" \
-    '.mode == "full" and .modules == $modules and .integration == $integration and .website' \
+    '.mode == "full" and .modules == $modules and .integration == $integration and .website and .tooling' \
     "$scratch/output" >/dev/null || fail 'full selection omitted inventory work'
 }
 
@@ -86,7 +87,7 @@ fixture 'driver payload selects its check, integration, and website'
 printf 'changed\n' >> driver/a/payload
 merge_pr
 select_work
-expect '.mode == "selective" and .modules == ["driver/a"] and .integration == ["driver/a"] and .website'
+expect '.mode == "selective" and .modules == ["driver/a"] and .integration == ["driver/a"] and .website and (.tooling | not)'
 
 fixture 'non-Compose driver has no integration work'
 touch driver/z/new_test.go
@@ -114,23 +115,23 @@ merge_pr
 select_work
 expect '.modules == ["cmd/arkoren"] and .website'
 
-fixture 'maintenance CLI does not install website dependencies'
+fixture 'maintenance CLI selects tooling but not website dependencies'
 touch cmd/arkoren-ci/new_test.go
 merge_pr
 select_work
-expect '.modules == ["cmd/arkoren-ci"] and .integration == [] and (.website | not)'
+expect '.modules == ["cmd/arkoren-ci"] and .integration == [] and (.website | not) and .tooling'
 
 fixture 'wiring module does not select the website'
 touch cmd/arkoren-wiring/new_test.go
 merge_pr
 select_work
-expect '.modules == ["cmd/arkoren-wiring"] and .integration == [] and (.website | not)'
+expect '.modules == ["cmd/arkoren-wiring"] and .integration == [] and (.website | not) and (.tooling | not)'
 
 fixture 'website-only PR has empty Go selections'
 touch website/new.md
 merge_pr
 select_work
-expect '.mode == "selective" and .modules == [] and .integration == [] and .website'
+expect '.mode == "selective" and .modules == [] and .integration == [] and .website and (.tooling | not)'
 
 fixture 'empty tree diff has no expensive work'
 merge_pr
@@ -196,12 +197,111 @@ merge_pr
 select_work
 expect '.mode == "full" and .integration == ["driver/z"]'
 
-fixture 'push and manual dispatch always validate everything'
+fixture 'manual dispatch and other events always validate everything'
 touch website/new.md
 merge_pr
-for event in push workflow_dispatch merge_group; do
+for event in workflow_dispatch merge_group schedule ''; do
   CI_EVENT_NAME="$event" expect_full
 done
+
+# push_main appends one commit to the fixture's main line and selects it as a push.
+push_main() {
+  git add -A
+  git commit --allow-empty -qm "${1:-push}"
+  export CI_EVENT_NAME=push CI_TESTED_SHA
+  CI_TESTED_SHA=$(git rev-parse HEAD)
+}
+
+fixture 'main push selects paths changed since the last green revision'
+export CI_PUSH_BASE_SHA="$CI_PR_BASE_SHA"
+touch driver/a/new
+push_main
+select_work
+expect --arg base "$CI_PUSH_BASE_SHA" '.mode == "selective" and .base_sha == $base and .modules == ["driver/a"] and .integration == ["driver/a"] and .website and (.tooling | not)'
+
+fixture 'main push retests work from an intervening failed revision'
+export CI_PUSH_BASE_SHA="$CI_PR_BASE_SHA"
+touch ark/a/failed
+push_main failed
+touch website/next.md
+push_main
+select_work
+expect '.mode == "selective" and .modules == ["ark/a"] and .website'
+
+fixture 'website-only main push has no Go work'
+export CI_PUSH_BASE_SHA="$CI_PR_BASE_SHA"
+touch website/post.md
+push_main
+select_work
+expect '.mode == "selective" and .modules == [] and .integration == [] and .website and (.tooling | not)'
+
+fixture 'main push of maintenance CLI selects tooling'
+export CI_PUSH_BASE_SHA="$CI_PR_BASE_SHA"
+touch cmd/arkoren-ci/new.go
+push_main
+select_work
+expect '.modules == ["cmd/arkoren-ci"] and .tooling and (.website | not)'
+
+for path in core/payload foundation/f/payload Makefile scripts/new.sh \
+  .github/workflows/ci.yml driver/a/go.mod; do
+  fixture "main push conservative full selection: $path"
+  export CI_PUSH_BASE_SHA="$CI_PR_BASE_SHA"
+  mkdir -p "$(dirname "$path")"
+  printf 'changed\n' >> "$path"
+  push_main
+  expect_full
+done
+
+fixture 'main push without a usable green base selects full work'
+touch website/post.md
+push_main
+CI_PUSH_BASE_SHA='' expect_full
+CI_PUSH_BASE_SHA=invalid expect_full
+CI_PUSH_BASE_SHA="$CI_TESTED_SHA" expect_full
+CI_PUSH_BASE_SHA=1111111111111111111111111111111111111111 expect_full
+git checkout -qb unrelated "$CI_PR_BASE_SHA"
+touch driver/z/side
+git add -A
+git commit -qm side
+side=$(git rev-parse HEAD)
+git checkout -q base
+CI_PUSH_BASE_SHA="$side" expect_full
+CI_PUSH_BASE_SHA="$CI_PR_BASE_SHA" CI_TESTED_SHA="$side" expect_full
+
+fixture 'shallow main push cannot prove ancestry and selects full work'
+export CI_PUSH_BASE_SHA="$CI_PR_BASE_SHA"
+touch website/one.md
+push_main
+touch website/two.md
+push_main
+git clone -q --depth=1 --branch base "file://$PWD" "$scratch/shallow-push"
+cd "$scratch/shallow-push"
+expect_full
+
+fixture 'last green lookup returns the newest green main ancestor'
+mkdir "$scratch/bin"
+cat > "$scratch/bin/gh" <<'GH'
+#!/usr/bin/env bash
+[[ "$FAKE_GH_FAIL" == 1 ]] && exit 1
+printf '%s' "$FAKE_GH_RUNS"
+GH
+chmod +x "$scratch/bin/gh"
+green=2222222222222222222222222222222222222222
+tested=3333333333333333333333333333333333333333
+lookup() {
+  PATH="$scratch/bin:$PATH" GITHUB_REPOSITORY=owner/repo FAKE_GH_FAIL="${FAKE_GH_FAIL:-0}" \
+    FAKE_GH_RUNS="$1" bash "$script_dir/ci-last-green.sh" ci.yml "$tested"
+}
+runs=$(jq -cn --arg green "$green" --arg tested "$tested" '{workflow_runs: [
+  {head_branch: "main", conclusion: "success", event: "push", head_sha: $tested},
+  {head_branch: "feature", conclusion: "success", event: "push", head_sha: "4444444444444444444444444444444444444444"},
+  {head_branch: "main", conclusion: "success", event: "pull_request", head_sha: "5555555555555555555555555555555555555555"},
+  {head_branch: "main", conclusion: "success", event: "push", head_sha: $green},
+  {head_branch: "main", conclusion: "success", event: "push", head_sha: "6666666666666666666666666666666666666666"}]}')
+[[ "$(lookup "$runs")" == "$green" ]] || fail 'lookup skipped the newest green main ancestor'
+[[ -z "$(lookup '{"workflow_runs":[]}')" ]] || fail 'lookup invented a base'
+[[ -z "$(lookup 'invalid json')" ]] || fail 'invalid metadata produced a base'
+[[ -z "$(FAKE_GH_FAIL=1 lookup "$runs")" ]] || fail 'failed lookup produced a base'
 
 fixture 'missing or mismatched immutable revisions select full work'
 merge_pr

@@ -55,13 +55,16 @@ module, and remove its patterns from both creation rulesets.
 core, the CLI, explicit development commands and direct driver/foundation/optional ark roots;
 Compose markers select integration suites. `scripts/ci-select.sh` validates this
 inventory, then selects PR work from the tested merge tree against its exact base
-parent. Driver/ark/CLI changes select owning modules; core, foundation, manifests,
-suite markers, shared configuration and unknown paths select full work. Missing
-comparison history also selects full work. Driver/ark/consumer CLI changes select
-the website because package metadata and embedded guides are website inputs.
-Website-only PRs select no Go modules; tooling always runs. Main pushes and manual
-runs remain full. Preserve the `CI gate` and `website` names for release evidence.
-Only empty selections permit skipped matrix jobs; the website job always reports
+parent, and main-push work against the workflow's last green main ancestor
+(`scripts/ci-last-green.sh`), so a green main SHA always covers every change since
+the previous green one. Driver/ark/CLI changes select owning modules; core,
+foundation, manifests, suite markers, shared configuration and unknown paths select
+full work. Missing comparison history, an unprovable green base and manual or other
+events also select full work. Driver/ark/consumer CLI changes select the website
+because package metadata and embedded guides are website inputs. Website-only
+changes select no Go modules; tooling runs only for full work and `cmd/arkoren-ci`
+changes. Preserve the `CI gate` and `website` names for release evidence.
+Only empty selections permit skipped matrix or tooling jobs; the website job always reports
 and skips expensive steps when unselected. Run selector and gate fixtures through
 `make workflow-check`. Selection does not add local cross-module compatibility
 coverage: standalone checks still use published dependency pins with `GOWORK=off`.

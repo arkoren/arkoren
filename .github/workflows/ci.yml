@@ -20,29 +20,42 @@ jobs:
   discovery:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # Main pushes read this workflow's last green main run as the selection base.
+      actions: read
     outputs:
       modules: ${{ steps.matrix.outputs.modules }}
       integration: ${{ steps.matrix.outputs.integration }}
+      tooling: ${{ steps.matrix.outputs.tooling }}
       plan: ${{ steps.matrix.outputs.plan }}
     steps:
       - uses: actions/checkout@v7
         with:
-          # The selector compares the tested merge tree with its base parent.
-          fetch-depth: 2
+          # PRs compare the merge tree with its base parent; main pushes need
+          # history back to the last green main revision.
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 2 }}
       - id: matrix
         env:
           CI_EVENT_NAME: ${{ github.event_name }}
           CI_TESTED_SHA: ${{ github.sha }}
           CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$CI_EVENT_NAME" = push ]; then
+            CI_PUSH_BASE_SHA=$(bash scripts/ci-last-green.sh ci.yml "$CI_TESTED_SHA")
+            export CI_PUSH_BASE_SHA
+          fi
           plan=$(bash scripts/ci-select.sh)
           echo "plan=$plan" >> "$GITHUB_OUTPUT"
-          jq -r '"modules=\(.modules | tojson)", "integration=\(.integration | tojson)"' <<< "$plan" >> "$GITHUB_OUTPUT"
+          jq -r '"modules=\(.modules | tojson)", "integration=\(.integration | tojson)", "tooling=\(.tooling)"' <<< "$plan" >> "$GITHUB_OUTPUT"
           printf '## CI selection\n\n' >> "$GITHUB_STEP_SUMMARY"
           jq . <<< "$plan" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
 
   tooling:
+    needs: discovery
+    if: needs.discovery.outputs.tooling == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

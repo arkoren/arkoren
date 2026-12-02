@@ -6,7 +6,8 @@ on:
   release:
     types: [published, edited]
   schedule:
-    - cron: '7,27,47 * * * *'
+    # Recovery only: release events and main pushes drive normal reconciliation.
+    - cron: '7 */3 * * *'
   workflow_dispatch:
     inputs:
       verify-app:
