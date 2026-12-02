@@ -155,16 +155,21 @@ and rendered docs. `scripts/ci-modules.sh` owns the bounded inventory; module
 changes must preserve its canonical paths and pass its fixtures. Compose modules
 run lint in check and full race suites in integration.
 Require both `CI gate` (all Go/tooling jobs) and the separate `website` check.
-PRs select owning driver/ark/CLI modules; core, foundation, manifest, suite-marker,
-shared configuration and unknown-path changes select the full suite. The shared
-`scripts/ci-select.sh` selector validates the complete inventory before selection.
-It compares the tested PR merge tree with its exact base parent; missing or
-mismatched history selects full work. Driver/ark/consumer CLI changes also select the
-website, which reads package metadata and embedded consumer guides. Website-only
-PRs select no Go modules. Tooling always runs. Main pushes and manual runs stay full.
-The gate rejects failures, cancellations, missing jobs, invalid plans and skips
-unless the corresponding matrix selection is empty. The required `website` job
-always reports; an unselected PR skips only its expensive validation steps.
+PRs and main pushes select owning driver/ark/CLI modules; core, foundation, manifest,
+suite-marker, shared configuration and unknown-path changes select the full suite.
+The shared `scripts/ci-select.sh` selector validates the complete inventory before
+selection. PRs compare the tested merge tree with its exact base parent. Main pushes
+compare with the newest main commit on which the same workflow last succeeded
+(`scripts/ci-last-green.sh`), so work from failed main runs is retried and every
+green main SHA covers all changes since the previous green one; release evidence
+relies on this. A missing, non-ancestor or unprovable base, missing or mismatched
+history, manual dispatch and every other event select full work. Driver/ark/consumer
+CLI changes also select the website, which reads package metadata and embedded
+consumer guides. Website-only changes select no Go modules. Tooling runs on full
+selections and `cmd/arkoren-ci` changes (workflow, script and Makefile changes are
+already full). The gate rejects failures, cancellations, missing jobs, invalid plans
+and skips unless the corresponding selection is empty. The required `website` job
+always reports; an unselected change skips only its expensive validation steps.
 The tooling job also runs `make maintenance-check` (real Git/cliff/SSH and
 GitHub boundary fixtures). The native git-cliff version is owned by
 `cmd/arkoren-ci/internal/release/tool.json`; `release tool` emits that pin as JSON.

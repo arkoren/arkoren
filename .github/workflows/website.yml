@@ -17,13 +17,17 @@ jobs:
   website:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      # Main pushes read this workflow's last green main run as the selection base.
+      actions: read
     defaults:
       run:
         working-directory: website
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 2 }}
       - name: Select website work
         id: selection
         working-directory: .
@@ -32,14 +36,19 @@ jobs:
           CI_TESTED_SHA: ${{ github.sha }}
           CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$CI_EVENT_NAME" = push ]; then
+            CI_PUSH_BASE_SHA=$(bash scripts/ci-last-green.sh website.yml "$CI_TESTED_SHA")
+            export CI_PUSH_BASE_SHA
+          fi
           plan=$(bash scripts/ci-select.sh)
           jq -er 'if (.website | type) == "boolean" then "website=\(.website)" else error("invalid website selection") end' <<< "$plan" >> "$GITHUB_OUTPUT"
           printf '## Website selection\n\n' >> "$GITHUB_STEP_SUMMARY"
           jq . <<< "$plan" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
       - name: No website inputs changed
         if: steps.selection.outputs.website == 'false'
-        run: echo 'Website validation is not needed for this PR.'
+        run: echo 'Website validation is not needed for this change.'
       - uses: actions/setup-node@v7
         if: steps.selection.outputs.website == 'true'
         with:
