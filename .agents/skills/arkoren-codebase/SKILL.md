@@ -75,7 +75,7 @@ after inventory or workflow changes.
 
 Run `GOWORK=off go -C cmd/arkoren-ci run . inventory` from the checkout for
 working-tree inspection, or append `--commit FULL_SHA` to validate a committed
-inventory and its same-commit policy. CI/audits currently include 48 modules and
+inventory and its same-commit policy. A clean checkout currently has 48 modules and
 16 integration suites; releases include only the 46 approved public modules.
 The development command uses standard flags, JSON stdout and JSON diagnostics on
 stderr. Its focused internal packages own inventory, release planning, exact-SHA
@@ -148,7 +148,7 @@ suite. `OnForget(fn)` hooks are unnamed, run in registration order in the caller
 context (so they join its transaction), and the first error stops `Forget`;
 `Forget` then emits `auth.UserForgotten` only after every hook succeeded, as a
 notification that never replaces a hook. Only `ErrUserNotFound` proves deletion.
-`core/auth` also holds the identity side that moved from `http/auth`:
+`core/auth` also holds the identity side:
 the non-generic `Identity`, `Authenticator`, `Middleware`, `Require` and
 `Bearer`, with `core/auth/gate` and `core/auth/authtest`. `core/auth` imports
 `http/router` and `http/session` for them; nothing in `http/` imports it
@@ -365,7 +365,7 @@ captures remain shared. HTTP construction also uses dedicated builders, includin
 telemetry's server middleware and outgoing transport. Client retry construction
 composes completed propagation settings through one internal telemetry callback,
 never replaying user policies. Session middleware owns cookie/persistence policy;
-auth.NewGuard owns the session login state machine (type Guard, renamed from Login in core v0.7.0) and GuardBuilder.Handle;
+auth.NewGuard owns the session login state machine (type Guard) and GuardBuilder.Handle;
 request lookup owns per-call WithSessionHandle. Share one session.NewHandle()
 across those roles; zero selects the default context slot. Handles do not isolate
 cookies, cache records, or authorization. Core owns the auth seams, not the
@@ -403,7 +403,9 @@ iam.ProviderBuilder.SignUp, per provider), and the token scope catalog takes its
 twofactor, apitoken, federation and permission never import each other; subjects are strings
 and cross-package writes join the context transaction of the one Database. A
 password reset calls Users.Rotate, which bumps UserRecord.Version and ends
-sessions, pending logins and API tokens; tokens never carry factors. Password reset and email verification are off until `password.Builder.Reset(signer, mailer, resetURL, configure...)` and `account.Builder.Verification(signer, mailer, verifyURL, configure...)` are given (the URLs are the app pages the links open, required, absolute, no fragment; `ResetBuilder.Email`/`VerificationBuilder.Email` replace the default plain-text email and are the only override). IAM queues its own jobs on the app's dispatcher and sends through the app's mailer, keeps no token tables and starts no goroutine: `identity.Queue(dispatcher)` (also `Queue` on the `password`/`account` builders for standalone use) is required with either feature or `New` fails with `ErrInvalidConfig`; the jobs are built per instance by `storage.NewJob` (names `iam-password-reset`/`iam-email-verification` plus `-<instance>` with `_` written `-`, queue `iam.QueueName`), the facade never exposes a job, handler or dispatch func, and `identity.RegisterJobs(consumer)` registers the handlers of the enabled features (`Verifier.RegisterJobs`, `Directory.RegisterJobs`; keep a new job's registration there) in the worker process. `RegisterJobs` cannot read the consumer's queue restriction until ark/iam requires a core with `Consumer.Queues()`; a restricted consumer must list `iam.QueueName`. Links are core `link.Signer` values bound to the password hash (reset) or to the email and verified flag (verification), so state changes kill them; a send may run more than once and an email the mailer rejects as `mail.ErrInvalidMessage` is `queue.Permanent`. Keep the forgot route storing the identifier as typed, and the conditional write that makes a reset single use. `IAM.Migrations()` returns every feature's group for the instance whatever is enabled (definitions live in `internal/migration`, the packages' `Migrations` methods delegate to them), omitting only the built-in users with `Builder.Users`; groups are append-only. `IAM.Ping` checks the enabled features only. ark/oauth requires core v0.8.x: Client.Name(),
+sessions, pending logins and API tokens; tokens never carry factors. Password reset and email verification are off until `password.Builder.Reset(signer, mailer, resetURL, configure...)` and `account.Builder.Verification(signer, mailer, verifyURL, configure...)` are given (the URLs are the app pages the links open, required, absolute, no fragment; `ResetBuilder.Email`/`VerificationBuilder.Email` replace the default plain-text email and are the only override). IAM queues its own jobs on the app's dispatcher and sends through the app's mailer, keeps no token tables and starts no goroutine: `identity.Queue(dispatcher)` (also `Queue` on the `password`/`account` builders for standalone use) is required with either feature or `New` fails with `ErrInvalidConfig`; the jobs are built per instance by `storage.NewJob` (names `iam-password-reset`/`iam-email-verification` plus `-<instance>` with `_` written `-`, queue `iam.QueueName`), the facade never exposes a job, handler or dispatch func, and `identity.RegisterJobs(consumer)` registers the handlers of the enabled features (`Verifier.RegisterJobs`, `Directory.RegisterJobs`; keep a new job's registration there) in the worker process. `RegisterJobs` cannot read the consumer's queue restriction until ark/iam requires a core with `Consumer.Queues()`; a restricted consumer must list `iam.QueueName`. Links are core `link.Signer` values bound to the password hash (reset) or to the email and verified flag (verification), so state changes kill them; a send may run more than once and an email the mailer rejects as `mail.ErrInvalidMessage` is `queue.Permanent`. Keep the forgot route storing the identifier as typed, and the conditional write that makes a reset single use. `IAM.Migrations()` returns every feature's group for the instance whatever is enabled (definitions live in `internal/migration`, the packages' `Migrations` methods delegate to them), omitting only the built-in users with `Builder.Users`; groups are append-only. `IAM.Ping` checks the enabled features only.
+
+In ark/oauth, Client.Name(),
 LoginHandler() and CallbackHandler(guard, auth.Resolver) (with NonceHandler() and
 NativeHandler(guard, auth.Resolver) for Google and Apple ID tokens) match the
 Provider and NativeProvider interfaces that ark/iam declares, so Client
@@ -1106,8 +1108,8 @@ repository names follow the first path segment (`arkoren.dev/<repo>` is
 `github.com/arkoren/<repo>`). The consumer skill tree, `website/`, and `.agents/`
 hold no Go code.
 
-The manual v0.1.0 bootstrap is complete: six foundation modules, core, 36 driver
-modules and the CLI retain their immutable signed baseline tags and prereleases.
+Published modules keep their immutable signed `v0.1.0` baseline tags and
+prereleases.
 Hatchet remains unpublished and excluded. Dependency adoption is explicit, not
 an automatic consequence of publication. A contract change coordinates affected
 consumers, but modules need not share one release version or merge commit.
