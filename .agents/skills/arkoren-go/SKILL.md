@@ -284,9 +284,8 @@ construction roles, Run/RunStream options, fake APIs, and conformance-suite opti
 
 **LLM tools** retain positional name, description, typed input schema and handler,
 then optional nongeneric `ToolBuilderFunc` callbacks (`func(*ToolBuilder)`).
-This explicitly extends the formerly settings-free NewTool; existing direct
-calls remain valid, but exact constructor function-type assignments must include
-the variadic callback parameter or use a forwarding wrapper. Render and clone
+Exact constructor function-type assignments must include the variadic callback
+parameter or use a forwarding wrapper. Render and clone
 schema bytes before callbacks. Preserve positional validation precedence and
 sticky errors; callbacks run even for invalid inputs. Available(nil) is invalid,
 omission allows use. Detach draft settings, not functions/captures. Availability
