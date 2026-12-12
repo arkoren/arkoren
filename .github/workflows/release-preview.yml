@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: '"$RUNNER_TEMP/arkoren-ci" release evidence --output "$RUNNER_TEMP/release-evidence.json"'
       - name: Install checksum-pinned git-cliff
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347
         with:
           tool: git-cliff@${{ steps.maintenance.outputs.cliff }}
           checksum: 'true'
