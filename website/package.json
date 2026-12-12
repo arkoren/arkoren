@@ -28,11 +28,11 @@
   "dependencies": {
     "@astrojs/markdown-satteri": "^0.4.10",
     "@astrojs/mdx": "^8.1.6",
-    "@astrojs/sitemap": "^3.7.6",
+    "@astrojs/sitemap": "^3.7.7",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.4.13",
-    "satori": "^0.63.2",
+    "astro": "^7.4.14",
+    "satori": "^0.64.3",
     "satteri": "^0.11.7",
     "tailwindcss": "^4.3.3",
     "three": "^0.187.0"
@@ -45,14 +45,14 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@astrojs/compiler-rs": "^0.5.3",
-    "@playwright/test": "^1.65.1",
+    "@astrojs/compiler-rs": "^0.6.0",
+    "@playwright/test": "^1.65.2",
     "@types/three": "^0.187.0",
     "happy-dom": "^21.0.4",
-    "oxfmt": "^0.80.0",
+    "oxfmt": "^0.82.0",
     "pagefind": "^1.6.0",
     "typescript": "^6.0.3",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.172.1"
   },
   "overrides": {
     "satori": {
