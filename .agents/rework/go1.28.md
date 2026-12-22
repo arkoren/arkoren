@@ -279,6 +279,12 @@ package's `ErrInvalidConfig`.
 - Every `XOperation` is a `router.Operation` variable. A second media type goes in
   `Alternatives`. AsyncAPI channels, messages, servers and operations are keyed maps.
 
+- Two trust or propagation settings given together narrow each other: a request
+  must satisfy both. Neither set means trust nothing remote.
+- `memorytelemetry` capacities: zero is the default, `-1` keeps nothing.
+- `telemetry` merges `StartOptions` and `InstrumentOptions` by hand, because
+  `options.Merge` allocates more on those paths.
+
 ### Contract changes for drivers
 
 Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,
@@ -289,6 +295,7 @@ Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is fie
 | search | `Condition` in `Spec.Where` and `Group` | `ConditionSpec` |
 | storage | `List(ctx, ListOptions)`, `SignURL(ctx, key, SignOptions)` | `ListSpec`, `SignSpec` (TTL always positive, method already defaulted) |
 | workflow | `StartOptions`, `StepOptions`, `WorkflowOptions`; field `Options` on `WorkflowHandler`, `StepHandler`, `StartCall` | `StartSpec`, `StepSpec`, `WorkflowSpec`; field `Spec`. In a raw `StepSpec` zero still means no delay, cap or limit |
+| telemetry | `telemetrytest.WithReader(fn)`; `Kind`, `Attrs`, `Keys`, `Unit`, `Description`, `Buckets` helpers | `telemetrytest.Options` field `Reader`; `StartOptions` and `InstrumentOptions` literals. Driver records are unchanged |
 | migrate, query | callbacks in tests | step lists and fluent queries |
 
 Add a decision here when a task needs one that this document does not cover. Raise it
@@ -355,7 +362,7 @@ can restore it.
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | done |
 | core-http | Adopt the new `problem` in all of `core`; `router`, `request`, `response`, `swagger`, `server`, `asyncapi` | problem, core-schema | done |
 | core-web | `client`, `link`, `middleware`, `session`, `webhook`, `auth`, `auth/gate` | core-http | todo |
-| core-app | `application`, `event`, `telemetry` | core-data | todo |
+| core-app | `application`, `event`, `telemetry` | core-data | done |
 | core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | done |
 | core-services | `cache`, `crypto`, `hash`, `mail`, `payment`, `push`, `secret`, `storage`, `feature`, `search` | core-data | done |
 | driver-data | `sqlite`, `mysql`, `postgres`, `redis`, `meilisearch`, `opensearch` | all core | todo |
