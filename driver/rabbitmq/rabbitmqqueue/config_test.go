@@ -2,12 +2,12 @@ package rabbitmqqueue
 
 import (
 	"errors"
-	"reflect"
 	"testing"
+	"time"
 )
 
 // TestNewDetachesOwnedQueueMap verifies routing cannot be changed through the
-// input map or a retained draft after construction, without dialing RabbitMQ.
+// input map after construction, without dialing RabbitMQ.
 func TestNewDetachesOwnedQueueMap(t *testing.T) {
 	t.Parallel()
 
@@ -17,159 +17,107 @@ func TestNewDetachesOwnedQueueMap(t *testing.T) {
 			RoutingKey: "work",
 		},
 	}
-	var retained *Builder
-	calls := 0
+	driver, err := New("amqp://localhost:5672/", queues)
 
-	driver, err := New("amqp://localhost:5672/", queues, func(consumer *Builder) {
-		retained = consumer
-		calls++
-		delete(queues, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	delete(queues, "work")
+
+	if len(driver.config.Queues) != 1 {
+		t.Fatal("routing map was retained")
+	}
+}
+
+// TestNewRejectsBlankURLBeforeSettings keeps required-input validation ahead of
+// optional policy validation.
+func TestNewRejectsBlankURLBeforeSettings(t *testing.T) {
+	t.Parallel()
+
+	_, err := New(" ", nil, {
+		Prefetch: -1,
+	})
+
+	if !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("error = %v, want invalid configuration", err)
+	}
+}
+
+// TestNewLaterLayerReplacesEarlierSettings verifies a later literal replaces
+// only the fields it sets and a zero field never resets an earlier one.
+func TestNewLaterLayerReplacesEarlierSettings(t *testing.T) {
+	t.Parallel()
+
+	driver, err := New("amqp://localhost:5672/", map[string]Queue{
+		"work": {
+			Name:       "jobs.work",
+			RoutingKey: "work",
+		},
+	}, {
+		Exchange: "billing:jobs",
+		Prefetch: 4,
+	}, {
+		Prefetch: 8,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	delete(retained.config.Queues, "work")
-	retained.Exchange("other")
-
-	if calls != 1 || len(driver.config.Queues) != 1 {
-		t.Fatal("callbacks replayed or routing map was retained")
-	}
-
-	if driver.config.Exchange != DefaultExchange {
-		t.Fatal("driver retained the mutable construction root")
+	if driver.config.Exchange != "billing:jobs" || driver.config.Prefetch != 8 {
+		t.Fatalf("exchange = %q, prefetch = %d", driver.config.Exchange, driver.config.Prefetch)
 	}
 }
 
-// TestNewRunsCallbacksBeforeInvalidURL keeps callback misuse separate from
-// ordinary required-input validation, including invalid constructor calls.
-func TestNewRunsCallbacksBeforeInvalidURL(t *testing.T) {
+// TestNewAppliesDocumentedDefaults pins the default of every optional setting.
+func TestNewAppliesDocumentedDefaults(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-
-	_, err := New(" ", nil, func(consumer *Builder) {
-		calls++
+	driver, err := New("amqp://localhost:5672/", map[string]Queue{
+		"work": {
+			Name:       "jobs.work",
+			RoutingKey: "work",
+		},
 	})
 
-	if calls != 1 || !errors.Is(err, ErrInvalidConfig) {
-		t.Fatalf("callbacks = %d, error = %v", calls, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := driver.config
+
+	if config.Exchange != DefaultExchange || config.Prefetch != defaultPrefetch ||
+		config.RetryDelay != defaultRetryDelay || config.FailureQueue != "" {
+		t.Fatalf("defaults = %+v", config)
 	}
 }
 
-// TestBuilderMethodsReturnReceiver checks every setting's mutable-draft contract.
-// Zero arguments are used only to check method shape, not domain validity.
-func TestBuilderMethodsReturnReceiver(t *testing.T) {
+// TestNewRejectsNegativeLimits verifies a negative number never means
+// "unlimited" for the prefetch and retry settings.
+func TestNewRejectsNegativeLimits(t *testing.T) {
 	t.Parallel()
 
-	queue := &Builder{}
-	receiver := reflect.ValueOf(queue)
-
-	for index := range receiver.NumMethod() {
-		method := receiver.Method(index)
-		argument := reflect.Zero(method.Type().In(0))
-		var result []reflect.Value
-
-		if method.Type().IsVariadic() {
-			result = method.CallSlice([]reflect.Value{argument})
-		} else {
-			result = method.Call([]reflect.Value{argument})
-		}
-
-		if result[0].Interface() != queue {
-			t.Fatal("setting returned another draft")
-		}
-	}
-}
-
-// TestBuilderCallbacksShareOneFreshDraft verifies ordered, once-only execution
-// and that a later construction starts from independent defaults.
-func TestBuilderCallbacksShareOneFreshDraft(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	calls := 0
-
-	configureDriver(func(consumer *Builder) {
-		retained = consumer
-		calls++
-	}, func(consumer *Builder) {
-		if consumer != retained || calls != 1 {
-			t.Fatal("callbacks did not share an ordered draft")
-		}
-
-		calls++
-	})
-
-	if calls != 2 {
-		t.Fatalf("callbacks ran %d times", calls)
+	queues := map[string]Queue{
+		"work": {
+			Name:       "jobs.work",
+			RoutingKey: "work",
+		},
 	}
 
-	configureDriver(func(consumer *Builder) {
-		if consumer == retained {
-			t.Fatal("construction reused the previous draft")
+	for _, settings := range []Options{
+		{
+			Prefetch: -1,
+		},
+		{
+			RetryDelay: -time.Second,
+		},
+		{
+			MaxRetryDelay: -time.Second,
+		},
+	} {
+		if _, err := New("amqp://localhost:5672/", queues, settings); !errors.Is(err, ErrInvalidConfig) {
+			t.Fatalf("New(%+v) = %v, want invalid configuration", settings, err)
 		}
-	})
-}
-
-// TestBuilderEmptyCallbacksPreserveDefaults distinguishes omitted callbacks
-// from an explicitly supplied nil entry, which is programmer misuse.
-func TestBuilderEmptyCallbacksPreserveDefaults(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*Builder)
-	expected := defaultConfig()
-
-	if got := configureDriver(omitted...); !reflect.DeepEqual(got, expected) {
-		t.Fatalf("nil slice changed defaults: %#v", got)
 	}
-
-	if got := configureDriver([]func(*Builder){}...); !reflect.DeepEqual(got, expected) {
-		t.Fatalf("empty slice changed defaults: %#v", got)
-	}
-}
-
-// TestBuilderNilCallbackPanics verifies misuse is not filtered or converted
-// into a configuration error.
-func TestBuilderNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_, _ = New("", nil, nil)
-}
-
-// TestBuilderCallbackPanicPropagates preserves the exact application panic.
-func TestBuilderCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := new(int)
-	defer func() {
-		if got := recover(); got != marker {
-			t.Fatalf("panic = %v, want application marker", got)
-		}
-	}()
-
-	_, _ = New("", nil, func(consumer *Builder) {
-		panic(marker)
-	})
-}
-
-// TestNewFromNilCallbackPanics verifies borrowed-client construction does not
-// silently discard supplied nil policies, even for a nil native client.
-func TestNewFromNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_, _ = NewFrom(nil, nil, nil)
 }

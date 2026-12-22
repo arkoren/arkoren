@@ -33,8 +33,8 @@ func ingressPaths(t *testing.T) (hostGateway, func() []string) {
 	}))
 	t.Cleanup(server.Close)
 
-	host := restate.New(func(host *restate.Builder) {
-		host.IngressURL(server.URL)
+	host := restate.New({
+		IngressURL: server.URL,
 	})
 
 	return hostGateway{

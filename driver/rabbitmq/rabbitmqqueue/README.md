@@ -16,23 +16,26 @@ shows the required queue map, lifecycle hooks, failure handling, and local broke
 ## Supply trusted routing
 
 Pass the required queue map to `New(url, queues, configure...)` or
-`NewFrom(connection, queues, configure...)`. Optional callbacks tune the exchange,
-prefetch, retry limits, archive, and logger; there is no `Builder.Queues` setting.
+`NewFrom(connection, queues, ...)`. The optional `Options` literal tunes the
+exchange, prefetch, retry limits, archive, and logger; it has no queue setting.
 For example, given your secret-loaded `url`:
 
 ```go
 queues := map[string]rabbitmqqueue.Queue{
-	"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+	"emails": {
+		Name:       "jobs.emails",
+		RoutingKey: "emails",
+	},
 }
-driver, err := rabbitmqqueue.New(url, queues, func(broker *rabbitmqqueue.Builder) {
-	broker.Prefetch(16)
-	broker.FailureQueue("jobs.failed")
+driver, err := rabbitmqqueue.New(url, queues, {
+	Prefetch:     16,
+	FailureQueue: "jobs.failed",
 })
 ```
 
 Construction does no I/O. Start the driver before dispatching or consuming.
-Callbacks run once in order before validation; nil entries panic and expanded nil
-slices omit edits. Queue maps are copied before callbacks and at publication.
+A later `Options` literal replaces each field it sets. Queue maps are copied on
+input.
 Physical queue names and routing keys must each be unique; a failure archive
 cannot also be a work queue. Prefetch zero selects one; the valid configured range
 is 1–65535. Retry delay zero selects one second, and that default must fit any

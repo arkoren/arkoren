@@ -41,12 +41,12 @@ func TestHostLifecycle(t *testing.T) {
 	}))
 	defer admin.Close()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.AllowInsecure(true)
-	}, func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
-	}, func(host *restate.Builder) {
-		host.AdminURL(admin.URL)
+	host := restate.New({
+		AllowInsecure: true,
+	}, {
+		Addr: "127.0.0.1:0",
+	}, {
+		AdminURL: admin.URL,
 	})
 
 	if host.Addr() != nil {
@@ -102,8 +102,8 @@ func TestPingUnhealthy(t *testing.T) {
 	}))
 	defer admin.Close()
 
-	if err := restate.New(func(host *restate.Builder) {
-		host.AdminURL(admin.URL)
+	if err := restate.New({
+		AdminURL: admin.URL,
 	}).Ping(t.Context()); err == nil {
 		t.Fatal("expected error")
 	}
@@ -114,10 +114,10 @@ func TestPingUnhealthy(t *testing.T) {
 func TestBindAfterStart(t *testing.T) {
 	t.Parallel()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.AllowInsecure(true)
-	}, func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
+	host := restate.New({
+		AllowInsecure: true,
+	}, {
+		Addr: "127.0.0.1:0",
 	})
 	bindPing(t, host)
 
@@ -154,20 +154,20 @@ func TestRegisterSendsForceFalse(t *testing.T) {
 	defer admin.Close()
 
 	host := restate.New(
-		func(host *restate.Builder) {
-			host.AllowInsecure(true)
+		{
+			AllowInsecure: true,
 		},
-		func(host *restate.Builder) {
-			host.Addr("127.0.0.1:0")
+		{
+			Addr: "127.0.0.1:0",
 		},
-		func(host *restate.Builder) {
-			host.AdminURL(admin.URL)
+		{
+			AdminURL: admin.URL,
 		},
-		func(host *restate.Builder) {
-			host.AdvertisedURL("http://example.test:9080")
+		{
+			AdvertisedURL: "http://example.test:9080",
 		},
-		func(host *restate.Builder) {
-			host.Register(true)
+		{
+			Register: true,
 		},
 	)
 	bindPing(t, host)
@@ -207,14 +207,14 @@ func TestRegisterConflict(t *testing.T) {
 	}))
 	defer admin.Close()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.AllowInsecure(true)
-	}, func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
-	}, func(host *restate.Builder) {
-		host.AdminURL(admin.URL)
-	}, func(host *restate.Builder) {
-		host.Register(true)
+	host := restate.New({
+		AllowInsecure: true,
+	}, {
+		Addr: "127.0.0.1:0",
+	}, {
+		AdminURL: admin.URL,
+	}, {
+		Register: true,
 	})
 	bindPing(t, host)
 
@@ -245,23 +245,23 @@ func TestRegisterPolicy(t *testing.T) {
 	defer admin.Close()
 
 	host := restate.New(
-		func(host *restate.Builder) {
-			host.AllowInsecure(true)
+		{
+			AllowInsecure: true,
 		},
-		func(host *restate.Builder) {
-			host.Addr("127.0.0.1:0")
+		{
+			Addr: "127.0.0.1:0",
 		},
-		func(host *restate.Builder) {
-			host.AdminURL(admin.URL)
+		{
+			AdminURL: admin.URL,
 		},
-		func(host *restate.Builder) {
-			host.Register(true)
+		{
+			Register: true,
 		},
-		func(host *restate.Builder) {
-			host.RegisterForce(true)
+		{
+			RegisterForce: true,
 		},
-		func(host *restate.Builder) {
-			host.RegisterBreaking(true)
+		{
+			RegisterBreaking: true,
 		},
 	)
 	bindPing(t, host)
@@ -323,10 +323,10 @@ func requireClientOnly(t *testing.T, host *restate.Host) {
 func TestClientOnlyOption(t *testing.T) {
 	t.Parallel()
 
-	requireClientOnly(t, restate.New(func(host *restate.Builder) {
-		host.ClientOnly(true)
-	}, func(host *restate.Builder) {
-		host.Register(true)
+	requireClientOnly(t, restate.New({
+		ClientOnly: true,
+	}, {
+		Register: true,
 	}))
 }
 
@@ -335,8 +335,8 @@ func TestClientOnlyOption(t *testing.T) {
 func TestClientOnlyNothing(t *testing.T) {
 	t.Parallel()
 
-	requireClientOnly(t, restate.New(func(host *restate.Builder) {
-		host.Register(true)
+	requireClientOnly(t, restate.New({
+		Register: true,
 	}))
 }
 
@@ -345,8 +345,8 @@ func TestClientOnlyNothing(t *testing.T) {
 func TestClientOnlyNoListen(t *testing.T) {
 	t.Parallel()
 
-	requireClientOnly(t, restate.New(func(host *restate.Builder) {
-		host.Addr("256.0.0.1:99999")
+	requireClientOnly(t, restate.New({
+		Addr: "256.0.0.1:99999",
 	}))
 }
 
@@ -355,10 +355,10 @@ func TestClientOnlyNoListen(t *testing.T) {
 func TestClientOnlyWithAdmin(t *testing.T) {
 	t.Parallel()
 
-	requireClientOnly(t, restate.New(func(host *restate.Builder) {
-		host.ClientOnly(true)
-	}, func(host *restate.Builder) {
-		host.AdminAuthKey("k")
+	requireClientOnly(t, restate.New({
+		ClientOnly: true,
+	}, {
+		AdminAuthKey: "k",
 	}))
 }
 
@@ -367,8 +367,8 @@ func TestClientOnlyWithAdmin(t *testing.T) {
 func TestClientOnlyBind(t *testing.T) {
 	t.Parallel()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.ClientOnly(true)
+	host := restate.New({
+		ClientOnly: true,
 	})
 
 	if err := host.Bind(nil); !errors.Is(err, restate.ErrClientOnly) {
@@ -389,10 +389,10 @@ func TestAdminAuthKey(t *testing.T) {
 	}))
 	defer admin.Close()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.AdminURL(admin.URL)
-	}, func(host *restate.Builder) {
-		host.AdminAuthKey("secret")
+	host := restate.New({
+		AdminURL: admin.URL,
+	}, {
+		AdminAuthKey: "secret",
 	})
 
 	if err := host.Ping(t.Context()); err != nil {
@@ -430,8 +430,8 @@ func TestQuery(t *testing.T) {
 	}))
 	defer admin.Close()
 
-	rows, err := restate.New(func(host *restate.Builder) {
-		host.AdminURL(admin.URL)
+	rows, err := restate.New({
+		AdminURL: admin.URL,
 	}).Query(t.Context(), "SELECT 1")
 
 	if err != nil {
@@ -454,8 +454,8 @@ func TestQueryError(t *testing.T) {
 	}))
 	defer admin.Close()
 
-	if _, err := restate.New(func(host *restate.Builder) {
-		host.AdminURL(admin.URL)
+	if _, err := restate.New({
+		AdminURL: admin.URL,
 	}).Query(t.Context(), "x"); err == nil {
 		t.Fatal("expected error")
 	}
@@ -466,8 +466,8 @@ func TestQueryError(t *testing.T) {
 func TestStartRequiresIdentityKeys(t *testing.T) {
 	t.Parallel()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
+	host := restate.New({
+		Addr: "127.0.0.1:0",
 	})
 	bindPing(t, host)
 
@@ -486,11 +486,13 @@ func TestStartWithIdentityKeys(t *testing.T) {
 	t.Parallel()
 
 	host := restate.New(
-		func(host *restate.Builder) {
-			host.Addr("127.0.0.1:0")
+		{
+			Addr: "127.0.0.1:0",
 		},
-		func(host *restate.Builder) {
-			host.IdentityKeys("publickeyv1_w7YHemBctH5Ck2nQRQ47iBBqhNHy4FV7t2Usbye2A6f")
+		{
+			IdentityKeys: {
+				"publickeyv1_w7YHemBctH5Ck2nQRQ47iBBqhNHy4FV7t2Usbye2A6f",
+			},
 		},
 	)
 	bindPing(t, host)

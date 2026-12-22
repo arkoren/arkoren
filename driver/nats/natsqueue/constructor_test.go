@@ -26,9 +26,12 @@ func TestNewRejectsFailureSubjectInWorkTopology(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {Subject: "jobs.work", Durable: "work"},
-	}, func(consumer *natsqueue.Builder) {
-		consumer.FailureSubject("jobs.work")
+		"work": {
+			Subject: "jobs.work",
+			Durable: "work",
+		},
+	}, {
+		FailureSubject: "jobs.work",
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
@@ -41,7 +44,10 @@ func TestNewRejectsInvalidNativeStreamName(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("invalid.stream", map[string]natsqueue.Queue{
-		"work": {Subject: "jobs.work", Durable: "work"},
+		"work": {
+			Subject: "jobs.work",
+			Durable: "work",
+		},
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
@@ -54,7 +60,10 @@ func TestNewRejectsInvalidNativeDurableName(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {Subject: "jobs.work", Durable: "invalid.durable"},
+		"work": {
+			Subject: "jobs.work",
+			Durable: "invalid.durable",
+		},
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
@@ -68,7 +77,10 @@ func TestNewRejectsWildcardWorkSubject(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {Subject: "jobs.>", Durable: "work"},
+		"work": {
+			Subject: "jobs.>",
+			Durable: "work",
+		},
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
@@ -82,9 +94,12 @@ func TestNewRejectsZeroHeartbeatInterval(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {Subject: "jobs.work", Durable: "work"},
-	}, func(consumer *natsqueue.Builder) {
-		consumer.AckWait(time.Nanosecond)
+		"work": {
+			Subject: "jobs.work",
+			Durable: "work",
+		},
+	}, {
+		AckWait: time.Nanosecond,
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
@@ -98,9 +113,14 @@ func TestNewRejectsUnsupportedURLScheme(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {Subject: "jobs.work", Durable: "work"},
-	}, func(consumer *natsqueue.Builder) {
-		consumer.URLs("https://localhost:4222")
+		"work": {
+			Subject: "jobs.work",
+			Durable: "work",
+		},
+	}, {
+		URLs: {
+			"https://localhost:4222",
+		},
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {

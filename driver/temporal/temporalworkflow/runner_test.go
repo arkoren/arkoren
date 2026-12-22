@@ -27,7 +27,7 @@ func env(t *testing.T, defs ...workflow.Definition) (*testsuite.TestWorkflowEnvi
 	}
 
 	environment := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
-	runner := newRunner(registry, nil, driverSettings())
+	runner := newRunner(registry, nil, settings{})
 	runner.register(environment)
 
 	return environment, runner
@@ -74,8 +74,8 @@ func TestSleepAndNow(t *testing.T) {
 		err := c.Sleep(time.Hour)
 
 		return int64(c.Now().Sub(started)), err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(24 * time.Hour)
+	}, {
+		MaxDuration: 24 * time.Hour,
 	})
 
 	environment, _ := env(t, w)
@@ -93,15 +93,17 @@ func waiterDefinition() workflow.Definition {
 	sig := workflow.NewSignal[string]("ping")
 
 	return workflow.New("waiter", func(c *workflow.Context, _ string) (string, error) {
-		value, err := c.Wait(sig, workflow.Timeout(time.Minute))
+		value, err := c.Wait(sig, {
+			Timeout: time.Minute,
+		})
 
 		if errors.Is(err, workflow.ErrTimeout) {
 			return "timeout", nil
 		}
 
 		return value, err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 }
 
@@ -151,8 +153,8 @@ func selectorDefinition() workflow.Definition {
 		)
 
 		return winner, err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 }
 
@@ -197,15 +199,19 @@ func TestStepRetry(t *testing.T) {
 		}
 
 		return in + "-ok", nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(time.Second, 2, time.Minute)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: time.Second,
+			Factor:  2,
+			Max:     time.Minute,
+		},
 	})
 
 	w := workflow.New("retrier", func(c *workflow.Context, in string) (string, error) {
 		return c.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	environment, _ := env(t, w, step)
@@ -226,14 +232,14 @@ func TestStepTerminal(t *testing.T) {
 		calls.Add(1)
 
 		return "", workflow.Permanent(workflow.NewError("custom", "do not retry"))
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(5)
+	}, {
+		Attempts: 5,
 	})
 
 	w := workflow.New("terminator", func(c *workflow.Context, in string) (string, error) {
 		return c.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	environment, _ := env(t, w, step)
@@ -258,14 +264,14 @@ func TestStepTimeout(t *testing.T) {
 		<-ctx.Done()
 
 		return "", ctx.Err()
-	}, func(step *workflow.StepBuilder) {
-		step.Timeout(50 * time.Millisecond)
+	}, {
+		Timeout: 50 * time.Millisecond,
 	})
 
 	w := workflow.New("timeouter", func(c *workflow.Context, in string) (string, error) {
 		return c.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	environment, _ := env(t, w, step)
@@ -289,14 +295,18 @@ func TestStepCallOverride(t *testing.T) {
 	})
 
 	w := workflow.New("overrider", func(c *workflow.Context, in string) (string, error) {
-		override := step.Derive(func(step *workflow.StepBuilder) {
-			step.Retry(2)
-			step.Backoff(time.Millisecond, 1, time.Millisecond)
+		override := step.Derive({
+			Attempts: 2,
+			Backoff: {
+				Initial: time.Millisecond,
+				Factor:  1,
+				Max:     time.Millisecond,
+			},
 		})
 
 		return c.Step(override, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	environment, _ := env(t, w, step)
@@ -313,8 +323,8 @@ func TestChildAndUUID(t *testing.T) {
 
 	child := workflow.New("kid", func(_ *workflow.Context, in int) (int, error) {
 		return in * 10, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	parent := workflow.New("dad", func(c *workflow.Context, in int) (string, error) {
 		got, err := c.Child(child, c.ID()+"-kid", in)
@@ -324,8 +334,8 @@ func TestChildAndUUID(t *testing.T) {
 		}
 
 		return c.UUID() + "|" + string(rune('0'+got/10)), nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	environment, _ := env(t, parent, child)
@@ -344,13 +354,13 @@ func TestUnknownChild(t *testing.T) {
 
 	ghost := workflow.New("ghost", func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	parent := workflow.New("haunted", func(c *workflow.Context, in string) (string, error) {
 		return c.Child(ghost, "g", in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	environment, _ := env(t, parent)
@@ -383,8 +393,8 @@ func TestCancel(t *testing.T) {
 		}
 
 		return "", err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	environment, _ := env(t, w)
@@ -409,8 +419,8 @@ func TestMaxDurationInWorkflow(t *testing.T) {
 	sig := workflow.NewSignal[string]("never")
 	w := workflow.New("limited", func(c *workflow.Context, _ string) (string, error) {
 		return c.Wait(sig)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	environment, _ := env(t, w)
@@ -427,8 +437,8 @@ func TestPanicBecomesFailure(t *testing.T) {
 
 	w := workflow.New("panicky", func(*workflow.Context, string) (string, error) {
 		panic("boom")
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	environment, _ := env(t, w)
@@ -445,8 +455,8 @@ func TestUUIDDeterministicAndDistinct(t *testing.T) {
 
 	w := workflow.New("uuids", func(c *workflow.Context, _ string) (string, error) {
 		return c.UUID() + "," + c.UUID(), nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	first, err := run[string](t, func() *testsuite.TestWorkflowEnvironment {
@@ -473,13 +483,13 @@ func TestChildJoinsExistingRun(t *testing.T) {
 
 	kid := workflow.New("kid", func(_ *workflow.Context, in int) (int, error) {
 		return in, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	parent := workflow.New("dad", func(c *workflow.Context, _ int) (int, error) {
 		return c.Child(kid, "existing", 1)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	registry, err := workflow.Handlers(parent, kid)
@@ -497,7 +507,7 @@ func TestChildJoinsExistingRun(t *testing.T) {
 	environment := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
 	runner := newRunner(registry, &fakeBackend{
 		resultOut: payload(joined),
-	}, driverSettings())
+	}, settings{})
 	runner.register(environment)
 
 	environment.OnWorkflow("arkoren-wf-kid", mock.Anything, mock.Anything).Return(nil, &temporal.ChildWorkflowExecutionAlreadyStartedError{})
@@ -514,8 +524,8 @@ func TestDelayExtendsTimeout(t *testing.T) {
 
 	w := workflow.New("later", func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	registry, err := workflow.Handlers(w)
@@ -525,11 +535,11 @@ func TestDelayExtendsTimeout(t *testing.T) {
 	}
 
 	fake := &fakeBackend{}
-	driver := newTestDriver(t, fake, func(driver *DriverBuilder) {
-		driver.Registry(registry)
+	driver := newTestDriver(t, fake, {
+		Registry: registry,
 	})
 
-	if err := driver.Start(t.Context(), "later", "x", nil, workflow.StartOptions{
+	if err := driver.Start(t.Context(), "later", "x", nil, workflow.StartSpec{
 		Delay: time.Minute,
 	}); err != nil {
 		t.Fatal(err)

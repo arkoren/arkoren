@@ -15,11 +15,11 @@ import (
 )
 
 // runOptions maps step options to Restate Run options. Restate counts the
-// first execution as attempt one, like [workflow.StepOptions.Attempts].
+// first execution as attempt one, like [workflow.StepSpec.Attempts].
 // All backoff fields are explicit: omission would select native defaults, not
 // the core meanings of immediate initial retry and no maximum interval. The
 // largest Go duration represents the same saturation bound as Backoff.
-func runOptions(name string, policy workflow.StepOptions) []restatesdk.RunOption {
+func runOptions(name string, policy workflow.StepSpec) []restatesdk.RunOption {
 	maximum := policy.Max
 
 	if maximum == 0 {
@@ -42,7 +42,7 @@ func runOptions(name string, policy workflow.StepOptions) []restatesdk.RunOption
 // Timeout is cooperative: the handler must return before its result can be
 // proposed. Once its context expires, a late success is not accepted. This
 // function never starts an untracked goroutine to escape an arbitrary handler.
-func attempt(runCtx context.Context, handler workflow.StepHandler, in []byte, policy workflow.StepOptions) (protocol.Payload, error) {
+func attempt(runCtx context.Context, handler workflow.StepHandler, in []byte, policy workflow.StepSpec) (protocol.Payload, error) {
 	ctx := runCtx
 
 	if policy.Timeout > 0 {

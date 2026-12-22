@@ -16,9 +16,9 @@ import (
 func TestHostSettingsDefaults(t *testing.T) {
 	t.Parallel()
 
-	config := buildSettings()
+	config := New().config
 
-	if config.HostPort == "" || config.Namespace != "default" || config.TaskQueue != "arkoren" {
+	if config.HostPort != client.DefaultHostPort || config.Namespace != "default" || config.TaskQueue != "arkoren" {
 		t.Fatalf("config = %+v", config)
 	}
 }
@@ -28,13 +28,13 @@ func TestHostSettingsDefaults(t *testing.T) {
 func TestOptionsApply(t *testing.T) {
 	t.Parallel()
 
-	config := buildSettings(func(host *Builder) {
-		host.HostPort("h:1")
-	}, func(host *Builder) {
-		host.Namespace("n")
-	}, func(host *Builder) {
-		host.TaskQueue("q")
-	})
+	config := New({
+		HostPort: "h:1",
+	}, {
+		Namespace: "n",
+	}, {
+		TaskQueue: "q",
+	}).config
 
 	if config.HostPort != "h:1" || config.Namespace != "n" || config.TaskQueue != "q" {
 		t.Fatalf("config = %+v", config)
@@ -46,8 +46,8 @@ func TestOptionsApply(t *testing.T) {
 func TestNewIsPure(t *testing.T) {
 	t.Parallel()
 
-	host := New(func(host *Builder) {
-		host.TaskQueue("q")
+	host := New({
+		TaskQueue: "q",
 	})
 
 	if host.Client() != nil || host.TaskQueue() != "q" {
@@ -102,8 +102,8 @@ func TestStopBeforeStartSucceeds(t *testing.T) {
 func TestStartFailsWithBadAddress(t *testing.T) {
 	t.Parallel()
 
-	host := New(func(host *Builder) {
-		host.HostPort("127.0.0.1:1")
+	host := New({
+		HostPort: "127.0.0.1:1",
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2_000_000_000)
@@ -125,26 +125,32 @@ func TestStartFailsWithBadAddress(t *testing.T) {
 func TestWorkerStopTimeoutDefault(t *testing.T) {
 	t.Parallel()
 
-	if got := buildSettings().WorkerStopTimeout; got != 10*time.Second {
+	if got := New().workerOptions().WorkerStopTimeout; got != 10*time.Second {
 		t.Fatalf("WorkerStopTimeout = %v; want 10s", got)
 	}
 
-	if got := buildSettings(func(host *Builder) {
-		host.WorkerStopTimeout(time.Second)
-	}).WorkerStopTimeout; got != time.Second {
+	if got := New({
+		WorkerStopTimeout: time.Second,
+	}).workerOptions().WorkerStopTimeout; got != time.Second {
 		t.Fatalf("WorkerStopTimeout = %v; want 1s", got)
+	}
+
+	if got := New({
+		WorkerStopTimeout: -time.Second,
+	}).workerOptions().WorkerStopTimeout; got != 0 {
+		t.Fatalf("WorkerStopTimeout = %v; want disabled 0", got)
 	}
 }
 
-// TestNoWorker verifies that worker creation is enabled by default and can be
+// TestDisableWorker verifies that worker creation is enabled by default and can be
 // explicitly disabled.
-func TestNoWorker(t *testing.T) {
+func TestDisableWorker(t *testing.T) {
 	t.Parallel()
 
-	if buildSettings().NoWorker || !buildSettings(func(host *Builder) {
-		host.NoWorker(true)
-	}).NoWorker {
-		t.Fatal("NoWorker did not disable the worker")
+	if New().WorkerDisabled() || !New({
+		DisableWorker: true,
+	}).WorkerDisabled() {
+		t.Fatal("DisableWorker did not disable the worker")
 	}
 }
 
@@ -163,24 +169,15 @@ func (connection *borrowedClient) Close() {
 	connection.closed = true
 }
 
-// TestNewFromBorrowsClientAndDoesNotForceWorker verifies once-only callbacks,
-// retained-draft isolation, and the no-registrations permission rule.
+// TestNewFromBorrowsClientAndDoesNotForceWorker verifies that a borrowed client
+// is neither closed nor given a worker when nothing was registered.
 func TestNewFromBorrowsClientAndDoesNotForceWorker(t *testing.T) {
 	t.Parallel()
 
 	connection := &borrowedClient{}
-	calls := 0
-	var retained *Builder
-	host := NewFrom(connection, func(host *Builder) {
-		calls++
-		retained = host
-
-		host.TaskQueue("borrowed")
-		host.NoWorker(true)
-		host.NoWorker(false)
+	host := NewFrom(connection, {
+		TaskQueue: "borrowed",
 	})
-
-	retained.TaskQueue("changed")
 
 	if err := host.Start(t.Context()); err != nil {
 		t.Fatal(err)
@@ -190,23 +187,23 @@ func TestNewFromBorrowsClientAndDoesNotForceWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if calls != 1 || host.Client() != connection || connection.closed {
-		t.Fatal("NewFrom replayed callbacks or took client ownership")
+	if host.Client() != connection || connection.closed {
+		t.Fatal("NewFrom took client ownership")
 	}
 
 	if host.worker != nil || host.TaskQueue() != "borrowed" {
-		t.Fatal("empty registrations forced a worker or publication shared its draft")
+		t.Fatal("empty registrations forced a worker")
 	}
 }
 
-// TestNewFromNoWorkerSkipsRegistration verifies that native registration hooks
+// TestNewFromDisableWorkerSkipsRegistration verifies that native registration hooks
 // stay runtime hooks and are never called when worker permission is disabled.
-func TestNewFromNoWorkerSkipsRegistration(t *testing.T) {
+func TestNewFromDisableWorkerSkipsRegistration(t *testing.T) {
 	t.Parallel()
 
-	host := NewFrom(&borrowedClient{}, func(host *Builder) {
-		host.NoWorker(true)
-		host.WorkerStopTimeout(3 * time.Second)
+	host := NewFrom(&borrowedClient{}, {
+		DisableWorker:     true,
+		WorkerStopTimeout: 3 * time.Second,
 	})
 
 	if err := host.Register(func(worker.Registry) {
@@ -237,12 +234,12 @@ func TestNativeOptionsPreservePrecedence(t *testing.T) {
 		WorkerStopTimeout: 7 * time.Second,
 	}
 
-	host := New(func(host *Builder) {
-		host.ClientOptions(clientOptions)
-		host.WorkerOptions(workerOptions)
-		host.HostPort("host:7233")
-		host.Namespace("host")
-		host.WorkerStopTimeout(time.Second)
+	host := New({
+		ClientOptions:     clientOptions,
+		WorkerOptions:     workerOptions,
+		HostPort:          "host:7233",
+		Namespace:         "host",
+		WorkerStopTimeout: time.Second,
 	})
 
 	clientOptions.Namespace = "changed"
@@ -265,19 +262,19 @@ func TestNativeClientLoggerWins(t *testing.T) {
 	nativeLogger := newLogAdapter(slog.Default())
 	hostLogger := slog.Default().With("owner", "host")
 
-	host := New(func(host *Builder) {
-		host.Logger(hostLogger)
-		host.ClientOptions(client.Options{
+	host := New({
+		Logger: hostLogger,
+		ClientOptions: {
 			Logger: nativeLogger,
-		})
+		},
 	})
 
 	if host.clientOptions().Logger != nativeLogger {
 		t.Fatal("host logger replaced the native client logger")
 	}
 
-	withoutNative := New(func(host *Builder) {
-		host.Logger(hostLogger)
+	withoutNative := New({
+		Logger: hostLogger,
 	})
 
 	if withoutNative.clientOptions().Logger != newLogAdapter(hostLogger) {
@@ -294,8 +291,8 @@ func TestNativeWorkerTimeoutNormalization(t *testing.T) {
 		t.Fatal("unexpected default worker stop timeout")
 	}
 
-	host := New(func(host *Builder) {
-		host.WorkerStopTimeout(-time.Second)
+	host := New({
+		WorkerStopTimeout: -time.Second,
 	})
 
 	if host.workerOptions().WorkerStopTimeout != 0 {
@@ -304,14 +301,14 @@ func TestNativeWorkerTimeoutNormalization(t *testing.T) {
 }
 
 // TestHostNormalizesEmptySettings verifies defaults follow completed callbacks
-// and NoWorker remains false without forcing worker creation.
+// and DisableWorker remains false without forcing worker creation.
 func TestHostNormalizesEmptySettings(t *testing.T) {
 	t.Parallel()
 
-	host := New(func(host *Builder) {
-		host.HostPort("")
-		host.Namespace("")
-		host.TaskQueue("")
+	host := New({
+		HostPort:  "",
+		Namespace: "",
+		TaskQueue: "",
 	})
 
 	if host.config.HostPort != client.DefaultHostPort || host.config.Namespace != client.DefaultNamespace {

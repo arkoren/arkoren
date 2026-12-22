@@ -4,38 +4,44 @@ import (
 	"cmp"
 	"fmt"
 	"strings"
+
+	"arkoren.dev/core/options"
 )
 
-// New creates a NATS driver with custom configuration. It applies sensible
-// defaults for unspecified fields and validates the connection options, but
-// performs no network IO: call [Driver.Start] to connect.
-// Callbacks run directly once in order on one draft; nil entries panic.
+// New creates a NATS driver from the merged [Options] layers. It applies the
+// documented defaults for unset fields and validates the connection settings,
+// but performs no network I/O: call [Driver.Start] to connect.
+// Owned URL and root-CA slices are copied; TLS configurations and loggers stay
+// shared. Invalid settings return an error wrapping [ErrInvalidConfig].
 //
 // Example:
 //
-//	driver, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-//		broker.Prefix("billing")
+//	driver, err := natsbroadcast.New({
+//		Prefix: "billing",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver.Connection()
-func New(configure ...BuilderFunc) (*Driver, error) {
-	config := configureDriver(configure...)
+func New(layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
-	if err := validateConfig(config); err != nil {
+	if err := validateConfig(settings); err != nil {
 		return nil, err
 	}
 
-	connectOptions, err := natsOptions(config)
+	connectOptions, err := natsOptions(settings)
 
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
 
 	return &Driver{
-		urls: strings.Join(natsURLs(config.URLs), ","), connectOptions: connectOptions,
-		owned: true, prefix: cmp.Or(config.Prefix, defaultPrefix),
-		queueGroup: config.QueueGroup, logger: eventLogger(config.Logger),
+		urls:           strings.Join(natsURLs(settings.URLs), ","),
+		connectOptions: connectOptions,
+		owned:          true,
+		prefix:         cmp.Or(settings.Prefix, defaultPrefix),
+		queueGroup:     settings.QueueGroup,
+		logger:         eventLogger(settings.Logger),
 	}, nil
 }

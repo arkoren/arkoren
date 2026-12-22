@@ -28,10 +28,10 @@ import (
 func worker(t *testing.T, queue string, registry *workflow.Registry) *temporalworkflow.Runner {
 	t.Helper()
 
-	host := temporal.New(func(host *temporal.Builder) {
-		host.HostPort(itest.HostPort(t))
-	}, func(host *temporal.Builder) {
-		host.TaskQueue(queue)
+	host := temporal.New({
+		HostPort: itest.HostPort(t),
+	}, {
+		TaskQueue: queue,
 	})
 
 	runner, err := temporalworkflow.NewRunner(host, registry)
@@ -55,12 +55,12 @@ func worker(t *testing.T, queue string, registry *workflow.Registry) *temporalwo
 func clientOnly(t *testing.T, queue string) workflow.Driver {
 	t.Helper()
 
-	host := temporal.New(func(host *temporal.Builder) {
-		host.HostPort(itest.HostPort(t))
-	}, func(host *temporal.Builder) {
-		host.TaskQueue(queue)
-	}, func(host *temporal.Builder) {
-		host.NoWorker(true)
+	host := temporal.New({
+		HostPort: itest.HostPort(t),
+	}, {
+		TaskQueue: queue,
+	}, {
+		DisableWorker: true,
 	})
 
 	if err := host.Start(t.Context()); err != nil {
@@ -91,7 +91,9 @@ func runID(prefix string) string {
 func TestIntegration(t *testing.T) {
 	workflowtest.Run(t, func(t *testing.T) workflow.Driver {
 		return worker(t, "conformance", workflowtest.Registry(t)).Driver()
-	}, workflowtest.WithoutImmediateStepRetries())
+	}, {
+		DisableImmediateStepRetries: true,
+	})
 }
 
 // TestIntegrationUncappedRetryPolicy verifies the server accepts the requested
@@ -105,14 +107,18 @@ func TestIntegrationUncappedRetryPolicy(t *testing.T) {
 		}
 
 		return "ok", nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(2)
-		step.Backoff(time.Millisecond, 2, 0)
+	}, {
+		Attempts: 2,
+		Backoff: {
+			Initial: time.Millisecond,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 	definition := workflow.New("uncapped", func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -145,13 +151,13 @@ func TestIntegrationUncappedRetryPolicy(t *testing.T) {
 func TestIntegrationUnlimitedStepUsesWorkflowBound(t *testing.T) {
 	step := workflow.NewStep("unlimited-step", func(_ context.Context, in string) (string, error) {
 		return in, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Timeout(0)
+	}, {
+		Timeout: -1,
 	})
 	definition := workflow.New("unlimited", func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(2 * time.Hour)
+	}, {
+		MaxDuration: 2 * time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -174,11 +180,11 @@ func TestIntegrationUnlimitedStepUsesWorkflowBound(t *testing.T) {
 	}
 }
 
-// TestIntegrationRunnerRejectsNoWorkerHost verifies that the real client-only
+// TestIntegrationRunnerRejectsDisabledWorkerHost verifies that the real client-only
 // host cannot be used to construct a worker runner.
-func TestIntegrationRunnerRejectsNoWorkerHost(t *testing.T) {
-	host := temporal.New(func(host *temporal.Builder) {
-		host.NoWorker(true)
+func TestIntegrationRunnerRejectsDisabledWorkerHost(t *testing.T) {
+	host := temporal.New({
+		DisableWorker: true,
 	})
 
 	registry, err := workflow.Handlers()
@@ -195,10 +201,10 @@ func TestIntegrationRunnerRejectsNoWorkerHost(t *testing.T) {
 // TestIntegrationStopWithExpiredContext verifies that worker resources are
 // still released when Stop receives an already canceled context.
 func TestIntegrationStopWithExpiredContext(t *testing.T) {
-	host := temporal.New(func(host *temporal.Builder) {
-		host.HostPort(itest.HostPort(t))
-	}, func(host *temporal.Builder) {
-		host.TaskQueue("stop")
+	host := temporal.New({
+		HostPort: itest.HostPort(t),
+	}, {
+		TaskQueue: "stop",
 	})
 
 	registry, err := workflow.Handlers()
@@ -230,8 +236,8 @@ func TestIntegrationStopWithExpiredContext(t *testing.T) {
 func TestIntegrationClientOnly(t *testing.T) {
 	echo := workflow.New("echo", func(c *workflow.Context, in string) (string, error) {
 		return in + "|" + c.Name(), nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.Handlers(echo)
@@ -272,8 +278,8 @@ func TestIntegrationClientOnly(t *testing.T) {
 func TestIntegrationSpawnAndMaxDuration(t *testing.T) {
 	leaf := workflow.New("leaf", func(_ *workflow.Context, in string) (string, error) {
 		return in + "!", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 	root := workflow.New("root", func(c *workflow.Context, in string) (string, error) {
 		run, err := c.Spawn(leaf, c.ID()+"-leaf", in)
@@ -283,14 +289,14 @@ func TestIntegrationSpawnAndMaxDuration(t *testing.T) {
 		}
 
 		return run, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	slow := workflow.New("slow", func(c *workflow.Context, _ string) (string, error) {
 		return "", c.Sleep(time.Hour)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Second)
+	}, {
+		MaxDuration: time.Second,
 	})
 
 	registry, err := workflow.Handlers(leaf, root, slow)
@@ -396,14 +402,18 @@ func TestIntegrationServerVersionAndRetryMaximum(t *testing.T) {
 	initial := time.Millisecond
 	step := workflow.NewStep("native-bound-step", func(_ context.Context, in string) (string, error) {
 		return in, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(2)
-		step.Backoff(initial, 2, 0)
+	}, {
+		Attempts: 2,
+		Backoff: {
+			Initial: initial,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 	definition := workflow.New("native-bound", func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -411,9 +421,9 @@ func TestIntegrationServerVersionAndRetryMaximum(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	host := temporal.New(func(host *temporal.Builder) {
-		host.HostPort(endpoint)
-		host.TaskQueue(runID("native-bound"))
+	host := temporal.New({
+		HostPort:  endpoint,
+		TaskQueue: runID("native-bound"),
 	})
 
 	runner, err := temporalworkflow.NewRunner(host, registry)
@@ -505,17 +515,17 @@ func newOwnershipEngine(t *testing.T) *ownershipEngine {
 		value, err := ctx.Wait(workflow.NewSignal[string]("release"))
 
 		return input + value, err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 	join := func(ctx *workflow.Context, id string) (string, error) {
 		return ctx.Child(engine.child, id, "ignored")
 	}
-	engine.parent = workflow.New("ownership-parent", join, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	engine.parent = workflow.New("ownership-parent", join, {
+		MaxDuration: time.Minute,
 	})
-	engine.timedParent = workflow.New("ownership-timed-parent", join, func(definition *workflow.Builder) {
-		definition.MaxDuration(4 * time.Second)
+	engine.timedParent = workflow.New("ownership-timed-parent", join, {
+		MaxDuration: 4 * time.Second,
 	})
 	registry, err := workflow.Handlers(entry, engine.child, engine.parent, engine.timedParent)
 
@@ -523,9 +533,9 @@ func newOwnershipEngine(t *testing.T) *ownershipEngine {
 		t.Fatal(err)
 	}
 
-	host := temporal.New(func(host *temporal.Builder) {
-		host.HostPort(endpoint)
-		host.TaskQueue(runID("native-ownership"))
+	host := temporal.New({
+		HostPort:  endpoint,
+		TaskQueue: runID("native-ownership"),
 	})
 
 	runner, err := temporalworkflow.NewRunner(host, registry)

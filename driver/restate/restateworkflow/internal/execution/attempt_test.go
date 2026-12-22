@@ -27,7 +27,7 @@ func TestAttemptSuccess(t *testing.T) {
 
 	out, err := attempt(t.Context(), stepHandler(func(context.Context, []byte) ([]byte, error) {
 		return []byte("ok"), nil
-	}), nil, workflow.StepOptions{})
+	}), nil, workflow.StepSpec{})
 
 	if err != nil || string(out) != "ok" {
 		t.Fatalf("attempt = %q, %v", out, err)
@@ -41,7 +41,7 @@ func TestAttemptRetryable(t *testing.T) {
 
 	_, err := attempt(t.Context(), stepHandler(func(context.Context, []byte) ([]byte, error) {
 		return nil, errors.New("flaky")
-	}), nil, workflow.StepOptions{})
+	}), nil, workflow.StepSpec{})
 
 	if err == nil || restatesdk.IsTerminalError(err) || !strings.Contains(err.Error(), "flaky") {
 		t.Fatalf("attempt error = %v", err)
@@ -55,7 +55,7 @@ func TestAttemptTerminal(t *testing.T) {
 
 	_, err := attempt(t.Context(), stepHandler(func(context.Context, []byte) ([]byte, error) {
 		return nil, workflow.Permanent(errors.New("stop"))
-	}), nil, workflow.StepOptions{})
+	}), nil, workflow.StepSpec{})
 
 	if !restatesdk.IsTerminalError(err) {
 		t.Fatalf("attempt error = %v; want terminal", err)
@@ -71,7 +71,7 @@ func TestAttemptTimeout(t *testing.T) {
 		<-ctx.Done()
 
 		return nil, ctx.Err()
-	}), nil, workflow.StepOptions{
+	}), nil, workflow.StepSpec{
 		Timeout: 10 * time.Millisecond,
 	})
 
@@ -90,7 +90,7 @@ func TestAttemptCallerCanceled(t *testing.T) {
 
 	_, err := attempt(ctx, stepHandler(func(ctx context.Context, _ []byte) ([]byte, error) {
 		return nil, context.Cause(ctx)
-	}), nil, workflow.StepOptions{
+	}), nil, workflow.StepSpec{
 		Timeout: time.Hour,
 	})
 

@@ -157,7 +157,7 @@ func (peer *protocolBroker) send(t *testing.T, packet *packets.ControlPacket) {
 // newOwnedProtocolDriver uses one ephemeral loopback endpoint to observe New's
 // actual CONNECT packet. Only this test owns the listener, stream, and manager;
 // no Compose service or shared broker is contacted or started.
-func newOwnedProtocolDriver(t *testing.T, peer *protocolBroker, configure ...mqttbroadcast.BuilderFunc) *mqttbroadcast.Driver {
+func newOwnedProtocolDriver(t *testing.T, peer *protocolBroker, layers ...mqttbroadcast.Options) *mqttbroadcast.Driver {
 	t.Helper()
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -180,7 +180,7 @@ func newOwnedProtocolDriver(t *testing.T, peer *protocolBroker, configure ...mqt
 		peer.read(conn)
 	})
 
-	driver, err := mqttbroadcast.New([]string{"mqtt://" + listener.Addr().String()}, configure...)
+	driver, err := mqttbroadcast.New([]string{"mqtt://" + listener.Addr().String()}, layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -207,10 +207,10 @@ func newOwnedProtocolDriver(t *testing.T, peer *protocolBroker, configure ...mqt
 
 // newProtocolDriver wires only public native callbacks, matching caller-owned
 // Paho setup. The native manager's lifecycle belongs to this test, not the driver.
-func newProtocolDriver(t *testing.T, peer *protocolBroker, configure ...mqttbroadcast.BuilderFunc) *mqttbroadcast.Driver {
+func newProtocolDriver(t *testing.T, peer *protocolBroker, layers ...mqttbroadcast.Options) *mqttbroadcast.Driver {
 	t.Helper()
 
-	driver := mqttbroadcast.NewFrom(nil, configure...)
+	driver := mqttbroadcast.NewFrom(nil, layers...)
 	manager := newProtocolManager(t, peer, autopaho.ClientConfig{
 		ClientConfig: paho.ClientConfig{
 			OnPublishReceived: []func(paho.PublishReceived) (bool, error){driver.HandlePublish},
@@ -226,7 +226,12 @@ func newProtocolDriver(t *testing.T, peer *protocolBroker, configure ...mqttbroa
 func newProtocolManager(t *testing.T, peer *protocolBroker, config autopaho.ClientConfig) *autopaho.ConnectionManager {
 	t.Helper()
 
-	config.ServerUrls = []*url.URL{{Scheme: "mqtt", Host: "isolated.invalid:1883"}}
+	config.ServerUrls = []*url.URL{
+		{
+			Scheme: "mqtt",
+			Host:   "isolated.invalid:1883",
+		},
+	}
 	config.AttemptConnection = peer.connect
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -325,11 +330,11 @@ func Example() {
 	// Output:
 }
 
-// ExampleBuilder_KeepAlive uses a duration at the public construction boundary.
+// ExampleOptions uses a duration at the public construction boundary.
 // Construction validates policy but performs no native lifecycle I/O.
-func ExampleBuilder_KeepAlive() {
-	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, func(broker *mqttbroadcast.Builder) {
-		broker.KeepAlive(45 * time.Second)
+func ExampleOptions() {
+	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+		KeepAlive: 45 * time.Second,
 	})
 
 	if err != nil {
@@ -348,7 +353,12 @@ func ExampleNewFrom() {
 	run := func(ctx context.Context) error {
 		driver := mqttbroadcast.NewFrom(nil)
 		config := autopaho.ClientConfig{
-			ServerUrls:     []*url.URL{{Scheme: "mqtt", Host: "localhost:1883"}},
+			ServerUrls: []*url.URL{
+				{
+					Scheme: "mqtt",
+					Host:   "localhost:1883",
+				},
+			},
 			OnConnectionUp: driver.HandleConnectionUp,
 			ClientConfig: paho.ClientConfig{
 				OnPublishReceived: []func(paho.PublishReceived) (bool, error){driver.HandlePublish},

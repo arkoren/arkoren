@@ -34,7 +34,11 @@ func TestOwnershipDiagnosticsCaptureBeforeCleanup(t *testing.T) {
 				t.Fatal("diagnostic query has no deadline")
 			}
 
-			return []map[string]any{{"id": "inv_fixture"}}, nil
+			return []map[string]any{
+				{
+					"id": "inv_fixture",
+				},
+			}, nil
 		})
 		t.Error("forced diagnostic failure")
 		return
@@ -125,10 +129,14 @@ func TestOwnershipDiagnosticsEntryPreservesWorkAndPolicy(t *testing.T) {
 		calls.Add(1)
 
 		return id, nil
-	}, func(entry *workflow.StepBuilder) {
-		entry.Retry(3)
-		entry.Backoff(time.Second, 2, 4*time.Second)
-		entry.Timeout(5 * time.Second)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: time.Second,
+			Factor:  2,
+			Max:     4 * time.Second,
+		},
+		Timeout: 5 * time.Second,
 	})
 	registry, err := workflow.Handlers(step)
 
@@ -143,8 +151,8 @@ func TestOwnershipDiagnosticsEntryPreservesWorkAndPolicy(t *testing.T) {
 	}
 	handler, _ := wrapped.Step(step.Name())
 
-	if handler.Options != original.Options {
-		t.Fatalf("policy changed: %+v != %+v", handler.Options, original.Options)
+	if handler.Spec != original.Spec {
+		t.Fatalf("policy changed: %+v != %+v", handler.Spec, original.Spec)
 	}
 
 	for range 2 {

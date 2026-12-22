@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/workflow"
 	"arkoren.dev/driver/restate"
 	"arkoren.dev/driver/restate/restateworkflow/internal/protocol"
@@ -41,31 +42,30 @@ var _ workflow.Driver = (*Driver)(nil)
 
 // NewDriver returns a Driver that talks to the Restate server of host. It
 // binds nothing and performs no I/O, so a host used only by drivers can be
-// client-only; see [restate.Builder.ClientOnly].
-// Callbacks run once in order on one fresh [DriverBuilder]; nil entries panic.
-// Published settings are independent of a retained draft.
+// client-only; see [restate.Options.ClientOnly].
+// The merged [DriverOptions] layers supply the settings.
 //
 // Example:
 //
-//	driver, err := NewDriver(restate.New(), func(driver *DriverBuilder) {
-//		driver.Prefix("orders")
+//	driver, err := NewDriver(restate.New(), {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
 //	}
 //	_ = driver
-func NewDriver(host *restate.Host, configure ...DriverBuilderFunc) (*Driver, error) {
+func NewDriver(host *restate.Host, layers ...DriverOptions) (*Driver, error) {
 	if host == nil {
 		return nil, errors.New("new restate workflow driver: nil host")
 	}
 
 	return newDriver(hostGateway{
 		host: host,
-	}, driverSettings(configure...)), nil
+	}, settings(options.Merge(layers))), nil
 }
 
-// newDriver builds a Driver on gateway from completed construction settings.
-// It normalizes defaults without invoking application callbacks again.
+// newDriver builds a Driver on gateway from merged construction settings.
+// It normalizes defaults for fields left zero.
 func newDriver(gateway gateway, config settings) *Driver {
 	config.Prefix = cmp.Or(config.Prefix, "arkoren")
 	config.Logger = cmp.Or(config.Logger, slog.Default())
@@ -88,10 +88,10 @@ func newDriver(gateway gateway, config settings) *Driver {
 //
 // Example:
 //
-//	if err := driver.Start(ctx, "onboard", "user/42", input, workflow.StartOptions{}); err != nil {
+//	if err := driver.Start(ctx, "onboard", "user/42", input, workflow.StartSpec{}); err != nil {
 //		return err
 //	}
-func (driver *Driver) Start(ctx context.Context, name, id string, in []byte, options workflow.StartOptions) error {
+func (driver *Driver) Start(ctx context.Context, name, id string, in []byte, options workflow.StartSpec) error {
 	request := startRequest{
 		delay:   options.Delay,
 		headers: traceHeaders(options.Trace),

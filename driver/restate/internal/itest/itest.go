@@ -57,26 +57,26 @@ func Serve(t *testing.T, port string, register func(*restate.Host)) (served, cli
 	ingress, admin := env("ARKOREN_RESTATE_INGRESS_URL", defaultIngress), env("ARKOREN_RESTATE_ADMIN_URL", defaultAdmin)
 
 	served = restate.New(
-		func(host *restate.Builder) {
-			host.Addr("0.0.0.0:" + port)
+		{
+			Addr: "0.0.0.0:" + port,
 		},
-		func(host *restate.Builder) {
-			host.AdvertisedURL("http://host.docker.internal:" + port)
+		{
+			AdvertisedURL: "http://host.docker.internal:" + port,
 		},
-		func(host *restate.Builder) {
-			host.IngressURL(ingress)
+		{
+			IngressURL: ingress,
 		},
-		func(host *restate.Builder) {
-			host.AdminURL(admin)
+		{
+			AdminURL: admin,
 		},
-		func(host *restate.Builder) {
-			host.AllowInsecure(true)
+		{
+			AllowInsecure: true,
 		},
-		func(host *restate.Builder) {
-			host.Register(true)
+		{
+			Register: true,
 		},
-		func(host *restate.Builder) {
-			host.RegisterForce(true)
+		{
+			RegisterForce: true,
 		},
 	)
 
@@ -108,12 +108,12 @@ func Serve(t *testing.T, port string, register func(*restate.Host)) (served, cli
 		}
 	})
 
-	client = restate.New(func(host *restate.Builder) {
-		host.IngressURL(ingress)
-	}, func(host *restate.Builder) {
-		host.AdminURL(admin)
-	}, func(host *restate.Builder) {
-		host.ClientOnly(true)
+	client = restate.New({
+		IngressURL: ingress,
+	}, {
+		AdminURL: admin,
+	}, {
+		ClientOnly: true,
 	})
 
 	return served, client

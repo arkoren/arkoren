@@ -16,7 +16,7 @@ import (
 func TestConsumeDeliveriesBindsEnvelopeToRoutingKey(t *testing.T) {
 	t.Parallel()
 
-	driver := newDriver(nil, defaultConfig())
+	driver := newDriver(nil, Options{})
 	deliveries := make(chan amqp091.Delivery, 8)
 
 	for _, delivery := range []amqp091.Delivery{

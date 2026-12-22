@@ -2,78 +2,57 @@ package restateschedule
 
 import (
 	"testing"
+	"time"
 
 	host "arkoren.dev/driver/restate"
 )
 
-// TestSchedulerConstructionCallbacks verifies ordered, once-only edits and
-// publication isolation from retained construction drafts.
-func TestSchedulerConstructionCallbacks(t *testing.T) {
+// TestSchedulerLaterLayerReplacesEarlier verifies later literals win field by
+// field and an unset field keeps the earlier value.
+func TestSchedulerLaterLayerReplacesEarlier(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	var retained *Builder
-	component, err := New(host.New(), func(scheduler *Builder) {
-		calls++
-		retained = scheduler
-
-		if scheduler.Prefix("first") != scheduler {
-			t.Fatal("setting returned a different draft")
-		}
-	}, func(scheduler *Builder) {
-		if calls != 1 || scheduler != retained {
-			t.Fatal("callbacks did not share one ordered draft")
-		}
-
-		calls++
-		scheduler.Prefix("application")
+	component, err := New(host.New(), {
+		Prefix:     "first",
+		MaxRunTime: time.Minute,
+	}, {
+		Prefix: "application",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Prefix("changed")
-
-	if calls != 2 || component.config.Prefix != "application" {
-		t.Fatalf("published settings changed or callback replayed: calls=%d settings=%+v", calls, component.config)
+	if component.config.Prefix != "application" || component.config.MaxRunTime != time.Minute {
+		t.Fatalf("merged settings = %+v", component.config)
 	}
 }
 
-// TestSchedulerEmptyConstructionCallbacks verifies that omitted policies and
-// expanded nil and empty policy slices all preserve the same defaults.
-func TestSchedulerEmptyConstructionCallbacks(t *testing.T) {
+// TestSchedulerDefaults verifies omitted settings select the documented prefix
+// and one-hour run bound, and that a negative bound keeps its server-default
+// meaning instead of the default.
+func TestSchedulerDefaults(t *testing.T) {
 	t.Parallel()
 
-	var absent []func(*Builder)
-	component, err := New(host.New(), absent...)
+	component, err := New(host.New())
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	empty := []func(*Builder){}
-	other, err := New(host.New(), empty...)
+	if component.config.Prefix != "arkoren" || component.config.MaxRunTime != time.Hour {
+		t.Fatalf("default settings = %+v", component.config)
+	}
+
+	negative, err := New(host.New(), {
+		MaxRunTime: -time.Second,
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if component.config.Prefix != other.config.Prefix {
-		t.Fatal("empty construction policies changed defaults")
+	if negative.config.MaxRunTime >= 0 {
+		t.Fatalf("negative MaxRunTime = %v, want it preserved", negative.config.MaxRunTime)
 	}
-}
-
-// TestSchedulerNilConstructionCallback verifies that supplied nil callbacks are
-// programmer errors, not silently ignored optional settings.
-func TestSchedulerNilConstructionCallback(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_, _ = New(host.New(), nil)
 }

@@ -13,8 +13,8 @@ import (
 // Start builds the endpoint and opens the listener. It does not serve; call
 // [Host.Serve] for that. A client-only host, or a host with no bound
 // definitions, opens no listener. A host that would listen returns
-// [ErrNoIdentityKeys] unless [Builder.IdentityKeys] is set or
-// [Builder.AllowInsecure] is true.
+// [ErrNoIdentityKeys] unless [Options.IdentityKeys] is set or
+// [Options.AllowInsecure] is true.
 // A successfully opened listener belongs to Stop even if Serve never runs.
 //
 // Example:
@@ -82,7 +82,7 @@ func (host *Host) Start(ctx context.Context) error {
 }
 
 // Serve serves the endpoint, registers the deployment when
-// [Builder.Register] is set, and blocks until ctx is done. It returns nil on
+// [Options.Register] is set, and blocks until ctx is done. It returns nil on
 // a clean shutdown. A host that opened no listener registers nothing and
 // only waits for ctx.
 // Stop remains the listener's cleanup owner on registration failure or return;

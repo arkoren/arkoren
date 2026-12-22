@@ -21,9 +21,9 @@ import (
 func TestStopBeforeServeReleasesListener(t *testing.T) {
 	t.Parallel()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
-		host.AllowInsecure(true)
+	host := restate.New({
+		Addr:          "127.0.0.1:0",
+		AllowInsecure: true,
 	})
 	bindPing(t, host)
 
@@ -64,9 +64,9 @@ func TestExpiredStopCancelsActiveRequest(t *testing.T) {
 
 	started := make(chan struct{})
 	released := make(chan struct{})
-	host := restate.New(func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
-		host.AllowInsecure(true)
+	host := restate.New({
+		Addr:          "127.0.0.1:0",
+		AllowInsecure: true,
 	})
 	service := restatesdk.NewService("Blocked").Handler("Run", restatesdk.NewServiceHandler(
 		func(ctx restatesdk.Context, _ restatesdk.Void) (restatesdk.Void, error) {

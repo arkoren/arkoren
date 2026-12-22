@@ -30,12 +30,12 @@ func (environment Environment) Definition(handler workflow.WorkflowHandler) rest
 		restatesdk.WithAbortTimeout(protocol.InvocationTimeout),
 	}
 
-	if handler.Options.Retention > 0 {
-		options = append(options, restatesdk.WithWorkflowRetention(handler.Options.Retention))
+	if handler.Spec.Retention > 0 {
+		options = append(options, restatesdk.WithWorkflowRetention(handler.Spec.Retention))
 	}
 
-	if handler.Options.Description != "" {
-		options = append(options, restatesdk.WithDocumentation(handler.Options.Description))
+	if handler.Spec.Description != "" {
+		options = append(options, restatesdk.WithDocumentation(handler.Spec.Description))
 	}
 
 	run := restatesdk.NewWorkflowHandler(func(ctx restatesdk.WorkflowContext, in protocol.Payload) (protocol.Payload, error) {

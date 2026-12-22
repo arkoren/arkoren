@@ -61,10 +61,8 @@ func TestIntegration(t *testing.T) {
 		return nil
 	}
 
-	entry := schedule.NewEntry(entryName, func(context.Context) error {
+	entry := schedule.NewEntry(entryName, schedule.UTC().Every(time.Second), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Every(time.Second))
 	})
 
 	go func() {
@@ -154,8 +152,8 @@ func TestIntegrationNullDeferredBeforeRun(t *testing.T) {
 	served, client := itest.Serve(t, "19084", func(host *restate.Host) {
 		var err error
 
-		driver, err = restateschedule.New(host, func(scheduler *restateschedule.Builder) {
-			scheduler.Prefix("null-regression")
+		driver, err = restateschedule.New(host, {
+			Prefix: "null-regression",
 		})
 
 		if err != nil {
@@ -214,8 +212,8 @@ func TestRunCancellationDuringPublicationIsClean(t *testing.T) {
 		writer.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(server.Close)
-	host := restate.New(func(host *restate.Builder) {
-		host.IngressURL(server.URL)
+	host := restate.New({
+		IngressURL: server.URL,
 	})
 	driver, err := restateschedule.New(host)
 
@@ -255,10 +253,10 @@ func TestDeferredNullPayloadReachesDispatch(t *testing.T) {
 		_, _ = writer.Write([]byte(`{"invocationId":"inv_test","status":"Accepted"}`))
 	}))
 	t.Cleanup(server.Close)
-	host := restate.New(func(host *restate.Builder) {
-		host.IngressURL(server.URL)
-		host.Addr("127.0.0.1:0")
-		host.AllowInsecure(true)
+	host := restate.New({
+		IngressURL:    server.URL,
+		Addr:          "127.0.0.1:0",
+		AllowInsecure: true,
 	})
 	driver, err := restateschedule.New(host)
 
@@ -330,11 +328,11 @@ func TestRunEscapesPrefixInIndexKey(t *testing.T) {
 		_, _ = writer.Write([]byte(`{"invocationId":"inv_test","status":"Accepted"}`))
 	}))
 	t.Cleanup(server.Close)
-	host := restate.New(func(host *restate.Builder) {
-		host.IngressURL(server.URL)
+	host := restate.New({
+		IngressURL: server.URL,
 	})
-	driver, err := restateschedule.New(host, func(scheduler *restateschedule.Builder) {
-		scheduler.Prefix("org/a")
+	driver, err := restateschedule.New(host, {
+		Prefix: "org/a",
 	})
 
 	if err != nil {
@@ -355,9 +353,9 @@ func TestRunEscapesPrefixInIndexKey(t *testing.T) {
 func TestRemovedScheduleCannotReviveOldTick(t *testing.T) {
 	t.Parallel()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
-		host.AllowInsecure(true)
+	host := restate.New({
+		Addr:          "127.0.0.1:0",
+		AllowInsecure: true,
 	})
 
 	if _, err := restateschedule.New(host); err != nil {
@@ -438,10 +436,10 @@ func TestRecurringPayloadStaysNilForLegacyMessages(t *testing.T) {
 		_, _ = writer.Write([]byte(`{"invocationId":"inv_test","status":"Accepted"}`))
 	}))
 	t.Cleanup(server.Close)
-	host := restate.New(func(host *restate.Builder) {
-		host.IngressURL(server.URL)
-		host.Addr("127.0.0.1:0")
-		host.AllowInsecure(true)
+	host := restate.New({
+		IngressURL:    server.URL,
+		Addr:          "127.0.0.1:0",
+		AllowInsecure: true,
 	})
 	driver, err := restateschedule.New(host)
 
@@ -450,10 +448,8 @@ func TestRecurringPayloadStaysNilForLegacyMessages(t *testing.T) {
 	}
 
 	protocoltest.Start(t, host)
-	entry := schedule.NewEntry("hourly", func(context.Context) error {
+	entry := schedule.NewEntry("hourly", schedule.UTC().Every(time.Hour), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Every(time.Hour))
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())

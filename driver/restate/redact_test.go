@@ -9,11 +9,11 @@ import (
 	"arkoren.dev/driver/restate"
 )
 
-// TestConfigDoesNotPrintSecrets verifies fmt and slog never show secret fields.
-func TestConfigDoesNotPrintSecrets(t *testing.T) {
+// TestOptionsDoesNotPrintSecrets verifies fmt and slog never show secret fields.
+func TestOptionsDoesNotPrintSecrets(t *testing.T) {
 	t.Parallel()
 
-	config := restate.Config{
+	config := restate.Options{
 		AuthKey:      "secret-authkey-value",
 		AdminAuthKey: "secret-adminauthkey-value",
 	}
@@ -35,11 +35,11 @@ func TestConfigDoesNotPrintSecrets(t *testing.T) {
 	}
 }
 
-// TestConfigPrintsEmptySecretsEmpty verifies unset secrets are not redacted.
-func TestConfigPrintsEmptySecretsEmpty(t *testing.T) {
+// TestOptionsPrintsEmptySecretsEmpty verifies unset secrets are not redacted.
+func TestOptionsPrintsEmptySecretsEmpty(t *testing.T) {
 	t.Parallel()
 
-	if strings.Contains(fmt.Sprintf("%+v", restate.Config{}), "[REDACTED]") {
+	if strings.Contains(fmt.Sprintf("%+v", restate.Options{}), "[REDACTED]") {
 		t.Fatal("empty secret was redacted")
 	}
 }

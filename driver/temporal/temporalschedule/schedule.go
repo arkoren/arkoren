@@ -19,6 +19,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/schedule"
 	"arkoren.dev/driver/temporal"
 )
@@ -45,7 +46,7 @@ type input struct {
 	// Payload is the task payload; entries have none.
 	Payload []byte
 
-	// Timeout bounds the run. Zero uses settings.MaxRunTime.
+	// Timeout bounds the run. Zero uses Options.MaxRunTime.
 	Timeout time.Duration
 }
 
@@ -62,7 +63,7 @@ type input struct {
 //	_ = schedule.New(driver)
 type Driver struct {
 	// config is the normalized configuration.
-	config settings
+	config Options
 
 	// host supplies the client and the task queue.
 	host *temporal.Host
@@ -87,25 +88,24 @@ type Driver struct {
 
 // New returns a Driver and registers its workflow and activity with host. It
 // performs no I/O. Call it before [temporal.Host.Start].
-// Callbacks run once in order on one fresh [Builder]; nil entries panic.
-// Published settings are independent of a retained draft; a nil host is an error.
+// The merged [Options] layers supply the settings; a nil host is an error.
 //
 // Example:
 //
-//	driver, err := New(temporal.New(), func(scheduler *Builder) {
-//		scheduler.Prefix("orders")
+//	driver, err := New(temporal.New(), {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
 //	}
 //	_ = driver
-func New(host *temporal.Host, configure ...BuilderFunc) (*Driver, error) {
+func New(host *temporal.Host, layers ...Options) (*Driver, error) {
 	if host == nil {
 		return nil, errors.New("new temporal schedule driver: nil host")
 	}
 
 	driver := &Driver{
-		config: normalize(buildSettings(configure...)),
+		config: normalize(options.Merge(layers)),
 		host:   host,
 		ready:  make(chan struct{}),
 	}
@@ -118,16 +118,15 @@ func New(host *temporal.Host, configure ...BuilderFunc) (*Driver, error) {
 }
 
 // normalize replaces zero values with defaults.
-func normalize(config settings) settings {
-	defaults := buildSettings()
-	config.Prefix = cmp.Or(config.Prefix, defaults.Prefix)
+func normalize(config Options) Options {
+	config.Prefix = cmp.Or(config.Prefix, defaultPrefix)
 
 	if config.MaxRunTime <= 0 {
-		config.MaxRunTime = defaults.MaxRunTime
+		config.MaxRunTime = defaultMaxRunTime
 	}
 
 	if config.CatchupWindow <= 0 {
-		config.CatchupWindow = defaults.CatchupWindow
+		config.CatchupWindow = defaultCatchupWindow
 	}
 
 	if config.Logger == nil {

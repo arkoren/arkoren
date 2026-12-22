@@ -217,9 +217,9 @@ func Replay(t *testing.T, host *restate.Host, invocation Invocation, frames []Fr
 // Configure a loopback Addr, AllowInsecure, and no Register to keep the endpoint
 // local. This helper does not provision an external Restate server.
 //
-//	host := restate.New(func(host *restate.Builder) {
-//		host.Addr("127.0.0.1:0")
-//		host.AllowInsecure(true)
+//	host := restate.New({
+//		Addr:          "127.0.0.1:0",
+//		AllowInsecure: true,
 //	})
 //	protocoltest.Start(t, host)
 func Start(t *testing.T, host *restate.Host) {

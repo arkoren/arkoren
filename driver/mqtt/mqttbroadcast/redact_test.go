@@ -9,11 +9,11 @@ import (
 	"arkoren.dev/driver/mqtt/mqttbroadcast"
 )
 
-// TestConfigDoesNotPrintSecrets verifies fmt and slog never show secret fields.
-func TestConfigDoesNotPrintSecrets(t *testing.T) {
+// TestOptionsDoesNotPrintSecrets verifies fmt and slog never show secret fields.
+func TestOptionsDoesNotPrintSecrets(t *testing.T) {
 	t.Parallel()
 
-	config := mqttbroadcast.Config{
+	config := mqttbroadcast.Options{
 		Password: "secret-password-value",
 	}
 	var logs strings.Builder
@@ -33,11 +33,11 @@ func TestConfigDoesNotPrintSecrets(t *testing.T) {
 	}
 }
 
-// TestConfigPrintsEmptySecretsEmpty verifies unset secrets are not redacted.
-func TestConfigPrintsEmptySecretsEmpty(t *testing.T) {
+// TestOptionsPrintsEmptySecretsEmpty verifies unset secrets are not redacted.
+func TestOptionsPrintsEmptySecretsEmpty(t *testing.T) {
 	t.Parallel()
 
-	if strings.Contains(fmt.Sprintf("%+v", mqttbroadcast.Config{}), "[REDACTED]") {
+	if strings.Contains(fmt.Sprintf("%+v", mqttbroadcast.Options{}), "[REDACTED]") {
 		t.Fatal("empty secret was redacted")
 	}
 }

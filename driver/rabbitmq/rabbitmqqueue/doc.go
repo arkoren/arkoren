@@ -4,9 +4,9 @@
 // It is intentionally distinct from arkoren.dev/driver/rabbitmq/rabbitmqbroadcast:
 // jobs use durable, competing consumers with manual acknowledgement, rather
 // than ephemeral event fan-out queues.
-// Construction callbacks run once in order on a fresh Builder before validation;
-// nil entries panic and expanded nil slices make no edits. Queue maps are copied
-// on input and publication, so retained drafts cannot change routing.
+// Construction takes optional [Options] literals; a later literal replaces each
+// field it sets. Queue maps are copied on input, so a retained map cannot change
+// routing.
 // Queue names and routing keys must each be unique. The optional failure archive
 // must not also be a work queue. Broker names and deployed wire envelopes are
 // used unchanged; changing this topology is an application-owned migration.

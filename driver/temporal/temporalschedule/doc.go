@@ -3,12 +3,11 @@
 // start after a delay, so both survive restarts and coordinate timing across
 // processes. This does not guarantee exactly-once application side effects.
 //
-// Construction callbacks edit one fresh [Builder], once in order; nil entries
-// panic, while expanded nil or empty slices omit edits. Published settings detach
-// from retained drafts; the host and logger remain shared dependencies.
+// [New] takes optional [Options] literals; a later literal replaces each field
+// it sets. The host and logger remain shared dependencies.
 //
-//	driver, err := temporalschedule.New(temporal.New(), func(scheduler *temporalschedule.Builder) {
-//		scheduler.Prefix("orders")
+//	driver, err := temporalschedule.New(temporal.New(), {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)

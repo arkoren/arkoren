@@ -42,7 +42,7 @@ func (host *Host) Register(fn func(worker.Registry)) error {
 // none is needed. The instance is returned even on SDK failure so Start can
 // release partially started native resources before closing its client.
 func (host *Host) startWorker(conn client.Client) (worker.Worker, error) {
-	if len(host.registrations) == 0 || host.config.NoWorker {
+	if len(host.registrations) == 0 || host.config.DisableWorker {
 		return nil, nil
 	}
 

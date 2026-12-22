@@ -37,12 +37,20 @@ func TestConformance(t *testing.T) {
 		driver, err := natsqueue.New(
 			"conformance_"+name,
 			map[string]natsqueue.Queue{
-				"conformance":       {Subject: "conformance." + name + ".main", Durable: "main_" + name},
-				"conformance-other": {Subject: "conformance." + name + ".other", Durable: "other_" + name},
+				"conformance": {
+					Subject: "conformance." + name + ".main",
+					Durable: "main_" + name,
+				},
+				"conformance-other": {
+					Subject: "conformance." + name + ".other",
+					Durable: "other_" + name,
+				},
 			},
-			func(consumer *natsqueue.Builder) {
-				consumer.URLs(natsTestURL)
-				consumer.Provision(true)
+			{
+				URLs: {
+					natsTestURL,
+				},
+				Provision: true,
 			},
 		)
 
@@ -163,10 +171,13 @@ func integrationDriver(t *testing.T, ackWait time.Duration) *natsqueue.Driver {
 	}
 
 	driver, err := natsqueue.NewFrom(conn, stream, map[string]natsqueue.Queue{
-		"work": {Subject: "jobs." + stream, Durable: "work"},
-	}, func(consumer *natsqueue.Builder) {
-		consumer.Provision(true)
-		consumer.AckWait(ackWait)
+		"work": {
+			Subject: "jobs." + stream,
+			Durable: "work",
+		},
+	}, {
+		Provision: true,
+		AckWait:   ackWait,
 	})
 
 	if err != nil {

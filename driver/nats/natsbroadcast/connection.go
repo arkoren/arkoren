@@ -7,9 +7,9 @@ import (
 )
 
 // natsOptions builds connection options without changing native precedence.
-func natsOptions(config Config) ([]nats.Option, error) {
+func natsOptions(config Options) ([]nats.Option, error) {
 	return policy.Options(policy.Config{
-		Name: config.Name, NoReconnect: config.NoReconnect,
+		Name: config.Name, NoReconnect: config.DisableReconnect,
 		MaxReconnects: config.MaxReconnects, ReconnectWait: config.ReconnectWait,
 		Timeout: config.Timeout, Username: config.Username, Password: config.Password,
 		Token: config.Token, NKeySeed: config.NKeySeed, CredentialsFile: config.CredentialsFile,

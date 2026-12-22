@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/broadcast"
 	"arkoren.dev/driver/rabbitmq/internal/amqpconn"
 
@@ -76,7 +77,7 @@ type Driver struct {
 	abort func() error
 
 	// config holds the settings used by Start to connect.
-	config settings
+	config Options
 
 	// mu protects conn, pubCh, and concurrent use of the publish channel.
 	mu sync.Mutex
@@ -112,32 +113,14 @@ func (driver *Driver) Connection() *amqp091.Connection {
 	return driver.conn
 }
 
-// settings configures the optional settings of a new Driver. The AMQP
-// connection URL is not a field: it is the required first argument of [New].
-type settings struct {
-	// Exchange is the name of the topic exchange to use for events.
-	// If empty, DefaultAMQPExchange is used.
-	Exchange string
-
-	// Logger records handler errors and recovered panics. Nil uses slog.Default().
-	Logger *slog.Logger
-}
-
 // DefaultAMQPExchange is the default name for the topic exchange
 // used by Driver when no custom exchange is specified.
 const DefaultAMQPExchange = "arkoren:events"
 
-// defaultConfig returns the default AMQP broker configuration.
-func defaultConfig() settings {
-	return settings{
-		Exchange: DefaultAMQPExchange,
-	}
-}
-
 // New returns a Driver that owns its future connection. url is the AMQP
 // connection string in the format amqp://username:password@host:port/vhost.
 // It has no safe default, so it is a required positional argument rather than
-// a [settings] field.
+// an [Options] field.
 //
 // WARNING: url typically contains credentials and is kept as a plain string
 // for the lifetime of the driver. Use TLS (amqps://) to protect them in
@@ -152,15 +135,15 @@ func defaultConfig() settings {
 //
 // Example:
 //
-//	driver, err := rabbitmqbroadcast.New("amqp://guest:guest@localhost:5672/", func(broker *rabbitmqbroadcast.Builder) {
-//		broker.Exchange("myapp:events")
+//	driver, err := rabbitmqbroadcast.New("amqp://guest:guest@localhost:5672/", {
+//		Exchange: "myapp:events",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver.Connection()
-func New(url string, configure ...BuilderFunc) (*Driver, error) {
-	config := configureDriver(configure...)
+func New(url string, layers ...Options) (*Driver, error) {
+	config := options.Merge(layers)
 
 	if strings.TrimSpace(url) == "" {
 		return nil, fmt.Errorf("%w: URL is required", ErrInvalidConfig)
@@ -178,30 +161,28 @@ func New(url string, configure ...BuilderFunc) (*Driver, error) {
 // the publish channel and declares the topic exchange, which is idempotent when
 // the exchange already exists with matching configuration. The caller retains
 // ownership of conn.
-// Callbacks run once in order before validation; nil entries panic.
+// Later [Options] literals replace earlier ones field by field.
 //
 // Example:
 //
-//	driver, err := rabbitmqbroadcast.NewFrom(conn, func(broker *rabbitmqbroadcast.Builder) {
-//		broker.Exchange("billing.events")
+//	driver, err := rabbitmqbroadcast.NewFrom(conn, {
+//		Exchange: "billing.events",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver.Connection()
-func NewFrom(conn *amqp091.Connection, configure ...BuilderFunc) (*Driver, error) {
-	config := configureDriver(configure...)
-
+func NewFrom(conn *amqp091.Connection, layers ...Options) (*Driver, error) {
 	if conn == nil {
 		return nil, errors.New("nil AMQP connection")
 	}
 
-	return newDriver(conn, config), nil
+	return newDriver(conn, options.Merge(layers)), nil
 }
 
 // newDriver publishes detached policy around an optional borrowed connection.
 // Without a supplied connection, Start acquires one owned socket.
-func newDriver(conn *amqp091.Connection, config settings) *Driver {
+func newDriver(conn *amqp091.Connection, config Options) *Driver {
 	return &Driver{
 		conn:        conn,
 		exchange:    amqpExchange(config),
@@ -289,7 +270,7 @@ func (driver *Driver) connection() (*amqp091.Connection, error) {
 }
 
 // amqpExchange returns the configured exchange or the default exchange.
-func amqpExchange(config settings) string {
+func amqpExchange(config Options) string {
 	if config.Exchange == "" {
 		return DefaultAMQPExchange
 	}

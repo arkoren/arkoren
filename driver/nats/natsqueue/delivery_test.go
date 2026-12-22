@@ -26,9 +26,14 @@ func TestNativeDeliveryMetadataIsDetached(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		option := newPipeServer(t, nativeQueueResponse)
 		driver, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-			"work": {Subject: "jobs.work", Durable: "work"},
-		}, func(consumer *natsqueue.Builder) {
-			consumer.Options(option)
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
+		}, {
+			ConnectOptions: {
+				option,
+			},
 		})
 
 		if err != nil {
@@ -95,9 +100,14 @@ func TestRetryBlocksHeartbeatsBeforeNativeSettlement(t *testing.T) {
 			return nativeQueueResponse(request)
 		})
 		driver, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-			"work": {Subject: "jobs.work", Durable: "work"},
-		}, func(consumer *natsqueue.Builder) {
-			consumer.Options(option)
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
+		}, {
+			ConnectOptions: {
+				option,
+			},
 		})
 
 		if err != nil {
@@ -180,10 +190,17 @@ func TestStopReportsNativeDrainTimeout(t *testing.T) {
 		return nativeQueueResponse(&nats.Msg{Subject: subject}).Data
 	})
 	driver, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {Subject: "jobs.work", Durable: "work"},
-	}, func(consumer *natsqueue.Builder) {
-		consumer.URLs(endpoint)
-		consumer.Options(nats.DrainTimeout(time.Millisecond))
+		"work": {
+			Subject: "jobs.work",
+			Durable: "work",
+		},
+	}, {
+		URLs: {
+			endpoint,
+		},
+		ConnectOptions: {
+			nats.DrainTimeout(time.Millisecond),
+		},
 	})
 
 	if err != nil {
@@ -248,9 +265,14 @@ func TestConsumerBindingCancellationDoesNotWaitForNativeTimeout(t *testing.T) {
 			return nativeQueueResponse(request)
 		})
 		driver, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-			"work": {Subject: "jobs.work", Durable: "work"},
-		}, func(consumer *natsqueue.Builder) {
-			consumer.Options(option)
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
+		}, {
+			ConnectOptions: {
+				option,
+			},
 		})
 
 		if err != nil {
@@ -300,9 +322,12 @@ func TestHeartbeatFailureIsLoggedOnce(t *testing.T) {
 		t.Cleanup(conn.Close)
 		var logs bytes.Buffer
 		driver, err := natsqueue.NewFrom(conn, "JOBS", map[string]natsqueue.Queue{
-			"work": {Subject: "jobs.work", Durable: "work"},
-		}, func(consumer *natsqueue.Builder) {
-			consumer.Logger(slog.New(slog.NewTextHandler(&logs, nil)))
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
+		}, {
+			Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 		})
 
 		if err != nil {

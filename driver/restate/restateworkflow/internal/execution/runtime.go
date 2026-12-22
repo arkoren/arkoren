@@ -59,7 +59,7 @@ func newRuntime(ctx restatesdk.WorkflowContext, environment Environment, handler
 		environment: environment,
 		handler:     handler,
 		id:          restatesdk.Key(ctx),
-		deadline:    restatesdk.After(ctx, handler.Options.MaxDuration),
+		deadline:    restatesdk.After(ctx, handler.Spec.MaxDuration),
 		done:        make(chan struct{}),
 	}
 }
@@ -177,7 +177,7 @@ func (execution *execution) race(futures ...restatesdk.Future) (int, error) {
 	}
 
 	if first == restatesdk.Future(execution.deadline) {
-		return -1, execution.stop(fmt.Errorf("%w: max duration %s exceeded", workflow.ErrTimeout, execution.handler.Options.MaxDuration))
+		return -1, execution.stop(fmt.Errorf("%w: max duration %s exceeded", workflow.ErrTimeout, execution.handler.Spec.MaxDuration))
 	}
 
 	return -1, errors.New("restate: wait returned an unknown future")
@@ -360,7 +360,7 @@ func (execution *execution) Select(cases []workflow.RawCase) (int, []byte, error
 // Step runs a registered step as a durable Run action.
 // Only native Run closures invoke the handler and extract trace propagation;
 // replayed completion values skip that attempt boundary entirely.
-func (execution *execution) Step(name string, in []byte, policy workflow.StepOptions) ([]byte, error) {
+func (execution *execution) Step(name string, in []byte, policy workflow.StepSpec) ([]byte, error) {
 	handler, ok := execution.environment.Registry.Step(name)
 
 	if !ok {

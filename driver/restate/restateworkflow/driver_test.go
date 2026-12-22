@@ -198,11 +198,9 @@ func TestPrefixDefault(t *testing.T) {
 		accepted: true,
 	}
 
-	driver := newDriver(fake, driverSettings(func(driver *DriverBuilder) {
-		driver.Prefix("")
-	}))
+	driver := newDriver(fake, settings{})
 
-	if err := driver.Start(t.Context(), "w", "1", nil, workflow.StartOptions{}); err != nil {
+	if err := driver.Start(t.Context(), "w", "1", nil, workflow.StartSpec{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -219,11 +217,11 @@ func TestStart(t *testing.T) {
 	fake := &fakeGateway{
 		accepted: true,
 	}
-	driver := newDriver(fake, driverSettings(func(driver *DriverBuilder) {
-		driver.Prefix("acme")
-	}))
+	driver := newDriver(fake, settings{
+		Prefix: "acme",
+	})
 
-	options := workflow.StartOptions{
+	options := workflow.StartSpec{
 		Delay:    time.Minute,
 		Metadata: map[string]string{"team": "a"},
 	}
@@ -243,7 +241,7 @@ func TestStart(t *testing.T) {
 func requireStartError(t *testing.T, fake *fakeGateway, want error) {
 	t.Helper()
 
-	err := newDriver(fake, driverSettings()).Start(t.Context(), "w", "1", nil, workflow.StartOptions{})
+	err := newDriver(fake, settings{}).Start(t.Context(), "w", "1", nil, workflow.StartSpec{})
 
 	if !errors.Is(err, want) {
 		t.Fatalf("Start = %v, want %v", err, want)
@@ -287,7 +285,7 @@ func TestStartErrorTransport(t *testing.T) {
 func requireResult(t *testing.T, fake *fakeGateway, want error, out string) {
 	t.Helper()
 
-	got, err := newDriver(fake, driverSettings()).Result(t.Context(), "w", "1")
+	got, err := newDriver(fake, settings{}).Result(t.Context(), "w", "1")
 
 	switch {
 	case want == nil && err != nil:
@@ -399,7 +397,7 @@ func requireStatus(t *testing.T, err error, want workflow.Status, fail bool) {
 	got, gotErr := newDriver(&fakeGateway{
 		outputErr: err,
 		lookupErr: errMissing,
-	}, driverSettings()).Status(t.Context(), "w", "1")
+	}, settings{}).Status(t.Context(), "w", "1")
 
 	if (gotErr != nil) != fail || got != want {
 		t.Fatalf("Status = %v, %v; want %v (fail %v)", got, gotErr, want, fail)
@@ -468,7 +466,7 @@ func TestStatusUnknownIsNotFound(t *testing.T) {
 	_, err := newDriver(&fakeGateway{
 		outputErr: errMissing,
 		lookupErr: errMissing,
-	}, driverSettings()).Status(t.Context(), "w", "1")
+	}, settings{}).Status(t.Context(), "w", "1")
 
 	if !errors.Is(err, workflow.ErrNotFound) {
 		t.Fatalf("Status error = %v", err)
@@ -486,7 +484,7 @@ func TestCancelRunning(t *testing.T) {
 		},
 	}
 
-	if err := newDriver(fake, driverSettings()).Cancel(t.Context(), "w", "1"); err != nil {
+	if err := newDriver(fake, settings{}).Cancel(t.Context(), "w", "1"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -507,7 +505,7 @@ func TestCancelFinished(t *testing.T) {
 		},
 	}
 
-	if err := newDriver(fake, driverSettings()).Cancel(t.Context(), "w", "1"); err != nil || len(fake.canceled) != 0 {
+	if err := newDriver(fake, settings{}).Cancel(t.Context(), "w", "1"); err != nil || len(fake.canceled) != 0 {
 		t.Fatalf("Cancel = %v, canceled %v", err, fake.canceled)
 	}
 }
@@ -519,7 +517,7 @@ func TestCancelUnknown(t *testing.T) {
 
 	err := newDriver(&fakeGateway{
 		lookupErr: errMissing,
-	}, driverSettings()).Cancel(t.Context(), "w", "1")
+	}, settings{}).Cancel(t.Context(), "w", "1")
 
 	if !errors.Is(err, workflow.ErrNotFound) {
 		t.Fatalf("Cancel = %v", err)
@@ -538,7 +536,7 @@ func TestCancelGoneBetweenLookupAndCancel(t *testing.T) {
 		cancelErr: errMissing,
 	}
 
-	if err := newDriver(fake, driverSettings()).Cancel(t.Context(), "w", "1"); err != nil {
+	if err := newDriver(fake, settings{}).Cancel(t.Context(), "w", "1"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -555,7 +553,7 @@ func TestCancelAdminFailure(t *testing.T) {
 		cancelErr: errors.New("down"),
 	}
 
-	if err := newDriver(fake, driverSettings()).Cancel(t.Context(), "w", "1"); err == nil {
+	if err := newDriver(fake, settings{}).Cancel(t.Context(), "w", "1"); err == nil {
 		t.Fatal("expected error")
 	}
 }
@@ -572,7 +570,7 @@ func TestStatusAcceptedNotStarted(t *testing.T) {
 		},
 	}
 
-	if got, err := newDriver(fake, driverSettings()).Status(t.Context(), "w", "1"); err != nil || got != workflow.Running {
+	if got, err := newDriver(fake, settings{}).Status(t.Context(), "w", "1"); err != nil || got != workflow.Running {
 		t.Fatalf("Status = %v, %v; want running", got, err)
 	}
 }
@@ -584,7 +582,7 @@ func TestSignalRunning(t *testing.T) {
 
 	fake := &fakeGateway{}
 
-	if err := newDriver(fake, driverSettings()).Signal(t.Context(), "w", "1", "go", []byte(`{"v":"x"}`)); err != nil {
+	if err := newDriver(fake, settings{}).Signal(t.Context(), "w", "1", "go", []byte(`{"v":"x"}`)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -610,7 +608,7 @@ func requireSignalFinished(t *testing.T, outputErr error) {
 		lookupErr: errMissing,
 	}
 
-	err := newDriver(fake, driverSettings()).Signal(t.Context(), "w", "1", "go", nil)
+	err := newDriver(fake, settings{}).Signal(t.Context(), "w", "1", "go", nil)
 
 	if !errors.Is(err, workflow.ErrNotFound) || len(fake.calls) < 2 {
 		t.Fatalf("Signal = %v, calls %+v", err, fake.calls)
@@ -668,7 +666,7 @@ func TestSignalNotStartedYet(t *testing.T) {
 		outputErr: errNotReady,
 	}
 
-	if err := newDriver(fake, driverSettings()).Signal(t.Context(), "w", "1", "go", nil); err != nil {
+	if err := newDriver(fake, settings{}).Signal(t.Context(), "w", "1", "go", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -688,7 +686,7 @@ func TestSignalOtherError(t *testing.T) {
 
 	if err := newDriver(&fakeGateway{
 		signalErr: boom,
-	}, driverSettings()).Signal(t.Context(), "w", "1", "go", nil); !errors.Is(err, boom) {
+	}, settings{}).Signal(t.Context(), "w", "1", "go", nil); !errors.Is(err, boom) {
 		t.Fatalf("Signal = %v", err)
 	}
 }
@@ -699,9 +697,9 @@ func TestStartSeparatesTraceHeadersFromMetadata(t *testing.T) {
 	t.Parallel()
 
 	gateway := &fakeGateway{accepted: true}
-	driver := newDriver(gateway, driverSettings())
+	driver := newDriver(gateway, settings{})
 
-	err := driver.Start(t.Context(), "flow", "run", []byte(`{"v":"input"}`), workflow.StartOptions{
+	err := driver.Start(t.Context(), "flow", "run", []byte(`{"v":"input"}`), workflow.StartSpec{
 		Trace:    map[string]string{"traceparent": "injected"},
 		Metadata: map[string]string{"traceparent": "user-owned", "arkoren-trace-traceparent": "also-user-owned"},
 	})

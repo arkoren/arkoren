@@ -1,19 +1,19 @@
 // Package natsbroadcast provides NATS publisher and consumer drivers for the broadcast contracts.
 //
-// [Config.MaxReconnects] defaults to [DefaultNATSMaxReconnects] (-1,
-// unlimited); zero also selects the default. Use [Builder.NoReconnect] to disable
-// reconnection.
-// Construction callbacks run once in order on one fresh Builder; nil entries
-// panic and expanded nil slices make no edits. Owned URL and root-CA slices are
-// copied on input and publication, not native TLS internals. NewFrom borrows its
-// connection and applies only Prefix, QueueGroup and Logger.
+// [Options.MaxReconnects] defaults to [DefaultNATSMaxReconnects] (-1,
+// unlimited); zero also selects the default. Set [Options.DisableReconnect] to
+// disable reconnection.
+// Construction takes optional [Options] literals: a later literal replaces each
+// field it sets, and lists are replaced whole. Owned URL and root-CA slices are
+// copied on input, not native TLS internals. NewFrom borrows its connection and
+// applies only Prefix, QueueGroup and Logger.
 // NewFrom rejects nil connections and returns an error for invalid routing.
 // NKeySeed is encoded user seed material, never a file path; CredentialsFile
-// remains the file-based JWT/seed mechanism. Config's String, GoString, and slog
+// remains the file-based JWT/seed mechanism. Options' String, GoString, and slog
 // diagnostics hide URL userinfo and explicit secrets. URL entries that fail
 // parsing or lack an authority hostname, including schemeless entries, are hidden
 // wholesale without changing native inputs. Format also protects ordinary fmt
-// fallback verbs; see Config for the Go format-error paths that bypass methods
+// fallback verbs; see Options for the Go format-error paths that bypass methods
 // and the safe pattern for externally chosen formats. TLS configurations and
 // native clients stay shared.
 // Owned Stop waits for draining until ctx or native DrainTimeout closes the
@@ -26,8 +26,8 @@
 // Subscribe remains a raw-byte API and does not validate an envelope.
 //
 //	err := app.Run(ctx, func(compose *application.Composer) {
-//		driver := compose.Must(natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-//			broker.Prefix("billing")
+//		driver := compose.Must(natsbroadcast.New({
+//			Prefix: "billing",
 //		}))
 //		compose.Cleanup(driver.Stop)
 //		compose.Startup(driver.Start)

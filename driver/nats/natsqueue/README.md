@@ -9,15 +9,15 @@ Install with `go get arkoren.dev/driver/nats` and import
 `"arkoren.dev/driver/nats/natsqueue"`. The
 [JetStream queue guide](../../../cmd/arkoren/skills/arkoren/references/guides/queues/drivers.md#nats)
 shows the required stream and queue mapping, worker lifecycle, and local server.
-`Start` validates existing resources by default; opt in to `Provision(true)`
+`Start` validates existing resources by default; opt in to `Provision: true`
 when the application should create missing development resources.
 
 Pass the required stream and queue map directly to `New` or
 `NewFrom(connection, stream, queues, ...)`. For an existing `queues` map:
 
 ```go
-driver, err := natsqueue.New("JOBS", queues, func(consumer *natsqueue.Builder) {
-	consumer.AckWait(time.Minute)
+driver, err := natsqueue.New("JOBS", queues, {
+	AckWait: time.Minute,
 })
 ```
 
@@ -25,12 +25,12 @@ Construction validates and copies that topology without connecting. Work subject
 must be distinct literal NATS subjects, and durable names must be distinct native
 asset names. A configured failure subject must not feed a work consumer.
 `URLs` defaults to `DefaultNATSURL` (`nats://127.0.0.1:4222`). Pass native TLS or
-credential options to `Builder.Options`; native hooks run only when `Start`
+credential options to `Options.ConnectOptions`; native hooks run only when `Start`
 creates an owned connection.
 
-Callbacks run once in order before validation. Nil entries panic; expanded nil
-slices make no changes. Queue maps, URL slices and native-option outer slices
-are copied on input and publication. SDK internals and captures remain shared.
+`New` and `NewFrom` take optional `Options` literals; a later literal replaces
+each field it sets, and lists are replaced whole. Queue maps, URL slices and native-option outer slices
+are copied on input. SDK internals and captures remain shared.
 `NewFrom` borrows its connection; connection options do not reconfigure it.
 
 By default, Batch is one, MaxAckPending follows Batch, AckWait is 30 seconds,

@@ -37,8 +37,8 @@ func TestHostSuppliesDefaultSlogLoggerBeforeNativeConstruction(t *testing.T) {
 
 	options.Plugins = []client.Plugin{plugin}
 
-	host := temporal.New(func(host *temporal.Builder) {
-		host.ClientOptions(options)
+	host := temporal.New({
+		ClientOptions: options,
 	})
 
 	if err := host.Start(t.Context()); err != nil {
@@ -78,8 +78,8 @@ func TestBorrowedClientKeepsNativeLogger(t *testing.T) {
 	t.Cleanup(connection.Close)
 
 	var output bytes.Buffer
-	host := temporal.NewFrom(connection, func(host *temporal.Builder) {
-		host.Logger(slog.New(slog.NewTextHandler(&output, nil)))
+	host := temporal.NewFrom(connection, {
+		Logger: slog.New(slog.NewTextHandler(&output, nil)),
 	})
 
 	if err := host.Register(func(worker.Registry) {

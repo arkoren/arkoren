@@ -16,3 +16,8 @@ driver/postgres
 driver/redis
 driver/meilisearch
 driver/opensearch
+driver/nats
+driver/rabbitmq
+driver/mqtt
+driver/temporal
+driver/restate

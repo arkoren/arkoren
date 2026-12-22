@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/workflow"
 	"arkoren.dev/driver/restate"
 )
@@ -55,8 +56,7 @@ type Runner struct {
 //
 // Cancellation, MaxDuration, and step retries follow the rules in the package
 // documentation.
-// Callbacks run once in order on one fresh [RunnerBuilder]; nil entries panic.
-// Published settings are independent of a retained draft. Nil hosts and
+// The merged [RunnerOptions] layers supply the settings. Nil hosts and
 // registries remain construction errors, not optional settings.
 //
 // Example:
@@ -65,14 +65,14 @@ type Runner struct {
 //	if err != nil {
 //		panic(err)
 //	}
-//	runner, err := NewRunner(restate.New(), registry, func(runner *RunnerBuilder) {
-//		runner.Prefix("orders")
+//	runner, err := NewRunner(restate.New(), registry, {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
 //	}
 //	_ = runner.Services()
-func NewRunner(host *restate.Host, registry *workflow.Registry, configure ...RunnerBuilderFunc) (*Runner, error) {
+func NewRunner(host *restate.Host, registry *workflow.Registry, layers ...RunnerOptions) (*Runner, error) {
 	if host == nil {
 		return nil, errors.New("new restate workflow runner: nil host")
 	}
@@ -81,7 +81,7 @@ func NewRunner(host *restate.Host, registry *workflow.Registry, configure ...Run
 		return nil, errors.New("new restate workflow runner: nil registry")
 	}
 
-	config := runnerSettings(configure...)
+	config := settings(options.Merge(layers))
 	config.Prefix = cmp.Or(config.Prefix, "arkoren")
 	config.Logger = cmp.Or(config.Logger, slog.Default())
 

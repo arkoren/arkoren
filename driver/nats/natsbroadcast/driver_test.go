@@ -27,9 +27,11 @@ func TestConformance(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		driver, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-			broker.URLs(natsTestURL)
-			broker.Prefix("conformance" + hex.EncodeToString(id))
+		driver, err := natsbroadcast.New({
+			URLs: {
+				natsTestURL,
+			},
+			Prefix: "conformance" + hex.EncodeToString(id),
 		})
 
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/temporal"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/workflow"
 )
 
@@ -73,10 +74,10 @@ func (fake *fakeBackend) signal(_ context.Context, _, name string, _ payload) er
 
 // newTestDriver constructs a driver around the supplied fake backend and
 // construction policies. The fake owns its scripted results and recorded calls.
-func newTestDriver(t *testing.T, fake *fakeBackend, opts ...func(*DriverBuilder)) *Driver {
+func newTestDriver(t *testing.T, fake *fakeBackend, layers ...DriverOptions) *Driver {
 	t.Helper()
 
-	return newDriver(fake, driverSettings(opts...))
+	return newDriver(fake, settings(options.Merge(layers)))
 }
 
 // TestStartMapsOptions verifies that workflow identity, delay, metadata, task
@@ -86,8 +87,8 @@ func TestStartMapsOptions(t *testing.T) {
 
 	w := workflow.New("order", func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	registry, err := workflow.Handlers(w)
@@ -97,13 +98,13 @@ func TestStartMapsOptions(t *testing.T) {
 	}
 
 	fake := &fakeBackend{}
-	driver := newTestDriver(t, fake, func(driver *DriverBuilder) {
-		driver.Registry(registry)
-	}, func(driver *DriverBuilder) {
-		driver.Prefix("acme")
+	driver := newTestDriver(t, fake, {
+		Registry: registry,
+	}, {
+		Prefix: "acme",
 	})
 
-	err = driver.Start(t.Context(), "order", "run-1", []byte(`{"v":1}`), workflow.StartOptions{
+	err = driver.Start(t.Context(), "order", "run-1", []byte(`{"v":1}`), workflow.StartSpec{
 		Delay:    time.Minute,
 		Metadata: map[string]string{"a": "b"},
 	})
@@ -128,7 +129,7 @@ func TestStartErrorAlreadyStarted(t *testing.T) {
 		startErr: serviceerror.NewWorkflowExecutionAlreadyStarted("exists", "", ""),
 	}
 
-	err := newTestDriver(t, fake).Start(t.Context(), "order", "run-1", nil, workflow.StartOptions{})
+	err := newTestDriver(t, fake).Start(t.Context(), "order", "run-1", nil, workflow.StartSpec{})
 
 	if !errors.Is(err, workflow.ErrAlreadyStarted) {
 		t.Fatalf("error = %v; want %v", err, workflow.ErrAlreadyStarted)
@@ -142,9 +143,9 @@ func TestStartErrorUnregistered(t *testing.T) {
 
 	registry, _ := workflow.Handlers()
 
-	err := newTestDriver(t, &fakeBackend{}, func(driver *DriverBuilder) {
-		driver.Registry(registry)
-	}).Start(t.Context(), "order", "run-1", nil, workflow.StartOptions{})
+	err := newTestDriver(t, &fakeBackend{}, {
+		Registry: registry,
+	}).Start(t.Context(), "order", "run-1", nil, workflow.StartSpec{})
 
 	if !errors.Is(err, workflow.ErrNotFound) {
 		t.Fatalf("error = %v; want %v", err, workflow.ErrNotFound)
@@ -160,7 +161,7 @@ func TestStartNotStartedHost(t *testing.T) {
 		startErr: errNotStarted,
 	}
 
-	if err := newTestDriver(t, fake).Start(t.Context(), "order", "run-1", nil, workflow.StartOptions{}); !errors.Is(err, errNotStarted) {
+	if err := newTestDriver(t, fake).Start(t.Context(), "order", "run-1", nil, workflow.StartSpec{}); !errors.Is(err, errNotStarted) {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -354,8 +355,8 @@ func TestSignal(t *testing.T) {
 
 	fake := &fakeBackend{}
 
-	if err := newTestDriver(t, fake, func(driver *DriverBuilder) {
-		driver.Prefix("acme")
+	if err := newTestDriver(t, fake, {
+		Prefix: "acme",
 	}).Signal(t.Context(), "order", "run-1", "go", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -378,13 +379,7 @@ func TestSignal(t *testing.T) {
 func TestConfigDefaults(t *testing.T) {
 	t.Parallel()
 
-	if config := driverSettings(); config.Prefix != DefaultPrefix {
-		t.Fatalf("prefix = %q", config.Prefix)
-	}
-
-	driver := newDriver(&fakeBackend{}, driverSettings(func(driver *DriverBuilder) {
-		driver.Prefix("")
-	}))
+	driver := newDriver(&fakeBackend{}, settings{})
 
 	if driver.config.workflowType("a") != "arkoren-wf-a" || driver.config.stepType("a") != "arkoren-step-a" {
 		t.Fatalf("names = %q, %q", driver.config.workflowType("a"), driver.config.stepType("a"))

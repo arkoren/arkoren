@@ -5,16 +5,15 @@
 // registers the workflows and steps of a [workflow.Registry] on a
 // [temporal.Host]. [NewDriver] runs in any process that starts and controls
 // runs: it uses only the client of the host, so the host can be client-only
-// with [temporal.Builder.NoWorker].
+// with [temporal.Options.DisableWorker].
 //
-// Construction uses [DriverBuilder] or [RunnerBuilder], separately from workflow
-// declarations and host construction. Policies run once in order on one fresh
-// draft; nil entries panic and expanded nil or empty slices omit edits. Only
-// DriverBuilder exposes Registry; NewRunner's required registry supplies its
-// driver registry. Published settings detach from retained drafts, not services.
+// Construction uses [DriverOptions] for [NewDriver] and [RunnerOptions] for
+// [NewRunner], separately from workflow declarations and host construction.
+// A later literal replaces each field it sets. Only DriverOptions has a
+// Registry; NewRunner's required registry supplies its driver registry.
 //
-//	driver, err := temporalworkflow.NewDriver(temporal.New(), func(driver *temporalworkflow.DriverBuilder) {
-//		driver.Prefix("orders")
+//	driver, err := temporalworkflow.NewDriver(temporal.New(), {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
@@ -35,7 +34,7 @@
 //   - Start: conflict policy FAIL and reuse policy REJECT_DUPLICATE, so a
 //     second Start with the same id is [workflow.ErrAlreadyStarted], also after
 //     the run ended. Delay is the Temporal start delay and Metadata is the
-//     memo. With [DriverBuilder.Registry] (the driver of a [Runner] has it) the
+//     memo. With [DriverOptions.Registry] (the driver of a [Runner] has it) the
 //     execution timeout is MaxDuration plus Delay and an unregistered name is
 //     [workflow.ErrNotFound].
 //   - MaxDuration: the runner starts a timer when the workflow starts; when it
@@ -141,8 +140,8 @@
 //
 // # Telemetry
 //
-// Configure workflow.RegistryBuilder.Telemetry in the worker registry, separate
-// from workflow.ClientBuilder.Telemetry in each client process. StartOptions.Trace
+// Configure workflow.RegistryOptions.Telemetry in the worker registry, separate
+// from workflow.ClientOptions.Telemetry in each client process. StartSpec.Trace
 // travels in a dedicated argument envelope, never memo. Replay forwards it as
 // deterministic data through activities and child/spawn runs; real activities
 // extract it before invoking the registered step. Signals keep the start parent.
@@ -153,8 +152,8 @@
 //
 // # Caveats
 //
-//   - [NewRunner] fails on a host built with [temporal.Builder.NoWorker]. A
-//     process that sets Builder.NoWorker is client-only and uses [NewDriver]; a
+//   - [NewRunner] fails on a host built with [temporal.Options.DisableWorker]. A
+//     process that sets DisableWorker is client-only and uses [NewDriver]; a
 //     runner on such a host would never run a workflow.
 //   - Temporal ends a blocked workflow coroutine with runtime.Goexit, which
 //     recover does not catch, so the panic recovery of the facade does not
@@ -164,7 +163,7 @@
 //   - The workflow function replays, so it must be deterministic. Do not start
 //     goroutines that call the context.
 //   - The runner and the drivers that talk to it must use the same prefix and
-//     the same codec in [workflow.HandlersWith] and [workflow.ClientBuilder.Codec].
+//     the same codec in [workflow.HandlersWith] and [workflow.ClientOptions.Codec].
 //   - Workflow IDs are unique per namespace, so the same run id of two
 //     different workflows collides.
 //   - A step that fails makes the Temporal worker log an error line for every

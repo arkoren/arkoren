@@ -143,19 +143,12 @@ var ErrAlreadyStarted = errors.New("MQTT broadcast driver is already started")
 var _ broadcast.PublisherDriver = (*Driver)(nil)
 var _ broadcast.ConsumerDriver = (*Driver)(nil)
 
-// Config is a diagnostic record of MQTT settings: QoS level, keep
-// alive, and authentication credentials. The broker URLs are not a field: they
-// are the required first argument of [New].
-// Formatting and slog redact Password. Config is not a constructor input;
-// configure New and NewFrom through their construction Builder instead.
-//
-// Example:
-//
-//	record := mqttbroadcast.Config{
-//		QoS:      1,
-//		Password: "example",
-//	}
-//	slog.Info("MQTT configuration", "config", record)
+// Config is the resolved transport policy the public mqttbroadcast constructors
+// pass to [New] and [NewFrom]: QoS level, keepalive and authentication. The
+// broker URLs are a separate required argument. Unlike mqttbroadcast.Options,
+// every field here means exactly what it says: the zero QoS is QoS 0 and the
+// zero KeepAlive requests the default interval. The public constructors map their
+// zero-is-default literal onto it, so a zero Options never selects QoS 0.
 //
 // WARNING: Credential fields (Username, Password) are stored
 // as plain strings in memory for the lifetime of this struct.
@@ -168,76 +161,35 @@ var _ broadcast.ConsumerDriver = (*Driver)(nil)
 //     where the broker supports them.
 type Config struct {
 	// QoS specifies the MQTT quality of service level: 0 (at most once),
-	// 1 (at least once), or 2 (exactly once). The zero value is QoS 0;
-	// New defaults to [DefaultMQTTQoS]; Builder.QoS(0) selects QoS 0.
-	//
-	// Example:
-	//
-	//	record := mqttbroadcast.Config{QoS: 0}
-	//	_ = record.QoS
+	// 1 (at least once), or 2 (exactly once). The zero value is QoS 0.
 	QoS byte
 
 	// Username is optional broker authentication data, empty by default.
 	// Formatting preserves it; do not treat Config as safe for personal data.
-	//
-	// Example:
-	//
-	//	record := mqttbroadcast.Config{Username: "billing"}
-	//	_ = record.Username
 	Username string
 
 	// Password is optional broker authentication data, empty by default.
 	// Formatting redacts nonempty passwords, but direct field access does not.
-	//
-	// Example:
-	//
-	//	record := mqttbroadcast.Config{Password: "example"}
-	//	_ = record.Password
 	Password string
 
 	// KeepAlive is the maximum interval between outbound MQTT control packets.
 	// Zero selects 30 seconds; negative disables keepalive. Positive values must
 	// be whole seconds in the range 1 second through 65535 seconds, inclusive.
 	// This is the CONNECT request; a broker can override it in CONNACK.
-	//
-	// Example:
-	//
-	//	record := mqttbroadcast.Config{KeepAlive: 45 * time.Second}
-	//	_ = record.KeepAlive
 	KeepAlive time.Duration
 
 	// Logger records recovered handler panics and reconnect subscription errors.
 	// Nil selects slog.Default() at construction; the logger remains shared.
-	//
-	// Example:
-	//
-	//	record := mqttbroadcast.Config{Logger: slog.Default()}
-	//	_ = record.Logger
 	Logger *slog.Logger
 }
 
-// DefaultMQTTQoS is the default quality of service level used
-// for MQTT publish and subscribe operations when not specified.
-// Explicit Builder.QoS(0) selects at-most-once delivery instead.
-//
-// Example:
-//
-//	configure := func(broker *mqttbroadcast.Builder) {
-//		broker.QoS(mqttbroadcast.DefaultMQTTQoS)
-//	}
-//	_ = configure
+// DefaultMQTTQoS is the level the public constructors select when the caller
+// leaves QoS unset: at least once.
 const DefaultMQTTQoS byte = 1
 
 // DefaultMQTTKeepAlive is the default keep-alive interval in
-// duration units used to maintain the MQTT connection. A zero builder setting
+// duration units used to maintain the MQTT connection. A zero setting
 // restores this interval; a negative interval disables keepalive.
-//
-// Example:
-//
-//	configure := func(broker *mqttbroadcast.Builder) {
-//		broker.KeepAlive(mqttbroadcast.DefaultMQTTKeepAlive)
-//	}
-//	_ = configure
 const DefaultMQTTKeepAlive time.Duration = 30 * time.Second
 
 // convertTopic converts an event name to MQTT topic format by
@@ -299,7 +251,7 @@ func matchPart(pattern, topic []string) bool {
 }
 
 // New creates a Driver that connects to the MQTT brokers at urls, using the
-// construction callbacks for QoS level and authentication. Each URL has the form
+// resolved transport policy for QoS level and authentication. Each URL has the form
 // mqtt://host:port, or mqtts://host:port for TLS; several URLs enable
 // automatic failover between brokers. The URLs have no safe default, so they
 // are a required positional argument rather than a [Config] field.
@@ -310,12 +262,11 @@ func matchPart(pattern, topic []string) bool {
 // URLs may use their default ports and preserve paths and queries. No URL may
 // contain a fragment. It performs no network IO: call [Driver.Start] to
 // connect. The driver uses clean sessions and automatic reconnection.
-// Callbacks run once in order before validation; nil entries panic.
 //
 // Example:
 //
-//	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, func(broker *mqttbroadcast.Builder) {
-//		broker.QoS(1)
+//	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+//		QoS: 1,
 //	})
 //	if err != nil {
 //		return err
@@ -613,8 +564,7 @@ func mqttConnectionConfig(
 
 // NewFrom borrows an autopaho manager without lifecycle I/O or changing its
 // session, authentication, keepalive, TLS, native loggers, or reconnect policy.
-// Only Builder.QoS and Builder.Logger apply. Callbacks run directly once in
-// order; nil entries panic. QoS defaults to 1; invalid levels are reported by
+// Only QoS and Logger apply. QoS defaults to 1; invalid levels are reported by
 // Publish or Subscribe before contacting Paho because NewFrom returns no error.
 // Stop clears this driver's registrations and attempts to unsubscribe its filters
 // but never disconnects client. The native owner must disconnect after consumers

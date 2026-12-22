@@ -6,12 +6,11 @@
 // deferred jobs. Restate stores the chain, so ticks survive restarts and run
 // once per tick across replicas.
 //
-// Construction callbacks edit one fresh [Builder], once in order; nil entries
-// panic, while expanded nil or empty slices omit edits. Published settings detach
-// from retained drafts; the host and logger remain shared dependencies.
+// [New] takes optional [Options] literals; a later literal replaces each field
+// it sets. The host and logger remain shared dependencies.
 //
-//	driver, err := restateschedule.New(restate.New(), func(scheduler *restateschedule.Builder) {
-//		scheduler.Prefix("orders")
+//	driver, err := restateschedule.New(restate.New(), {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
@@ -22,7 +21,7 @@
 //   - It needs a running restate-server. Replicas send their entries through
 //     the ingress, so the ingress must be reachable.
 //   - The endpoint must be reachable by the server and registered, with
-//     [restate.Builder.Register] or by the operator.
+//     [restate.Options.Register] or by the operator.
 //   - Each rollout is a new deployment. Registered handlers must stay
 //     compatible with in-flight invocations of older deployments.
 //   - Runs are at least once. A handler may run again after a crash.

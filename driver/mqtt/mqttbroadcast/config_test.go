@@ -1,122 +1,122 @@
 package mqttbroadcast
 
 import (
-	"reflect"
+	"log/slog"
 	"testing"
+	"time"
 )
 
-// TestBuilderMethodsReturnReceiver checks every setting's mutable-draft contract.
-// Zero arguments are used only to check method shape, not domain validity.
-func TestBuilderMethodsReturnReceiver(t *testing.T) {
+// TestNewFromUsesLogger checks the borrowed-client role retains the supplied
+// logger rather than applying a connection-only policy or substituting one.
+func TestNewFromUsesLogger(t *testing.T) {
 	t.Parallel()
 
-	broadcast := &Builder{}
-	receiver := reflect.ValueOf(broadcast)
-
-	for index := range receiver.NumMethod() {
-		method := receiver.Method(index)
-		argument := reflect.Zero(method.Type().In(0))
-		var result []reflect.Value
-
-		if method.Type().IsVariadic() {
-			result = method.CallSlice([]reflect.Value{argument})
-		} else {
-			result = method.Call([]reflect.Value{argument})
-		}
-
-		if result[0].Interface() != broadcast {
-			t.Fatal("setting returned another draft")
-		}
-	}
-}
-
-// TestBuilderCallbacksShareOneFreshDraft verifies ordered, once-only execution
-// and that a later construction starts from independent defaults.
-func TestBuilderCallbacksShareOneFreshDraft(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	calls := 0
-
-	configureDriver(func(broker *Builder) {
-		retained = broker
-		calls++
-	}, func(broker *Builder) {
-		if broker != retained || calls != 1 {
-			t.Fatal("callbacks did not share an ordered draft")
-		}
-
-		calls++
+	logger := slog.New(slog.DiscardHandler)
+	driver := NewFrom(nil, {
+		Logger: logger,
 	})
 
-	if calls != 2 {
-		t.Fatalf("callbacks ran %d times", calls)
+	if driver.logger != logger {
+		t.Fatal("borrowed-client construction ignored Logger")
+	}
+}
+
+// TestNewCopiesURLs checks caller-owned failover URLs cannot change the driver
+// after parsed native URLs are stored.
+func TestNewCopiesURLs(t *testing.T) {
+	t.Parallel()
+
+	urls := []string{"mqtt://localhost:1883"}
+	driver, err := New(urls)
+
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	configureDriver(func(broker *Builder) {
-		if broker == retained {
-			t.Fatal("construction reused the previous draft")
-		}
+	urls[0] = "mqtt://localhost:1885"
+
+	if got := driver.clientConfig.ServerUrls[0].String(); got != "mqtt://localhost:1883" {
+		t.Fatalf("server URL = %q, want captured URL", got)
+	}
+}
+
+// TestQoSZeroSelectsAtLeastOnce verifies the zero value never weakens delivery:
+// an unset QoS is the default level 1.
+func TestQoSZeroSelectsAtLeastOnce(t *testing.T) {
+	t.Parallel()
+
+	driver, err := New([]string{"mqtt://localhost:1883"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if driver.qos != 1 || NewFrom(nil).qos != 1 {
+		t.Fatalf("default QoS = %d / %d, want 1", driver.qos, NewFrom(nil).qos)
+	}
+}
+
+// TestQoSMinusOneSelectsAtMostOnce checks the only spelling of QoS 0 and that a
+// later literal can replace an earlier level.
+func TestQoSMinusOneSelectsAtMostOnce(t *testing.T) {
+	t.Parallel()
+
+	driver, err := New([]string{"mqtt://localhost:1883"}, {
+		QoS: 2,
+	}, {
+		QoS: -1,
 	})
-}
 
-// TestBuilderEmptyCallbacksPreserveDefaults distinguishes omitted callbacks
-// from an explicitly supplied nil entry, which is programmer misuse.
-func TestBuilderEmptyCallbacksPreserveDefaults(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*Builder)
-	expected := defaultConfig()
-
-	if got := configureDriver(omitted...); !reflect.DeepEqual(got, expected) {
-		t.Fatalf("nil slice changed defaults: %#v", got)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if got := configureDriver([]func(*Builder){}...); !reflect.DeepEqual(got, expected) {
-		t.Fatalf("empty slice changed defaults: %#v", got)
+	if driver.qos != 0 {
+		t.Fatalf("QoS = %d, want 0", driver.qos)
 	}
 }
 
-// TestBuilderNilCallbackPanics verifies misuse is not filtered or converted
-// into a configuration error.
-func TestBuilderNilCallbackPanics(t *testing.T) {
+// TestInvalidQoSNeverWrapsToValidLevel checks values that would alias a valid
+// level under naive byte conversion stay invalid.
+func TestInvalidQoSNeverWrapsToValidLevel(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
+	for _, qos := range []int{-2, 3, 256, 257, 258, -255} {
+		if _, err := New([]string{"mqtt://localhost:1883"}, Options{
+			QoS: qos,
+		}); err == nil {
+			t.Fatalf("New accepted QoS %d", qos)
 		}
-	}()
-
-	_, _ = New(nil, nil)
+	}
 }
 
-// TestBuilderCallbackPanicPropagates preserves the exact application panic.
-func TestBuilderCallbackPanicPropagates(t *testing.T) {
+// TestNewFromAppliesOnlyBorrowedClientSettings preserves the native cyclic
+// SetClient/HandlePublish bridge: nil is valid until the client is attached.
+func TestNewFromAppliesOnlyBorrowedClientSettings(t *testing.T) {
 	t.Parallel()
 
-	marker := new(int)
-	defer func() {
-		if got := recover(); got != marker {
-			t.Fatalf("panic = %v, want application marker", got)
-		}
-	}()
-
-	_, _ = New(nil, func(broker *Builder) {
-		panic(marker)
+	driver := NewFrom(nil, {
+		QoS:       2,
+		Username:  "ignored",
+		Password:  "ignored",
+		KeepAlive: time.Second,
 	})
+
+	if driver.owned || driver.Client() != nil {
+		t.Fatal("borrowed client ownership changed")
+	}
+
+	if driver.qos != 2 {
+		t.Fatal("borrowed client ignored QoS")
+	}
 }
 
-// TestNewFromNilCallbackPanics verifies borrowed-client construction does not
-// silently discard supplied nil policies, even for a nil native client.
-func TestNewFromNilCallbackPanics(t *testing.T) {
+// TestNewRejectsMissingURLs checks required-input validation without
+// connection I/O.
+func TestNewRejectsMissingURLs(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_ = NewFrom(nil, nil)
+	if _, err := New(nil); err == nil {
+		t.Fatal("empty URL list accepted")
+	}
 }

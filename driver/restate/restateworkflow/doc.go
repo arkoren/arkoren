@@ -5,15 +5,14 @@
 // [restate.Host]. [NewDriver] runs in any process that starts and controls
 // runs: it talks to the Restate ingress and admin API through the host and
 // needs no endpoint, so its host can be client-only with
-// [restate.Builder.ClientOnly].
+// [restate.Options.ClientOnly].
 //
-// Construction uses [DriverBuilder] or [RunnerBuilder], separately from workflow
-// declarations and host construction. Policies run once in order on one fresh
-// draft; nil entries panic and expanded nil or empty slices omit edits. Published
-// settings are independent of retained drafts; hosts and loggers stay shared.
+// Construction uses [DriverOptions] for [NewDriver] and [RunnerOptions] for
+// [NewRunner], separately from workflow declarations and host construction.
+// A later literal replaces each field it sets; hosts and loggers stay shared.
 //
-//	driver, err := restateworkflow.NewDriver(restate.New(), func(driver *restateworkflow.DriverBuilder) {
-//		driver.Prefix("orders")
+//	driver, err := restateworkflow.NewDriver(restate.New(), {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
@@ -102,15 +101,15 @@
 //   - Status: a run without an output is [workflow.Running], which includes a
 //     run that waits for its delay or retries. A failure with code 409 is
 //     [workflow.Canceled], any other failure is [workflow.Failed].
-//   - Retention: [workflow.Builder.Retention] sets the workflow retention of the
+//   - Retention: [workflow.Options.Retention] sets the workflow retention of the
 //     service, which is how long Restate keeps the run, its output, and its
 //     promises after the end. Without it the Restate default applies (one
 //     day). After that, Result and Status return [workflow.ErrNotFound].
 //
 // # Telemetry
 //
-// Configure workflow.RegistryBuilder.Telemetry in serving processes separately
-// from workflow.ClientBuilder.Telemetry in client pods. StartOptions.Trace is
+// Configure workflow.RegistryOptions.Telemetry in serving processes separately
+// from workflow.ClientOptions.Telemetry in client pods. StartOptions.Trace is
 // encoded into explicit arkoren-trace-* invocation headers, never user metadata
 // headers. Spawn forwards only that carrier as deterministic data.
 // Actual Run closures extract it onto native attempt contexts before invoking
@@ -123,7 +122,7 @@
 //
 //   - It needs a running restate-server (tested with 1.7.12) that can reach
 //     the endpoint of the host, and a registered deployment, either through
-//     [restate.Builder.Register] or by the operator. Cancel needs the SQL
+//     [restate.Options.Register] or by the operator. Cancel needs the SQL
 //     introspection API of the admin service.
 //   - The Restate SDK ends and suspends attempts with panics. The runtime
 //     implements Repanic, so the facade raises them again instead of turning
@@ -131,7 +130,7 @@
 //   - The workflow function replays after every suspension, so it must be
 //     deterministic. Do not use goroutines that call the context.
 //   - The runner and the drivers that talk to it must use the same prefix and
-//     the same codec in [workflow.HandlersWith] and [workflow.ClientBuilder.Codec].
+//     the same codec in [workflow.HandlersWith] and [workflow.ClientOptions.Codec].
 //   - Each rollout is a new deployment. Keep workflows compatible with runs in
 //     flight. Child rejection removes the previous send/attach journal sequence;
 //     it is not replay-compatible with in-flight histories that used Child.

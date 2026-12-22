@@ -2,9 +2,8 @@
 //
 // [New] owns the connection it creates. [NewFrom] accepts
 // a caller-owned connection and does not close it.
-// Both constructors apply callbacks once in order on a fresh Builder before
-// validation; nil entries panic and expanded nil slices make no edits. Retained
-// drafts cannot change the published exchange or logger.
+// Both constructors take optional [Options] literals; a later literal replaces
+// each field it sets.
 // Empty Exchange selects "arkoren:events"; nil Logger resolves slog.Default()
 // at construction. All delivery remains ephemeral and automatically acknowledged.
 //

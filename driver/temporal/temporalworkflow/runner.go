@@ -9,6 +9,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	tworkflow "go.temporal.io/sdk/workflow"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/workflow"
 	temporalhost "arkoren.dev/driver/temporal"
 	"arkoren.dev/driver/temporal/temporalworkflow/internal/execution"
@@ -49,9 +50,9 @@ type Runner struct {
 //
 // Cancellation, MaxDuration, and step retries follow the rules in the package
 // documentation.
-// Callbacks run once in order on one fresh [RunnerBuilder]; nil entries panic.
-// The required registry always supplies the runner's driver registry; the
-// runner draft has no Registry setting. Nil hosts and registries remain errors.
+// The merged [RunnerOptions] layers supply the settings. The required registry
+// always supplies the runner's driver registry; [RunnerOptions] has no Registry
+// field. Nil hosts and registries remain errors.
 //
 // Example:
 //
@@ -59,14 +60,14 @@ type Runner struct {
 //	if err != nil {
 //		panic(err)
 //	}
-//	runner, err := NewRunner(temporalhost.New(), registry, func(runner *RunnerBuilder) {
-//		runner.Prefix("orders")
+//	runner, err := NewRunner(temporalhost.New(), registry, {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
 //	}
 //	_ = runner.Driver()
-func NewRunner(host *temporalhost.Host, registry *workflow.Registry, configure ...RunnerBuilderFunc) (*Runner, error) {
+func NewRunner(host *temporalhost.Host, registry *workflow.Registry, layers ...RunnerOptions) (*Runner, error) {
 	if host == nil {
 		return nil, errors.New("new temporal workflow runner: nil host")
 	}
@@ -76,11 +77,15 @@ func NewRunner(host *temporalhost.Host, registry *workflow.Registry, configure .
 	}
 
 	if host.WorkerDisabled() {
-		return nil, errors.New("new temporal workflow runner: host has no worker (NoWorker)")
+		return nil, errors.New("new temporal workflow runner: host has no worker (DisableWorker)")
 	}
 
-	config := runnerSettings(configure...)
-	config.Registry = registry
+	merged := options.Merge(layers)
+	config := settings{
+		Prefix:   merged.Prefix,
+		Logger:   merged.Logger,
+		Registry: registry,
+	}
 
 	runner := newRunner(registry, temporalBackend{
 		client:    host.Client,

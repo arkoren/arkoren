@@ -1,88 +1,54 @@
 package temporalworkflow
 
 import (
+	"log/slog"
 	"testing"
 
 	"arkoren.dev/core/service/workflow"
 	host "arkoren.dev/driver/temporal"
 )
 
-// TestDriverConstructionCallbacks verifies ordered, once-only edits and
-// publication isolation from retained construction drafts.
-func TestDriverConstructionCallbacks(t *testing.T) {
+// TestDriverLaterLayerReplacesEarlier verifies later literals win field by field
+// and that an unset field keeps the earlier value.
+func TestDriverLaterLayerReplacesEarlier(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	var retained *DriverBuilder
-	component, err := NewDriver(host.New(), func(driver *DriverBuilder) {
-		calls++
-		retained = driver
-
-		if driver.Prefix("first") != driver {
-			t.Fatal("setting returned a different draft")
-		}
-	}, func(driver *DriverBuilder) {
-		if calls != 1 || driver != retained {
-			t.Fatal("callbacks did not share one ordered draft")
-		}
-
-		calls++
-
-		driver.Prefix("application")
+	logger := slog.New(slog.DiscardHandler)
+	driver, err := NewDriver(host.New(), {
+		Prefix: "first",
+		Logger: logger,
+	}, {
+		Prefix: "application",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Prefix("changed")
-
-	if calls != 2 || component.config.Prefix != "application" {
-		t.Fatalf("published settings changed or callback replayed: calls=%d settings=%+v", calls, component.config)
+	if driver.config.Prefix != "application" || driver.config.Logger != logger {
+		t.Fatalf("merged settings = %+v", driver.config)
 	}
 }
 
-// TestDriverEmptyConstructionCallbacks verifies that omitted policies and
-// expanded nil and empty policy slices all preserve the same defaults.
-func TestDriverEmptyConstructionCallbacks(t *testing.T) {
+// TestDriverDefaults verifies that omitted layers select the default prefix and
+// logger.
+func TestDriverDefaults(t *testing.T) {
 	t.Parallel()
 
-	var absent []func(*DriverBuilder)
-	component, err := NewDriver(host.New(), absent...)
+	driver, err := NewDriver(host.New())
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	empty := []func(*DriverBuilder){}
-	other, err := NewDriver(host.New(), empty...)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if component.config.Prefix != other.config.Prefix {
-		t.Fatal("empty construction policies changed defaults")
+	if driver.config.Prefix != DefaultPrefix || driver.config.Logger != slog.Default() {
+		t.Fatalf("default settings = %+v", driver.config)
 	}
 }
 
-// TestDriverNilConstructionCallback verifies that supplied nil callbacks are
-// programmer errors, not silently ignored optional settings.
-func TestDriverNilConstructionCallback(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_, _ = NewDriver(host.New(), nil)
-}
-
-// TestRunnerConstructionCallbacks verifies ordered, once-only edits and
-// publication isolation from retained construction drafts.
-func TestRunnerConstructionCallbacks(t *testing.T) {
+// TestRunnerLaterLayerReplacesEarlier verifies later literals win field by
+// field for the runner and flow into its driver.
+func TestRunnerLaterLayerReplacesEarlier(t *testing.T) {
 	t.Parallel()
 
 	registry, err := workflow.Handlers()
@@ -91,84 +57,19 @@ func TestRunnerConstructionCallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	calls := 0
-	var retained *RunnerBuilder
-	component, err := NewRunner(host.New(), registry, func(runner *RunnerBuilder) {
-		calls++
-		retained = runner
-
-		if runner.Prefix("first") != runner {
-			t.Fatal("setting returned a different draft")
-		}
-	}, func(runner *RunnerBuilder) {
-		if calls != 1 || runner != retained {
-			t.Fatal("callbacks did not share one ordered draft")
-		}
-
-		calls++
-
-		runner.Prefix("application")
+	runner, err := NewRunner(host.New(), registry, {
+		Prefix: "first",
+	}, {
+		Prefix: "application",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Prefix("changed")
-
-	if calls != 2 || component.config.Prefix != "application" {
-		t.Fatalf("published settings changed or callback replayed: calls=%d settings=%+v", calls, component.config)
+	if runner.config.Prefix != "application" || runner.Driver().config.Prefix != "application" {
+		t.Fatalf("merged settings = %+v", runner.config)
 	}
-}
-
-// TestRunnerEmptyConstructionCallbacks verifies that omitted policies and
-// expanded nil and empty policy slices all preserve the same defaults.
-func TestRunnerEmptyConstructionCallbacks(t *testing.T) {
-	t.Parallel()
-
-	registry, err := workflow.Handlers()
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var absent []func(*RunnerBuilder)
-	component, err := NewRunner(host.New(), registry, absent...)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	empty := []func(*RunnerBuilder){}
-	other, err := NewRunner(host.New(), registry, empty...)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if component.config.Prefix != other.config.Prefix {
-		t.Fatal("empty construction policies changed defaults")
-	}
-}
-
-// TestRunnerNilConstructionCallback verifies that supplied nil callbacks are
-// programmer errors, not silently ignored optional settings.
-func TestRunnerNilConstructionCallback(t *testing.T) {
-	t.Parallel()
-
-	registry, err := workflow.Handlers()
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_, _ = NewRunner(host.New(), registry, nil)
 }
 
 // TestRunnerUsesRequiredRegistry verifies the positional registry supplies both
@@ -182,8 +83,8 @@ func TestRunnerUsesRequiredRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runner, err := NewRunner(host.New(), registry, func(runner *RunnerBuilder) {
-		runner.Prefix("orders")
+	runner, err := NewRunner(host.New(), registry, {
+		Prefix: "orders",
 	})
 
 	if err != nil {
@@ -216,10 +117,8 @@ func TestDriverOptionalRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	driver, err := NewDriver(host.New(), func(driver *DriverBuilder) {
-		if driver.Registry(registry) != driver {
-			t.Fatal("Registry returned a different draft")
-		}
+	driver, err := NewDriver(host.New(), {
+		Registry: registry,
 	})
 
 	if err != nil {

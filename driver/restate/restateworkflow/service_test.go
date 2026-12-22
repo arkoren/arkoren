@@ -58,8 +58,8 @@ var (
 		}
 
 		return first, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	// exhaustCalls counts attempts made before the configured retry limit is
@@ -73,16 +73,20 @@ var (
 		exhaustCalls.Add(1)
 
 		return "", workflow.NewError("edge-kind", "nope")
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(time.Millisecond, 1, time.Millisecond)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: time.Millisecond,
+			Factor:  1,
+			Max:     time.Millisecond,
+		},
 	})
 	// exhaustFlow exposes the exhausted step failure through the workflow result
 	// API.
 	exhaustFlow = workflow.New("edge-exhaust", func(c *workflow.Context, in string) (string, error) {
 		return c.Step(exhaustStep, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	// hangStep waits for its context to end so the step timeout path can be
@@ -91,24 +95,28 @@ var (
 		<-ctx.Done()
 
 		return "", ctx.Err()
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(2)
-		step.Backoff(time.Millisecond, 1, time.Millisecond)
-		step.Timeout(100 * time.Millisecond)
+	}, {
+		Attempts: 2,
+		Backoff: {
+			Initial: time.Millisecond,
+			Factor:  1,
+			Max:     time.Millisecond,
+		},
+		Timeout: 100 * time.Millisecond,
 	})
 	// hangFlow runs the blocked step with a bounded timeout.
 	hangFlow = workflow.New("edge-hang", func(c *workflow.Context, in string) (string, error) {
 		return c.Step(hangStep, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	// panicFlow panics deliberately to test conversion to a terminal workflow
 	// failure.
 	panicFlow = workflow.New("edge-panic", func(*workflow.Context, string) (string, error) {
 		panic("kaboom")
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	// endedSignal names the signal used to check operations against a completed
@@ -118,23 +126,23 @@ var (
 	// checked.
 	endedFlow = workflow.New("edge-ended", func(*workflow.Context, string) (string, error) {
 		return "ok", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	// delayFlow returns a fixed result after its submission delay has elapsed.
 	delayFlow = workflow.New("edge-delay", func(*workflow.Context, string) (string, error) {
 		return "ran", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 	// delayCancelFlow provides a delayed run that can be canceled before its
 	// handler begins.
 	delayCancelFlow = workflow.New("edge-delay-cancel", func(*workflow.Context, string) (string, error) {
 		return "ran", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
-		definition.Retention(5 * time.Minute)
+	}, {
+		MaxDuration: time.Minute,
+		Retention:   5 * time.Minute,
 	})
 
 	// spawned returns a transformed input after a short durable pause.
@@ -144,8 +152,8 @@ var (
 		}
 
 		return in + 1, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 	// spawner starts a detached child and returns its identifier for a later
 	// result lookup.
@@ -157,22 +165,22 @@ var (
 		}
 
 		return in, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	// metaFlow provides a registered workflow for submission-metadata assertions.
 	metaFlow = workflow.New("edge-meta", func(*workflow.Context, string) (string, error) {
 		return "ok", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 	// unregisteredFlow is deliberately omitted from the registry to test missing-
 	// definition rejection.
 	unregisteredFlow = workflow.New("edge-unregistered", func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 )
 
@@ -327,7 +335,9 @@ func edgeEnded(e *edge) {
 // edgeDelay checks that an accepted delayed run remains running before its
 // handler returns the expected result.
 func edgeDelay(e *edge) {
-	run, err := e.client.Start(e.ctx, delayFlow, e.id, "x", workflow.Delay(time.Second))
+	run, err := e.client.Start(e.ctx, delayFlow, e.id, "x", {
+		Delay: time.Second,
+	})
 
 	if err != nil {
 		e.t.Fatal(err)
@@ -345,7 +355,9 @@ func edgeDelay(e *edge) {
 // edgeDelayCancel checks cancellation before a delayed handler starts and
 // verifies the run cannot produce a normal result.
 func edgeDelayCancel(e *edge) {
-	run, err := e.client.Start(e.ctx, delayCancelFlow, e.id, "x", workflow.Delay(time.Hour))
+	run, err := e.client.Start(e.ctx, delayCancelFlow, e.id, "x", {
+		Delay: time.Hour,
+	})
 
 	if err != nil {
 		e.t.Fatal(err)
@@ -388,7 +400,9 @@ func edgeSpawn(e *edge) {
 // edgeMeta checks submission with metadata and rejection of a definition
 // omitted from the shared registry.
 func edgeMeta(e *edge) {
-	run, err := e.client.Start(e.ctx, metaFlow, e.id, "x", workflow.Metadata(map[string]string{"team": "a"}))
+	run, err := e.client.Start(e.ctx, metaFlow, e.id, "x", {
+		Metadata: map[string]string{"team": "a"},
+	})
 
 	if err != nil {
 		e.t.Fatal(err)
@@ -447,7 +461,9 @@ func TestIntegration(t *testing.T) {
 		registerOwnershipDiagnostics(t, trace, client.Query)
 		workflowtest.Run(t, func(*testing.T) workflow.Driver {
 			return driver
-		}, workflowtest.WithoutChild())
+		}, {
+			DisableChild: true,
+		})
 	})
 	t.Run("edges", func(t *testing.T) {
 		testEdges(t, workflow.NewClient(driver), strconv.FormatInt(time.Now().UnixNano(), 36))
@@ -463,14 +479,14 @@ func TestIntegrationStepRejectsLateSuccess(t *testing.T) {
 		<-ctx.Done()
 
 		return "too late", nil
-	}, func(step *workflow.StepBuilder) {
-		step.Timeout(time.Nanosecond)
+	}, {
+		Timeout: time.Nanosecond,
 	})
 	definition := workflow.New("late-result", func(execution *workflow.Context, input string) (string, error) {
 		return execution.Step(step, input)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
-		definition.Retention(5 * time.Minute)
+	}, {
+		MaxDuration: time.Minute,
+		Retention:   5 * time.Minute,
 	})
 
 	registry, err := workflow.Handlers(definition, step)
@@ -480,8 +496,8 @@ func TestIntegrationStepRejectsLateSuccess(t *testing.T) {
 	}
 
 	served, client := itest.Serve(t, "19083", func(host *restate.Host) {
-		if _, err := restateworkflow.NewRunner(host, registry, func(runner *restateworkflow.RunnerBuilder) {
-			runner.Prefix("timeout-regression")
+		if _, err := restateworkflow.NewRunner(host, registry, {
+			Prefix: "timeout-regression",
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -489,8 +505,8 @@ func TestIntegrationStepRejectsLateSuccess(t *testing.T) {
 	itest.WaitForService(t, served, "TimeoutRegressionWf_late-result")
 	itest.KillInvocations(t, client, "TimeoutRegressionWf_late-result")
 
-	driver, err := restateworkflow.NewDriver(client, func(driver *restateworkflow.DriverBuilder) {
-		driver.Prefix("timeout-regression")
+	driver, err := restateworkflow.NewDriver(client, {
+		Prefix: "timeout-regression",
 	})
 
 	if err != nil {
@@ -518,8 +534,8 @@ func workflowEndpoint(t *testing.T, step *workflow.Step[string, string]) *restat
 
 	definition := workflow.New("probe", func(execution *workflow.Context, input string) (string, error) {
 		return execution.Step(step, input)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	registry, err := workflow.Handlers(definition, step)
@@ -528,9 +544,9 @@ func workflowEndpoint(t *testing.T, step *workflow.Step[string, string]) *restat
 		t.Fatal(err)
 	}
 
-	host := restate.New(func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
-		host.AllowInsecure(true)
+	host := restate.New({
+		Addr:          "127.0.0.1:0",
+		AllowInsecure: true,
 	})
 
 	if _, err := restateworkflow.NewRunner(host, registry); err != nil {
@@ -549,9 +565,13 @@ func TestStepImmediateRetryDoesNotUseNativeDefault(t *testing.T) {
 
 	step := workflow.NewStep("attempt", func(context.Context, string) (string, error) {
 		return "", errors.New("retryable")
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(2)
-		step.Backoff(0, 2, 0)
+	}, {
+		Attempts: 2,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 
 	host := workflowEndpoint(t, step)
@@ -575,9 +595,13 @@ func TestStepUncappedBackoffDoesNotUseNativeCap(t *testing.T) {
 
 	step := workflow.NewStep("attempt", func(context.Context, string) (string, error) {
 		return "", errors.New("retryable")
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(4)
-		step.Backoff(3*time.Second, 2, 0)
+	}, {
+		Attempts: 4,
+		Backoff: {
+			Initial: 3 * time.Second,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 
 	host := workflowEndpoint(t, step)
@@ -604,8 +628,8 @@ func TestStepLateSuccessIsTimeout(t *testing.T) {
 		<-ctx.Done()
 
 		return "late success", nil
-	}, func(step *workflow.StepBuilder) {
-		step.Timeout(time.Nanosecond)
+	}, {
+		Timeout: time.Nanosecond,
 	})
 
 	host := workflowEndpoint(t, step)
@@ -666,13 +690,13 @@ func TestChildRejectsBeforeNativeScheduling(t *testing.T) {
 
 	child := workflow.New("child", func(_ *workflow.Context, in string) (string, error) {
 		return in, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	parent := workflow.New("parent", func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Child(child, "child-42", in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.Handlers(parent, child)
@@ -681,9 +705,9 @@ func TestChildRejectsBeforeNativeScheduling(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	host := restate.New(func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
-		host.AllowInsecure(true)
+	host := restate.New({
+		Addr:          "127.0.0.1:0",
+		AllowInsecure: true,
 	})
 
 	if _, err := restateworkflow.NewRunner(host, registry); err != nil {
@@ -731,9 +755,9 @@ func retentionEndpoint(t *testing.T, blocker restatesdk.ServiceDefinition) (*res
 		calls.Add(1)
 
 		return "ran", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
-		definition.Retention(5 * time.Minute)
+	}, {
+		MaxDuration: time.Minute,
+		Retention:   5 * time.Minute,
 	})
 
 	registry, err := workflow.Handlers(definition)
@@ -749,16 +773,16 @@ func retentionEndpoint(t *testing.T, blocker restatesdk.ServiceDefinition) (*res
 			}
 		}
 
-		if _, err := restateworkflow.NewRunner(host, registry, func(runner *restateworkflow.RunnerBuilder) {
-			runner.Prefix("retention")
+		if _, err := restateworkflow.NewRunner(host, registry, {
+			Prefix: "retention",
 		}); err != nil {
 			t.Fatal(err)
 		}
 	})
 	itest.WaitForService(t, client, retentionService)
 
-	driver, err := restateworkflow.NewDriver(client, func(driver *restateworkflow.DriverBuilder) {
-		driver.Prefix("retention")
+	driver, err := restateworkflow.NewDriver(client, {
+		Prefix: "retention",
 	})
 
 	if err != nil {
@@ -777,7 +801,7 @@ func TestIntegrationDelayedCancellationRetention(t *testing.T) {
 	t.Cleanup(cancel)
 	id := "delayed-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 
-	if err := driver.Start(ctx, "retention-probe", id, []byte(`{"v":"input"}`), workflow.StartOptions{Delay: time.Hour}); err != nil {
+	if err := driver.Start(ctx, "retention-probe", id, []byte(`{"v":"input"}`), workflow.StartSpec{Delay: time.Hour}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -809,7 +833,7 @@ func requireRetainedCancellation(t *testing.T, ctx context.Context, driver *rest
 		t.Fatalf("Status = %v, %v, want Canceled", status, err)
 	}
 
-	err := driver.Start(ctx, "retention-probe", id, []byte(`{"v":"replacement"}`), workflow.StartOptions{Delay: time.Hour})
+	err := driver.Start(ctx, "retention-probe", id, []byte(`{"v":"replacement"}`), workflow.StartSpec{Delay: time.Hour})
 
 	if !errors.Is(err, workflow.ErrAlreadyStarted) {
 		t.Fatalf("duplicate Start = %v, want ErrAlreadyStarted", err)
@@ -838,7 +862,7 @@ func requireDiscardedCancellation(t *testing.T, ctx context.Context, driver *res
 		t.Fatalf("legacy repeated Cancel = %v, want ErrNotFound", err)
 	}
 
-	if err := driver.Start(ctx, "retention-probe", id, []byte(`{"v":"replacement"}`), workflow.StartOptions{Delay: time.Hour}); err != nil {
+	if err := driver.Start(ctx, "retention-probe", id, []byte(`{"v":"replacement"}`), workflow.StartSpec{Delay: time.Hour}); err != nil {
 		t.Fatalf("legacy duplicate Start = %v, want accepted replacement", err)
 	}
 

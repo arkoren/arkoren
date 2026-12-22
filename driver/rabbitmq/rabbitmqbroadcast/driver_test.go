@@ -33,8 +33,8 @@ func TestConformance(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		driver, err := rabbitmqbroadcast.New(amqpTestURL, func(broker *rabbitmqbroadcast.Builder) {
-			broker.Exchange("conformance." + hex.EncodeToString(id))
+		driver, err := rabbitmqbroadcast.New(amqpTestURL, {
+			Exchange: "conformance." + hex.EncodeToString(id),
 		})
 
 		if err != nil {
@@ -72,8 +72,8 @@ func TestNativePublishCannotForgeEnvelopeName(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	t.Cleanup(cancel)
 	exchange := "security." + rand.Text()
-	driver, err := rabbitmqbroadcast.New(amqpTestURL, func(broker *rabbitmqbroadcast.Builder) {
-		broker.Exchange(exchange)
+	driver, err := rabbitmqbroadcast.New(amqpTestURL, {
+		Exchange: exchange,
 	})
 
 	if err != nil {

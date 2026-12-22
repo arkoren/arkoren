@@ -1,11 +1,11 @@
 // Package mqttbroadcast provides MQTT 5 publisher and consumer drivers for the
 // broadcast contracts through Eclipse Paho's autopaho connection manager.
 //
-// [New] defaults QoS to [DefaultMQTTQoS]; [Builder.QoS] sets any
-// valid level, including 0. Valid values are 0, 1, and 2.
-// Construction callbacks run directly once in order on a fresh Builder before
-// validation; nil entries panic and expanded nil slices make no edits. New
-// captures URL slices before callbacks. New rejects invalid URLs, QoS, and
+// [New] and [NewFrom] take optional [Options] literals; a later literal
+// replaces each field it sets. A zero [Options.QoS] selects [DefaultMQTTQoS]
+// (1, at least once), 2 selects QoS 2 and -1 selects QoS 0 (at most once), so a
+// zero or miscalculated value never weakens delivery. New copies the URL slice
+// and rejects invalid URLs, QoS, and
 // unrepresentable keepalive durations without printing URL credentials. KeepAlive
 // is a time.Duration: zero selects 30 seconds, negative disables, and positive
 // values must be whole seconds from 1 through 65535. Nil Logger selects

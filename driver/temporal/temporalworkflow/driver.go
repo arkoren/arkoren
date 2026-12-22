@@ -9,6 +9,8 @@ import (
 
 	enumspb "go.temporal.io/api/enums/v1"
 
+	"arkoren.dev/core/options"
+
 	"arkoren.dev/core/service/workflow"
 	temporalhost "arkoren.dev/driver/temporal"
 )
@@ -40,24 +42,23 @@ type Driver struct {
 var _ workflow.Driver = (*Driver)(nil)
 
 // NewDriver returns a Driver that talks to Temporal through host. The host
-// needs no worker for that; use [temporalhost.Builder.NoWorker] in a process that
+// needs no worker for that; use [temporalhost.Options.DisableWorker] in a process that
 // only starts runs. Call it before or after host.Start; calls fail until the
 // host has a native client. A NewFrom client is available immediately, whereas
 // a dialing host acquires its client during Start. It performs no I/O.
-// Callbacks run once in order on one fresh [DriverBuilder]; nil entries panic.
-// Published settings are independent of a retained draft. [DriverBuilder.Registry]
+// The merged [DriverOptions] layers supply the settings; [DriverOptions.Registry]
 // optionally supplies timeout and registration knowledge to a client-only driver.
 //
 // Example:
 //
-//	driver, err := NewDriver(temporalhost.New(), func(driver *DriverBuilder) {
-//		driver.Prefix("orders")
+//	driver, err := NewDriver(temporalhost.New(), {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
 //	}
 //	_ = driver
-func NewDriver(host *temporalhost.Host, configure ...DriverBuilderFunc) (*Driver, error) {
+func NewDriver(host *temporalhost.Host, layers ...DriverOptions) (*Driver, error) {
 	if host == nil {
 		return nil, errors.New("new temporal workflow driver: nil host")
 	}
@@ -65,7 +66,7 @@ func NewDriver(host *temporalhost.Host, configure ...DriverBuilderFunc) (*Driver
 	return newDriver(temporalBackend{
 		client:    host.Client,
 		taskQueue: host.TaskQueue(),
-	}, driverSettings(configure...)), nil
+	}, settings(options.Merge(layers))), nil
 }
 
 // newDriver builds a Driver on backend.
@@ -102,16 +103,16 @@ func (config settings) signalName(signal string) string {
 // Start starts run id of the workflow called name with a workflow ID of id. It
 // returns [workflow.ErrAlreadyStarted] when Temporal knows a run with this ID,
 // also a finished one, and [workflow.ErrNotFound] when the configured registry
-// lacks the workflow. StartOptions.Delay is the Temporal start delay and
-// StartOptions.Metadata becomes the memo.
+// lacks the workflow. StartSpec.Delay is the Temporal start delay and
+// StartSpec.Metadata becomes the memo.
 //
 // Example:
 //
-//	err := driver.Start(ctx, "onboard", "user-42", []byte(`{"v":"Ada"}`), workflow.StartOptions{})
+//	err := driver.Start(ctx, "onboard", "user-42", []byte(`{"v":"Ada"}`), workflow.StartSpec{})
 //	if err != nil && !errors.Is(err, workflow.ErrAlreadyStarted) {
 //		return err
 //	}
-func (driver *Driver) Start(ctx context.Context, name, id string, in []byte, options workflow.StartOptions) error {
+func (driver *Driver) Start(ctx context.Context, name, id string, in []byte, options workflow.StartSpec) error {
 	input, err := encodeInput(payload(in), options.Trace)
 
 	if err != nil {
@@ -132,7 +133,7 @@ func (driver *Driver) Start(ctx context.Context, name, id string, in []byte, opt
 			return fmt.Errorf("start %s %s: workflow is not registered: %w", name, id, workflow.ErrNotFound)
 		}
 
-		request.timeout = handler.Options.MaxDuration + options.Delay
+		request.timeout = handler.Spec.MaxDuration + options.Delay
 	}
 
 	if len(options.Metadata) > 0 {

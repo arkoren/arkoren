@@ -10,12 +10,12 @@ import (
 	"arkoren.dev/driver/nats/natsbroadcast"
 )
 
-// TestConfigDoesNotPrintSecrets checks ordinary value/Go-syntax fmt and JSON
+// TestOptionsDoesNotPrintSecrets checks ordinary value/Go-syntax fmt and JSON
 // slog output for explicit secret fields; it does not claim all fmt error paths.
-func TestConfigDoesNotPrintSecrets(t *testing.T) {
+func TestOptionsDoesNotPrintSecrets(t *testing.T) {
 	t.Parallel()
 
-	config := natsbroadcast.Config{
+	config := natsbroadcast.Options{
 		Password: "secret-password-value",
 		Token:    "secret-token-value",
 		NKeySeed: "secret-nkeyseed-value",
@@ -40,7 +40,7 @@ func TestConfigDoesNotPrintSecrets(t *testing.T) {
 func TestConfigPrintsEmptySecretsEmpty(t *testing.T) {
 	t.Parallel()
 
-	if strings.Contains(fmt.Sprintf("%+v", natsbroadcast.Config{}), "[REDACTED]") {
+	if strings.Contains(fmt.Sprintf("%+v", natsbroadcast.Options{}), "[REDACTED]") {
 		t.Fatal("empty secret was redacted")
 	}
 }
@@ -50,10 +50,12 @@ func TestConfigPrintsEmptySecretsEmpty(t *testing.T) {
 func TestConfigRedactsURLCredentials(t *testing.T) {
 	t.Parallel()
 
-	config := natsbroadcast.Config{URLs: []string{
-		"nats://alice:private-password@broker:4222",
-		"nats://private-token@broker:4222",
-	}}
+	config := natsbroadcast.Options{
+		URLs: {
+			"nats://alice:private-password@broker:4222",
+			"nats://private-token@broker:4222",
+		},
+	}
 	original := slices.Clone(config.URLs)
 
 	for _, output := range configDiagnostics(t, config) {
@@ -84,7 +86,9 @@ func TestConfigRedactsSchemelessURLCredentials(t *testing.T) {
 		"nats://public-broker:4222, url-private-token@other:4222",
 	}
 	original := slices.Clone(urls)
-	config := natsbroadcast.Config{URLs: urls}
+	config := natsbroadcast.Options{
+		URLs: urls,
+	}
 
 	for _, output := range configDiagnostics(t, config) {
 		if strings.Contains(output, "url-private") {
@@ -114,7 +118,9 @@ func TestConfigRedactsMalformedURLCredentials(t *testing.T) {
 		"/url-private-token@broker",
 	}
 	original := slices.Clone(urls)
-	config := natsbroadcast.Config{URLs: urls}
+	config := natsbroadcast.Options{
+		URLs: urls,
+	}
 
 	for _, output := range configDiagnostics(t, config) {
 		if strings.Contains(output, "url-private") || strings.Contains(output, "broker") {
@@ -133,7 +139,7 @@ func TestConfigRedactsMalformedURLCredentials(t *testing.T) {
 func TestConfigRedactsUnsupportedFormatVerbs(t *testing.T) {
 	t.Parallel()
 
-	config := natsbroadcast.Config{
+	config := natsbroadcast.Options{
 		URLs:     []string{"fmt-private-user:fmt-private-password@broker:4222"},
 		Password: "fmt-private-password",
 		Token:    "fmt-private-token",
@@ -155,7 +161,7 @@ func TestConfigRedactsUnsupportedFormatVerbs(t *testing.T) {
 func TestConfigStringProtectsExternallyChosenFormats(t *testing.T) {
 	t.Parallel()
 
-	config := natsbroadcast.Config{
+	config := natsbroadcast.Options{
 		URLs:     []string{"format-private-token@broker"},
 		Password: "format-private-password",
 		Token:    "format-private-token",
@@ -169,14 +175,16 @@ func TestConfigStringProtectsExternallyChosenFormats(t *testing.T) {
 	}
 }
 
-// TestConfigPreservesStringFormatting checks the public textual representation,
+// TestOptionsPreservesStringFormatting checks the public textual representation,
 // flags, width, precision, quoting, and hexadecimal encoding after Format takes
 // over from Stringer. The expected text is an independent diagnostic fixture.
-func TestConfigPreservesStringFormatting(t *testing.T) {
+func TestOptionsPreservesStringFormatting(t *testing.T) {
 	t.Parallel()
 
-	config := natsbroadcast.Config{Token: "private-token"}
-	const text = "{URLs:[] Name: MaxReconnects:0 NoReconnect:false ReconnectWait:0s Timeout:0s " +
+	config := natsbroadcast.Options{
+		Token: "private-token",
+	}
+	const text = "{URLs:[] Name: MaxReconnects:0 DisableReconnect:false ReconnectWait:0s Timeout:0s " +
 		"Username: Password: Token:[REDACTED] NKeySeed: CredentialsFile: RootCAs:[] " +
 		"Prefix: QueueGroup: TLS:<nil> Logger:<nil>}"
 
@@ -196,7 +204,7 @@ func TestConfigPreservesStringFormatting(t *testing.T) {
 // configDiagnostics exercises the public string methods, fmt dispatch for
 // values and pointers, and both standard slog handlers. Each entry is an
 // independently observable diagnostic, not a converted method-free record.
-func configDiagnostics(t *testing.T, config natsbroadcast.Config) []string {
+func configDiagnostics(t *testing.T, config natsbroadcast.Options) []string {
 	t.Helper()
 
 	var logs strings.Builder

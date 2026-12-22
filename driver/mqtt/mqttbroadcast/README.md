@@ -39,17 +39,17 @@ separate core behavior.
 
 ## Configuration
 
-Valid QoS values are 0 (at most once), 1 (at least once), and 2 (exactly
-once at the protocol level). `New` defaults to QoS 1; `Builder.QoS(0)` selects
-at-most-once delivery. Invalid levels fail New; NewFrom reports them when Publish
-or Subscribe is called because its constructor has no error result.
+`Options.QoS` takes 1 (at least once) or 2 (exactly once at the protocol level).
+Zero selects the default, QoS 1, and exactly `-1` selects QoS 0 (at most once),
+so a zero or miscalculated value never weakens delivery. Any other level fails
+New; NewFrom reports it when Publish or Subscribe is called because its
+constructor has no error result.
 
 KeepAlive uses `time.Duration`, not numeric seconds. Zero selects 30 seconds,
 negative disables MQTT keepalive, and positive values must be whole seconds from
 1 through 65535, inclusive. The broker can override the CONNECT interval in its
-CONNACK response. Existing `KeepAlive(30)` calls must become
-`KeepAlive(30 * time.Second)`; `Config.KeepAlive` and `DefaultMQTTKeepAlive` are
-durations too. For example:
+CONNACK response. `Options.KeepAlive` and `DefaultMQTTKeepAlive` are durations.
+For example:
 
 ```go
 import (
@@ -58,9 +58,11 @@ import (
 	"arkoren.dev/driver/mqtt/mqttbroadcast"
 )
 
-driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, func(broker *mqttbroadcast.Builder) {
-	broker.QoS(0)
-	broker.KeepAlive(45 * time.Second)
+driver, err := mqttbroadcast.New({
+	"mqtt://localhost:1883",
+}, {
+	QoS:       -1,
+	KeepAlive: 45 * time.Second,
 })
 ```
 
@@ -68,16 +70,15 @@ New validates URLs without network I/O. Supported schemes are `mqtt`, `tcp`,
 `mqtts`, `ssl`, `tls`, `mqtt+ssl`, `tcps`, `ws`, and `wss`. TCP/TLS addresses
 require a host and explicit port and reject paths and queries. WebSocket URLs
 retain paths and queries and may use default ports. Fragments, URL userinfo, and
-ports outside 1–65535 are rejected. Use `Builder.Username` and `Builder.Password`
+ports outside 1–65535 are rejected. Use `Options.Username` and `Options.Password`
 instead of embedded credentials, and TLS outside local development. Password is
 applied only with a nonempty username; both default to empty. Nil Logger selects
 `slog.Default()` for handler panics and failed reconnect subscriptions, not
 Paho's separate native loggers.
 
-Callbacks run once, in order on one draft. Nil entries panic; expanded nil
-slices make no changes. Retained drafts cannot mutate a constructed driver.
-The redacted Config record is diagnostic data, not constructor input. Formatting
-redacts Password but retains Username; direct credential fields remain plaintext.
+A later `Options` literal replaces each field it sets. Formatting an `Options`
+value redacts Password but retains Username; direct credential fields remain
+plaintext.
 
 ## Native ownership and shutdown
 

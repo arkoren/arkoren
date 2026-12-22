@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/schedule"
 	"arkoren.dev/driver/restate"
 )
@@ -33,7 +34,7 @@ import (
 //	_ = schedule.New(driver)
 type Driver struct {
 	// config is the configuration with defaults applied.
-	config settings
+	config Options
 
 	// host is the shared Restate host.
 	host *restate.Host
@@ -86,24 +87,23 @@ type sendOptions struct {
 
 // New binds the driver's services to host. It returns [restate.ErrStarted]
 // when host is already started.
-// Callbacks run once in order on one fresh [Builder]; nil entries panic.
-// Published settings are independent of a retained draft; a nil host is an error.
+// The merged [Options] layers supply the settings; a nil host is an error.
 //
 // Example:
 //
-//	driver, err := New(restate.New(), func(scheduler *Builder) {
-//		scheduler.Prefix("orders")
+//	driver, err := New(restate.New(), {
+//		Prefix: "orders",
 //	})
 //	if err != nil {
 //		panic(err)
 //	}
 //	_ = driver
-func New(host *restate.Host, configure ...BuilderFunc) (*Driver, error) {
+func New(host *restate.Host, layers ...Options) (*Driver, error) {
 	if host == nil {
 		return nil, errors.New("new restate schedule: nil host")
 	}
 
-	config := buildSettings(configure...)
+	config := options.Merge(layers)
 	config.Prefix = cmp.Or(config.Prefix, "arkoren")
 	config.MaxRunTime = cmp.Or(config.MaxRunTime, time.Hour)
 	config.Logger = cmp.Or(config.Logger, slog.Default())

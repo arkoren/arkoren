@@ -27,18 +27,18 @@ func TestSerializedStartCarrierReachesChildActivity(t *testing.T) {
 
 	child := workflow.New("trace-child", func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	parent := workflow.New("trace-parent", func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Child(child, "child", in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
-	registry, err := workflow.NewRegistry([]workflow.Definition{parent, child, step}, func(worker *workflow.RegistryBuilder) {
-		worker.Telemetry(workerService)
+	registry, err := workflow.NewRegistry([]workflow.Definition{parent, child, step}, {
+		Telemetry: workerService,
 	})
 
 	if err != nil {
@@ -47,11 +47,13 @@ func TestSerializedStartCarrierReachesChildActivity(t *testing.T) {
 
 	backend := &fakeBackend{}
 	driver := newTestDriver(t, backend)
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Telemetry(producer.Telemetry(t))
+	client := workflow.NewClient(driver, {
+		Telemetry: producer.Telemetry(t),
 	})
 
-	if _, err := client.Start(t.Context(), parent, "parent", "input", workflow.Metadata(map[string]string{"arkoren_trace": "user-owned"})); err != nil {
+	if _, err := client.Start(t.Context(), parent, "parent", "input", {
+		Metadata: map[string]string{"arkoren_trace": "user-owned"},
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -69,7 +71,7 @@ func TestSerializedStartCarrierReachesChildActivity(t *testing.T) {
 	}
 
 	environment := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
-	runner := newRunner(registry, nil, driverSettings())
+	runner := newRunner(registry, nil, settings{})
 	runner.register(environment)
 
 	environment.ExecuteWorkflow("arkoren-wf-trace-parent", received)

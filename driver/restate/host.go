@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"arkoren.dev/core/options"
+
 	restatesdk "github.com/restatedev/sdk-go"
 	"github.com/restatedev/sdk-go/ingress"
 )
@@ -30,7 +32,7 @@ import (
 var ErrStarted = errors.New("restate host is started")
 
 // ErrNoIdentityKeys reports a [Host.Start] that would open a service endpoint
-// with neither [Builder.IdentityKeys] nor [Builder.AllowInsecure]. Without keys
+// with neither [Options.IdentityKeys] nor [Options.AllowInsecure]. Without keys
 // anyone who reaches the listener can invoke the bound handlers.
 //
 // Example:
@@ -40,13 +42,13 @@ var ErrStarted = errors.New("restate host is started")
 //	}
 var ErrNoIdentityKeys = errors.New("restate endpoint has no identity keys")
 
-// ErrClientOnly reports a [Host.Bind] on a host with [Builder.ClientOnly].
+// ErrClientOnly reports a [Host.Bind] on a host with [Options.ClientOnly].
 // Such a host deliberately has no endpoint; use it for ingress/admin calls.
 //
 // Example:
 //
-//	host := New(func(host *Builder) {
-//		host.ClientOnly(true)
+//	host := New({
+//		ClientOnly: true,
 //	})
 //	if err := host.Bind(restatesdk.NewService("Example")); !errors.Is(err, ErrClientOnly) {
 //		panic(err)
@@ -70,8 +72,8 @@ const (
 //
 // Example:
 //
-//	host := New(func(host *Builder) {
-//		host.ClientOnly(true)
+//	host := New({
+//		ClientOnly: true,
 //	})
 //	if err := host.Start(context.Background()); err != nil {
 //		panic(err)
@@ -79,7 +81,7 @@ const (
 //	_ = host.Ingress()
 type Host struct {
 	// config is the configuration with defaults applied.
-	config Config
+	config Options
 
 	// client is used for admin calls.
 	client *http.Client
@@ -104,18 +106,18 @@ type Host struct {
 	started bool
 }
 
-// New returns a Host without performing I/O. Construction callbacks run once,
-// synchronously in order on a fresh [Builder]; nil entries panic. Identity keys
-// are copied at capture and publication; the HTTP client and logger stay shared.
+// New returns a Host without performing I/O. The merged [Options] layers supply
+// the settings. Identity keys are copied at construction; the HTTP client and
+// logger stay shared.
 //
 // Example:
 //
-//	host := New(func(host *Builder) {
-//		host.ClientOnly(true)
+//	host := New({
+//		ClientOnly: true,
 //	})
 //	_ = host.Addr() // Nil until a serving host starts.
-func New(configure ...BuilderFunc) *Host {
-	config := buildSettings(configure...)
+func New(layers ...Options) *Host {
+	config := options.Merge(layers)
 	config.Addr = cmp.Or(config.Addr, ":9080")
 	config.IngressURL = cmp.Or(config.IngressURL, "http://localhost:8080")
 	config.AdminURL = cmp.Or(config.AdminURL, "http://localhost:9070")
@@ -203,7 +205,7 @@ func (host *Host) Ingress() *ingress.Client {
 }
 
 // Addr returns the address the endpoint listens on, or nil before
-// [Host.Start]. It reports the real port when [Builder.Addr] uses port 0.
+// [Host.Start]. It reports the real port when [Options.Addr] uses port 0.
 // Client-only hosts also return nil; after Stop the address remains diagnostic
 // information, not proof that the endpoint still accepts connections.
 //
@@ -225,7 +227,7 @@ func (host *Host) Addr() net.Addr {
 }
 
 // Admin sends a request to the admin API, with the bearer token of
-// [Builder.AdminAuthKey] when set. The path starts with a slash. A non-nil body
+// [Options.AdminAuthKey] when set. The path starts with a slash. A non-nil body
 // is sent as JSON. The caller closes the response body.
 // Non-2xx responses are returned unchanged for the caller to interpret. Without
 // a context deadline, a 30-second timeout lasts until the response body closes.
@@ -378,7 +380,7 @@ func truncate(data []byte, limit int) string {
 }
 
 // register registers the advertised URL as a deployment. Unless
-// [Builder.RegisterForce] is set it sends force=false, so a conflicting
+// [Options.RegisterForce] is set it sends force=false, so a conflicting
 // deployment is an error instead of an overwrite.
 func (host *Host) register(ctx context.Context) error {
 	payload := map[string]any{"uri": host.config.AdvertisedURL, "force": host.config.RegisterForce}

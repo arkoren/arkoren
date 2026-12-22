@@ -72,9 +72,9 @@ func TestNewURLFailuresDoNotExposeCredentials(t *testing.T) {
 func TestNewRejectsInvalidQoS(t *testing.T) {
 	t.Parallel()
 
-	for _, qos := range []byte{3, 127, 255} {
-		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, func(broker *mqttbroadcast.Builder) {
-			broker.QoS(qos)
+	for _, qos := range []int{-2, 3, 127, 255, 256, 257} {
+		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+			QoS: qos,
 		})
 
 		if err == nil {
@@ -88,8 +88,8 @@ func TestNewRejectsInvalidQoS(t *testing.T) {
 func TestNewFromRejectsInvalidQoSAtUse(t *testing.T) {
 	t.Parallel()
 
-	driver := mqttbroadcast.NewFrom(nil, func(broker *mqttbroadcast.Builder) {
-		broker.QoS(3)
+	driver := mqttbroadcast.NewFrom(nil, {
+		QoS: 3,
 	})
 
 	err := driver.Publish(context.Background(), broadcast.Message{Name: "sensor.changed"})
@@ -112,8 +112,8 @@ func TestNewRejectsUnrepresentableKeepAlive(t *testing.T) {
 	t.Parallel()
 
 	for _, interval := range []time.Duration{time.Nanosecond, 1500 * time.Millisecond, 65536 * time.Second} {
-		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, func(broker *mqttbroadcast.Builder) {
-			broker.KeepAlive(interval)
+		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+			KeepAlive: interval,
 		})
 
 		if err == nil {
@@ -128,8 +128,8 @@ func TestNewAcceptsKeepAlivePolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, interval := range []time.Duration{0, -time.Second, time.Second, 45 * time.Second, 65535 * time.Second} {
-		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, func(broker *mqttbroadcast.Builder) {
-			broker.KeepAlive(interval)
+		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+			KeepAlive: interval,
 		})
 
 		if err != nil {
@@ -145,8 +145,8 @@ func TestKeepAliveDurationEncodesSeconds(t *testing.T) {
 
 	peer := newProtocolBroker(t)
 
-	newOwnedProtocolDriver(t, peer, func(broker *mqttbroadcast.Builder) {
-		broker.KeepAlive(45 * time.Second)
+	newOwnedProtocolDriver(t, peer, {
+		KeepAlive: 45 * time.Second,
 	})
 
 	if packet := <-peer.connected; packet.KeepAlive != 45 {
@@ -161,8 +161,8 @@ func TestKeepAliveZeroRestoresDefault(t *testing.T) {
 
 	peer := newProtocolBroker(t)
 
-	newOwnedProtocolDriver(t, peer, func(broker *mqttbroadcast.Builder) {
-		broker.KeepAlive(0)
+	newOwnedProtocolDriver(t, peer, {
+		KeepAlive: 0,
 	})
 
 	if packet := <-peer.connected; packet.KeepAlive != 30 {
@@ -177,8 +177,8 @@ func TestKeepAliveNegativeDisablesPings(t *testing.T) {
 
 	peer := newProtocolBroker(t)
 
-	newOwnedProtocolDriver(t, peer, func(broker *mqttbroadcast.Builder) {
-		broker.KeepAlive(-time.Second)
+	newOwnedProtocolDriver(t, peer, {
+		KeepAlive: -time.Second,
 	})
 
 	if packet := <-peer.connected; packet.KeepAlive != 0 {

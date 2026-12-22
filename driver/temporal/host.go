@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"sync"
 
+	"arkoren.dev/core/options"
+
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 )
@@ -28,13 +30,13 @@ var ErrStarted = errors.New("temporal host is started")
 //
 // Example:
 //
-//	host := New(func(host *Builder) {
-//		host.TaskQueue("orders")
+//	host := New({
+//		TaskQueue: "orders",
 //	})
 //	_ = host.TaskQueue()
 type Host struct {
 	// config is the validated configuration.
-	config settings
+	config Options
 
 	// owned records that the Host dialed the client and must close it.
 	owned bool
@@ -65,22 +67,22 @@ type Host struct {
 }
 
 // New returns a Host that dials Temporal in [Host.Start]. It performs no I/O.
-// Construction callbacks run once synchronously in order on a fresh [Builder];
-// nil entries panic. SDK option records are copied by value, not recursively.
+// The merged [Options] layers supply the settings; SDK option records are
+// copied by value, not recursively.
 //
 // Example:
 //
-//	host := New(func(host *Builder) {
-//		host.TaskQueue("orders")
+//	host := New({
+//		TaskQueue: "orders",
 //	})
 //	_ = host.Client() // Nil until Start.
-func New(configure ...BuilderFunc) *Host {
-	return newHost(buildSettings(configure...))
+func New(layers ...Options) *Host {
+	return newHost(options.Merge(layers))
 }
 
-// newHost normalizes completed settings and publishes a host without invoking
-// construction callbacks. Both constructors use this ownership boundary.
-func newHost(config settings) *Host {
+// newHost normalizes merged settings and publishes a host. Both constructors
+// use this ownership boundary.
+func newHost(config Options) *Host {
 	config.HostPort = cmp.Or(config.HostPort, client.DefaultHostPort)
 	config.Namespace = cmp.Or(config.Namespace, client.DefaultNamespace)
 	config.TaskQueue = cmp.Or(config.TaskQueue, "arkoren")
@@ -93,23 +95,23 @@ func newHost(config settings) *Host {
 }
 
 // NewFrom returns a Host that wraps a caller-owned client. [Host.Stop] does
-// not close it. TaskQueue, WorkerOptions, WorkerStopTimeout, and NoWorker apply;
-// Logger and connection settings are ignored. SDK workers inherit the supplied
-// client's logger, which must be configured before creating that client.
-// Callbacks have the same once-only execution and publication rules as [New].
-// A nil client is rejected by Start without dialing a replacement.
+// not close it. TaskQueue, WorkerOptions, WorkerStopTimeout, and DisableWorker
+// apply; Logger and connection settings are ignored. SDK workers inherit the
+// supplied client's logger, which must be configured before creating that
+// client. Layers merge as in [New]. A nil client is rejected by Start without
+// dialing a replacement.
 //
 // Example:
 //
 //	wrap := func(connection client.Client) *Host {
-//		return NewFrom(connection, func(host *Builder) {
-//			host.TaskQueue("orders")
-//			host.NoWorker(true)
+//		return NewFrom(connection, {
+//			TaskQueue:     "orders",
+//			DisableWorker: true,
 //		})
 //	}
 //	_ = wrap // The caller retains responsibility for closing the connection.
-func NewFrom(conn client.Client, configure ...BuilderFunc) *Host {
-	host := newHost(buildSettings(configure...))
+func NewFrom(conn client.Client, layers ...Options) *Host {
+	host := newHost(options.Merge(layers))
 	host.owned = false
 	host.client = conn
 
@@ -120,41 +122,41 @@ func NewFrom(conn client.Client, configure ...BuilderFunc) *Host {
 // supplied by the caller. Host address and namespace win; a native logger wins
 // over the host logger. Native internals remain shared, not recursively copied.
 func (host *Host) clientOptions() client.Options {
-	options := host.config.ClientOptions
-	options.HostPort = host.config.HostPort
-	options.Namespace = host.config.Namespace
+	native := host.config.ClientOptions
+	native.HostPort = host.config.HostPort
+	native.Namespace = host.config.Namespace
 
-	if options.Logger == nil {
-		options.Logger = newLogAdapter(cmp.Or(host.config.Logger, slog.Default()))
+	if native.Logger == nil {
+		native.Logger = newLogAdapter(cmp.Or(host.config.Logger, slog.Default()))
 	}
 
-	return options
+	return native
 }
 
 // workerOptions derives worker shutdown policy without changing the caller's
 // SDK record. A nonzero native timeout wins, including a negative value; only
 // an absent native timeout uses the normalized host timeout.
 func (host *Host) workerOptions() worker.Options {
-	options := host.config.WorkerOptions
+	native := host.config.WorkerOptions
 
-	if options.WorkerStopTimeout == 0 {
-		options.WorkerStopTimeout = max(cmp.Or(host.config.WorkerStopTimeout, defaultWorkerStopTimeout), 0)
+	if native.WorkerStopTimeout == 0 {
+		native.WorkerStopTimeout = max(cmp.Or(host.config.WorkerStopTimeout, defaultWorkerStopTimeout), 0)
 	}
 
-	return options
+	return native
 }
 
-// WorkerDisabled reports whether the Host was built with [Builder.NoWorker].
+// WorkerDisabled reports whether the Host was built with [Options.DisableWorker].
 // It reports stored permission, not whether a worker is currently running.
 //
 // Example:
 //
-//	host := New(func(host *Builder) {
-//		host.NoWorker(true)
+//	host := New({
+//		DisableWorker: true,
 //	})
 //	_ = host.WorkerDisabled() // True even before Start.
 func (host *Host) WorkerDisabled() bool {
-	return host.config.NoWorker
+	return host.config.DisableWorker
 }
 
 // Ping checks native server health through the host's current client. It returns
@@ -203,8 +205,8 @@ func (host *Host) Client() client.Client {
 //
 // Example:
 //
-//	host := New(func(host *Builder) {
-//		host.TaskQueue("orders")
+//	host := New({
+//		TaskQueue: "orders",
 //	})
 //	queue := host.TaskQueue()
 //	_ = queue // "orders", usable before startup.

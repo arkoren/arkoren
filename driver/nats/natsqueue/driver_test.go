@@ -605,15 +605,22 @@ func assertJetStreamConsumeCanceled(t *testing.T, err error) {
 // newJetStreamDriver creates and closes a driver for resources.
 func newJetStreamDriver(t *testing.T, resources jetStreamTestResources, ackWait time.Duration, maxDeliver int) *Driver {
 	driver, err := New(resources.stream, map[string]Queue{
-		jetStreamTestQueue: {Subject: resources.subject, Durable: resources.durable},
-	}, func(consumer *Builder) {
-		consumer.URLs([]string{fmt.Sprintf("nats://%s", jetStreamTestEndpoint)}...)
-		consumer.Provision(true)
-		consumer.Batch(1)
-		consumer.MaxAckPending(1)
-		consumer.AckWait(ackWait)
-		consumer.MaxDeliver(maxDeliver)
-		consumer.Options([]nats.Option{nats.Timeout(jetStreamTestOperationTimeout)}...)
+		jetStreamTestQueue: {
+			Subject: resources.subject,
+			Durable: resources.durable,
+		},
+	}, {
+		URLs: {
+			fmt.Sprintf("nats://%s", jetStreamTestEndpoint),
+		},
+		Provision:     true,
+		Batch:         1,
+		MaxAckPending: 1,
+		AckWait:       ackWait,
+		MaxDeliver:    maxDeliver,
+		ConnectOptions: {
+			nats.Timeout(jetStreamTestOperationTimeout),
+		},
 	})
 
 	if err != nil {
@@ -725,9 +732,14 @@ func failureMessageJobEqual(got, want queue.Message) bool {
 // driver refuses to dispatch.
 func TestDispatchBeforeStartReturnsErrNotStarted(t *testing.T) {
 	driver, err := New("s", map[string]Queue{
-		"work": {Subject: "s.work", Durable: "work"},
-	}, func(consumer *Builder) {
-		consumer.URLs([]string{"nats://localhost:1"}...)
+		"work": {
+			Subject: "s.work",
+			Durable: "work",
+		},
+	}, {
+		URLs: {
+			"nats://localhost:1",
+		},
 	})
 
 	if err != nil {

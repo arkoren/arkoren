@@ -139,10 +139,10 @@ func (fake *fakeBackend) terminateWorkflow(_ context.Context, id, _ string) erro
 // newTestDriver constructs a driver on an unstarted host with the supplied
 // policies. Tests pass a fake directly to the operation under test; constructor
 // failures fail the calling test.
-func newTestDriver(t *testing.T, opts ...func(*Builder)) *Driver {
+func newTestDriver(t *testing.T, layers ...Options) *Driver {
 	t.Helper()
 
-	driver, err := New(temporal.New(), opts...)
+	driver, err := New(temporal.New(), layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -152,13 +152,11 @@ func newTestDriver(t *testing.T, opts ...func(*Builder)) *Driver {
 }
 
 // entry declares timing with a successful handler, followed by optional local
-// policy. Neither construction nor its callbacks invoke the handler.
-func entry(name string, spec schedule.Spec, configure ...func(*schedule.EntryBuilder)) schedule.Entry {
-	return schedule.NewEntry(name, func(context.Context) error {
+// policy. Construction never invokes the handler.
+func entry(name string, spec schedule.Spec, layers ...schedule.EntryOptions) schedule.Entry {
+	return schedule.NewEntry(name, spec, func(context.Context) error {
 		return nil
-	}, append([]func(*schedule.EntryBuilder){func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}}, configure...)...)
+	}, layers...)
 }
 
 // TestCronFiveFieldsUnchanged verifies that ordinary five-field cron
@@ -196,8 +194,8 @@ func TestOverlapMapping(t *testing.T) {
 		t.Fatalf("overlap = %v", got)
 	}
 
-	exclusive := entry("a", schedule.UTC().Every(time.Minute), func(entry *schedule.EntryBuilder) {
-		entry.WithoutOverlapping()
+	exclusive := entry("a", schedule.UTC().Every(time.Minute), {
+		DisableOverlap: true,
 	})
 
 	if got := overlap(exclusive); got != enumspb.SCHEDULE_OVERLAP_POLICY_SKIP {
@@ -224,14 +222,14 @@ func TestOptionsRejectLocalZone(t *testing.T) {
 func TestOptionsMapsEntry(t *testing.T) {
 	t.Parallel()
 
-	driver := newTestDriver(t, func(scheduler *Builder) {
-		scheduler.Prefix("app")
-	}, func(scheduler *Builder) {
-		scheduler.CatchupWindow(2 * time.Minute)
+	driver := newTestDriver(t, {
+		Prefix: "app",
+	}, {
+		CatchupWindow: 2 * time.Minute,
 	})
 
-	options, err := driver.options(entry("job", schedule.UTC().Every(time.Minute), func(entry *schedule.EntryBuilder) {
-		entry.Timeout(10 * time.Minute)
+	options, err := driver.options(entry("job", schedule.UTC().Every(time.Minute), {
+		Timeout: 10 * time.Minute,
 	}))
 
 	if err != nil {
@@ -297,8 +295,8 @@ func TestReconcileUpdatesExistingSchedule(t *testing.T) {
 	driver := newTestDriver(t)
 
 	err := driver.reconcile(t.Context(), fake, []schedule.Entry{
-		entry("a", schedule.UTC().Every(time.Minute), func(entry *schedule.EntryBuilder) {
-			entry.WithoutOverlapping()
+		entry("a", schedule.UTC().Every(time.Minute), {
+			DisableOverlap: true,
 		}),
 	})
 
@@ -359,7 +357,7 @@ func TestReconcileRejectsInvalidEntry(t *testing.T) {
 
 	driver := newTestDriver(t)
 
-	err := driver.reconcile(t.Context(), newFake(), []schedule.Entry{schedule.NewEntry("a", nil)})
+	err := driver.reconcile(t.Context(), newFake(), []schedule.Entry{schedule.NewEntry("a", schedule.UTC().Every(time.Minute), nil)})
 
 	if !errors.Is(err, schedule.ErrInvalidEntry) {
 		t.Fatalf("err = %v", err)

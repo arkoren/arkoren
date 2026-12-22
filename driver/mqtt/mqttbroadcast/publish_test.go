@@ -19,8 +19,8 @@ func TestPublishRejectsQoS2PubrecFailure(t *testing.T) {
 	t.Parallel()
 
 	peer := newProtocolBroker(t)
-	driver := newProtocolDriver(t, peer, func(broker *mqttbroadcast.Builder) {
-		broker.QoS(2)
+	driver := newProtocolDriver(t, peer, {
+		QoS: 2,
 	})
 	done := make(chan error, 1)
 
@@ -45,8 +45,8 @@ func TestPublishRejectsQoS2PubcompFailure(t *testing.T) {
 	t.Parallel()
 
 	peer := newProtocolBroker(t)
-	driver := newProtocolDriver(t, peer, func(broker *mqttbroadcast.Builder) {
-		broker.QoS(2)
+	driver := newProtocolDriver(t, peer, {
+		QoS: 2,
 	})
 	done := make(chan error, 1)
 
@@ -98,8 +98,8 @@ func TestPublishCanceledQoS0DoesNotWrite(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		peer := newProtocolBroker(t)
-		driver := newProtocolDriver(t, peer, func(broker *mqttbroadcast.Builder) {
-			broker.QoS(0)
+		driver := newProtocolDriver(t, peer, {
+			QoS: -1,
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()

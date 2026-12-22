@@ -144,15 +144,15 @@ func TestSpawnAcknowledgementWaitRespectsParentMaxDuration(t *testing.T) {
 
 	child := workflow.New("child", func(_ *workflow.Context, in struct{}) (struct{}, error) {
 		return in, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	parent := workflow.New("parent", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		_, err := ctx.Spawn(child, "detached", in)
 
 		return struct{}{}, err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Second)
+	}, {
+		MaxDuration: time.Second,
 	})
 	registry, err := workflow.Handlers(parent, child)
 
@@ -161,7 +161,11 @@ func TestSpawnAcknowledgementWaitRespectsParentMaxDuration(t *testing.T) {
 	}
 
 	environment := publicWorkflow(t, registry, &testsuite.WorkflowTestSuite{})
-	environment.SetWorkerOptions(worker.Options{Interceptors: []interceptor.WorkerInterceptor{&pendingChildren{}}})
+	environment.SetWorkerOptions(worker.Options{
+		Interceptors: []interceptor.WorkerInterceptor{
+			&pendingChildren{},
+		},
+	})
 	environment.SetTestTimeout(time.Second)
 
 	environment.ExecuteWorkflow("arkoren-wf-parent", jsontext.Value(`{"v":{}}`))
@@ -176,13 +180,13 @@ func TestChildResultWaitRespectsParentMaxDuration(t *testing.T) {
 
 	child := workflow.New("child", func(_ *workflow.Context, in struct{}) (struct{}, error) {
 		return in, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	parent := workflow.New("parent", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Child(child, "joined", in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Second)
+	}, {
+		MaxDuration: time.Second,
 	})
 	registry, err := workflow.Handlers(parent, child)
 
@@ -191,7 +195,11 @@ func TestChildResultWaitRespectsParentMaxDuration(t *testing.T) {
 	}
 
 	environment := publicWorkflow(t, registry, &testsuite.WorkflowTestSuite{})
-	environment.SetWorkerOptions(worker.Options{Interceptors: []interceptor.WorkerInterceptor{&pendingChildren{}}})
+	environment.SetWorkerOptions(worker.Options{
+		Interceptors: []interceptor.WorkerInterceptor{
+			&pendingChildren{},
+		},
+	})
 	environment.SetTestTimeout(time.Second)
 
 	environment.ExecuteWorkflow("arkoren-wf-parent", jsontext.Value(`{"v":{}}`))
@@ -207,13 +215,13 @@ func TestExistingChildJoinWaitRespectsParentMaxDuration(t *testing.T) {
 
 	child := workflow.New("child", func(_ *workflow.Context, in struct{}) (struct{}, error) {
 		return in, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	parent := workflow.New("parent", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Child(child, "existing", in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Second)
+	}, {
+		MaxDuration: time.Second,
 	})
 	registry, err := workflow.Handlers(parent, child)
 
@@ -276,8 +284,8 @@ func nativeStart(t *testing.T) *workflowservice.StartWorkflowExecutionRequest {
 
 	definition := workflow.New("onboard", func(_ *workflow.Context, input string) (string, error) {
 		return input, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition)
 
@@ -285,8 +293,8 @@ func nativeStart(t *testing.T) *workflowservice.StartWorkflowExecutionRequest {
 		t.Fatal(err)
 	}
 
-	driver, err := temporalworkflow.NewDriver(temporal.NewFrom(connection), func(driver *temporalworkflow.DriverBuilder) {
-		driver.Registry(registry)
+	driver, err := temporalworkflow.NewDriver(temporal.NewFrom(connection), {
+		Registry: registry,
 	})
 
 	if err != nil {
@@ -297,7 +305,7 @@ func nativeStart(t *testing.T) *workflowservice.StartWorkflowExecutionRequest {
 	trace := map[string]string{"traceparent": "parent"}
 	input := []byte(`{"v":"input"}`)
 
-	if err := driver.Start(t.Context(), "onboard", "user-42", input, workflow.StartOptions{
+	if err := driver.Start(t.Context(), "onboard", "user-42", input, workflow.StartSpec{
 		Delay: 2 * time.Hour, Metadata: metadata, Trace: trace,
 	}); err != nil {
 		t.Fatal(err)
@@ -621,8 +629,8 @@ func policyRegistry(
 
 	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(invoked, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, registered)
 
@@ -669,9 +677,13 @@ func TestImmediateStepRetryExecutesNothingAndPreservesUnsupported(t *testing.T) 
 		executions.Add(1)
 
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(0, 2, 0)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 	environment := publicWorkflow(t, policyRegistry(t, step, step), &testsuite.WorkflowTestSuite{})
 
@@ -696,11 +708,15 @@ func TestDerivedImmediateRetryOverridesRegisteredPositivePolicy(t *testing.T) {
 		executions.Add(1)
 
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
+	}, {
+		Attempts: 3,
 	})
-	derived := base.Derive(func(step *workflow.StepBuilder) {
-		step.Backoff(0, 2, time.Second)
+	derived := base.Derive({
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     time.Second,
+		},
 	})
 	environment := publicWorkflow(t, policyRegistry(t, base, derived), &testsuite.WorkflowTestSuite{})
 
@@ -716,8 +732,8 @@ func TestDerivedImmediateRetryOverridesRegisteredPositivePolicy(t *testing.T) {
 }
 
 // TestDerivedSingleAttemptAcceptsRegisteredImmediatePolicy verifies registration
-// remains valid and a per-call single-attempt override can execute. Retry(0)
-// normalizes to one, never the native SDK's unlimited-attempt meaning.
+// remains valid and a per-call single-attempt override can execute. A single
+// attempt is never the native SDK's unlimited-attempt meaning.
 func TestDerivedSingleAttemptAcceptsRegisteredImmediatePolicy(t *testing.T) {
 	t.Parallel()
 
@@ -726,12 +742,16 @@ func TestDerivedSingleAttemptAcceptsRegisteredImmediatePolicy(t *testing.T) {
 		executions.Add(1)
 
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(0, 2, 100*time.Millisecond)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     100 * time.Millisecond,
+		},
 	})
-	derived := base.Derive(func(step *workflow.StepBuilder) {
-		step.Retry(0)
+	derived := base.Derive({
+		Attempts: 1,
 	})
 
 	registry := policyRegistry(t, base, derived)
@@ -768,12 +788,20 @@ func TestDerivedPositiveBackoffAcceptsRegisteredImmediatePolicy(t *testing.T) {
 		}
 
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(0, 2, 0)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
-	derived := base.Derive(func(step *workflow.StepBuilder) {
-		step.Backoff(time.Millisecond, 1, time.Millisecond)
+	derived := base.Derive({
+		Backoff: {
+			Initial: time.Millisecond,
+			Factor:  1,
+			Max:     time.Millisecond,
+		},
 	})
 	environment := publicWorkflow(t, policyRegistry(t, base, derived), &testsuite.WorkflowTestSuite{})
 
@@ -796,8 +824,8 @@ func TestPositiveDefaultStepRetriesRetainFiniteNativePolicy(t *testing.T) {
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
+	}, {
+		Attempts: 3,
 	})
 
 	command := scheduledActivity(t, policyRegistry(t, step, step))
@@ -825,9 +853,13 @@ func TestUnknownStepPrecedesImmediateRetryRejection(t *testing.T) {
 	})
 	missing := workflow.NewStep("missing", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(0, 2, 0)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 	environment := publicWorkflow(t, policyRegistry(t, registered, missing), &testsuite.WorkflowTestSuite{})
 
@@ -845,9 +877,13 @@ func TestRunTimeoutPrecedesImmediateRetryRejection(t *testing.T) {
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(0, 2, 0)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		if err := ctx.Sleep(2 * time.Hour); !errors.Is(err, workflow.ErrTimeout) {
@@ -855,8 +891,8 @@ func TestRunTimeoutPrecedesImmediateRetryRejection(t *testing.T) {
 		}
 
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -881,9 +917,13 @@ func TestRunCancellationPrecedesImmediateRetryRejection(t *testing.T) {
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(0, 2, 0)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		if err := ctx.Sleep(2 * time.Hour); !errors.Is(err, workflow.ErrCanceled) {
@@ -891,8 +931,8 @@ func TestRunCancellationPrecedesImmediateRetryRejection(t *testing.T) {
 		}
 
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -1050,9 +1090,13 @@ func TestLegacyImmediateRetryHistoryRequiresExplicitWorkerRollout(t *testing.T) 
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(0, 2, 100*time.Millisecond)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     100 * time.Millisecond,
+		},
 	})
 	replayer := publicReplayer(t, policyRegistry(t, step, step))
 	logger := sdklog.NewStructuredLogger(slog.New(slog.DiscardHandler))
@@ -1074,9 +1118,13 @@ func TestExplicitPositivePolicyReplaysLegacyNativeFallback(t *testing.T) {
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(time.Second, 2, 100*time.Millisecond)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: time.Second,
+			Factor:  2,
+			Max:     100 * time.Millisecond,
+		},
 	})
 	replayer := publicReplayer(t, policyRegistry(t, step, step))
 	logger := sdklog.NewStructuredLogger(slog.New(slog.DiscardHandler))
@@ -1097,7 +1145,9 @@ func firstTask(id string) *workflowservice.PollWorkflowTaskQueueResponse {
 		Attempt:           1,
 		History: &historypb.History{Events: []*historypb.HistoryEvent{
 			{
-				EventId: 1, EventTime: timestamppb.Now(), EventType: enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED,
+				EventId:   1,
+				EventTime: timestamppb.Now(),
+				EventType: enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED,
 				Attributes: &historypb.HistoryEvent_WorkflowExecutionStartedEventAttributes{
 					WorkflowExecutionStartedEventAttributes: &historypb.WorkflowExecutionStartedEventAttributes{
 						WorkflowType: &commonpb.WorkflowType{Name: "arkoren-wf-policy"},
@@ -1109,16 +1159,24 @@ func firstTask(id string) *workflowservice.PollWorkflowTaskQueueResponse {
 					},
 				},
 			},
-			{EventId: 2, EventTime: timestamppb.Now(), EventType: enumspb.EVENT_TYPE_WORKFLOW_TASK_SCHEDULED,
+			{
+				EventId:   2,
+				EventTime: timestamppb.Now(),
+				EventType: enumspb.EVENT_TYPE_WORKFLOW_TASK_SCHEDULED,
 				Attributes: &historypb.HistoryEvent_WorkflowTaskScheduledEventAttributes{
 					WorkflowTaskScheduledEventAttributes: &historypb.WorkflowTaskScheduledEventAttributes{
 						TaskQueue: &taskqueuepb.TaskQueue{Name: "arkoren"},
 					},
-				}},
-			{EventId: 3, EventTime: timestamppb.Now(), EventType: enumspb.EVENT_TYPE_WORKFLOW_TASK_STARTED,
+				},
+			},
+			{
+				EventId:   3,
+				EventTime: timestamppb.Now(),
+				EventType: enumspb.EVENT_TYPE_WORKFLOW_TASK_STARTED,
 				Attributes: &historypb.HistoryEvent_WorkflowTaskStartedEventAttributes{
 					WorkflowTaskStartedEventAttributes: &historypb.WorkflowTaskStartedEventAttributes{ScheduledEventId: 2},
-				}},
+				},
+			},
 		}},
 	}
 }
@@ -1177,8 +1235,8 @@ func workflowCommands(t *testing.T, registry *workflow.Registry) []*commandpb.Co
 
 	t.Cleanup(connection.Close)
 
-	host := temporal.NewFrom(connection, func(host *temporal.Builder) {
-		host.WorkerStopTimeout(-time.Second)
+	host := temporal.NewFrom(connection, {
+		WorkerStopTimeout: -time.Second,
 	})
 
 	if _, err := temporalworkflow.NewRunner(host, registry); err != nil {
@@ -1233,13 +1291,13 @@ func TestStepZeroTimeoutUsesWorkflowBound(t *testing.T) {
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Timeout(0)
+	}, {
+		Timeout: -1,
 	})
 	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(2 * time.Hour)
+	}, {
+		MaxDuration: 2 * time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -1265,14 +1323,18 @@ func TestStepBackoffCapsFirstRetry(t *testing.T) {
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(time.Second, 2, 100*time.Millisecond)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: time.Second,
+			Factor:  2,
+			Max:     100 * time.Millisecond,
+		},
 	})
 	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -1302,14 +1364,18 @@ func TestStepUncappedBackoffAvoidsNativeDefault(t *testing.T) {
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(10)
-		step.Backoff(time.Second, 2, 0)
+	}, {
+		Attempts: 10,
+		Backoff: {
+			Initial: time.Second,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -1331,14 +1397,18 @@ func TestImmediateStepRetryEmitsNoActivityCommand(t *testing.T) {
 
 	step := workflow.NewStep("step", func(context.Context, struct{}) (struct{}, error) {
 		return struct{}{}, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(0, 2, 100*time.Millisecond)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: -1,
+			Factor:  2,
+			Max:     100 * time.Millisecond,
+		},
 	})
 	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
 
@@ -1690,7 +1760,7 @@ func TestScheduleRejectsConcurrentLocalRun(t *testing.T) {
 
 // nativeWorkerOptions observes Host's completed worker configuration through the
 // SDK's public plugin boundary, not a private host option-normalization helper.
-func nativeWorkerOptions(t *testing.T, configure ...temporal.BuilderFunc) worker.Options {
+func nativeWorkerOptions(t *testing.T, layers ...temporal.Options) worker.Options {
 	t.Helper()
 
 	probe := &activityProbe{environment: (&testsuite.WorkflowTestSuite{}).NewTestActivityEnvironment()}
@@ -1705,7 +1775,7 @@ func nativeWorkerOptions(t *testing.T, configure ...temporal.BuilderFunc) worker
 
 	t.Cleanup(connection.Close)
 
-	host := temporal.NewFrom(connection, configure...)
+	host := temporal.NewFrom(connection, layers...)
 
 	if err := host.Register(func(worker.Registry) {
 		// Registration presence alone requests worker construction.
@@ -1729,8 +1799,8 @@ func nativeWorkerOptions(t *testing.T, configure ...temporal.BuilderFunc) worker
 func TestBorrowedClientHonorsHostWorkerStopTimeout(t *testing.T) {
 	t.Parallel()
 
-	options := nativeWorkerOptions(t, func(host *temporal.Builder) {
-		host.WorkerStopTimeout(3 * time.Second)
+	options := nativeWorkerOptions(t, {
+		WorkerStopTimeout: 3 * time.Second,
 	})
 
 	if options.WorkerStopTimeout != 3*time.Second {
@@ -1743,9 +1813,11 @@ func TestBorrowedClientHonorsHostWorkerStopTimeout(t *testing.T) {
 func TestBorrowedClientNativeWorkerTimeoutWins(t *testing.T) {
 	t.Parallel()
 
-	options := nativeWorkerOptions(t, func(host *temporal.Builder) {
-		host.WorkerStopTimeout(time.Second)
-		host.WorkerOptions(worker.Options{WorkerStopTimeout: 7 * time.Second})
+	options := nativeWorkerOptions(t, {
+		WorkerStopTimeout: time.Second,
+		WorkerOptions: {
+			WorkerStopTimeout: 7 * time.Second,
+		},
 	})
 
 	if options.WorkerStopTimeout != 7*time.Second {
@@ -1758,8 +1830,8 @@ func TestBorrowedClientNativeWorkerTimeoutWins(t *testing.T) {
 func TestBorrowedClientNegativeHostTimeoutStopsWithoutGrace(t *testing.T) {
 	t.Parallel()
 
-	options := nativeWorkerOptions(t, func(host *temporal.Builder) {
-		host.WorkerStopTimeout(-time.Second)
+	options := nativeWorkerOptions(t, {
+		WorkerStopTimeout: -time.Second,
 	})
 
 	if options.WorkerStopTimeout != 0 {
@@ -1902,8 +1974,8 @@ func TestWorkflowLoggerResolvesRedactionBeforeNativeBoundary(t *testing.T) {
 			slog.Group("group", "leaf", secretLogValue("raw-group")))
 
 		return struct{}{}, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 	registry, err := workflow.Handlers(definition)
 

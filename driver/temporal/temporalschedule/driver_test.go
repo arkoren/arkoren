@@ -27,10 +27,10 @@ func startStack(t *testing.T, queue string, dispatch schedule.Dispatch, entries 
 	t.Helper()
 
 	ctx := t.Context()
-	host := temporal.New(func(host *temporal.Builder) {
-		host.HostPort(itest.HostPort(t))
-	}, func(host *temporal.Builder) {
-		host.TaskQueue(queue)
+	host := temporal.New({
+		HostPort: itest.HostPort(t),
+	}, {
+		TaskQueue: queue,
 	})
 
 	driver, err := temporalschedule.New(host)
@@ -69,10 +69,8 @@ func TestIntegrationEntryFires(t *testing.T) {
 		return nil
 	}
 
-	entry := schedule.NewEntry("tick", func(context.Context) error {
+	entry := schedule.NewEntry("tick", schedule.UTC().Every(time.Second), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Every(time.Second))
 	})
 
 	startStack(t, runID("tick"), dispatch, entry)
@@ -132,10 +130,10 @@ func TestIntegrationDeferFires(t *testing.T) {
 func TestIntegrationConformance(t *testing.T) {
 	scheduletest.Run(t, func(t *testing.T) schedule.Driver {
 		// A task queue of its own keeps schedules of earlier subtests silent.
-		host := temporal.New(func(host *temporal.Builder) {
-			host.HostPort(itest.HostPort(t))
-		}, func(host *temporal.Builder) {
-			host.TaskQueue(runID("conformance"))
+		host := temporal.New({
+			HostPort: itest.HostPort(t),
+		}, {
+			TaskQueue: runID("conformance"),
 		})
 
 		driver, err := temporalschedule.New(host)

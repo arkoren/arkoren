@@ -33,8 +33,8 @@ func TestNewAcceptsNKeySeedMaterial(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-		broker.NKeySeed(string(seed))
+	_, err = natsbroadcast.New({
+		NKeySeed: string(seed),
 	})
 
 	if err != nil {
@@ -95,8 +95,10 @@ func TestSubscribeRejectsCanceledContextBeforeStartup(t *testing.T) {
 func TestInvalidURLErrorDoesNotExposeCredentials(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-		broker.URLs("nats://alice:private%zz@broker:4222")
+	_, err := natsbroadcast.New({
+		URLs: {
+			"nats://alice:private%zz@broker:4222",
+		},
 	})
 
 	if err == nil {
@@ -121,8 +123,10 @@ func TestMalformedSchemelessURLErrorsDoNotExposeCredentials(t *testing.T) {
 		"constructor-private-token@[broker",
 		"constructor-private-token@:4222",
 	} {
-		_, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-			broker.URLs(value)
+		_, err := natsbroadcast.New({
+			URLs: {
+				value,
+			},
 		})
 
 		if !errors.Is(err, natsbroadcast.ErrInvalidConfig) {
@@ -145,8 +149,8 @@ func TestInvalidNKeySeedErrorDoesNotExposeInput(t *testing.T) {
 	t.Parallel()
 
 	const secret = "invalid-private-seed-material"
-	_, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-		broker.NKeySeed(secret)
+	_, err := natsbroadcast.New({
+		NKeySeed: secret,
 	})
 
 	if err == nil {
@@ -175,8 +179,8 @@ func TestNewFromRejectsNilConnection(t *testing.T) {
 func TestNewRejectsWildcardPrefix(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-		broker.Prefix("billing.*")
+	_, err := natsbroadcast.New({
+		Prefix: "billing.*",
 	})
 
 	if err == nil {

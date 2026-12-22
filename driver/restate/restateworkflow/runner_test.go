@@ -16,15 +16,15 @@ func testRegistry(t *testing.T) *workflow.Registry {
 
 	one := workflow.New("one", func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
-		definition.Retention(time.Hour)
-		definition.Description("first")
+	}, {
+		MaxDuration: time.Minute,
+		Retention:   time.Hour,
+		Description: "first",
 	})
 	two := workflow.New("two-2", func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	step := workflow.NewStep("a-step", func(context.Context, string) (string, error) {
 		return "", nil
@@ -44,14 +44,14 @@ func testRegistry(t *testing.T) *workflow.Registry {
 func TestNewRunner(t *testing.T) {
 	t.Parallel()
 
-	host := restate.New(func(host *restate.Builder) {
-		host.AllowInsecure(true)
-	}, func(host *restate.Builder) {
-		host.Addr("127.0.0.1:0")
+	host := restate.New({
+		AllowInsecure: true,
+	}, {
+		Addr: "127.0.0.1:0",
 	})
 
-	runner, err := NewRunner(host, testRegistry(t), func(runner *RunnerBuilder) {
-		runner.Prefix("acme")
+	runner, err := NewRunner(host, testRegistry(t), {
+		Prefix: "acme",
 	})
 
 	if err != nil {
@@ -92,8 +92,8 @@ func TestNewRunnerInvalid(t *testing.T) {
 		t.Fatal("nil registry accepted")
 	}
 
-	if _, err := NewRunner(restate.New(func(host *restate.Builder) {
-		host.ClientOnly(true)
+	if _, err := NewRunner(restate.New({
+		ClientOnly: true,
 	}), testRegistry(t)); !errors.Is(err, restate.ErrClientOnly) {
 		t.Fatalf("NewRunner on a client-only host = %v", err)
 	}

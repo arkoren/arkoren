@@ -10,9 +10,8 @@ Install with `go get arkoren.dev/driver/rabbitmq` and import
 shows lifecycle hooks, facade wiring, and a standalone local broker. Subscriber
 queues are ephemeral; use `rabbitmqqueue` when work must survive disconnection.
 
-Configure Exchange and Logger with `func(broker *rabbitmqbroadcast.Builder)`
-callbacks after the required URL or borrowed connection. Callbacks run once in
-order before validation; nil entries panic and expanded nil slices omit edits.
+Configure `Exchange` and `Logger` with an optional `Options` literal after the
+required URL or borrowed connection; a later literal replaces each field it sets.
 `NewFrom` retains caller ownership of the connection.
 An empty exchange selects `arkoren:events`; a nil logger selects `slog.Default()`.
 

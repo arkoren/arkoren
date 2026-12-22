@@ -58,7 +58,7 @@ var _ workflow.Runtime = (*runtime)(nil)
 func newRuntime(parent tworkflow.Context, environment Environment, handler workflow.WorkflowHandler) (*runtime, func()) {
 	ctx, cancelRun := tworkflow.WithCancel(parent)
 	timerCtx, cancelTimer := tworkflow.WithCancel(ctx)
-	deadline := tworkflow.NewTimer(timerCtx, handler.Options.MaxDuration)
+	deadline := tworkflow.NewTimer(timerCtx, handler.Spec.MaxDuration)
 
 	rt := &runtime{
 		ctx:         ctx,
@@ -205,7 +205,7 @@ func (execution *runtime) cause() error {
 	})
 
 	if execution.timedOut {
-		return fmt.Errorf("%w: max duration %s exceeded", workflow.ErrTimeout, execution.handler.Options.MaxDuration)
+		return fmt.Errorf("%w: max duration %s exceeded", workflow.ErrTimeout, execution.handler.Spec.MaxDuration)
 	}
 
 	return fmt.Errorf("%w: workflow canceled", workflow.ErrCanceled)
@@ -400,7 +400,7 @@ func orCanceled(cause error) error {
 //
 // Example:
 //
-//	output, err := execution.Step("charge", []byte(`{"v":"order-42"}`), workflow.StepOptions{
+//	output, err := execution.Step("charge", []byte(`{"v":"order-42"}`), workflow.StepSpec{
 //		Attempts: 1,
 //		Timeout:  time.Minute,
 //	})
@@ -408,7 +408,7 @@ func orCanceled(cause error) error {
 //		return nil, err
 //	}
 //	_ = output // Encoded step result.
-func (execution *runtime) Step(name string, in []byte, policy workflow.StepOptions) ([]byte, error) {
+func (execution *runtime) Step(name string, in []byte, policy workflow.StepSpec) ([]byte, error) {
 	if _, ok := execution.environment.Registry.Step(name); !ok {
 		return nil, fmt.Errorf("step %s is not registered: %w", name, workflow.ErrNotFound)
 	}
@@ -429,7 +429,7 @@ func (execution *runtime) Step(name string, in []byte, policy workflow.StepOptio
 	}
 
 	if policy.Timeout == 0 {
-		options.ScheduleToCloseTimeout = execution.handler.Options.MaxDuration
+		options.ScheduleToCloseTimeout = execution.handler.Spec.MaxDuration
 	}
 
 	ctx := tworkflow.WithActivityOptions(execution.ctx, options)
@@ -462,7 +462,7 @@ func (execution *runtime) childOptions(name, id string, policy enumspb.ParentClo
 
 	return tworkflow.ChildWorkflowOptions{
 		WorkflowID:               id,
-		WorkflowExecutionTimeout: handler.Options.MaxDuration,
+		WorkflowExecutionTimeout: handler.Spec.MaxDuration,
 		WorkflowIDReusePolicy:    enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
 		ParentClosePolicy:        policy,
 		WaitForCancellation:      true,

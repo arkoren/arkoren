@@ -5,15 +5,15 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.1.0
+	arkoren.dev/core v0.23.3-0.20261222073059-b837b7f921db
 	github.com/restatedev/sdk-go v1.2.0
 	google.golang.org/protobuf v1.36.12
 )
 
 require (
 	arkoren.dev/foundation/collection v0.1.0 // indirect
-	arkoren.dev/foundation/problem v0.1.0 // indirect
-	arkoren.dev/foundation/validate v0.1.0 // indirect
+	arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8 // indirect
+	arkoren.dev/foundation/validate v0.1.1-0.20261222012102-c9ad7dc9e139 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

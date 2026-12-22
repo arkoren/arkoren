@@ -71,10 +71,10 @@ func (*fakeGateway) cancel(context.Context, string) error {
 
 // newDriver constructs a scheduler and installs a recording gateway, returning
 // both for assertions. Invalid construction fails the calling test.
-func newDriver(t *testing.T, opts ...func(*Builder)) (*Driver, *fakeGateway) {
+func newDriver(t *testing.T, layers ...Options) (*Driver, *fakeGateway) {
 	t.Helper()
 
-	driver, err := New(restate.New(), opts...)
+	driver, err := New(restate.New(), layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -166,13 +166,11 @@ func TestNextAfterMatchesEntry(t *testing.T) {
 		t.Skip("no tzdata")
 	}
 
-	entry := schedule.NewEntry("job", func(context.Context) error {
+	entry := schedule.NewEntry("job", schedule.In(location).
+		Weekdays().
+		Hour(9).
+		Minute(30), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.In(location).
-			Weekdays().
-			Hour(9).
-			Minute(30))
 	})
 	spec := entry.Spec()
 	input := specInput{
@@ -219,10 +217,8 @@ func TestRunRejectsLocal(t *testing.T) {
 	t.Parallel()
 
 	driver, fake := newDriver(t)
-	entry := schedule.NewEntry("job", func(context.Context) error {
+	entry := schedule.NewEntry("job", schedule.In(time.Local).Every(time.Minute), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.In(time.Local).Every(time.Minute))
 	})
 
 	err := driver.Run(t.Context(), []schedule.Entry{entry}, nil)
@@ -242,10 +238,8 @@ func TestRunSends(t *testing.T) {
 	t.Parallel()
 
 	driver, fake := newDriver(t)
-	entry := schedule.NewEntry("job", func(context.Context) error {
+	entry := schedule.NewEntry("job", schedule.UTC().Every(time.Minute), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Every(time.Minute))
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -277,8 +271,8 @@ func TestRunSends(t *testing.T) {
 func TestDeferSends(t *testing.T) {
 	t.Parallel()
 
-	driver, fake := newDriver(t, func(scheduler *Builder) {
-		scheduler.Prefix("x")
+	driver, fake := newDriver(t, {
+		Prefix: "x",
 	})
 
 	id, err := driver.Defer(t.Context(), schedule.Job{
@@ -312,8 +306,8 @@ func TestCancelStatusMapping(t *testing.T) {
 			w.WriteHeader(status)
 		}))
 
-		driver, err := New(restate.New(func(host *restate.Builder) {
-			host.AdminURL(admin.URL)
+		driver, err := New(restate.New({
+			AdminURL: admin.URL,
 		}))
 
 		if err != nil {
@@ -345,8 +339,8 @@ func TestCancelStatusMappingFailure(t *testing.T) {
 	}))
 	t.Cleanup(admin.Close)
 
-	driver, err := New(restate.New(func(host *restate.Builder) {
-		host.AdminURL(admin.URL)
+	driver, err := New(restate.New({
+		AdminURL: admin.URL,
 	}))
 
 	if err != nil {

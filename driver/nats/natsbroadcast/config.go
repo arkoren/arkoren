@@ -3,354 +3,248 @@ package natsbroadcast
 import (
 	"crypto/tls"
 	"log/slog"
-	"slices"
 	"time"
 )
 
-// Builder configures one construction draft. New and NewFrom invoke supplied
-// callbacks directly, once, in order; a nil callback panics. An expanded nil
-// callback slice makes no changes. Retaining this draft does not permit changes
-// to the constructed driver. Native clients, TLS configurations, loggers and
-// SDK option captures retain their existing shared ownership.
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value selects the default documented on the field. When a constructor
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value; lists are replaced whole (see [options.Merge]). [NewFrom]
+// applies only Prefix, QueueGroup and Logger.
+//
+// [Options.String], [Options.GoString], [Options.LogValue], and fmt verbs
+// dispatched to [Options.Format] hide URL userinfo, Password, Token, and
+// NKeySeed without changing the record. URL entries with parse errors or no
+// authority hostname, including schemeless entries, are replaced wholesale.
+// This affects diagnostics, not native dialing. Other fields and native objects
+// are not recursively sanitized.
+//
+// The fields still contain raw values. Reading them, serializing the record, or
+// converting it to a method-free type does not apply redaction. Go also bypasses
+// all formatting methods for invalid %p on an Options value and invalid %w on a
+// value or pointer: these format errors can expose fields even without a type
+// conversion. For externally chosen fmt formats, pass record.String(), not record.
 //
 // Example:
 //
-//	var configure natsbroadcast.BuilderFunc = func(broker *natsbroadcast.Builder) {
-//		broker.URLs("nats://localhost:4222")
-//	}
-//	driver, err := natsbroadcast.New(configure)
+//	driver, err := natsbroadcast.New({
+//		Name:  "billing",
+//		Token: os.Getenv("NATS_TOKEN"),
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-type Builder struct {
-	// config holds draft settings, never the driver's published root.
-	config Config
-}
-
-// BuilderFunc edits one fresh draft synchronously in argument order. Nil entries
-// panic; expanded nil slices omit edits. Native objects remain shared.
-type BuilderFunc = func(*Builder)
-
-// URLs replaces and copies the server list; empty selects DefaultNATSURL.
-// New validates supported native URLs after all callbacks without connecting.
-// NewFrom ignores this connection setting. Publication detaches the slice again.
 //
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.URLs("nats://localhost:4222")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) URLs(urls ...string) *Builder {
-	broker.config.URLs = slices.Clone(urls)
+// WARNING: Credential fields (Username, Password, Token,
+// NKeySeed) are stored as plain strings in memory for the
+// lifetime of this struct. Callers should:
+//  1. Always use TLS (set TLS) to protect credentials
+//     in transit.
+//  2. Load credentials from environment variables or a secret
+//     manager rather than hard-coding them.
+//  3. Prefer short-lived credentials or NKey/JWT auth via
+//     CredentialsFile where supported.
+type Options struct {
+	// URLs is a list of NATS server URLs to connect to.
+	// Multiple URLs enable automatic failover in clustered deployments.
+	// If empty, defaults to DefaultNATSURL.
+	// Redacted diagnostics detach this slice and hide all parsed userinfo. Entries
+	// without an authority hostname or with parse errors are hidden completely,
+	// including schemeless entries that remain valid for native connections.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		URLs: {
+	//			natsbroadcast.DefaultNATSURL,
+	//		},
+	//	}
+	//	slog.Info("connection settings", "settings", record)
+	URLs []string
 
-	return broker
-}
+	// Name identifies this client connection in NATS server logs and
+	// monitoring.
+	// Useful for debugging and tracing connection issues.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		Name: "billing",
+	//	}
+	//	slog.Info("connection settings", "settings", record)
+	Name string
 
-// Name sets the client name shown in native monitoring, returning the same draft.
-// Empty leaves the native name unset. NewFrom ignores this connection setting;
-// names are operational diagnostics and must not contain application secrets.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.Name("billing")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) Name(name string) *Builder {
-	broker.config.Name = name
+	// MaxReconnects is the maximum number of reconnection attempts. Zero
+	// uses [DefaultNATSMaxReconnects] and -1 allows unlimited reconnects.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		MaxReconnects: 10,
+	//	}
+	//	slog.Info("reconnect policy", "settings", record)
+	MaxReconnects int
 
-	return broker
-}
+	// DisableReconnect disables reconnection entirely when true. The default,
+	// false, keeps the native reconnect policy. It takes precedence over
+	// MaxReconnects and ReconnectWait. NewFrom ignores it.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		DisableReconnect: true,
+	//	}
+	//	slog.Info("reconnect policy", "settings", record)
+	DisableReconnect bool
 
-// MaxReconnects sets native reconnect attempts; zero uses the unlimited default.
-// Native negative values also allow unlimited retries. NoReconnect takes
-// precedence, and NewFrom ignores this connection-only setting.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.MaxReconnects(1)
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) MaxReconnects(maxReconnects int) *Builder {
-	broker.config.MaxReconnects = maxReconnects
+	// ReconnectWait is the time to wait between reconnection attempts.
+	// Defaults to DefaultNATSReconnectWait (2 seconds).
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		ReconnectWait: time.Second,
+	//	}
+	//	slog.Info("reconnect policy", "settings", record)
+	ReconnectWait time.Duration
 
-	return broker
-}
+	// Timeout bounds native connection establishment, not Publish or Ping.
+	// Zero uses the native default; negative values are invalid in New.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		Timeout: time.Second,
+	//	}
+	//	slog.Info("connection settings", "settings", record)
+	Timeout time.Duration
 
-// NoReconnect explicitly disables reconnection when true. False preserves the
-// native reconnect policy, which defaults to unlimited attempts. This setting
-// takes precedence over reconnect limits and is ignored by NewFrom.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.NoReconnect(true)
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) NoReconnect(noReconnect bool) *Builder {
-	broker.config.NoReconnect = noReconnect
+	// Username is the username for basic authentication.
+	// Used in combination with Password when the NATS server requires auth.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		Username: "billing",
+	//	}
+	//	slog.Info("authentication settings", "settings", record)
+	Username string
 
-	return broker
-}
+	// Password is the password for basic authentication.
+	// Used in combination with Username when the NATS server requires auth.
+	// Options's redacted diagnostics hide nonempty passwords; the field retains
+	// plaintext. See Options for fmt paths that bypass its diagnostic methods.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		Password: os.Getenv("NATS_PASSWORD"),
+	//	}
+	//	slog.Info("authentication settings", "settings", record)
+	Password string
 
-// ReconnectWait sets the delay between native reconnect attempts. Zero restores
-// DefaultNATSReconnectWait (two seconds); New rejects negative values after all
-// callbacks. NewFrom ignores the setting and never reconfigures its connection.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.ReconnectWait(time.Second)
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) ReconnectWait(reconnectWait time.Duration) *Builder {
-	broker.config.ReconnectWait = reconnectWait
+	// Token is a bearer token for token-based authentication.
+	// Alternative to username/password authentication.
+	// Options's redacted diagnostics hide nonempty values, not erase them from
+	// memory. See Options for fmt paths that bypass its diagnostic methods.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		Token: os.Getenv("NATS_TOKEN"),
+	//	}
+	//	slog.Info("authentication settings", "settings", record)
+	Token string
 
-	return broker
-}
+	// NKeySeed is the seed for NKey authentication.
+	// NKey provides cryptographic authentication without transmitting secrets.
+	// This is encoded user seed material, never a filesystem path. Options's
+	// redacted diagnostics hide the seed, but the string remains in memory for
+	// nonce signing. See Options for fmt paths that bypass its diagnostic methods.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		NKeySeed: os.Getenv("NATS_NKEY_SEED"),
+	//	}
+	//	slog.Info("authentication settings", "settings", record)
+	NKeySeed string
 
-// Timeout bounds native connection establishment, not subsequent operations.
-// Zero selects the native timeout; New rejects negative values. Publish and Ping
-// use their own context semantics. NewFrom ignores this connection setting.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.Timeout(time.Second)
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) Timeout(timeout time.Duration) *Builder {
-	broker.config.Timeout = timeout
+	// CredentialsFile is the path to a credentials file containing JWT and
+	// NKey.
+	// This is the recommended authentication method for production
+	// deployments.
+	// The native SDK loads the file during connection/authentication in Start.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		CredentialsFile: "/run/secrets/nats.creds",
+	//	}
+	//	slog.Info("authentication settings", "settings", record)
+	CredentialsFile string
 
-	return broker
-}
+	// RootCAs is a list of paths to root CA certificate files.
+	// Used to verify the NATS server's certificate when using TLS.
+	// The native SDK loads these files during Start, not New.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		RootCAs: {
+	//			"/run/secrets/root.pem",
+	//		},
+	//	}
+	//	slog.Info("TLS settings", "settings", record)
+	RootCAs []string
 
-// Username sets basic authentication, used together with a nonempty Password.
-// Omit both to leave native authentication unset. The string remains in memory;
-// use TLS for transport. NewFrom ignores this connection setting.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.Username("billing")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) Username(username string) *Builder {
-	broker.config.Username = username
+	// Prefix namespaces subjects, so Consume receives only Arkoren
+	// broadcasts instead of every subject in the account. Defaults to
+	// "arkoren".
+	// It must be a literal NATS subject; native spelling is preserved.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		Prefix: "billing",
+	//	}
+	//	slog.Info("routing settings", "settings", record)
+	Prefix string
 
-	return broker
-}
+	// QueueGroup, when set, makes the replicas of one service share each
+	// message instead of all receiving it: NATS delivers it to one member
+	// of the group. Leave it empty for fan-out to every consumer.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		QueueGroup: "billing-workers",
+	//	}
+	//	slog.Info("routing settings", "settings", record)
+	QueueGroup string
 
-// Password sets basic authentication when Username is also nonempty. The value
-// stays in memory; Config formatting redacts it but cannot erase its source.
-// Use TLS and load secrets externally. NewFrom ignores connection credentials.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.Password("example-password")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) Password(password string) *Builder {
-	broker.config.Password = password
+	// TLS enables TLS encryption for the NATS connection.
+	// Native configurations remain shared; configure them before concurrent use.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		TLS: &tls.Config{
+	//			MinVersion: tls.VersionTLS12,
+	//		},
+	//	}
+	//	slog.Info("TLS settings", "settings", record)
+	TLS *tls.Config
 
-	return broker
-}
-
-// Token sets native bearer authentication; empty leaves this mechanism unset.
-// Config formatting hides the token, but the native option retains its string.
-// Use TLS and external secret loading. NewFrom ignores connection credentials.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.Token("example-token")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) Token(token string) *Builder {
-	broker.config.Token = token
-
-	return broker
-}
-
-// NKeySeed sets encoded native user seed material, not a filename. Empty omits
-// NKey authentication. New validates the completed seed without file I/O and
-// retains it for nonce signing; temporary signing keys are wiped. NewFrom
-// ignores this setting. Use CredentialsFile for file-based credentials.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.NKeySeed(os.Getenv("NATS_NKEY_SEED"))
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) NKeySeed(nkeySeed string) *Builder {
-	broker.config.NKeySeed = nkeySeed
-
-	return broker
-}
-
-// CredentialsFile sets the native JWT/seed credential-file path. Empty omits
-// this mechanism. The SDK reads the file during Start/authentication, not New,
-// and may read it again on reconnect. NewFrom ignores this connection setting.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.CredentialsFile("/run/secrets/nats.creds")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) CredentialsFile(credentialsFile string) *Builder {
-	broker.config.CredentialsFile = credentialsFile
-
-	return broker
-}
-
-// RootCAs replaces and copies root-certificate file paths. Empty leaves native
-// trust selection unchanged. The SDK loads these files and enables TLS during
-// Start; New performs no file I/O. NewFrom ignores this connection setting.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.RootCAs("/etc/ssl/certs/root.pem")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) RootCAs(rootCAs ...string) *Builder {
-	broker.config.RootCAs = slices.Clone(rootCAs)
-
-	return broker
-}
-
-// Prefix sets the literal subject namespace used by both constructors. Empty
-// selects "arkoren"; wildcards and empty tokens are invalid. Native spelling is
-// preserved. This is routing separation, not broker authorization.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.Prefix("billing")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) Prefix(prefix string) *Builder {
-	broker.config.Prefix = prefix
-
-	return broker
-}
-
-// QueueGroup selects competing subscribers within a native group. Empty keeps
-// fan-out delivery; a nonempty group receives one member's copy per subject.
-// Both constructors apply it without changing connection ownership.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.QueueGroup("billing-workers")
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) QueueGroup(queueGroup string) *Builder {
-	broker.config.QueueGroup = queueGroup
-
-	return broker
-}
-
-// TLS supplies the shared native TLS configuration for New-owned connections.
-// Nil leaves native URL/RootCAs policy in control. Configure native values before
-// sharing them; the driver does not clone TLS internals. NewFrom ignores it.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.TLS(&tls.Config{
-//			MinVersion: tls.VersionTLS12,
-//		})
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) TLS(tlsConfig *tls.Config) *Builder {
-	broker.config.TLS = tlsConfig
-
-	return broker
-}
-
-// Logger supplies the shared handler-error and recovered-panic logger. Nil uses
-// slog.Default at construction; use slog.DiscardHandler to suppress records.
-// Both constructors apply it without cloning or managing the logger's lifetime.
-//
-// Example:
-//
-//	configure := func(broker *natsbroadcast.Builder) {
-//		broker.Logger(slog.Default())
-//	}
-//	driver, err := natsbroadcast.New(configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *Builder) Logger(logger *slog.Logger) *Builder {
-	broker.config.Logger = logger
-
-	return broker
+	// Logger records recovered handler panics. Nil uses slog.Default.
+	// The logger is shared and also receives envelope-handler failures.
+	//
+	// Example:
+	//
+	//	record := natsbroadcast.Options{
+	//		Logger: slog.New(slog.DiscardHandler),
+	//	}
+	//	_ = record.Logger
+	Logger *slog.Logger
 }

@@ -11,7 +11,7 @@ import (
 
 // Start dials Temporal, unless the client was supplied, then creates the
 // worker, applies the registrations, and starts the worker. With no
-// registrations, or with [Builder.NoWorker], it creates no worker and the Host is
+// registrations, or with [Options.DisableWorker], it creates no worker and the Host is
 // only a client. A canceled context is rejected before acquiring resources.
 // A nil NewFrom client is an error, not a request to dial a connection.
 // SDK worker startup has no context parameter: cancellation during that call

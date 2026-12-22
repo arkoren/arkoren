@@ -40,7 +40,7 @@ const (
 	// SpawnSettle is the durable timer after a Spawn.
 	SpawnSettle = time.Millisecond
 
-	// MetadataHeader prefixes the headers that carry [workflow.StartOptions]
+	// MetadataHeader prefixes the headers that carry [workflow.StartSpec]
 	// metadata.
 	MetadataHeader = "arkoren-meta-"
 )

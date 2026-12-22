@@ -211,12 +211,12 @@ func (peer *Peer) Setup() Frame {
 //	}
 func (peer *Peer) ReplySetup(frame Frame) bool {
 	replies := map[uint32][]byte{
-		0x0014000a: {0, 20, 0, 11, 0, 0, 0, 0}, // channel.open
-		0x0028000a: {0, 40, 0, 11},             // exchange.declare
-		0x0032000a: {0, 50, 0, 11, 1, 'q', 0, 0, 0, 0, 0, 0, 0, 0},
-		0x00320014: {0, 50, 0, 21}, // queue.bind
-		0x003c000a: {0, 60, 0, 11}, // basic.qos
-		0x0055000a: {0, 85, 0, 11}, // confirm.select
+		0x0014000a: []byte{0, 20, 0, 11, 0, 0, 0, 0}, // channel.open
+		0x0028000a: []byte{0, 40, 0, 11},             // exchange.declare
+		0x0032000a: []byte{0, 50, 0, 11, 1, 'q', 0, 0, 0, 0, 0, 0, 0, 0},
+		0x00320014: []byte{0, 50, 0, 21}, // queue.bind
+		0x003c000a: []byte{0, 60, 0, 11}, // basic.qos
+		0x0055000a: []byte{0, 85, 0, 11}, // confirm.select
 	}
 
 	reply, found := replies[frame.Method]

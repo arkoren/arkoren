@@ -1,6 +1,7 @@
 package restateworkflow_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -172,8 +173,8 @@ func ownershipRegistry(t *testing.T, trace *ownershipTrace) *workflow.Registry {
 		}
 	}
 
-	registry, err := workflow.NewRegistry(definitions, func(worker *workflow.RegistryBuilder) {
-		worker.Telemetry(telemetrytest.New().Telemetry(t))
+	registry, err := workflow.NewRegistry(definitions, {
+		Telemetry: telemetrytest.New().Telemetry(t),
 	})
 
 	if err != nil {
@@ -222,11 +223,22 @@ func tracedOwnershipEntry(
 		err = workflow.DecodeValue(nil, output, &value)
 
 		return value, err
-	}, func(entry *workflow.StepBuilder) {
-		entry.Retry(handler.Options.Attempts)
-		entry.Backoff(handler.Options.Initial, handler.Options.Factor, handler.Options.Max)
-		entry.Timeout(handler.Options.Timeout)
-	})
+	}, stepOptions(handler.Spec))
+}
+
+// stepOptions turns the completed policy of a registered step back into
+// declaration options. The facade reads zero as the default, so every zero
+// duration of the raw policy (no delay, no cap, no limit) becomes -1.
+func stepOptions(spec workflow.StepSpec) workflow.StepOptions {
+	return workflow.StepOptions{
+		Attempts: spec.Attempts,
+		Backoff: {
+			Initial: cmp.Or(spec.Initial, -1),
+			Factor:  spec.Factor,
+			Max:     cmp.Or(spec.Max, -1),
+		},
+		Timeout: cmp.Or(spec.Timeout, -1),
+	}
 }
 
 // ownershipQuery is the existing Host.Query seam, substituted only by tests of

@@ -1,32 +1,38 @@
 package mqttbroadcast
 
 import (
-	"slices"
-
 	"github.com/eclipse/paho.golang/autopaho"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/driver/mqtt/mqttbroadcast/internal/broker"
 )
 
-// New captures required broker URLs before callbacks, validates completed
-// settings, and constructs an owned clean-session driver without network I/O.
-// Callbacks run directly once in order; nil entries panic. URL failures never
-// echo credentials. Supported native transports preserve paths and queries only
-// for WebSockets. QoS 0 is explicit; positive keepalive must fit whole seconds.
-// Start later acquires the native manager; Stop owns cancellation and disconnect.
+// invalidQoS is the transport level handed to the broker for an [Options.QoS]
+// that names no delivery level, so the broker's validation rejects it. It is
+// never produced by arithmetic on a valid level.
+const invalidQoS = 255
+
+// New validates the required broker URLs and the merged [Options] layers and
+// constructs an owned clean-session driver without network I/O. URL failures
+// never echo credentials. Supported native transports preserve paths and
+// queries only for WebSockets. A zero QoS selects [DefaultMQTTQoS], -1 selects
+// QoS 0 and any other value than 1 or 2 is rejected. A positive keepalive must
+// fit whole seconds. Start later acquires the native manager; Stop owns
+// cancellation and disconnect. The URL slice is copied.
 //
 // Example:
 //
-//	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"})
+//	driver, err := mqttbroadcast.New({
+//		"mqtt://localhost:1883",
+//	}, {
+//		QoS: 2,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver.Client()
-func New(urls []string, configure ...BuilderFunc) (*Driver, error) {
-	urls = slices.Clone(urls)
-	config := configureDriver(configure...)
-
-	transport, err := broker.New(urls, broker.Config(config))
+func New(urls []string, layers ...Options) (*Driver, error) {
+	transport, err := broker.New(urls, transportConfig(options.Merge(layers)))
 
 	if err != nil {
 		return nil, err
@@ -39,19 +45,43 @@ func New(urls []string, configure ...BuilderFunc) (*Driver, error) {
 // keepalive, TLS, loggers, or reconnect policy. Only QoS and Logger apply.
 // Nil stages the native callback bridge: install HandlePublish and
 // HandleConnectionUp before manager creation, then attach with SetClient.
-// Callbacks run once in order; nil entries panic. Invalid QoS is reported at use.
-// Stop releases only this driver's filters, never disconnecting the manager.
-// Do not share its filters with native users; their owner disconnects afterward.
+// Invalid QoS is reported at use. Stop releases only this driver's filters,
+// never disconnecting the manager. Do not share its filters with native users;
+// their owner disconnects afterward.
 //
 // Example:
 //
-//	driver := mqttbroadcast.NewFrom(nil)
-//	_ = driver.HandlePublish
-//	_ = driver.HandleConnectionUp
-func NewFrom(client *autopaho.ConnectionManager, configure ...BuilderFunc) *Driver {
-	config := configureDriver(configure...)
+//	driver := mqttbroadcast.NewFrom(nil, {
+//		QoS: 2,
+//	})
+//	_ = driver.Client()
+func NewFrom(client *autopaho.ConnectionManager, layers ...Options) *Driver {
+	return publishDriver(broker.NewFrom(client, transportConfig(options.Merge(layers))))
+}
 
-	return publishDriver(broker.NewFrom(client, broker.Config(config)))
+// transportConfig resolves the zero-is-default literal into the broker's exact
+// record. QoS zero becomes the default level and exactly -1 becomes QoS 0; every
+// other value outside 1 and 2 becomes [invalidQoS] rather than wrapping into a
+// valid byte, so no miscalculated number can silently select at-most-once.
+func transportConfig(settings Options) broker.Config {
+	qos := byte(invalidQoS)
+
+	switch settings.QoS {
+	case 0:
+		qos = DefaultMQTTQoS
+	case -1:
+		qos = 0
+	case 1, 2:
+		qos = byte(settings.QoS)
+	}
+
+	return broker.Config{
+		QoS:       qos,
+		Username:  settings.Username,
+		Password:  settings.Password,
+		KeepAlive: settings.KeepAlive,
+		Logger:    settings.Logger,
+	}
 }
 
 // publishDriver retains immutable construction metadata around the sole broker

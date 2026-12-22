@@ -144,8 +144,8 @@ func TestCancellationDuringNativeStartupRollsBack(t *testing.T) {
 
 	t.Cleanup(connection.Close)
 
-	host := temporal.NewFrom(connection, func(host *temporal.Builder) {
-		host.WorkerStopTimeout(-time.Second)
+	host := temporal.NewFrom(connection, {
+		WorkerStopTimeout: -time.Second,
 	})
 	t.Cleanup(func() {
 		if err := host.Stop(context.Background()); err != nil {
@@ -197,8 +197,8 @@ func TestRegistrationPanicReleasesOwnedNativeClient(t *testing.T) {
 		return nil
 	})
 
-	host := temporal.New(func(host *temporal.Builder) {
-		host.ClientOptions(options)
+	host := temporal.New({
+		ClientOptions: options,
 	})
 	marker := errors.New("registration panic")
 
@@ -286,8 +286,8 @@ func TestExpiredStopPreservesOwnedClientUntilNativeCleanupReturns(t *testing.T) 
 		})
 		options.Plugins = []client.Plugin{probe}
 
-		host := temporal.New(func(host *temporal.Builder) {
-			host.ClientOptions(options)
+		host := temporal.New({
+			ClientOptions: options,
 		})
 
 		if err := host.Register(func(worker.Registry) {

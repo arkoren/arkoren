@@ -29,9 +29,9 @@ func TestStatusPreservesPendingLookupFailure(t *testing.T) {
 		_, _ = writer.Write([]byte(`{"message":"not found"}`))
 	}))
 	t.Cleanup(server.Close)
-	host := restate.New(func(host *restate.Builder) {
-		host.IngressURL(server.URL)
-		host.AdminURL(server.URL)
+	host := restate.New({
+		IngressURL: server.URL,
+		AdminURL:   server.URL,
 	})
 	driver, err := restateworkflow.NewDriver(host)
 
@@ -67,8 +67,8 @@ func TestSignalPreservesOutputProbeFailure(t *testing.T) {
 		_, _ = writer.Write([]byte(`{"message":"not running"}`))
 	}))
 	t.Cleanup(server.Close)
-	driver, err := restateworkflow.NewDriver(restate.New(func(host *restate.Builder) {
-		host.IngressURL(server.URL)
+	driver, err := restateworkflow.NewDriver(restate.New({
+		IngressURL: server.URL,
 	}))
 
 	if err != nil {
@@ -98,17 +98,17 @@ func TestStartPreservesIdentityAndSeparateTraceHeaders(t *testing.T) {
 		_, _ = writer.Write([]byte(`{"invocationId":"inv_test","status":"Accepted"}`))
 	}))
 	t.Cleanup(server.Close)
-	driver, err := restateworkflow.NewDriver(restate.New(func(host *restate.Builder) {
-		host.IngressURL(server.URL)
-	}), func(driver *restateworkflow.DriverBuilder) {
-		driver.Prefix("orders")
+	driver, err := restateworkflow.NewDriver(restate.New({
+		IngressURL: server.URL,
+	}), {
+		Prefix: "orders",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = driver.Start(t.Context(), "onboard", "user/42?#%", []byte(`{"v":"input"}`), workflow.StartOptions{
+	err = driver.Start(t.Context(), "onboard", "user/42?#%", []byte(`{"v":"input"}`), workflow.StartSpec{
 		Trace:    map[string]string{"traceparent": "start-parent"},
 		Metadata: map[string]string{"traceparent": "application-metadata"},
 	})

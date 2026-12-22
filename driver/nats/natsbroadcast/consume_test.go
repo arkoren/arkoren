@@ -56,9 +56,9 @@ func exerciseEnvelopeBinding(t *testing.T, pattern, queueGroup string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
 	prefix := fmt.Sprintf("security.%s", nats.NewInbox())
-	driver, err := natsbroadcast.NewFrom(conn, func(broker *natsbroadcast.Builder) {
-		broker.Prefix(prefix)
-		broker.QueueGroup(queueGroup)
+	driver, err := natsbroadcast.NewFrom(conn, {
+		Prefix:     prefix,
+		QueueGroup: queueGroup,
 	})
 
 	if err != nil {
@@ -75,8 +75,8 @@ func exerciseEnvelopeBinding(t *testing.T, pattern, queueGroup string) {
 	t.Cleanup(func() {
 		_ = facade.Stop(context.Background())
 	})
-	consumer := broadcast.NewConsumer(driver, func(consumer *broadcast.ConsumerBuilder) {
-		consumer.Telemetry(facade)
+	consumer := broadcast.NewConsumer(driver, {
+		Telemetry: facade,
 	})
 	received := make(chan broadcast.Message, 8)
 
@@ -203,8 +203,8 @@ func TestRawSubscribePreservesWildcardPayloads(t *testing.T) {
 
 	t.Cleanup(conn.Close)
 	prefix := nats.NewInbox()
-	driver, err := natsbroadcast.NewFrom(conn, func(broker *natsbroadcast.Builder) {
-		broker.Prefix(prefix)
+	driver, err := natsbroadcast.NewFrom(conn, {
+		Prefix: prefix,
 	})
 
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/queue"
 	"arkoren.dev/driver/nats/internal/natsconfig"
 	"arkoren.dev/driver/nats/internal/natsconn"
@@ -23,16 +24,17 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
-// DefaultNATSURL is the NATS server URL [New] connects to when [Builder.URLs]
+// DefaultNATSURL is the NATS server URL [New] connects to when [Options.URLs]
 // is empty. It points to a local server on the standard port.
 // No connection is opened until Start.
 //
 // Example:
 //
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.URLs(natsqueue.DefaultNATSURL)
-//	}
-//	_, err := natsqueue.New("JOBS", queues, policy)
+//	_, err := natsqueue.New("JOBS", queues, {
+//		URLs: {
+//			natsqueue.DefaultNATSURL,
+//		},
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -161,7 +163,10 @@ const minimumAckWait = 2 * time.Nanosecond
 // Example:
 //
 //	queues := map[string]natsqueue.Queue{
-//		"emails": {Subject: "jobs.emails", Durable: "email-workers"},
+//		"emails": {
+//			Subject: "jobs.emails",
+//			Durable: "email-workers",
+//		},
 //	}
 //	driver, err := natsqueue.New("JOBS", queues)
 //	if err != nil {
@@ -174,7 +179,10 @@ type Queue struct {
 	//
 	// Example:
 	//
-	//	mapping := natsqueue.Queue{Subject: "jobs.emails", Durable: "email-workers"}
+	//	mapping := natsqueue.Queue{
+	//		Subject: "jobs.emails",
+	//		Durable: "email-workers",
+	//	}
 	//	_ = mapping.Subject
 	Subject string
 
@@ -183,60 +191,26 @@ type Queue struct {
 	//
 	// Example:
 	//
-	//	mapping := natsqueue.Queue{Subject: "jobs.emails", Durable: "email-workers"}
+	//	mapping := natsqueue.Queue{
+	//		Subject: "jobs.emails",
+	//		Durable: "email-workers",
+	//	}
 	//	_ = mapping.Durable
 	Durable string
 }
 
-// settings configures a JetStream-backed job driver.
+// settings is the validated state behind a [Driver]: the caller's merged
+// [Options] with the required stream and queue topology. Normalization fills
+// every default, so a published settings value never holds a zero Batch,
+// MaxAckPending, AckWait or empty URLs.
 type settings struct {
-	// URLs are the NATS server URLs used by [New] to connect. If empty, it
-	// defaults to [DefaultNATSURL], a local server on the standard port.
-	// [NewFrom] ignores it because the supplied connection already carries
-	// its servers.
-	URLs []string
+	Options
 
 	// Stream is the JetStream stream containing all configured queue subjects.
 	Stream string
 
 	// Queues maps application queue names to subjects and durable pull consumers.
 	Queues map[string]Queue
-
-	// FailureSubject receives application-level terminal failure envelopes. An
-	// empty value logs failures and acknowledges terminal deliveries.
-	FailureSubject string
-
-	// Provision creates missing stream and durable consumers. When false,
-	// resources must already exist and are validated by Start.
-	Provision bool
-
-	// Batch is the number of messages each pull request asks for. Zero uses one.
-	Batch int
-
-	// MaxAckPending caps unacknowledged messages for each durable consumer. Zero uses Batch.
-	MaxAckPending int
-
-	// AckWait is the JetStream acknowledgement deadline. Zero uses 30 seconds.
-	AckWait time.Duration
-
-	// MaxDeliver caps deliveries for provisioned consumers. Zero leaves the
-	// JetStream server default in effect.
-	MaxDeliver int
-
-	// Options are passed to nats.Connect, for example TLS or credentials.
-	Options []nats.Option
-
-	// Logger records delivery failures. A nil logger uses slog.Default.
-	Logger *slog.Logger
-}
-
-// defaultConfig returns JetStream job driver defaults. Callers must set Stream and Queues.
-func defaultConfig() settings {
-	return settings{
-		URLs:    []string{DefaultNATSURL},
-		Batch:   1,
-		AckWait: defaultAckWait,
-	}
 }
 
 // Driver implements [queue.DispatcherDriver] and [queue.ConsumerDriver].
@@ -285,31 +259,35 @@ var _ queue.ConsumerDriver = (*Driver)(nil)
 // NewFrom configures a JetStream job driver using conn. The caller retains
 // ownership of conn and must keep it open for the driver's lifetime.
 // [Driver.Start] provisions or validates JetStream resources without dialing.
-// Callbacks run once in order before validation; nil entries panic. Connection
-// options configure only connections created by New, not the borrowed conn.
-// A nil conn returns ErrInvalidConfig after callbacks. URL and native-option
-// settings are ignored; delivery policy applies and the queue map is copied.
+// Later [Options] literals replace earlier ones field by field. A nil conn
+// returns ErrInvalidConfig before any other validation. URLs and ConnectOptions
+// are ignored because the borrowed conn is never reconfigured; delivery policy
+// applies and the queue map is copied.
 //
 // Example:
 //
 //	driver, err := natsqueue.NewFrom(conn, "JOBS", map[string]natsqueue.Queue{
-//		"emails": {Subject: "jobs.emails", Durable: "emails"},
+//		"emails": {
+//			Subject: "jobs.emails",
+//			Durable: "emails",
+//		},
+//	}, {
+//		Batch: 4,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver.Connection()
-func NewFrom(conn *nats.Conn, stream string, queues map[string]Queue, configure ...BuilderFunc) (*Driver, error) {
-	queues = maps.Clone(queues)
-	config := configureDriver(configure...)
-	config.Stream = stream
-	config.Queues = queues
-
+func NewFrom(conn *nats.Conn, stream string, queues map[string]Queue, layers ...Options) (*Driver, error) {
 	if conn == nil {
 		return nil, fmt.Errorf("%w: nil NATS connection", ErrInvalidConfig)
 	}
 
-	config, err := normalizeConfig(config)
+	config, err := normalizeConfig(settings{
+		Options: options.Merge(layers),
+		Stream:  stream,
+		Queues:  maps.Clone(queues),
+	})
 
 	if err != nil {
 		return nil, err
@@ -348,7 +326,7 @@ func connect(ctx context.Context, config settings) (*nats.Conn, error) {
 
 	results := make(chan result, 1)
 	go func() {
-		conn, err := nats.Connect(strings.Join(config.URLs, ","), config.Options...)
+		conn, err := nats.Connect(strings.Join(config.URLs, ","), config.ConnectOptions...)
 		results <- result{
 			conn: conn,
 			err:  err,

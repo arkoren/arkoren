@@ -524,13 +524,13 @@ func TestNewFromPreservesCallerConnection(t *testing.T) {
 		},
 	}
 
-	driver, err := NewFrom(connection, config.Queues, func(consumer *Builder) {
-		consumer.Exchange(config.Exchange)
-		consumer.Prefetch(config.Prefetch)
-		consumer.RetryDelay(config.RetryDelay)
-		consumer.MaxRetryDelay(config.MaxRetryDelay)
-		consumer.FailureQueue(config.FailureQueue)
-		consumer.Logger(config.Logger)
+	driver, err := NewFrom(connection, config.Queues, {
+		Exchange:      config.Exchange,
+		Prefetch:      config.Prefetch,
+		RetryDelay:    config.RetryDelay,
+		MaxRetryDelay: config.MaxRetryDelay,
+		FailureQueue:  config.FailureQueue,
+		Logger:        config.Logger,
 	})
 
 	if err != nil {
@@ -675,13 +675,13 @@ func TestDriverConsumeAcknowledgesMessage(t *testing.T) {
 func newRabbitMQDriver(t *testing.T, config settings) (*Driver, string) {
 	t.Helper()
 
-	driver, err := New(rabbitMQURL, config.Queues, func(consumer *Builder) {
-		consumer.Exchange(config.Exchange)
-		consumer.Prefetch(config.Prefetch)
-		consumer.RetryDelay(config.RetryDelay)
-		consumer.MaxRetryDelay(config.MaxRetryDelay)
-		consumer.FailureQueue(config.FailureQueue)
-		consumer.Logger(config.Logger)
+	driver, err := New(rabbitMQURL, config.Queues, {
+		Exchange:      config.Exchange,
+		Prefetch:      config.Prefetch,
+		RetryDelay:    config.RetryDelay,
+		MaxRetryDelay: config.MaxRetryDelay,
+		FailureQueue:  config.FailureQueue,
+		Logger:        config.Logger,
 	})
 
 	if err != nil {

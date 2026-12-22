@@ -105,13 +105,13 @@ func (environment Environment) Join(ctx context.Context, id string) (protocol.Pa
 }
 
 // retryPolicy maps step options to a Temporal retry policy. Temporal counts
-// the first execution as attempt one, like [workflow.StepOptions.Attempts].
+// the first execution as attempt one, like [workflow.StepSpec.Attempts].
 // [runtime.Step] normalizes Attempts to at least one and rejects zero Initial when
 // retries are enabled. A zero maximum sends Go's largest duration to avoid the
 // implicit 100-times-initial cap; backend duration limits can still reduce it.
 // A smaller positive maximum also bounds the initial interval. Single-attempt
 // policies retain their unused timing fields without inventing positive delays.
-func retryPolicy(options workflow.StepOptions) *temporal.RetryPolicy {
+func retryPolicy(options workflow.StepSpec) *temporal.RetryPolicy {
 	policy := &temporal.RetryPolicy{
 		MaximumAttempts:    int32(min(options.Attempts, 1<<30)), //nolint:gosec // bounded above
 		InitialInterval:    options.Initial,

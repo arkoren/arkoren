@@ -2,216 +2,148 @@ package natsqueue
 
 import (
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/nats-io/nats.go"
 )
 
-// Builder configures optional connection and delivery policy for [New] and
-// [NewFrom]. Callbacks run once, synchronously in order on one fresh draft,
-// including invalid topology. Nil entries panic; expanded nil slices omit edits.
-// Publication detaches owned slices, not loggers, functions, or native captures.
-// Required stream and queue mappings are constructor arguments, not draft edits.
+// Options configures the connection and delivery policy of [New] and [NewFrom].
+// Every field is optional and its zero value selects the default documented on
+// the field. The required stream and queue mappings are constructor arguments.
+// When a constructor receives several literals, each non-zero field of a later
+// one replaces the earlier value, and lists are replaced whole (see
+// [options.Merge]). A field cannot be reset to its zero value by a later
+// literal. Native option functions, captures and the logger stay shared.
 //
 // Example:
 //
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.Batch(4)
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
+//	driver, err := natsqueue.New("JOBS", queues, {
+//		Batch:   4,
+//		AckWait: time.Minute,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver.Connection()
-type Builder struct {
-	// config is a fresh draft copied before publication; it never aliases a driver root.
-	config settings
-}
+type Options struct {
+	// URLs lists the NATS servers [New] connects to. Empty selects
+	// [DefaultNATSURL]. New validates the entries without connecting; [NewFrom]
+	// ignores the field because its connection is borrowed.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		URLs: {
+	//			"nats://localhost:4222",
+	//		},
+	//	}
+	//	_ = record.URLs
+	URLs []string
 
-// BuilderFunc edits one fresh draft synchronously in argument order. Nil entries
-// panic; native option captures remain shared and execute only during Start.
-type BuilderFunc = func(*Builder)
+	// FailureSubject receives terminal failure envelopes. Empty, the default,
+	// logs the failure through Logger and acknowledges the original. A
+	// configured literal subject must differ from every work subject and
+	// requires application-owned JetStream storage; publication must succeed
+	// before the original is acknowledged. Failure envelopes contain job data
+	// and error text, so restrict broker access.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		FailureSubject: "jobs.failed",
+	//	}
+	//	_ = record.FailureSubject
+	FailureSubject string
 
-// URLs replaces the server list, copying input and publication slices. Empty
-// selects [DefaultNATSURL]. New validates native URLs without connecting;
-// NewFrom ignores this setting because its connection is borrowed.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.URLs("nats://localhost:4222")
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) URLs(urls ...string) *Builder {
-	consumer.config.URLs = slices.Clone(urls)
+	// Provision permits Start to create missing stream and durable consumers.
+	// The default, false, makes Start check existing resources read-only.
+	// Existing incompatible resources are never changed, even when
+	// provisioning is enabled.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		Provision: true,
+	//	}
+	//	_ = record.Provision
+	Provision bool
 
-	return consumer
-}
+	// Batch is the number of messages each pull request asks for. Zero selects
+	// one; negative values are invalid. Handlers process a fetched batch
+	// sequentially while heartbeats retain all fetched messages. MaxAckPending
+	// must accommodate the completed batch size.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		Batch: 4,
+	//	}
+	//	_ = record.Batch
+	Batch int
 
-// FailureSubject replaces the terminal failure destination. Empty logs the
-// failure through Logger and acknowledges the original. A configured literal
-// subject must differ from every work subject and requires application-owned
-// JetStream storage; publication must succeed before the original is acknowledged.
-// Failure envelopes contain job data and error text, so restrict broker access.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.FailureSubject("jobs.failed")
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) FailureSubject(subject string) *Builder {
-	consumer.config.FailureSubject = subject
+	// MaxAckPending caps unacknowledged messages for each durable consumer.
+	// Zero selects Batch; positive values must be at least Batch and negative
+	// values are invalid. Start requires matching native consumer limits so
+	// independently constructed workers agree on reservations.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		MaxAckPending: 64,
+	//	}
+	//	_ = record.MaxAckPending
+	MaxAckPending int
 
-	return consumer
-}
+	// AckWait is the native acknowledgement deadline. Zero selects 30 seconds;
+	// values below two nanoseconds are invalid. Heartbeats run every half
+	// AckWait until settlement or handler completion. It does not bound
+	// pull-request expiry or guarantee exclusive processing during connection
+	// failures.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		AckWait: time.Minute,
+	//	}
+	//	_ = record.AckWait
+	AckWait time.Duration
 
-// Provision permits Start to create missing stream and durable consumers.
-// The default is false: Start checks existing resources read-only. Existing
-// incompatible resources are never changed, even when provisioning is enabled.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.Provision(true)
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) Provision(provision bool) *Builder {
-	consumer.config.Provision = provision
+	// MaxDeliver caps deliveries for provisioned consumers. Zero leaves the
+	// server default in effect and accepts an existing cap; negative values are
+	// invalid. Exhaustion follows JetStream policy, not an automatic
+	// failure-subject transfer.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		MaxDeliver: 5,
+	//	}
+	//	_ = record.MaxDeliver
+	MaxDeliver int
 
-	return consumer
-}
+	// ConnectOptions are the native options, such as TLS or credentials, that
+	// Start passes to nats.Connect for a connection created by [New]. [NewFrom]
+	// ignores them. The functions and the objects they capture remain shared and
+	// must be safe for native use; they run only during Start.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		ConnectOptions: {
+	//			nats.Name("billing"),
+	//		},
+	//	}
+	//	_ = record.ConnectOptions
+	ConnectOptions []nats.Option
 
-// Batch replaces the positive pull batch size; zero uses one. Handlers process
-// a fetched batch sequentially while heartbeats retain all fetched messages.
-// MaxAckPending must accommodate the completed batch size.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.Batch(4)
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) Batch(batch int) *Builder {
-	consumer.config.Batch = batch
-
-	return consumer
-}
-
-// MaxAckPending replaces the per-consumer acknowledgement limit. Zero uses
-// Batch; positive values must be at least Batch. Start requires matching native
-// consumer limits so independently constructed workers agree on reservations.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.MaxAckPending(8)
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) MaxAckPending(pending int) *Builder {
-	consumer.config.MaxAckPending = pending
-
-	return consumer
-}
-
-// AckWait replaces the native acknowledgement deadline. Zero uses 30 seconds;
-// values below two nanoseconds are invalid. Heartbeats run every half AckWait
-// until settlement or handler completion. It does not bound pull-request expiry
-// or guarantee exclusive processing during connection failures.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.AckWait(time.Minute)
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) AckWait(wait time.Duration) *Builder {
-	consumer.config.AckWait = wait
-
-	return consumer
-}
-
-// MaxDeliver replaces the positive native delivery cap. Zero leaves the server
-// default in effect and accepts an existing cap; negative values are invalid.
-// Exhaustion follows JetStream policy, not an automatic failure-subject transfer.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.MaxDeliver(10)
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) MaxDeliver(deliveries int) *Builder {
-	consumer.config.MaxDeliver = deliveries
-
-	return consumer
-}
-
-// Options replaces and copies the native connection-option slice. Start invokes
-// these hooks only for New-owned connections; NewFrom ignores them. Functions
-// and captured native objects remain shared and must be safe for native use.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.Options(nats.Timeout(time.Second))
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) Options(options ...nats.Option) *Builder {
-	consumer.config.Options = slices.Clone(options)
-
-	return consumer
-}
-
-// Logger replaces the shared delivery/heartbeat error logger. Nil selects
-// slog.Default at construction; use slog.DiscardHandler to suppress records.
-// The driver does not clone the logger or control its lifetime.
-//
-// Example:
-//
-//	policy := func(consumer *natsqueue.Builder) {
-//		consumer.Logger(slog.New(slog.DiscardHandler))
-//	}
-//	driver, err := natsqueue.New("JOBS", queues, policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) Logger(logger *slog.Logger) *Builder {
-	consumer.config.Logger = logger
-
-	return consumer
+	// Logger records delivery and heartbeat failures. Nil uses slog.Default;
+	// use slog.DiscardHandler to suppress records. The logger stays shared.
+	//
+	// Example:
+	//
+	//	record := natsqueue.Options{
+	//		Logger: slog.Default(),
+	//	}
+	//	_ = record.Logger
+	Logger *slog.Logger
 }

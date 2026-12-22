@@ -67,9 +67,11 @@ func TestNKeySeedSignsNativeNonce(t *testing.T) {
 			t.Error("CONNECT nonce signature is invalid")
 		}
 	})
-	driver, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-		broker.URLs(endpoint)
-		broker.NKeySeed(string(seed))
+	driver, err := natsbroadcast.New({
+		URLs: {
+			endpoint,
+		},
+		NKeySeed: string(seed),
 	})
 
 	if err != nil {
@@ -123,9 +125,11 @@ func TestSchemelessURLPasswordPreservesNativeAuthentication(t *testing.T) {
 			t.Error("diagnostic formatting changed native URL authentication")
 		}
 	})
-	config := natsbroadcast.Config{URLs: []string{
-		"wire-private-user:wire-private-password@" + strings.TrimPrefix(endpoint, "nats://"),
-	}}
+	config := natsbroadcast.Options{
+		URLs: {
+			"wire-private-user:wire-private-password@" + strings.TrimPrefix(endpoint, "nats://"),
+		},
+	}
 
 	for _, output := range configDiagnostics(t, config) {
 		if strings.Contains(output, "wire-private") {
@@ -133,8 +137,8 @@ func TestSchemelessURLPasswordPreservesNativeAuthentication(t *testing.T) {
 		}
 	}
 
-	driver, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-		broker.URLs(config.URLs...)
+	driver, err := natsbroadcast.New({
+		URLs: config.URLs,
 	})
 
 	if err != nil {
@@ -185,9 +189,11 @@ func TestSchemelessURLTokenPreservesNativeAuthentication(t *testing.T) {
 			t.Error("diagnostic formatting changed native URL token")
 		}
 	})
-	config := natsbroadcast.Config{URLs: []string{
-		"wire-private-token@" + strings.TrimPrefix(endpoint, "nats://"),
-	}}
+	config := natsbroadcast.Options{
+		URLs: {
+			"wire-private-token@" + strings.TrimPrefix(endpoint, "nats://"),
+		},
+	}
 
 	for _, output := range configDiagnostics(t, config) {
 		if strings.Contains(output, "wire-private") {
@@ -195,8 +201,8 @@ func TestSchemelessURLTokenPreservesNativeAuthentication(t *testing.T) {
 		}
 	}
 
-	driver, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-		broker.URLs(config.URLs...)
+	driver, err := natsbroadcast.New({
+		URLs: config.URLs,
 	})
 
 	if err != nil {
@@ -242,8 +248,10 @@ func TestStopWaitsForNativeDrainFlush(t *testing.T) {
 
 		_, _ = fmt.Fprint(conn, "PONG\r\n")
 	})
-	driver, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-		broker.URLs(endpoint)
+	driver, err := natsbroadcast.New({
+		URLs: {
+			endpoint,
+		},
 	})
 
 	if err != nil {
