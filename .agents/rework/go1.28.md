@@ -254,6 +254,10 @@ package's `ErrInvalidConfig`.
   no element rules; `Map(keys, values)` with `nil` for a side without rules;
   `Struct[T](nil)` for no field rules. `CountWhere` takes a count schema.
 
+- `totp.Options.Window` zero means the default of one step; `-1` accepts only the
+  current step. When converting any explicit `Setting(0)` or `Setting(false)` call,
+  check whether zero now means the default, and use `-1` or the `DisableX` field.
+
 Add a decision here when a task needs one that this document does not cover. Raise it
 with the coordinator first if it changes a public API.
 
@@ -313,7 +317,7 @@ can restore it.
 | skills | `arkoren-go`, `arkoren-codebase`, `developer-documentation`, `AGENTS.md` | | done |
 | query | `foundation/query`: rules 6 and 8 (`Statements` on every step) | infra | done |
 | validate | `foundation/validate`: rule 9 | infra | done |
-| problem | `foundation/problem`, `certificate`, `totp` | infra | todo |
+| problem | `foundation/problem`, `certificate`, `totp` | infra | done |
 | core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | done |
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | todo |
 | core-http | `problem`, `router`, `request`, `response`, `swagger`, `asyncapi`, `client`, `link`, `middleware`, `server`, `session`, `webhook` | problem, core-schema | todo |
