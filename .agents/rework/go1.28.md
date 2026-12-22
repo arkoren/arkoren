@@ -285,6 +285,13 @@ package's `ErrInvalidConfig`.
 - `telemetry` merges `StartOptions` and `InstrumentOptions` by hand, because
   `options.Merge` allocates more on those paths.
 
+- Where an empty value is stricter than an omitted one, the package keeps the two
+  apart: CORS lists (nil is the default, empty allows nothing) and `link.NewBinding`.
+- The compiler does not infer a generic options type from another argument.
+  `webhook.Handle` and `webhook.Dispatch` return a non-generic `webhook.Binding`, and
+  `auth.UserDriverOptions` functions are checked when the driver is built. An ark
+  exports `[]webhook.Binding`; the application joins them with `slices.Concat`.
+
 ### Contract changes for drivers
 
 Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,
@@ -361,7 +368,7 @@ can restore it.
 | core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | done |
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | done |
 | core-http | Adopt the new `problem` in all of `core`; `router`, `request`, `response`, `swagger`, `server`, `asyncapi` | problem, core-schema | done |
-| core-web | `client`, `link`, `middleware`, `session`, `webhook`, `auth`, `auth/gate` | core-http | todo |
+| core-web | `client`, `link`, `middleware`, `session`, `webhook`, `auth`, `auth/gate` | core-http | done |
 | core-app | `application`, `event`, `telemetry` | core-data | done |
 | core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | done |
 | core-services | `cache`, `crypto`, `hash`, `mail`, `payment`, `push`, `secret`, `storage`, `feature`, `search` | core-data | done |
