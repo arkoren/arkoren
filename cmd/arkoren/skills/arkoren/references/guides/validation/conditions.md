@@ -12,12 +12,13 @@ summary:
 
 A delivery form needs an address for shipping, but not for pickup. A
 **condition** observes input without changing it or producing a violation.
-The field builder chooses the effect: require, prohibit, exclude, or add rules.
+The field schema chooses the effect: require, prohibit, exclude, or add rules.
 Conditions read the nearest enclosing struct, so start with a
 [struct schema](structs-and-reuse.md).
 
-Examples import `arkoren.dev/foundation/validate`. Construction callbacks run
-once; their recorded observations run for each input.
+Examples import `arkoren.dev/foundation/validate`. A condition is a value you
+build once and pass to a rule such as `RequiredIf`; the schema keeps it and runs
+its observation for each input.
 
 ## Require a Field
 
@@ -30,24 +31,19 @@ type Delivery struct {
 	Email   string `json:"email"`
 	Phone   string `json:"phone"`
 }
-delivery := validate.Struct(func(object *validate.StructBuilder[Delivery]) {
-	object.Field("Address", func(address *validate.StringBuilder[string]) {
-		address.RequiredIf(func(condition *validate.ConditionBuilder) {
-			condition.Eq("Mode", "shipping")
-		})
-	})
+delivery := validate.Struct[Delivery]({
+	"Address": validate.String().RequiredIf(validate.Eq("Mode", "shipping")),
 })
 ```
 
 An empty address fails for shipping. Otherwise it is optional, not prohibited.
-`RequiredUnless` reverses the condition. Multiple condition callbacks configure
-one fresh condition draft, with observations combined using AND.
+`RequiredUnless` reverses the condition. To combine observations, pass them to
+`And` or `Or`.
 
 ## Presence Dependencies
 
-If contact details need at least one channel, configure the phone field with
-`phone.RequiredWithout("Email")`. Here `phone` is its
-`*validate.StringBuilder[string]` inside the `Delivery` declaration.
+If contact details need at least one channel, register the phone field with
+`validate.String().RequiredWithout("Email")` in the `Delivery` declaration.
 
 | Setting | Requires this field when |
 | --- | --- |
@@ -55,7 +51,7 @@ If contact details need at least one channel, configure the phone field with
 | `RequiredWithAll("Email", "Address")` | Every listed field is present |
 | `RequiredWithout("Email", "Address")` | Any listed field is absent |
 
-These shortcuts take string paths, not condition callbacks. Presence follows
+These shortcuts take string paths, not conditions. Presence follows
 typed rules: zero scalars and nil pointers/containers are absent; non-nil
 pointers to zero and allocated empty collections are present. Zero time is
 absent regardless of location. This is not JSON-key existence.
@@ -63,12 +59,10 @@ absent regardless of location. This is not JSON-key existence.
 ## Prohibit or Exclude
 
 For pickup, decide whether an entered address is a mistake or stale form state.
-To report it as a mistake, add this setting inside the address callback:
+To report it as a mistake, build the address schema like this:
 
 ```go
-address.ProhibitedIf(func(condition *validate.ConditionBuilder) {
-	condition.Eq("Mode", "pickup")
-})
+address := validate.String().ProhibitedIf(validate.Eq("Mode", "pickup"))
 ```
 
 A supplied address now fails for pickup. `ProhibitedUnless` allows a supplied
@@ -77,9 +71,7 @@ value only when its condition matches.
 If you deliberately want to discard stale state instead, use this alternative:
 
 ```go
-address.ExcludeIf(func(condition *validate.ConditionBuilder) {
-	condition.Eq("Mode", "pickup")
-})
+address := validate.String().ExcludeIf(validate.Eq("Mode", "pickup"))
 ```
 
 Matching input skips the field's later rules and `Parse` clears the value in
@@ -88,54 +80,43 @@ Do not use it when the presence of that data must be reported.
 
 ## Add Branch Rules
 
-Some modes need stronger constraints while retaining ordinary rules. Within
-the same string address callback, add a minimum only for shipping:
+Some modes need stronger constraints while retaining ordinary rules. On the
+address schema, add a minimum only for shipping:
 
 ```go
-address.Max(200)
-address.When(func(condition *validate.ConditionBuilder) {
-	condition.Eq("Mode", "shipping")
-}, func(text *validate.StringBuilder[string]) {
-	text.Min(10)
-})
+address := validate.String().
+	Max(200).
+	When(validate.Eq("Mode", "shipping"), validate.String().Min(10))
 ```
 
 The maximum applies to every supplied address; the minimum applies only in
-the branch. `When` takes one condition callback followed by callbacks for the
-same concrete builder role. Supply settings, not a published schema. Branch
-callbacks configure the schema once and are not rerun per input.
+the branch. `When` takes one condition and a schema of the same type, whose
+rules apply when the condition matches.
 
 ## Combine Observations
 
 An explicit group expresses alternatives. For an approval field beside string
-fields `Plan` and `Role`, use an OR group:
+fields `Plan` and `Role`, use `Or`:
 
 ```go
-approval.RequiredIf(func(condition *validate.ConditionBuilder) {
-	condition.Or(func(group *validate.ConditionBuilder) {
-		group.Eq("Plan", "enterprise")
-		group.Eq("Role", "admin")
-	})
-})
+approval := validate.String().RequiredIf(validate.Or(
+	validate.Eq("Plan", "enterprise"),
+	validate.Eq("Role", "admin"),
+))
 ```
 
-Here `approval` is its string field builder. Either comparison requires
-approval. Ungrouped observations use AND; `And` makes that grouping explicit,
-and `Not` complements its nested group. Empty conditions and empty explicit
-groups are definition errors.
+Either comparison requires approval. `And` requires every observation, and `Not`
+complements its argument. Empty groups are definition errors.
 
 `Eq` and `NotEq` compare a selected field with an assignable value. `In` and
 `NotIn` compare against a captured value list. `Present` and `Absent` observe
-typed presence. For logic clearer in Go, configure a typed predicate. Within
-the delivery address callback, this requires an address for shipping when email
-is absent:
+typed presence. For logic clearer in Go, use a typed predicate. On the delivery address
+schema, this requires an address for shipping when email is absent:
 
 ```go
-address.RequiredIf(func(condition *validate.ConditionBuilder) {
-	condition.If(func(value Delivery) bool {
-		return value.Mode == "shipping" && value.Email == ""
-	})
-})
+address := validate.String().RequiredIf(validate.If(func(value Delivery) bool {
+	return value.Mode == "shipping" && value.Email == ""
+}))
 ```
 
 The predicate argument must exactly match the nearest struct type. It is a pure
@@ -165,11 +146,9 @@ To require approval when any team member is an administrator, assume the
 enclosing form has `Members []Member`, where `Member` contains `Admin bool`:
 
 ```go
-approval.RequiredIf(func(condition *validate.ConditionBuilder) {
-	condition.Contains("Members", func(_ int, member Member) bool {
-		return member.Admin
-	})
-})
+approval := validate.String().RequiredIf(validate.Contains("Members", func(_ int, member Member) bool {
+	return member.Admin
+}))
 ```
 
 Slice predicates take the exact `(int, E)` types; maps take `(K, V)`. Their

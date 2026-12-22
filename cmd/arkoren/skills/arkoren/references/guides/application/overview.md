@@ -28,8 +28,8 @@ without adding an application.
 To create an idle coordinator, import `arkoren.dev/core/application`:
 
 ```go
-app := application.New(func(app *application.Builder) {
-	app.Name("inventory")
+app := application.New({
+	Name: "inventory",
 })
 ```
 
@@ -38,7 +38,7 @@ A process entry point usually declares the application as a provider instead and
 calls `application.Run(ctx, App, Compose)`; see
 [Composition](composition.md#build-the-application-from-a-provider).
 Choose [component settings](../first-steps/configuration.md#component-construction)
-when constructing the application; its builder is not a runtime control handle.
+when constructing the application; its options are not a runtime control handle.
 
 ## Understand Phases
 

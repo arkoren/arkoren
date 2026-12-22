@@ -23,8 +23,8 @@ component. With `mail` imported from `arkoren.dev/core/service/mail`, an existin
 mail driver, and the shared `bus`:
 
 ```go
-mailer := mail.New(driver, func(mailer *mail.Builder) {
-	mailer.Events(bus)
+mailer := mail.New(driver, {
+	Events: bus,
 })
 ```
 
@@ -81,9 +81,9 @@ These notifications observe refusal, not successful identity establishment:
 
 | Topic | Name | Enabling Policy | Observation |
 | --- | --- | --- | --- |
-| `auth.Rejected` | `http.auth.rejected` | `auth.MiddlewareBuilder.Events` on `Require` | `RejectedEvent{Method}` when an anonymous request is rejected. |
-| `gate.Denied` | `http.gate.denied` | `gate.Builder.Events` on `gate.New` | `DeniedEvent{Method, Rule}` when a rule returns false. |
-| `auth.LoggedOut` | `auth.user.logged-out` | `auth.LogoutBuilder.Events` on `guard.LogoutHandler` | `LoggedOutEvent{Subject}` after a logged-in user logged out; anonymous sessions publish nothing. |
+| `auth.Rejected` | `http.auth.rejected` | `auth.MiddlewareOptions.Events` on `Require` | `RejectedEvent{Method}` when an anonymous request is rejected. |
+| `gate.Denied` | `http.gate.denied` | `gate.Options.Events` on `gate.New` | `DeniedEvent{Method, Rule}` when a rule returns false. |
+| `auth.LoggedOut` | `auth.user.logged-out` | `auth.LogoutOptions.Events` on `guard.LogoutHandler` | `LoggedOutEvent{Subject}` after a logged-in user logged out; anonymous sessions publish nothing. |
 
 `Rule` is the zero-based rule index in registration order. `Method` is empty
 for `Gate.Authorize`, which has no request. Neither payload contains a path,
@@ -101,7 +101,7 @@ are client-controlled too; keep secrets out of custom method names. See
 
 ### OAuth Outcomes
 
-The client in `arkoren.dev/ark/oauth/oauthauth` uses `ClientBuilder.Events`:
+The client in `arkoren.dev/ark/oauth/oauthauth` uses `oauthauth.Options.Events`:
 
 | Topic | Name | Observation |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ See [OAuth Login](../oauth/browser-login.md#events) for configuration.
 
 ## Database
 
-With `database.Builder.Events`, outermost transactions publish
+With `database.Options.Events`, outermost transactions publish
 `database.TransactionCommitted` (`database.transaction.committed`) or
 `database.TransactionRolledBack` (`database.transaction.rolled-back`). Both carry
 `TransactionEvent{System, Namespace, Err}`. Nested joined transactions publish
@@ -144,13 +144,12 @@ event. Committed-event listeners run outside the finished transaction.
 See [Transactions](../database/transactions.md) and
 [Query Monitoring](../database/query-monitoring.md).
 
-With `migrate.Builder.Events`, each handled migration carries
-`MigrationEvent{ID, Group, Batch, Rollback, Duration, Err}`:
+With `migrate.Options.Events`, each handled migration carries
+`MigrationEvent{ID, Group, Batch, Duration, Err}`:
 
 | Topic | Name | Observation |
 | --- | --- | --- |
 | `migrate.Applied` | `database.migration.applied` | Applied and recorded one migration. |
-| `migrate.RolledBack` | `database.migration.rolled-back` | Reverted one migration and removed its record. |
 | `migrate.Failed` | `database.migration.failed` | Work did not complete; the run stops. |
 
 `Group` is empty for application migrations. A confirmed commit followed by
@@ -160,7 +159,7 @@ data. Migration procedures stay in [Migrations](../migrations/overview.md).
 
 ## Feature Flags
 
-`feature.Builder.Events` enables `feature.EvaluationFailed`
+`feature.Options.Events` enables `feature.EvaluationFailed`
 (`feature.evaluation.failed`), carrying `EvaluationFailedEvent{Key, Err}` when
 driver evaluation fails and the caller receives its default plus the error.
 The error retains the driver's cause, wrapped with the flag key. Subject,
@@ -172,14 +171,14 @@ hot-path misses. See [Feature Flags](../feature-flags/overview.md#events).
 
 ## Search
 
-`search.Builder.Events` enables administrative `Sync`/`Drop` observations:
+`search.Options.Events` enables administrative `Sync`/`Drop` observations:
 `search.Synced`, `search.Dropped`, and `search.Failed`. Queries and document
 writes publish nothing. [Search outcomes](service-operations.md#search) give
 their canonical names, bounded payload, and partial-effect limits.
 
 ## File Storage
 
-With `storage.Builder.Events`, successful facade changes publish:
+With `storage.Options.Events`, successful facade changes publish:
 
 | Topic | Name | Observation |
 | --- | --- | --- |
@@ -194,14 +193,14 @@ and keys can identify resources. See
 
 ## Secrets
 
-`secret.Builder.Events` enables `secret.MutationSucceeded` and
+`secret.Options.Events` enables `secret.MutationSucceeded` and
 `secret.MutationFailed` for facade `Put`, `Update`, and `Delete` results.
 [Secret outcomes](service-operations.md#secrets) define their payload and names.
 Reads and external/native writes publish nothing; these are not rotation or rollout records.
 
 ## Queues
 
-Enable `queue.ConsumerBuilder.Events` on the consumer. Payloads share
+Enable `queue.ConsumerOptions.Events` on the consumer. Payloads share
 `ID`, `Name`, `Queue`, and the driver's delivery count `Attempts` (zero if unavailable):
 
 | Topic | Name | Additional Fields / Observation |
@@ -227,7 +226,7 @@ payload bytes are omitted. See [Consuming Jobs](../queues/consuming-jobs.md).
 
 ## Broadcasting
 
-`broadcast.ConsumerBuilder.Events` enables `broadcast.ListenerFailed`
+`broadcast.ConsumerOptions.Events` enables `broadcast.ListenerFailed`
 (`broadcast.listener.failed`), carrying `ListenerFailedEvent{ID, Name, Err}`
 once per listener that returns an error, fails decoding, or panics. Several
 listeners can fail one delivery and publish in listener order. `ID` can be empty.
@@ -237,7 +236,7 @@ and metadata are omitted, but errors retain causes. See
 
 ## Mail
 
-With `mail.Builder.Events`, `mail.Sent` (`mail.sent`) carries
+With `mail.Options.Events`, `mail.Sent` (`mail.sent`) carries
 `SentEvent{Receipt, Recipients, Attachments}` after driver acceptance;
 `mail.Failed` (`mail.failed`) carries `FailedEvent{ErrorClass, Recipients, Attachments}`
 after returned validation or driver failure. Counts omit addresses and contents;
@@ -252,20 +251,20 @@ acceptance. See [mail monitoring](../mail/events-and-telemetry.md#events).
 
 ## Push Notifications
 
-`push.Builder.Events` enables `push.Accepted` and `push.Failed` for returned
+`push.Options.Events` enables `push.Accepted` and `push.Failed` for returned
 submission results. [Push outcomes](service-operations.md#push-notifications)
 give their names and payload; neither confirms device delivery or display.
 
 ## Payments
 
-`payment.Builder.Events` enables `payment.OperationCompleted` and
+`payment.Options.Events` enables `payment.OperationCompleted` and
 `payment.OperationFailed` for driver-returned facade calls.
 [Payment outcomes](service-operations.md#payments) give their names and bounded
 payload; neither is a settlement or fulfillment event.
 
 ## Scheduled Tasks
 
-Enable `schedule.Builder.Events` for run outcomes and deferred-task requests:
+Enable `schedule.Options.Events` for run outcomes and deferred-task requests:
 
 | Topic | Name | Observation |
 | --- | --- | --- |
@@ -287,7 +286,7 @@ and [deferred tasks](../scheduled-tasks/deferred-tasks.md).
 
 ## Workflows
 
-Enable `workflow.ClientBuilder.Events` on the client:
+Enable `workflow.ClientOptions.Events` on the client:
 
 | Topic | Name | Observation |
 | --- | --- | --- |
@@ -303,8 +302,8 @@ and metadata are omitted; run IDs remain potentially identifying data. See
 
 ## Language Models
 
-Use `llm.ModelBuilder.Events` for model/agent/tool events and
-`llm.EmbedderBuilder.Events` for embeddings:
+Use `llm.Options.Events` for model/agent/tool events and
+`llm.EmbedderOptions.Events` for embeddings:
 
 | Topics | Names | Observation |
 | --- | --- | --- |

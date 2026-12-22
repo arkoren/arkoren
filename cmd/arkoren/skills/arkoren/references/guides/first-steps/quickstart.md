@@ -268,8 +268,8 @@ Reject an oversized name before changing its counter. Add
 
 ```go
 if len(name) > 32 {
-	return problem.UnprocessableContent().Derive(func(details *problem.Builder) {
-		details.Detail("The name must be at most 32 bytes.")
+	return problem.UnprocessableContent().Derive({
+		Detail: "The name must be at most 32 bytes.",
 	})
 }
 ```

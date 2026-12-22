@@ -38,26 +38,19 @@ type Signup struct {
 }
 ```
 
-Configure the accepted input inside `Struct`. Each callback receives a temporary,
-typed **builder**, not the published schema:
+Name the accepted input in a `Struct` schema. Its argument maps Go field names to
+field schemas, each built by chaining rules on a constructor such as `String()`:
 
 ```go
-signup := validate.Struct(func(object *validate.StructBuilder[Signup]) {
-	object.Field("Email", func(address *validate.StringBuilder[string]) {
-		address.Trim()
-		address.Required()
-		address.Email()
-	})
-	object.Field("Plan", func(plan *validate.StringBuilder[string]) {
-		plan.Default("free")
-		plan.OneOf("free", "pro")
-	})
+signup := validate.Struct[Signup]({
+	"Email": validate.String().Trim().Required().Email(),
+	"Plan":  validate.String().Default("free").OneOf("free", "pro"),
 })
 ```
 
-Only registered fields are checked. Construction callbacks run once,
-synchronously, in argument order; there is no separate `Build` call.
-The published schema exposes `Parse`, `Validate`, and `JSONSchema`.
+Only registered fields are checked. Every method returns a changed copy, so a
+stored schema is never edited in place and there is no separate build step.
+The schema exposes `Parse`, `Validate`, and `JSONSchema`.
 For nested input and shared field policies, use [Structs and Reuse](structs-and-reuse.md).
 
 ## Parse Input
@@ -88,10 +81,7 @@ absence, rather than merely requiring a JSON key.
 For example, this schema rejects a missing quantity:
 
 ```go
-quantity := validate.Int(func(count *validate.IntBuilder[int]) {
-	count.Required()
-	count.Min(1)
-})
+quantity := validate.Int().Required().Min(1)
 err := quantity.Validate(ctx, 0)
 ```
 
@@ -106,25 +96,22 @@ it, while `Min(1)` rejects it. Nested value structs always check registered fiel
 Use `Default` when absence should select an application policy rather than fail:
 
 ```go
-limit := validate.Int(func(size *validate.IntBuilder[int]) {
-	size.Default(20)
-	size.Between(1, 100)
-})
+limit := validate.Int().Default(20).Between(1, 100)
 size, err := limit.Parse(ctx, 0)
 ```
 
 On success, `size` is 20. Defaults must satisfy their rules and must already be
 in their final form: normalizers run before defaults, not again afterward.
-`Required` and `Default` cannot coexist on one definition. `FileBuilder` has no
-default setting. Slice and map defaults copy their outer containers, not
+`Required` and `Default` cannot coexist on one definition. `File` has no
+`Default`. Slice and map defaults copy their outer containers, not
 arbitrary nested objects; pointer defaults take a pointee value.
 See [Normalizers](normalizers.md) for preparation order.
 
 ## Share Schemas
 
-Construct stable definitions once and share their published values across
-goroutines. Publication detaches schema-owned rule containers; retained builders
-are not runtime configuration objects.
+Construct stable definitions once and share them across goroutines. Every
+method returns a changed copy, and lists you pass in are copied, so editing your
+slice afterwards cannot change a schema.
 
 This does not recursively clone arbitrary default objects or captured data.
 Keep shared maps, pointers, catalogs, and callback state immutable or synchronize

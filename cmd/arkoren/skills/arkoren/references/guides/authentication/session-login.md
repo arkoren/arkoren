@@ -61,10 +61,16 @@ driver, err := auth.NewUserDriver(
 
 		return account, err
 	},
-	func(account Account) int { return account.ID },
-	func(driver *auth.UserDriverBuilder[Account]) {
-		driver.Disabled(func(account Account) bool { return account.Disabled })
-		driver.Version(func(account Account) string { return account.CredentialsStamp })
+	func(account Account) int {
+		return account.ID
+	},
+	{
+		Disabled: func(account Account) bool {
+			return account.Disabled
+		},
+		Version: func(account Account) string {
+			return account.CredentialsStamp
+		},
 	},
 )
 if err != nil {
@@ -237,8 +243,8 @@ Other`; the target must be a safe relative path, and an unsafe one is a
 configuration error returned on every request:
 
 ```go
-web.Post("/logout", guard.LogoutHandler(func(logout *auth.LogoutBuilder) {
-	logout.Redirect("/")
+web.Post("/logout", guard.LogoutHandler({
+	Redirect: "/",
 }), auth.LogoutOperation)
 ```
 
@@ -247,7 +253,7 @@ router's [OpenAPI document](../openapi/operations.md).
 
 Logging out a session with no logged-in user succeeds, and a request without a
 session returns `session.ErrNoSession` (`500`, a missing `session.Middleware`).
-With `LogoutBuilder.Events`, a logout of a logged-in user publishes `auth.LoggedOut`
+With `LogoutOptions.Events`, a logout of a logged-in user publishes `auth.LoggedOut`
 (see [built-in events](../events/built-in-events.md)). Token clients log out on
 their own route, since a bearer token is a different credential. To log out in
 your own handler, call `guard.Logout(r)` and check its error.
@@ -319,7 +325,7 @@ for an administrator's view. Mount the revoking routes as CSRF-protected `POST`s
 Behavior to know:
 
 - Records live as long as the maximum session lifetime. `session.Middleware`
-  does not expose it, so tell the guard with `policy.SessionLifetime(d)` if you
+  does not expose it, so tell the guard with `GuardOptions.SessionLifetime` if you
   changed `MaxLifetime` from the 24-hour default (see
   [Sessions](../http-capabilities/sessions.md)); the two must match.
 - `SeenAt` is refreshed at most once every five minutes, on a best-effort basis:
@@ -333,15 +339,15 @@ Behavior to know:
   listed, until its record reaches that age or the 50-record limit drops it.
 - `Begin`, `Complete` and `Logout` return cache and lock errors from the record
   store; the session is unchanged when they do.
-- At most 50 records are kept per user (`policy.MaxLogins(n)`). A new login
+- At most 50 records are kept per user (`GuardOptions.MaxLogins`). A new login
   beyond that drops the oldest record and logs that device out.
 - The user agent is cut to 255 bytes. The address is the host of `r.RemoteAddr`;
   behind a reverse proxy that is the proxy, so set
-  `policy.ClientIP(ratelimit.TrustedProxyKey(prefixes...))` with your proxy
+  `ClientIP: ratelimit.TrustedProxyKey(prefixes...)` with your proxy
   prefixes from `arkoren.dev/core/http/middleware/ratelimit`. It trusts
   `X-Forwarded-For` only from those prefixes and reduces IPv6 addresses to their
   `/64` prefix, which is what the record stores. Both are personal
-  data: `policy.Devices(false)` stores neither, and records never go into
+  data: `DisableDevices: true` stores neither, and records never go into
   telemetry or events.
 - A flushed or replaced cache logs every user out.
 
@@ -352,11 +358,11 @@ the middleware and the guard:
 
 ```go
 handle := session.NewHandle()
-guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-	policy.Handle(handle)
+guard, err := auth.NewGuard(provider, store, {
+	Handle: handle,
 })
-web.Use(session.Middleware(store, func(cookies *session.Builder) {
-	cookies.Handle(handle)
+web.Use(session.Middleware(store, {
+	Handle: handle,
 }))
 ```
 

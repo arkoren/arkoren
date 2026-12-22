@@ -24,16 +24,15 @@ package. The [overview](overview.md) covers schema execution.
 Return nil to accept a value or `validate.Fail` to report a violation:
 
 ```go
-username := validate.String(func(name *validate.StringBuilder[string]) {
-	name.Trim()
-	name.Required()
-	name.Check(func(_ context.Context, value string) error {
+username := validate.String().
+	Trim().
+	Required().
+	Check(func(_ context.Context, value string) error {
 		if value == "admin" {
 			return validate.Fail("username.reserved", nil)
 		}
 		return nil
 	})
-})
 ```
 
 `" admin "` fails at the root pointer with code `username.reserved` after
@@ -51,9 +50,9 @@ about user input. Pass the callback's context to storage and network calls.
 
 ## Stop Failed Checks
 
-Put cheap syntax rules before an expensive custom check and configure `Bail`
-when a malformed value must not reach that check. Inside the same typed builder,
-`name.Bail()` stops this value after its first violation.
+Put cheap syntax rules before an expensive custom check and add `Bail`
+when a malformed value must not reach that check. Calling `Bail()` on the same
+schema stops this value after its first violation.
 
 Rules otherwise collect violations in declaration order. `Bail` is a setting,
 not a step whose position changes its effect; it does not stop unrelated sibling
@@ -74,19 +73,18 @@ type Interval struct {
 Attach a failed ordering check to the Go field name `End`:
 
 ```go
-interval := validate.Struct(func(object *validate.StructBuilder[Interval]) {
-	object.Check(func(_ context.Context, value Interval) error {
+interval := validate.Struct[Interval](nil).
+	Check(func(_ context.Context, value Interval) error {
 		if value.End < value.Start {
 			return validate.At("End", "interval.order", nil)
 		}
 		return nil
 	})
-})
 ```
 
 The diagnostic uses `/end`. `At` takes a Go field name, not a JSON Pointer;
 an unknown name produces an error wrapping `ErrInvalidSchema` during execution.
-For this simple comparison, `GteField("Start")` on an end-field builder is the
+For this simple comparison, `GteField("Start")` on the end field's schema is the
 smaller [built-in alternative](available-methods.md#field-comparisons). Use an
 object check when the invariant needs broader application logic.
 
@@ -97,13 +95,13 @@ effects, and do not assume a child has already passed its own constraints.
 
 ## Context and Ownership
 
-Checks run for every applicable input, unlike construction callbacks. Published
+Checks run for every applicable input, unlike schema construction, which runs once. Published
 schemas support concurrent calls, so checks and captured dependencies must be
 safe for concurrent use. Do not mutate the input or objects reachable from it.
 Validation is not authorization, and checking a value does not make a later
 database mutation atomic with that check.
 
-Cancellation is observed between normalizers, rules, and child callbacks.
+Cancellation is observed between normalizers, rules, and child schemas.
 Pass the context through operations that can block; the engine cannot interrupt
 an arbitrary application callback. Cancellation discards partial diagnostics
 and parsed results. An operational error that already aborted execution retains

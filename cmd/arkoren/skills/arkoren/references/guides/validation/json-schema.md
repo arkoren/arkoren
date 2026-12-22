@@ -25,11 +25,7 @@ named `ctx`.
 Describe a display name alongside its runtime bounds:
 
 ```go
-name := validate.String(func(text *validate.StringBuilder[string]) {
-	text.Min(3)
-	text.Max(80)
-	text.Describe("Public display name")
-})
+name := validate.String().Min(3).Max(80).Describe("Public display name")
 document, err := name.JSONSchema()
 ```
 
@@ -42,7 +38,7 @@ Check `err` before publishing bytes. Export checks executable definitions,
 including omitted runtime-only and map-key rules. Invalid definitions return
 nil bytes and an error wrapping `ErrInvalidSchema`; encoding failures preserve
 the JSON encoder's cause. Export never runs custom checks, normalizers,
-condition/collection predicates, or declaration callbacks. It does not verify
+condition/collection predicates, or other functions. It does not verify
 defaults against their rules or normalize default annotations.
 
 ## Understand Export Limits

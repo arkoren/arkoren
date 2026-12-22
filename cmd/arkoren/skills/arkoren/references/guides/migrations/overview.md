@@ -1,10 +1,10 @@
 ---
 title: Overview
-description: Define, register, apply, inspect, roll back, and test schema or data changes.
+description: Define, register, apply, inspect, and test schema or data changes that only move forward.
 summary:
   - Define ordered schema and data steps with stable migration identities.
   - Register changes, apply pending work, and inspect recorded history.
-  - Plan reversible changes and package independent migration sequences.
+  - Correct a change with a new migration and package independent migration sequences.
 order: 10
 ---
 
@@ -31,68 +31,89 @@ users := schema.Create("users", func(table *schema.Table) {
 ```
 
 This prepares a [schema operation](schema-builder.md), not a database call.
-Attach it to a stable migration identity:
+Attach it to a stable migration identity. A migration is an ID and a list of
+steps, run in order:
 
 ```go
-createUsers := migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-	migration.Up(migrate.Schema(users))
-	migration.Down(migrate.Schema(schema.Drop("users")))
+createUsers := migrate.NewMigration("create-users", {
+	users,
 })
 ```
 
-`Up` is required and contains one or more steps. `Down` is optional; omitting
-it marks the migration irreversible. A drop reverses this schema addition but
-destroys its data, so do not equate reversible schema with recoverable data.
+A step is anything that supplies SQL statements: a schema operation, a query, a
+raw statement, or `migrate.Run` for Go code. The list must not be empty. Migrations
+only move forward: there is no down step and no rollback. To undo a change, add a
+new migration that reverses it, after reviewing the data it would destroy.
 Definition construction is synchronous and performs no SQL.
 
 An ID is 1–191 printable UTF-8 bytes with no whitespace. Prefer a short change
 name such as `add-users-email-index`; numeric or date prefixes do not control
 execution order. Never rename a recorded ID: the new name becomes pending and
 the old name becomes missing. Keep definitions append-only and preserve their
-relative order after application. Do not edit an applied Up definition to change
+relative order after application. Do not edit an applied definition to change
 existing databases: add a new migration instead.
 
 ## Migration Steps
 
-Use `migrate.Schema` for schema operations and `migrate.Exec` for SQL statements.
-Both accept several arguments and run them in written order. For example, a
-data change can normalize existing values:
+Schema operations and queries are steps as they are. Raw SQL goes in
+`query.Raw`. Steps run in written order. For example, a data change can
+normalize existing values:
 
 ```go
-normalizeEmails := migrate.NewMigration("normalize-user-emails", func(migration *migrate.MigrationBuilder) {
-	migration.Up(migrate.Exec(query.Raw("UPDATE users SET email = LOWER(email)")))
+normalizeEmails := migrate.NewMigration("normalize-user-emails", {
+	query.Raw("UPDATE users SET email = LOWER(email)"),
 })
 ```
 
-This irreversible example assumes case normalization is an approved application
+This example assumes case normalization is an approved application
 rule and existing uniqueness constraints permit the result. Test on representative
 data before deployment; a SQL expression is not a substitute for deciding data policy.
 
-For logic that needs the current dialect or several facade calls, use a function
-step with imports `context` and `arkoren.dev/core/service/database`:
+For logic that needs the current dialect or several facade calls, use
+`migrate.Run` with a function. With imports `context` and
+`arkoren.dev/core/service/database`:
 
 ```go
-step := func(ctx context.Context, db *database.Database) error {
-	_, err := db.Exec(ctx, query.Raw("UPDATE users SET email = LOWER(email)"))
-	return err
-}
+lowerEmails := migrate.NewMigration("lower-user-emails", {
+	migrate.Run(func(ctx context.Context, db *database.Database) error {
+		_, err := db.Exec(ctx, query.Raw("UPDATE users SET email = LOWER(email)"))
+
+		return err
+	}),
+})
 ```
 
-Pass `step` to `migration.Up(step)` instead of `migrate.Exec`. Always forward the
-supplied context: it carries the migration's retained session and any active
-transaction. A fresh context or direct `db.Driver()` call bypasses the lock-owning
-connection and can deadlock a one-connection pool. Do not retain the context or
-use it concurrently. Close streaming cursors before later statements or boundaries.
+Always forward the supplied context: it carries the migration's retained session
+and any active transaction. A fresh context or direct `db.Driver()` call bypasses
+the lock-owning connection and can deadlock a one-connection pool. Do not retain
+the context or use it concurrently. Close streaming cursors before later
+statements or boundaries.
 
-`Schema` and `Exec` report operation or statement positions on failure. Empty
-step helpers and nil statements are detected when the step runs, not by `Add`.
-Schema operation construction errors are checked before that helper executes any
-of its operations; dialect-specific failures occur during compilation.
+A failing step reports its position. An empty step list, a nil step and an invalid
+ID are kept in the definition's `Err()`, and `Add` rejects the definition with
+`ErrInvalidMigration`. A construction error of a schema operation is found when
+its statements are compiled, before any statement of that step runs;
+dialect-specific failures occur during compilation.
 
-Use `migration.Only(query.Postgres)` only when the entire migration is intended
-for PostgreSQL. `Add` rejects it on another dialect rather than silently skipping
-it. For a change with different implementations per dialect, leave it unrestricted
-and switch on `db.Dialect()` inside a function step.
+Set `Only` in the second literal when the entire migration is intended for one
+dialect. `Add` rejects the migration on another dialect rather than silently
+skipping it, and rejects a list that is set but empty:
+
+```go
+indexEmails := migrate.NewMigration("index-users-email", {
+	query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
+}, {
+	DisableTransaction: true,
+	Only: {
+		query.Postgres,
+	},
+})
+```
+
+`DisableTransaction` suits statements that cannot run in a transaction; read
+[Commit Boundaries](deployment.md#commit-boundaries) first. For a change with
+different implementations per dialect, leave `Only` out and switch on
+`db.Dialect()` inside a `migrate.Run` step.
 
 ## Applying Changes
 
@@ -103,7 +124,9 @@ migrator := migrate.New(db)
 err := migrator.Add(createUsers, normalizeEmails)
 ```
 
-`New` performs no I/O. `Add` registers all supplied definitions or none; invalid
+`New` performs no I/O and takes an optional `migrate.Options` literal for the
+ledger table, lock name, lock timeout, out-of-order policy, logger and event bus.
+`Add` registers all supplied definitions or none; invalid
 definitions and duplicate IDs return `migrate.ErrInvalidMigration` and
 `migrate.ErrDuplicateID`. After handling registration errors, apply pending work:
 
@@ -134,25 +157,6 @@ ledger on a fresh database: it is not a read-only connection probe or a dry run.
 An acquisition, session, inspection, or cleanup failure returns nil rather than
 an unprotected partial snapshot.
 
-## Reverting Changes
-
-Before rollback, review the selected `Down` steps, take an appropriate backup,
-and ensure running code tolerates the previous schema. To revert only the latest
-applied migration:
-
-```go
-err := migrator.Rollback(ctx, migrate.Steps(1))
-```
-
-Without `Steps`, rollback selects the last batch. It processes newest batches
-first and reverse `Add` order within a batch, not timestamp order. It validates
-all targets before executing any: missing definitions and irreversible targets
-fail with `ErrUnknownMigration` and `ErrIrreversible`. An unknown definition takes
-precedence over known targets in its batch, including with `Steps(1)`; restore
-the definitions rather than guessing which known member to revert. Preserve the original
-relative `Add` order so rollback can reconstruct application order. Earlier
-successful Down commits remain final if a later Down fails.
-
 ## Package Migrations
 
 A reusable package can return definitions in its own group:
@@ -170,7 +174,7 @@ run order. Add package migrations before application changes that use their tabl
 
 Test definitions against each supported real database engine: apply to an empty
 database, rerun to check recorded work is skipped, and verify schema and data.
-If Down exists, test its effects separately. Also exercise failure halfway through
+Also exercise failure halfway through
 nontransactional work; a successful clean install does not establish safe recovery.
 
 For definitions, steps, and execution, see the

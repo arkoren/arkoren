@@ -65,14 +65,18 @@ needs `:8080` inside its network namespace, while a host-local reverse proxy can
 use loopback. Empty `HTTP_ADDR` selects `:8080` on all interfaces.
 
 Set the application environment in code if you want production metadata. In
-`internal/bootstrap/server/app.go`, add a line to the settings callback of the
+`internal/bootstrap/server/app.go`, add the field to the options literal of the
 `App` provider:
 
 ```go
-app.Environment(application.Production)
+application.New({
+	Name:        "hello",
+	Environment: application.Production,
+	// The starter's other fields stay as they are.
+})
 ```
 
-The callback keeps the starter's name and logger policy. `APP_ENV` is not a built-in loader. The starter's custom logger
+The literal keeps the starter's name and logger policy. `APP_ENV` is not a built-in loader. The starter's custom logger
 uses JSON when stderr is not a terminal and Tint otherwise; changing environment
 does not replace that policy. Without a custom log handler, the application's
 default selects source-enabled text for development and JSON otherwise.
@@ -171,22 +175,28 @@ in-flight requests. After runners return, cleanup runs in reverse registration
 order. Register backend cleanup before listener cleanup so the backend remains
 available while requests finish.
 
-The HTTP drain defaults to 15 seconds. To change it, add a setting inside the
-existing constructor callback in `internal/bootstrap/server.go`, with `time`
+The HTTP drain defaults to 15 seconds. To change it, add a field to the
+options literal of the server constructor in `internal/bootstrap/server.go`, with `time`
 imported:
 
 ```go
-listener.ShutdownTimeout(20 * time.Second)
+server.New(handler, {
+	ShutdownTimeout: 20 * time.Second,
+	// The starter's other fields stay as they are.
+})
 ```
 
 The application's runner-wait and shutdown budget defaults to 30 seconds. Change
-it in the callback returned by `Application()` in `internal/bootstrap/app.go`:
+it in the options literal of the application constructor in `internal/bootstrap/app.go`:
 
 ```go
-app.ShutdownTimeout(45 * time.Second)
+application.New({
+	ShutdownTimeout: 45 * time.Second,
+	// The starter's other fields stay as they are.
+})
 ```
 
-These lines edit existing construction callbacks; they are not runtime setters.
+These lines edit existing construction literals; they are not runtime setters.
 The HTTP drain must fit within the application budget. Cleanup receives at least
 a fresh ten-second context when the preceding budget is exhausted. Configured
 telemetry finalization runs last with at least another ten seconds. Allow room

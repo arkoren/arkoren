@@ -22,8 +22,8 @@ With a fresh [router](routing.md) named `routes`, import
 `arkoren.dev/core/http/middleware/bodylimit` and allow at most 64 KiB:
 
 ```go
-routes.Use(bodylimit.Middleware(func(limit *bodylimit.Builder) {
-	limit.Limit(64 << 10)
+routes.Use(bodylimit.Middleware({
+	Limit: 64 << 10,
 }))
 ```
 
@@ -73,15 +73,15 @@ reads consume it, and closing the wrapper closes that stream.
 
 ## Scope Larger Inputs
 
-An outer ceiling cannot be raised by another `bodylimit` middleware,
-`request.MaxSize`, or `request.Unlimited`. Put larger routes outside the
+An outer ceiling cannot be raised by another `bodylimit` middleware or by
+`MaxSize` on a body helper, even `-1`. Put larger routes outside the
 smaller scope from the start. On a fresh router without the global cap above,
 with existing `createInvoice` and `uploadAttachment` handlers:
 
 ```go
 routes.Group("/invoices", func(invoices *router.Router) {
-	invoices.Use(bodylimit.Middleware(func(limit *bodylimit.Builder) {
-		limit.Limit(64 << 10)
+	invoices.Use(bodylimit.Middleware({
+		Limit: 64 << 10,
 	}))
 	invoices.Post("/", createInvoice)
 })
@@ -91,8 +91,8 @@ The ordinary endpoint now has its own cap. Add the upload as a separate scope,
 not a child of that group:
 
 ```go
-routes.With(bodylimit.Middleware(func(limit *bodylimit.Builder) {
-	limit.Limit(12 << 20)
+routes.With(bodylimit.Middleware({
+	Limit: 12 << 20,
 })).Post("/attachments", uploadAttachment)
 ```
 
@@ -107,15 +107,17 @@ Inside a cap, a handler can ask its decoder to accept less. With an existing
 `CreateInvoice` input struct:
 
 ```go
-input, err := request.JSON[CreateInvoice](r, request.MaxSize(16<<10))
+input, err := request.JSON[CreateInvoice](r, {
+	MaxSize: 16 << 10,
+})
 ```
 
-`MaxSize(0)` permits only empty input, unlike middleware `Limit(0)`.
-A negative per-call size selects the 10 MiB default. Options apply in order;
-a later size option replaces an earlier per-call setting, but no option
-removes the upstream reader's cap.
+A zero `MaxSize` uses the context limit, else the 10 MiB default, so a body of
+zero bytes cannot be requested. Any negative size other than exactly `-1` counts
+as zero. When several literals are passed, a later non-zero size replaces an
+earlier one, but no option removes the upstream reader's cap.
 
-`Unlimited()` removes the helper's own cap and ignores a stored context limit,
+`MaxSize: -1` removes the helper's own cap and ignores a stored context limit,
 not a ceiling already installed on the body. Use it only when memory use is
 bounded another way; uncapped raw reads let a hostile client exhaust memory.
 

@@ -41,12 +41,16 @@ func greet(writer http.ResponseWriter, incoming *http.Request) error {
 }
 ```
 
-Register it with an operation callback on your existing `routes` router:
+Register it with an operation on your existing `routes` router:
 
 ```go
-routes.Get("/greeting", greet, func(operation *router.OperationBuilder) {
-	operation.Summary("Read a greeting")
-	operation.JSONResponse(http.StatusOK, validate.Infer[Greeting]())
+routes.Get("/greeting", greet, router.Operation{
+	Summary: "Read a greeting",
+	Responses: {
+		http.StatusOK: {
+			Schema: validate.Infer[Greeting](),
+		},
+	},
 })
 ```
 
@@ -81,14 +85,13 @@ their results.
 ## Contract Boundaries
 
 Only annotated, nonhidden registrations appear in OpenAPI. Routes without an
-operation callback still work but are omitted; an annotation without responses
+operation still work but are omitted; an annotation without responses
 does not acquire a guessed success response. Grouped routes use their
 [final prefixed paths](../http-fundamentals/routing.md#group-routes).
 
-Operation callbacks run synchronously once during registration, in order on the
-same draft. Schema bytes and examples are captured when supplied, and published
-metadata is detached from retained drafts. Nil callbacks panic. Finish route
-registration before exporting concurrently or serving requests.
+Registration renders every schema and example and keeps only that result, so you
+can edit or reuse an operation variable afterwards without changing a published
+route. Finish route registration before exporting concurrently or serving requests.
 
 Annotations do not parse bodies, set headers or statuses, discover middleware
 errors, or enforce security declarations. Keep them aligned with

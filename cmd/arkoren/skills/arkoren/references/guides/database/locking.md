@@ -25,11 +25,10 @@ Suppose an inventory reservation first reads a product, then changes its stock.
 On PostgreSQL or MySQL 8, build a locking SELECT inside a transaction:
 
 ```go
-locked := query.Table("products", func(statement *query.Builder) {
-	statement.Select("stock")
-	statement.Where("id", 7)
-	statement.ForUpdate()
-})
+locked := query.Table("products").
+	Select("stock").
+	Where("id", 7).
+	ForUpdate()
 ```
 
 Keep the dependent update in that same callback. Here `reserveStock` is an

@@ -24,7 +24,7 @@ notifications; use an [application-owned durable record](auditing.md).
 
 ## Payments
 
-`payment.Builder.Events` enables two topics, both carrying
+`payment.Options.Events` enables two topics, both carrying
 `payment.OperationEvent{Operation, ErrorType}`:
 
 | Topic | Name | Driver Result |
@@ -73,7 +73,7 @@ See the [`payment` API reference](https://pkg.go.dev/arkoren.dev/core/service/pa
 
 ## Push Notifications
 
-`push.Builder.Events` enables `push.Accepted` (`push.submission.accepted`) and
+`push.Options.Events` enables `push.Accepted` (`push.submission.accepted`) and
 `push.Failed` (`push.submission.failed`). Both carry
 `SubmissionEvent{Duration, ErrorClass}` for the returned driver call from `Send`.
 Nil error selects acceptance; nonnil error selects failure. Preflight rejection,
@@ -94,7 +94,7 @@ separate redaction. Retry and registration cleanup stay application-owned; see
 
 ## Search
 
-`search.Builder.Events` enables administrative outcomes only. All three topics
+`search.Options.Events` enables administrative outcomes only. All three topics
 carry `MutationEvent{Operation, Duration, ErrorClass}`:
 
 | Topic | Name | Observation |
@@ -117,7 +117,7 @@ stay in [Deploying Search](../search/deploying.md); see the
 
 ## Secrets
 
-`secret.Builder.Events` enables `secret.MutationSucceeded`
+`secret.Options.Events` enables `secret.MutationSucceeded`
 (`secret.mutation.succeeded`) and `secret.MutationFailed`
 (`secret.mutation.failed`). Both carry `MutationEvent{Operation, ErrorType}` after
 facade `Put`, `Update`, or `Delete` returns from the driver. Nil error selects

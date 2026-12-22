@@ -43,8 +43,8 @@ your configured public origin rather than deriving that origin from an untrusted
 request host:
 
 ```go
-signer, err := link.New(ring, func(links *link.Builder) {
-	links.Origin("https://app.example.com")
+signer, err := link.New(ring, {
+	Origin: "https://app.example.com",
 })
 ```
 
@@ -60,7 +60,7 @@ return `ErrInvalidURL`. A configured origin scopes link reconstruction; it is
 not a substitute for your server's host-routing policy.
 
 Construct once and share the signer. It detaches owned key material and
-query-name containers, so retained drafts cannot reconfigure it. Cache/event
+query-name list, so editing your slice afterwards cannot reconfigure it. Cache/event
 services remain shared and application-owned; the signer does not start or stop
 them. Request-binding functions and captures must be safe for concurrent use.
 
@@ -104,9 +104,12 @@ If an email system appends tracking parameters, an alternative signer can exclud
 specific names:
 
 ```go
-signer, err := link.New(ring, func(links *link.Builder) {
-	links.Origin("https://app.example.com")
-	links.IgnoreQuery("utm_source", "utm_medium")
+signer, err := link.New(ring, {
+	Origin: "https://app.example.com",
+	IgnoreQuery: {
+		"utm_source",
+		"utm_medium",
+	},
 })
 ```
 
@@ -155,9 +158,9 @@ work again. Construct this alternative signer with the existing `*cache.Cache`
 named `store`:
 
 ```go
-signer, err := link.New(ring, func(links *link.Builder) {
-	links.Origin("https://app.example.com")
-	links.Cache(store)
+signer, err := link.New(ring, {
+	Origin: "https://app.example.com",
+	Cache:  store,
 })
 ```
 
@@ -220,14 +223,18 @@ putting them in the URL. Load the account identified by `target.UserID` as `user
 its `PasswordHash` is a persisted `[]byte`. Issue a bound variant:
 
 ```go
-signed, err := signer.Temporary(path, 15*time.Minute, link.Bind(user.PasswordHash))
+signed, err := signer.Temporary(path, 15*time.Minute, {
+	Binding: link.NewBinding(user.PasswordHash),
+})
 ```
 
 Use the same binding policy for every verification, consumption, and inspection.
 Read the current persisted bytes each time, not a stale issuance snapshot:
 
 ```go
-err := signer.Verify(signed, link.Bind(user.PasswordHash))
+err := signer.Verify(signed, {
+	Binding: link.NewBinding(user.PasswordHash),
+})
 ```
 
 This succeeds while the stored bytes match; after they change, it returns
@@ -242,18 +249,18 @@ Replica lag or cached old values can delay rejection; reverting to old bytes
 can make old links verify again. Binding is not an atomic lock against a state
 change that races with the subsequent action.
 
-For bound GET verification, configure a lookup. Here `users.Find(ctx, id)` is
+For bound GET verification, pass a lookup in the middleware options. Here `users.Find(ctx, id)` is
 your application-owned loader returning that account and an error:
 
 ```go
-binding := func(policy *link.MiddlewareBuilder) {
-	policy.BindRequest(func(r *http.Request) ([]byte, error) {
+binding := link.MiddlewareOptions{
+	BindRequest: func(r *http.Request) ([]byte, error) {
 		user, err := users.Find(r.Context(), r.URL.Query().Get("user"))
 		if err != nil {
 			return nil, err
 		}
 		return user.PasswordHash, nil
-	})
+	},
 }
 ```
 
@@ -269,12 +276,14 @@ Install the bound display route instead of the earlier unbound one:
 routes.With(link.Middleware(signer, binding)).Get("/reset", showResetForm)
 ```
 
-This does not configure POST automatically. In the POST handler, load the current
+This does not bind POST automatically. In the POST handler, load the current
 account from the signed query, fail closed on lookup errors, and replace the
 earlier unbound consumption call with:
 
 ```go
-err := signer.ConsumeRequest(r, link.Bind(user.PasswordHash))
+err := signer.ConsumeRequest(r, {
+	Binding: link.NewBinding(user.PasswordHash),
+})
 ```
 
 Keep the same explicit error checks before the password update. Enforce any
@@ -287,7 +296,9 @@ For a recovery page, inspect an authentic link without spending it. With a
 context `ctx` and current bound account:
 
 ```go
-details, err := signer.Inspect(ctx, signed, link.Bind(user.PasswordHash))
+details, err := signer.Inspect(ctx, signed, {
+	Binding: link.NewBinding(user.PasswordHash),
+})
 ```
 
 On success, `details.Expired` can be true: expiry is descriptive, not an
@@ -311,8 +322,8 @@ variable:
 
 ```go
 ring, err := key.NewRing(current, previous)
-signer, err := link.New(ring, func(links *link.Builder) {
-	links.Origin("https://app.example.com")
+signer, err := link.New(ring, {
+	Origin: "https://app.example.com",
 })
 ```
 

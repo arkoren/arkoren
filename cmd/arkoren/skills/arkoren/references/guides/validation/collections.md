@@ -12,7 +12,7 @@ summary:
 
 A recipient list needs a minimum size and a valid address in every position.
 Collection schemas separate these responsibilities: container rules check the
-list or map, while `Values` and `Keys` configure its children. Assertions leave
+list or map, while the element, key and value schemas you pass to `Slice` and `Map` check its children. Assertions leave
 the collection intact; use [Normalizers](normalizers.md#clean-lists) if removing
 or reordering entries is intentional.
 
@@ -24,13 +24,7 @@ named `ctx`.
 Require a nonempty list and check every supplied email address:
 
 ```go
-recipients := validate.Slice(func(items *validate.SliceBuilder[string]) {
-	items.Required()
-	items.Min(1)
-	items.Values(func(address *validate.StringBuilder[string]) {
-		address.Email()
-	})
-})
+recipients := validate.Slice(validate.String().Email()).Required().Min(1)
 err := recipients.Validate(ctx, []string{"ada@example.com"})
 ```
 
@@ -39,23 +33,15 @@ Every entry is supplied, so an empty address is checked rather than skipped.
 Entry diagnostics use indices such as `/0`. `Min`, `Max`, and `Len` count
 entries, with inclusive bounds; they also apply to maps.
 
-`Values` takes a concrete child callback, not a published schema. To reuse a
-policy, call `address.Use(email)` inside that callback. Omitted child rules mean
-no per-entry validation.
+`Slice` takes the element schema as its argument, so a stored policy such as an
+email schema is reused by passing it. Without one, entries are not validated.
 
 ## Check Map Entries
 
 An inventory import can constrain product codes separately from quantities:
 
 ```go
-quantities := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-	entries.Keys(func(code *validate.StringBuilder[string]) {
-		code.AlphaDash()
-	})
-	entries.Values(func(quantity *validate.IntBuilder[int]) {
-		quantity.Min(1)
-	})
-})
+quantities := validate.Map(validate.String().AlphaDash(), validate.Int().Min(1))
 err := quantities.Validate(ctx, map[string]int{"book": 0})
 ```
 
@@ -73,9 +59,7 @@ unspecified. Pointer segments escape `/` as `~1` and `~` as `~0`.
 For a map label whose existence matters regardless of its value, use `Has`:
 
 ```go
-labels := validate.Map(func(entries *validate.MapBuilder[string, string]) {
-	entries.Has("regulated")
-})
+labels := validate.Map[string, string](nil, nil).Has("regulated")
 err := labels.Validate(ctx, map[string]string{"regulated": ""})
 ```
 
@@ -95,15 +79,13 @@ type Member struct {
 Require at least one administrator without removing other members:
 
 ```go
-team := validate.Slice(func(items *validate.SliceBuilder[Member]) {
-	items.Contains(func(_ int, member Member) bool {
-		return member.Admin
-	})
+team := validate.Slice[Member]().Contains(func(_ int, member Member) bool {
+	return member.Admin
 })
 ```
 
 A failed `Contains` belongs to the collection. `Every` instead requires each
-entry to match and reports every failing entry path. Use `Values` when each
+entry to match and reports every failing entry path. Give `Slice` an element schema when each
 entry needs several rules or nested field diagnostics. Slice predicates take
 `func(int, E) bool`; map predicates take the exact `func(K, V) bool`.
 
@@ -113,10 +95,8 @@ Use a projected identity when two records can differ but still name the same
 account. This alternative team schema rejects repeated IDs:
 
 ```go
-team := validate.Slice(func(items *validate.SliceBuilder[Member]) {
-	items.UniqueBy(func(_ int, member Member) string {
-		return member.ID
-	})
+team := validate.Slice[Member]().UniqueBy(func(_ int, member Member) string {
+	return member.ID
 })
 ```
 
@@ -134,24 +114,20 @@ Total team size cannot express an exact administrator count. Count the matches
 and constrain that actual integer:
 
 ```go
-team := validate.Slice(func(items *validate.SliceBuilder[Member]) {
-	items.CountWhere(func(_ int, member Member) bool {
-		return member.Admin
-	}, func(count *validate.IntBuilder[int]) {
-		count.Min(2)
-		count.Max(2)
-	})
-})
+team := validate.Slice[Member]().CountWhere(func(_ int, member Member) bool {
+	return member.Admin
+}, validate.Int().Min(2).Max(2))
 ```
 
 Exactly two administrators pass; a failed count rule is attached to the
 collection. Zero matches is supplied and is checked. Map predicates receive
 their exact key and value types.
 
-Count callbacks accept pure numeric assertions: `Min`, `Max`, `Between`, `Gt`,
+The count schema takes only pure numeric assertions: `Min`, `Max`, `Between`, `Gt`,
 `Gte`, `Lt`, `Lte`, `Positive`, `NonNegative`, `MultipleOf`, `OneOf`, and
-`NotOneOf`. They cannot default, normalize, require, exclude, reference fields,
-add conditions, or run `Check`. `Bail` and `Describe` do not change the count.
+`NotOneOf`. Defaults, normalizers, `Required`, exclusion, field references,
+conditions and `Check` are rejected when the schema is built. `Bail` and
+`Describe` do not change the count.
 
 ## Empty Collections
 
@@ -173,24 +149,19 @@ schema explicitly rather than converting your application field:
 
 ```go
 type Names []string
-names := validate.Slice(func(items *validate.SliceBuilder[string]) {
-	items.Values(func(name *validate.StringBuilder[string]) {
-		name.Trim()
-		name.Min(1)
-	})
-})
+names := validate.Slice(validate.String().Trim().Min(1))
 named := validate.Named[Names](names)
 parsed, err := named.Parse(ctx, Names{" Ada "})
 ```
 
 On success, `parsed` retains type `Names` and contains `"Ada"`. For a struct
-field, use `func(values *validate.NamedBuilder[Names])` and `values.Use(names)`.
+field, register the adapter directly:
+`validate.Struct[Form]({"Names": validate.Named[Names](names)})`.
 This also supports named maps, including eager foundation collection types.
 
 Underlying container types must be identical: there are no element/key
 conversions or scalar adaptation. Source callbacks receive ordinary containers,
-and field comparisons retain their exact-type constraints. Configure all source
-rules before attachment; a second `Use` cannot replace an attached schema.
+and field comparisons retain their exact-type constraints.
 
 `Named` exports logical source constraints, not a custom marshaler's wire shape.
 In particular, builtin-byte slices encode as base64 strings, while slice rules

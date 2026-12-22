@@ -259,11 +259,11 @@ process and run it. With your own `LogHandler` provider (a
 
 ```go
 var App = application.Provide(func(compose *application.Composer) *application.Application {
-	return application.New(func(app *application.Builder) {
-		app.Name("shop")
-		app.Debug(os.Getenv("APP_DEBUG") == "true")
-		app.LogHandler(compose.Use(LogHandler))
-		app.Telemetry(compose.Use(Telemetry))
+	return application.New({
+		Name:       "shop",
+		Debug:      os.Getenv("APP_DEBUG") == "true",
+		LogHandler: compose.Use(LogHandler),
+		Telemetry:  compose.Use(Telemetry),
 	})
 })
 

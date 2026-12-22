@@ -75,9 +75,14 @@ authenticator, a passkey) exports its credential; core receives plain functions,
 so it never imports that module:
 
 ```go
-guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-	policy.SecondFactor(authenticator.Credential()) // may finish a parked login
-	policy.StepUp(password.Credential(), authenticator.Credential()) // may re-prove a signed-in user
+guard, err := auth.NewGuard(provider, store, {
+	SecondFactor: {
+		authenticator.Credential(), // may finish a parked login
+	},
+	StepUp: {
+		password.Credential(),
+		authenticator.Credential(), // may re-prove a signed-in user
+	},
 })
 ```
 
@@ -110,7 +115,7 @@ record. A logged-in user who re-authenticates through a provider keeps their
 factors and is not challenged again.
 
 A pending login expires after five minutes by default; set it with
-`policy.ChallengeTTL(10 * time.Minute)`. Session renewal does not extend it.
+`ChallengeTTL: 10 * time.Minute`. Session renewal does not extend it.
 
 ## Verify the Second Factor
 
@@ -143,8 +148,8 @@ The handler reserves one attempt per user in the guard's cache store before it
 verifies anything, so a new login, a new session or parallel requests on one
 pending cookie do not reset it, and racing requests cannot check more codes than
 the limit. One count covers every method. At most five attempts are allowed
-within the challenge window (`policy.MaxAttempts(n)`, window
-`policy.ChallengeTTL(d)`); after that the pending login is discarded and that
+within the challenge window (`MaxAttempts`, window
+`ChallengeTTL`); after that the pending login is discarded and that
 user cannot pass the second factor, in any session, for one window. Lockouts
 escalate: every wrong second-factor code also counts against a 24 hour budget per user
 (a wrong step-up code counts only when it uses up a window's attempts, so
@@ -161,7 +166,7 @@ count. The lockout lets anyone who knows a subject delay that user, so also
 [rate limit](../abuse-prevention/rate-limiting.md) the routes by address.
 
 Each lockout publishes `auth.SecondFactorLocked` with the subject and the end of
-the lockout, once, when the guard has a bus (`policy.Events(bus)`). Subscribe to
+the lockout, once, when the guard has a bus (`GuardOptions.Events`). Subscribe to
 it to notify the user or your operators. The login route's throttle must also
 count a lockout as a failed login, otherwise an attacker who knows the first
 factor can keep starting pending logins after every lockout at no cost.
@@ -225,7 +230,7 @@ web.With(guard.RequireFresh(10 * time.Minute)).Delete("/account", destroy)
 ```
 
 Inside a handler, `guard.Fresh(r)` makes the same check with the window of
-`policy.FreshFor(d)`, 15 minutes by default. The rule depends on how the user can
+`GuardOptions.FreshFor`, 15 minutes by default. The rule depends on how the user can
 step up. If they are enrolled in a registered step-up method, fresh means a factor
 of one of those methods was verified within the window; a silent re-login through
 a provider adds a factor that is not a step-up method, so it never refreshes

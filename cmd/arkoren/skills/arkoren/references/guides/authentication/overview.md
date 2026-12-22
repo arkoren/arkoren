@@ -46,8 +46,8 @@ type User struct {
 ```
 
 No field or interface is required by Arkoren. An authenticator attaches the user
-to the identity with `auth.NewIdentity(subject, func(principal *auth.IdentityBuilder) { principal.Record(auth.UserRecord{Subject: subject, Value: user}) })`.
-The session authenticator below does that for you. Your verifier or loader must
+to the identity through the `Record` field of the `auth.IdentityOptions` literal it
+passes to `auth.NewIdentity`, with `Value` set to your user. The session authenticator below does that for you. Your verifier or loader must
 reject unknown and disabled accounts before returning success. Returning an
 identity still authenticates a request; `auth.Require` checks presence, not
 whether the subject or user fields are meaningful.
@@ -77,7 +77,7 @@ For routes accepting both browser sessions and API keys, use your existing
 `verifyToken` (`func(context.Context, string) (auth.Identity, error)`):
 
 ```go
-r.Use(auth.Middleware(
+routes.Use(auth.Middleware(
 	guard.Authenticator(),
 	auth.Bearer(verifyToken),
 ))
@@ -98,7 +98,7 @@ response. To require an identity for private routes, add `auth.Require` after th
 authentication middleware:
 
 ```go
-private := r.With(auth.Require())
+private := routes.With(auth.Require())
 private.Get("/invoices", listInvoices)
 ```
 
@@ -143,17 +143,17 @@ also covers testing the actual authenticators.
 
 ## Handle Rejections
 
-To change the anonymous response, configure `auth.MiddlewareBuilder.ErrorResponse` in
-`auth.Require(...)`. It replaces the whole problem and its headers, so
+To change the anonymous response, set `ErrorResponse` in the `auth.MiddlewareOptions`
+literal of `auth.Require(...)`. It replaces the whole problem and its headers, so
 include the appropriate authentication challenge if you keep status `401`.
-A zero response restores the default. This setting does not change the error
+A zero response is the default. This option does not change the error
 returned by `request.Identity`, `request.User` or failures returned by an authenticator.
 
 If you need anonymous-rejection events, supply your existing event bus:
 
 ```go
-private := r.With(auth.Require(func(required *auth.MiddlewareBuilder) {
-	required.Events(app.Events())
+private := routes.With(auth.Require({
+	Events: app.Events(),
 }))
 ```
 

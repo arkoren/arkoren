@@ -111,9 +111,9 @@ two fifths of the configured interval, or two seconds by default. To use a short
 cadence, set both during construction (`time` is the standard library package):
 
 ```go
-app := application.New(func(app *application.Builder) {
-	app.ReadinessInterval(2 * time.Second)
-	app.ReadinessTimeout(500 * time.Millisecond)
+app := application.New({
+	ReadinessInterval: 2 * time.Second,
+	ReadinessTimeout:  500 * time.Millisecond,
 })
 ```
 
@@ -156,8 +156,8 @@ Keep `HealthDetails` disabled unless every affected endpoint is operator-protect
 For an operator-restricted deployment, enable details during construction:
 
 ```go
-app := application.New(func(app *application.Builder) {
-	app.HealthDetails(true)
+app := application.New({
+	HealthDetails: true,
 })
 ```
 

@@ -20,7 +20,7 @@ after checking the requirements below. Installation itself does not generate an 
 
 ## Go Requirements
 
-Use Go 1.27 or later. Check the toolchain before adding dependencies:
+Use Go 1.28 or later. Check the toolchain before adding dependencies:
 
 ```sh
 go version
@@ -130,8 +130,8 @@ To cache a rebuildable display label, define its value type and write it using
 an existing operation context `ctx`. Import `time` for the expiry:
 
 ```go
-label := cache.NewKey[string]("catalog.label.featured", func(entry *cache.KeyBuilder) {
-	entry.TTL(time.Minute)
+label := cache.NewKey[string]("catalog.label.featured", {
+	TTL: time.Minute,
 })
 err := store.Put(ctx, label, "Featured Items")
 ```

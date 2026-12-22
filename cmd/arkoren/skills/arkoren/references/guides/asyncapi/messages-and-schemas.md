@@ -80,18 +80,25 @@ example := broadcast.Message{
 }
 ```
 
-Use that value in place of the overview's original `JSONTopic` declaration,
-inside the `reports` channel callback:
+Use that value in place of the overview's `ready` message, inside the `reports`
+channel's `Messages` map. Besides the `Envelope`, a message carries a summary, a
+description and its examples:
 
 ```go
-channel.JSONTopic("ready", Ready, validate.Infer[ReportReady](), func(message *asyncapi.MessageBuilder) {
-	message.Summary("A report is ready")
-	message.Description("Published after the report artifact is stored.")
-	message.WireExample("completed-report", example)
-})
+var ready = asyncapi.Message{
+	Summary:     "A report is ready",
+	Description: "Published after the report artifact is stored.",
+	Envelope:    asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]()),
+	Examples: {
+		{
+			Name:    "completed-report",
+			Payload: example,
+		},
+	},
+}
 ```
 
-`WireExample` JSON-encodes and copies the whole envelope at declaration time, so
+`Examples` JSON-encodes the whole envelope when the document is built, so
 its byte payload becomes the base64 string shown above. It does not check that
 the example satisfies the schema. Unsupported JSON values become deferred export
 errors. The description records an application promise; it does not arrange
@@ -104,9 +111,10 @@ media type for that same JSON envelope, set the message's content type to match.
 For example, Arkoren's MQTT transport advertises `application/octet-stream`:
 
 ```go
-channel.JSONTopic("ready", Ready, validate.Infer[ReportReady](), func(message *asyncapi.MessageBuilder) {
-	message.ContentType("application/octet-stream")
-})
+var ready = asyncapi.Message{
+	Envelope:    asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]()),
+	ContentType: "application/octet-stream",
+}
 ```
 
 This is an alternative declaration, not a second registration of `ready`.
@@ -117,17 +125,23 @@ a different wire representation.
 ## Other Wire Formats
 
 An external integration might send a text status directly instead of an Arkoren
-envelope. In its channel callback, use `Message` with the actual wire schema:
+envelope. Declare a `Message` with the actual wire schema as its `Payload`:
 
 ```go
-channel.Message("status", asyncapi.RawSchema(`{"type":"string"}`), func(message *asyncapi.MessageBuilder) {
-	message.ContentType("text/plain")
-	message.WireExample("completed", "ready")
-})
+var status = asyncapi.Message{
+	Payload:     asyncapi.RawSchema(`{"type":"string"}`),
+	ContentType: "text/plain",
+	Examples: {
+		{
+			Name:    "completed",
+			Payload: "ready",
+		},
+	},
+}
 ```
 
 This message describes the text itself, with no implicit envelope or separate
-logical component. Select `status` in the relevant operation's `Messages` call.
+logical component. Select `status` in the relevant operation's `Messages` list.
 If several raw messages share a channel, you must ensure their wire schemas
 distinguish them; the exporter does not prove that raw alternatives are disjoint.
 
@@ -151,12 +165,14 @@ For a raw alternative, `RawSchema` accepts object or boolean schemas, including
 composition. This message permits a nonempty text result or an integer code:
 
 ```go
-channel.Message("result", asyncapi.RawSchema(`{
+var result = asyncapi.Message{
+	Payload: asyncapi.RawSchema(`{
   "oneOf": [
     {"type": "string", "minLength": 1},
     {"type": "integer"}
   ]
-}`))
+}`),
+}
 ```
 
 The exporter checks keyword shapes in schema positions, not satisfiability or

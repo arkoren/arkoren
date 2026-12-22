@@ -12,10 +12,11 @@ summary:
 # Describing Operations
 
 A client needs to know what to send and how to interpret both success and failure.
-Operation callbacks record that contract beside your handler registration. Reuse
-the handler's input schema and output type where possible, but keep decoding,
-validation, and response writing explicit: declarations do not bind or execute
-those steps for you.
+A `router.Operation` literal records that contract beside your handler
+registration. Declare it as a package variable next to the handler and pass it
+as the last argument of the registration. Reuse the handler's input schema and
+output type where possible, but keep decoding, validation, and response writing
+explicit: declarations do not bind or execute those steps for you.
 
 These examples assume an existing `routes` router and the `Greeting` output type
 from the [overview](overview.md). They use `net/http`,
@@ -32,10 +33,8 @@ type GreetingInput struct {
 	Name string `json:"name"`
 }
 
-var greetingInput = validate.Struct(func(object *validate.StructBuilder[GreetingInput]) {
-	object.Field("Name", func(name *validate.StringBuilder[string]) {
-		name.Required()
-	})
+var greetingInput = validate.Struct[GreetingInput]({
+	"Name": validate.String().Required(),
 })
 ```
 
@@ -55,30 +54,52 @@ func createGreeting(writer http.ResponseWriter, incoming *http.Request) error {
 
 `ParseJSON` returns the parsed, validated input, with schema defaults applied.
 An invalid request returns an error instead of reaching the success response.
-Now reuse the schema in the operation description:
+Now reuse the schema in the operation description. The body is documented as
+`application/json` and as required unless you set `Optional`, and `Responses`
+is keyed by status:
 
 ```go
-routes.Post("/greeting", createGreeting, func(operation *router.OperationBuilder) {
-	operation.ID("createGreeting")
-	operation.JSONBody(greetingInput).BodyRequired(true)
-	operation.JSONResponse(http.StatusOK, validate.Infer[Greeting]())
-})
+createGreetingOperation := router.Operation{
+	ID: "createGreeting",
+	Body: {
+		Schema: greetingInput,
+	},
+	Responses: {
+		http.StatusOK: {
+			Schema: validate.Infer[Greeting](),
+		},
+	},
+}
+
+routes.Post("/greeting", createGreeting, createGreetingOperation)
 ```
 
-`JSONBody` describes `application/json`; use `Body(media, schema)` for another
-representation. Body presence is optional unless you declare
-`BodyRequired(true)`. That flag is separate from a schema's required properties,
-and neither declaration rejects requests by itself.
+Set `Body.Media` for another media type, and `Body.Optional` when the body may be
+absent. That flag is separate from a schema's required properties, and neither
+declaration rejects requests by itself. A body that sets any field must set its
+`Schema`.
+
+A registration accepts any number of operations. A later one replaces the
+non-zero fields of an earlier one, and lists and maps are replaced whole, so
+declare shared parts once and join lists with `slices.Concat` when a route adds
+to them.
 
 ## Describe Failures
 
 The success declaration does not discover the errors returned by `ParseJSON`.
-Add its known input problems inside the same registration callback:
+Add its known input problems as `Problems` of an operation passed after the
+first:
 
 ```go
-operation.Problem(request.ErrInvalidJSON)
-operation.Problem(request.ErrValidationFailed)
-operation.Problem(request.ErrBodyTooLarge)
+inputProblems := router.Operation{
+	Problems: {
+		request.ErrInvalidJSON,
+		request.ErrValidationFailed,
+		request.ErrBodyTooLarge,
+	},
+}
+
+routes.Post("/greeting", createGreeting, createGreetingOperation, inputProblems)
 ```
 
 These describe malformed JSON at `400`, decoding or validation violations at
@@ -87,7 +108,7 @@ parsing; this list is not a claim that every failure has one of those identities
 See [request validation](../http-fundamentals/requests.md#validate-input) for the
 runtime boundary.
 
-`Problem` accepts `problem.Details` and describes the router's negotiated RFC 9457
+`Problems` takes `problem.Details` and describes the router's negotiated RFC 9457
 wire response at its status: `application/problem+json`, `application/json`, and
 `text/plain`. A zero status becomes `500`. The schema does not expose the Go
 value's private fields or error cause. Declare application and middleware problems
@@ -96,12 +117,28 @@ explicitly, matching your actual [error mapping](../http-fundamentals/error-hand
 ## Add Parameters
 
 For a route such as `/greetings/{id}`, describe an identifier and optional inputs
-independently of the body. Inside its operation callback:
+independently of the body, in `Parameters`:
 
 ```go
-operation.Parameter("id", "path", router.RawSchema(`{"type":"integer","minimum":1}`))
-operation.Parameter("language", "query", router.RawSchema(`{"type":"string"}`))
-operation.Parameter("X-Request-ID", "header", router.RawSchema(`{"type":"string"}`))
+lookup := router.Operation{
+	Parameters: {
+		{
+			Name:   "id",
+			In:     "path",
+			Schema: router.RawSchema(`{"type":"integer","minimum":1}`),
+		},
+		{
+			Name:   "language",
+			In:     "query",
+			Schema: router.RawSchema(`{"type":"string"}`),
+		},
+		{
+			Name:   "X-Request-ID",
+			In:     "header",
+			Schema: router.RawSchema(`{"type":"string"}`),
+		},
+	},
+}
 ```
 
 The supported locations are `path`, `query`, `header`, and `cookie`. Path parameters
@@ -116,73 +153,102 @@ location fail export, with case-insensitive comparison for header parameters.
 
 ## Describe Responses
 
-Choose declarations that match what the handler writes. `JSONResponse` describes
-a JSON body; `Response` describes a status without adding a body. For a redirect,
+Choose declarations that match what the handler writes. A response with a
+`Schema` describes a body; one without describes a status alone. For a redirect,
 declare its status and destination header:
 
 ```go
-operation.Response(http.StatusSeeOther, "Continue at the returned location")
-operation.ResponseHeader(http.StatusSeeOther, "Location", router.RawSchema(`{"type":"string","format":"uri-reference"}`))
+redirect := router.Operation{
+	Responses: {
+		http.StatusSeeOther: {
+			Description: "Continue at the returned location",
+			Headers: {
+				"Location": router.RawSchema(`{"type":"string","format":"uri-reference"}`),
+			},
+		},
+	},
+}
 ```
 
 Statuses must be integers from `100` through `599`; there are no status-range or
 `default` response declarations. An empty description uses standard HTTP status
-text. `Response` preserves existing bodies and headers at that status; it does not
-remove them to make a previously declared response bodyless.
+text, and a response whose literal is empty is still described.
 
 For a binary download, describe the media type rather than inventing a JSON body:
 
 ```go
-operation.MediaResponse(http.StatusOK, "application/octet-stream", router.RawSchema(`{"type":"string","format":"binary"}`))
-operation.ResponseHeader(http.StatusOK, "Content-Disposition", router.RawSchema(`{"type":"string"}`))
+download := router.Operation{
+	Responses: {
+		http.StatusOK: {
+			Media:  "application/octet-stream",
+			Schema: router.RawSchema(`{"type":"string","format":"binary"}`),
+			Headers: {
+				"Content-Disposition": router.RawSchema(`{"type":"string"}`),
+			},
+		},
+	},
+}
 ```
 
-Different media types at one status describe alternative representations;
-repeating a media type replaces its representation. Request and response media
-types must parse as a type/subtype. These declarations do not select an encoder,
+List further representations of one status in `Alternatives`, keyed by media
+type; repeating the main `Media` there is an export error. Request and response
+media types must parse as a type/subtype. These declarations do not select an encoder,
 set headers, negotiate content, or validate output. Check the actual behavior of
 [downloads and other integrations](built-in-handlers.md#manual-contracts), including
 [streaming responses](../http-fundamentals/streaming-responses.md).
 
-Response header names match case-insensitively within one status. A later
-`x-request-id` replaces an earlier `X-Request-ID`, including its exported spelling
-and schema; other statuses are unaffected. Invalid header names fail export.
+Response header names match case-insensitively within one status, so declaring
+`x-request-id` and `X-Request-ID` together fails export, as do invalid header
+names.
 
 ## Request Examples
 
-To show clients a valid greeting request, declare the body representation before
-adding its named example:
+To show clients a valid greeting request, add a named example to the body:
 
 ```go
-operation.JSONBody(greetingInput).BodyRequired(true)
-operation.Example("application/json", "personalGreeting", GreetingInput{Name: "Ada"})
+withExample := router.Operation{
+	Body: {
+		Schema: greetingInput,
+		Examples: {
+			"personalGreeting": GreetingInput{Name: "Ada"},
+		},
+	},
+}
 ```
 
-The example is for the request body, not a response. Its JSON encoding is captured
-immediately, but it is not validated against the schema. Encoding failures become
-export errors. Adding an example before its media type records an error even if
-you declare that body representation later.
+The example is for the request body, not a response; `Responses` take
+`Examples` too. Its JSON encoding is captured at registration, but it is not
+validated against the schema. Encoding failures become export errors.
 
 ## Declare Security
 
-If your routes enforce bearer authentication, name that scheme when exporting:
+If your routes enforce bearer authentication, name that scheme in the export
+options:
 
 ```go
-document, err := routes.OpenAPI("Greeting API", "1.0.0", func(definition *router.OpenAPIBuilder) {
-	definition.SecurityScheme("bearer", router.RawSchema(`{"type":"http","scheme":"bearer"}`))
+document, err := routes.OpenAPI("Greeting API", "1.0.0", {
+	SecuritySchemes: {
+		"bearer": router.RawSchema(`{"type":"http","scheme":"bearer"}`),
+	},
 })
 ```
 
-Then reference it in each protected route's operation callback:
+Then reference it in each protected route's operation:
 
 ```go
-operation.Security("bearer")
+protected := router.Operation{
+	Security: {
+		{
+			Name: "bearer",
+		},
+	},
+}
 ```
 
 This declares a requirement; it does not install authentication or authorization.
 Configure the [actual authentication policy](../authentication/overview.md)
 separately and declare its relevant error responses. Middleware does not supply
-schemes or requirements automatically. Pass the same document configuration to
+schemes or requirements automatically. Pass the same options to
 `OpenAPIHandler` if you also serve the JSON.
 
 The supported schemes are HTTP, API-key, and mutual TLS. HTTP requires a valid
@@ -201,7 +267,7 @@ OAuth flows and OpenID Connect scheme definitions are unsupported. Scheme names
 use letters, digits, `.`, `_`, or `-`; unsupported fields are rejected except
 `x-` extensions. Standard supported fields must be strings.
 
-Every referenced scheme must be declared. Repeated `Security` calls describe
+Every referenced scheme must be declared. The entries of `Security` describe
 alternatives (OR), not a combined requirement (AND). Nonempty scopes fail export.
 The document API has no server URL setting.
 
@@ -230,7 +296,7 @@ validator or encoder.
 
 Use `Summary`, `Description`, and `Tags` to identify and organize operations.
 Descriptions pass CommonMark through without interpretation or sanitization.
-`Deprecated(true)` labels an operation but does not disable it or add a warning
+`Deprecated: true` labels an operation but does not disable it or add a warning
 header.
 
 Nonempty operation IDs must be unique across the whole document. If one
@@ -239,12 +305,12 @@ separately with a unique ID. Equivalent templates such as `/users/{id}` and
 `/users/{name}` also conflict, even under different methods. `QUERY` has its OpenAPI
 3.2 method field; `CONNECT` and extension methods appear in `additionalOperations`.
 
-Leave catch-all registrations unannotated, or set `Hidden(true)`.
+Leave catch-all registrations unannotated, or set `Hidden: true`.
 Visible annotated opaque paths fail export. Hiding an operation suppresses its
 metadata errors too, but does not prevent requests or remove it from `Routes()`.
 
-Invalid metadata does not stop route execution. The first declaration error is
-retained even if a later setter replaces the invalid value. Run
+Invalid metadata does not stop route execution. Export reports the first declaration
+error with the route it belongs to. Run
 [offline export](serving.md#export-json) before deployment to catch those errors,
 invalid media types, duplicate IDs, and path conflicts rather than discovering
 them on the first documentation request.

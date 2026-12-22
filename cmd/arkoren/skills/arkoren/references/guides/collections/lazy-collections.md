@@ -31,10 +31,22 @@ type Parcel struct {
 }
 
 parcels := collection.NewSlice([]Parcel{
-	{ID: "pkg-41", Ready: false},
-	{ID: "pkg-42", Ready: true},
-	{ID: "pkg-43", Ready: true},
-	{ID: "pkg-44", Ready: true},
+	{
+		ID: "pkg-41",
+		Ready: false,
+	},
+	{
+		ID: "pkg-42",
+		Ready: true,
+	},
+	{
+		ID: "pkg-43",
+		Ready: true,
+	},
+	{
+		ID: "pkg-44",
+		Ready: true,
+	},
 })
 ```
 

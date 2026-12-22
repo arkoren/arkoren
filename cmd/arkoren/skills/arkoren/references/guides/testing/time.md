@@ -22,8 +22,8 @@ For a temporary cache entry, assert that the value is available first, then adva
 func TestPreviewExpires(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := cache.New(memorycache.New())
-		key := cache.NewKey[string]("preview:report", func(entry *cache.KeyBuilder) {
-			entry.TTL(time.Minute)
+		key := cache.NewKey[string]("preview:report", {
+			TTL: time.Minute,
 		})
 		if err := store.Put(t.Context(), key, "draft"); err != nil {
 			t.Fatal(err)
@@ -88,9 +88,7 @@ now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 ctx := validate.NewClockContext(t.Context(), func() time.Time {
 	return now
 })
-rule := validate.Time(func(moment *validate.TimeBuilder) {
-	moment.Future()
-})
+rule := validate.Time().Future()
 if err := rule.Validate(ctx, now.Add(time.Minute)); err != nil {
 	t.Fatal(err)
 }

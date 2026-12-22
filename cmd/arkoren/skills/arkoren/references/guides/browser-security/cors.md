@@ -29,10 +29,18 @@ and `arkoren.dev/core/http/middleware/cors`. On a fresh API router `routes`,
 register this before authentication, body checks, and routes:
 
 ```go
-routes.Use(cors.Middleware(func(policy *cors.Builder) {
-	policy.AllowedOrigins("https://portal.example.com")
-	policy.AllowedMethods(http.MethodGet, http.MethodPatch)
-	policy.AllowedHeaders("Content-Type", "Authorization")
+routes.Use(cors.Middleware({
+	AllowedOrigins: {
+		"https://portal.example.com",
+	},
+	AllowedMethods: {
+		http.MethodGet,
+		http.MethodPatch,
+	},
+	AllowedHeaders: {
+		"Content-Type",
+		"Authorization",
+	},
 }))
 ```
 
@@ -84,11 +92,12 @@ authenticated request. See [policy ordering](../http-fundamentals/middleware.md#
 Non-browser clients do not enforce these permission headers.
 
 Preflight answers default to `Access-Control-Max-Age: 300`, allowing five minutes
-of caching, subject to browser limits. To disable this advertised cache lifetime,
-add `policy.MaxAge(0)` to the construction callback. Positive durations are
-rounded down to whole seconds: `1500*time.Millisecond` sends `1`. Nonpositive
-durations and positive durations below one second omit the header; import `time`
-when using duration expressions.
+of caching, subject to browser limits. Set `MaxAge` to another
+duration to change it; positive durations are rounded down to whole seconds, so
+`1500*time.Millisecond` sends `1`. To omit the header and so disable the advertised
+cache lifetime, set `MaxAge` to exactly `-1` (`0` selects the default and
+other negative values keep it). A positive duration below one second also omits
+the header. Import `time` when using duration expressions.
 
 ## Send Credentials
 
@@ -97,11 +106,18 @@ credentials for that trusted origin. Replace the previous registration with
 this cookie-backed variant:
 
 ```go
-routes.Use(cors.Middleware(func(policy *cors.Builder) {
-	policy.AllowedOrigins("https://portal.example.com")
-	policy.AllowedMethods(http.MethodGet, http.MethodPatch)
-	policy.AllowedHeaders("Content-Type")
-	policy.AllowCredentials(true)
+routes.Use(cors.Middleware({
+	AllowedOrigins: {
+		"https://portal.example.com",
+	},
+	AllowedMethods: {
+		http.MethodGet,
+		http.MethodPatch,
+	},
+	AllowedHeaders: {
+		"Content-Type",
+	},
+	AllowCredentials: true,
 }))
 ```
 
@@ -124,9 +140,13 @@ that response header. This separate construction example assumes your server
 already sets `X-Request-ID`:
 
 ```go
-routes.Use(cors.Middleware(func(policy *cors.Builder) {
-	policy.AllowedOrigins("https://portal.example.com")
-	policy.ExposedHeaders("X-Request-ID")
+routes.Use(cors.Middleware({
+	AllowedOrigins: {
+		"https://portal.example.com",
+	},
+	ExposedHeaders: {
+		"X-Request-ID",
+	},
 }))
 ```
 
@@ -144,20 +164,21 @@ cross-origin response access without credentials. It allows `*`, advertises
 `GET`, `POST`, and `HEAD`, and allows request headers `Accept` and `Content-Type`.
 No extra response headers are exposed by default.
 
-List setters replace earlier lists. After all callbacks run, omitted or nil
-origin, method, and request-header lists receive defaults; nonnil empty lists
-remain empty. To grant no origins explicitly:
+A nil list means the default and a non-nil empty list means nothing, so leaving a
+list out and writing `{}` differ. When several literals are passed, a later
+list replaces an earlier one whole, and for these three lists a later empty list
+also clears an earlier one. To grant no origins explicitly:
 
 ```go
-routes.Use(cors.Middleware(func(policy *cors.Builder) {
-	policy.AllowedOrigins([]string{}...)
+routes.Use(cors.Middleware({
+	AllowedOrigins: {},
 }))
 ```
 
 That omits origin permission but still passes requests onward. In contrast,
-`policy.AllowedOrigins()` supplies nil and restores the wildcard default. The
-same distinction applies to `AllowedMethods` and `AllowedHeaders`: explicit
-empty lists omit their preflight headers. Configuration lists are copied during
-construction, and validation uses the final settings after all callbacks.
+leaving `AllowedOrigins` out restores the wildcard default. The
+same distinction applies to `AllowedMethods` and `AllowedHeaders`: an
+empty list omits its preflight headers. Configuration lists are copied during
+construction, and validation uses the merged settings.
 
 For every setting, see the [`cors` API reference](https://pkg.go.dev/arkoren.dev/core/http/middleware/cors).

@@ -96,8 +96,8 @@ returned function. This example uses `net/http`,
 func requireWorkspace(next router.Handler) router.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		if request.Header(r, "X-Workspace") == "" {
-			return problem.BadRequest().Derive(func(details *problem.Builder) {
-				details.Detail("A workspace header is required.")
+			return problem.BadRequest().Derive({
+				Detail: "A workspace header is required.",
 			})
 		}
 		return next(w, r)

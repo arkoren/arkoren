@@ -70,8 +70,8 @@ standard-library `errors`, `gate` from `arkoren.dev/core/auth/gate`, and
 ```go
 err := gate.Authorize(r.Context(), policy.CanInvite(team))
 if errors.Is(err, gate.ErrForbidden) {
-	return gate.ErrForbidden.Derive(func(details *problem.Builder) {
-		details.Detail("Only team owners can invite members.")
+	return gate.ErrForbidden.Derive({
+		Detail: "Only team owners can invite members.",
 	})
 }
 if err != nil {
@@ -79,7 +79,7 @@ if err != nil {
 }
 ```
 
-`Derive` creates a new value; it does not mutate the shared problem. The derived
+`Derive` creates a new value from an `Options` literal; it does not mutate the shared problem. The derived
 value still matches `gate.ErrForbidden` with `errors.Is`. Missing identity and
 infrastructure errors pass through unchanged instead of acquiring a misleading
 owner-only message.
@@ -96,16 +96,16 @@ you need denial observation, construct a `gate.Gate` with your existing
 application event bus and use its methods consistently:
 
 ```go
-access := gate.New(func(access *gate.Builder) {
-	access.Events(app.Events())
+access := gate.New({
+	Events: app.Events(),
 })
 ```
 
-With an authenticated router `r`, an application rule `canExport`, and handler
+With an authenticated router `routes`, an application rule `canExport`, and handler
 `exportReport`, protect the route using that instance:
 
 ```go
-r.With(access.Require(canExport)).Post("/reports/{id}/export", exportReport)
+routes.With(access.Require(canExport)).Post("/reports/{id}/export", exportReport)
 ```
 
 The gate publishes `gate.Denied` (`http.gate.denied`) only when a rule returns

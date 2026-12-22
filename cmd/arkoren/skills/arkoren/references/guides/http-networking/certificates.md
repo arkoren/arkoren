@@ -82,18 +82,18 @@ addresses; no localhost name is inferred. Supply bare ASCII DNS names or IP
 literals, not URLs or host-and-port pairs. A common name does not replace SANs.
 
 The default server lifetime is 90 days, shortened to the issuer's remaining
-lifetime. To choose a shorter lifetime, import `time` and use a construction
-callback instead:
+lifetime. To choose a shorter lifetime, import `time` and pass `ServerOptions`
+instead:
 
 ```go
-identity, err := certificate.GenerateServer(authority, []string{"localhost"}, func(leaf *certificate.ServerBuilder) {
-	leaf.Validity(7 * 24 * time.Hour)
+identity, err := certificate.GenerateServer(authority, []string{"localhost"}, {
+	Validity: 7 * 24 * time.Hour,
 })
 ```
 
 An explicit lifetime beyond the issuer's expiry fails rather than being
 shortened. Zero selects the default; negative or positive subsecond lifetimes
-are invalid. `RootBuilder.Validity` similarly selects a root lifetime. The
+are invalid. `RootOptions.Validity` similarly selects a root lifetime. The
 issuer must be a currently valid, self-signed, certificate-signing root with
 path-length-zero constraints, as generated above; intermediate CA issuance is
 not supported.

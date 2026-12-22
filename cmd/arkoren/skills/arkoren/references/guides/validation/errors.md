@@ -72,9 +72,13 @@ than changing global state:
 ```go
 catalog := validate.Catalog{
 	Default: "en",
-	Locales: map[string]validate.Messages{
-		"en": {"username.reserved": "This username is reserved."},
-		"es": {"username.reserved": "Este nombre de usuario está reservado."},
+	Locales: {
+		"en": {
+			"username.reserved": "This username is reserved.",
+		},
+		"es": {
+			"username.reserved": "Este nombre de usuario está reservado.",
+		},
 	},
 }
 ctx = validate.NewCatalogContext(ctx, catalog)
@@ -141,20 +145,20 @@ A malformed schema is a programming error, not user input needing correction.
 
 | Operation | Invalid definition outcome |
 | --- | --- |
-| `Struct` construction | Aggregates recorded problems after callbacks, then panics |
+| `Struct` construction | Aggregates recorded problems, then panics |
 | Standalone explicit `Parse` or `Validate` | Panics during compilation |
 | `JSONSchema` export | Returns nil bytes and an error |
 | `Infer` inspection, execution, or export | Returns its inference error rather than panicking |
 | JSON Schema import | Returns a construction error |
 
 These failures wrap `ErrInvalidSchema`. Recorded problems include missing or
-duplicate fields, wrong types or paths, `Use(nil)`, negative string lengths or
+duplicate fields, wrong types or paths, `Ptr(nil)`, negative string lengths or
 multiple factors, and non-finite floating bounds/factors. They survive later
 valid settings, reuse, and publication. Aggregated struct diagnostics sort by
 Go field name, retaining declaration order for ties.
 
-Some failures are immediate: `MultipleOf(0)` panics at the setter before later
-callbacks run. Supplied nil functions and application callback panics also
+Some failures are immediate: `MultipleOf(0)` panics when it is called, before later
+rules are added. Supplied nil functions and application callback panics also
 propagate; they are not collected as ordinary registration problems.
 
 Construct composite schemas with constructors. A zero `StructSchema[T]` remains

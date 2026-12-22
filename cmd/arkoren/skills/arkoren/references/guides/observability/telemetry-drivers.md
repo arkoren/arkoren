@@ -43,8 +43,8 @@ var Telemetry = application.Provide(func(compose *application.Composer) *telemet
 })
 
 var App = application.Provide(func(compose *application.Composer) *application.Application {
-	return application.New(func(app *application.Builder) {
-		app.Telemetry(compose.Use(Telemetry))
+	return application.New({
+		Telemetry: compose.Use(Telemetry),
 	})
 })
 ```
@@ -101,19 +101,19 @@ if application telemetry already owns that lifecycle. See the
 If the default history is too large, construct an alternative store:
 
 ```go
-driver := memorytelemetry.New(func(store *memorytelemetry.Builder) {
-	store.MaxSpans(300)
-	store.MaxLogs(300)
-	store.MaxSeries(100)
+driver := memorytelemetry.New({
+	MaxSpans:  300,
+	MaxLogs:   300,
+	MaxSeries: 100,
 })
 ```
 
 Each default is 1000. Span and log rings evict their oldest records at capacity.
 `MaxSeries` bounds label combinations **per instrument**; a new combination
-past capacity is dropped without replacing existing series. Zero or negative
-limits disable the corresponding retention. Setting all three to zero preserves
-ID generation and propagation without retaining history; nonpositive span capacity
-also disables span attribute recording in this driver.
+past capacity is dropped without replacing existing series. Zero selects the
+default; a negative limit keeps nothing of that kind. Setting all three negative
+preserves ID generation and propagation without retaining history; a negative span
+capacity also disables span attribute recording in this driver.
 
 These are count limits, not a total byte or instrument-definition budget. Keep
 instrument names, keys, and value sizes fixed and trusted.
@@ -161,7 +161,7 @@ driver := oteltelemetry.New()
 Standard `OTEL_*` variables configure driver-owned pipelines. HTTP/protobuf is
 the default protocol (port 4318); `grpc` uses port 4317. Signal-specific endpoint
 and protocol variables take precedence over generic environment settings;
-explicit nonempty builder settings take precedence over the environment.
+explicit nonempty option fields take precedence over the environment.
 
 ### Collector Settings
 
@@ -169,9 +169,9 @@ Use HTTPS/TLS for a remote collector. For an approved endpoint and credentials
 loaded by your application as `endpoint` and `headers`:
 
 ```go
-driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-	instrumentation.Endpoint(endpoint)
-	instrumentation.Headers(headers)
+driver := oteltelemetry.New({
+	Endpoint: endpoint,
+	Headers:  headers,
 })
 ```
 
@@ -181,16 +181,16 @@ URL credentials, nonempty queries, and fragments are rejected without echoing
 the address. Put authentication in headers. Headers are copied; empty settings
 retain native fallback behavior.
 
-An `http` URL or `Insecure(true)` disables TLS. `Insecure(false)` does not force
-TLS against an HTTP URL or native environment policy. For a trusted local gRPC
-receiver only, use `Protocol(oteltelemetry.ProtocolGRPC)` and `Insecure(true)`.
+An `http` URL or `Insecure: true` disables TLS. Leaving `Insecure` false does not
+force TLS against an HTTP URL or native environment policy. For a trusted local
+gRPC receiver only, use `Protocol: oteltelemetry.ProtocolGRPC` and `Insecure: true`.
 
 To retain a fraction of new traces, import `sdktrace` from
-`go.opentelemetry.io/otel/sdk/trace` and use a separate construction variant:
+`go.opentelemetry.io/otel/sdk/trace` and use this alternative:
 
 ```go
-driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-	instrumentation.Sampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(0.1)))
+driver := oteltelemetry.New({
+	Sampler: sdktrace.ParentBased(sdktrace.TraceIDRatioBased(0.1)),
 })
 ```
 
@@ -210,8 +210,8 @@ headers or disables independent native SDK pipelines.
 If you already own a native tracer provider `provider`, share it explicitly:
 
 ```go
-driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-	instrumentation.TracerProvider(provider)
+driver := oteltelemetry.New({
+	TracerProvider: provider,
 })
 ```
 
@@ -326,9 +326,9 @@ not proof that Arkoren recording has started.
 To lower retained state, construct an alternative driver with explicit budgets:
 
 ```go
-driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-	metrics.MaxSeries(200)
-	metrics.MaxInstruments(100)
+driver := prometheustelemetry.New({
+	MaxSeries:      200,
+	MaxInstruments: 100,
 })
 ```
 
@@ -337,7 +337,7 @@ instrument, including an unlabeled combination. At capacity, new combinations
 are dropped before children, buckets, or exemplars allocate; admitted values
 continue without eviction or resets. There is no overflow series or per-drop
 notification. `MaxInstruments` rejects new definitions beyond its limit while
-retaining existing instruments. Zero restores the finite default; negative
+retaining existing instruments. Zero selects the finite default; negative
 disables the corresponding admission. Neither means unlimited.
 
 These limits exclude runtime collectors, `target_info`, and your native
@@ -353,21 +353,21 @@ own registry handle:
 
 ```go
 registry := prometheus.NewRegistry()
-driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-	metrics.Registry(registry)
-	metrics.Namespace("reports")
+driver := prometheustelemetry.New({
+	Registerer: registry,
+	Namespace:  "reports",
 })
 ```
 
-`Registry` sets registration and gathering together. Alternatively supply
-`Registerer` and `Gatherer`, including `prometheus.DefaultRegisterer` and
+A `*prometheus.Registry` in `Registerer` also serves as the gatherer. Alternatively
+supply both `Registerer` and `Gatherer`, including `prometheus.DefaultRegisterer` and
 `prometheus.DefaultGatherer` for the shared process registry. Omitted or nil
 interfaces infer compatible counterparts; a registerer without a usable
-gatherer yields HTTP 501. Typed-nil pointers, including `Registry(nil)`, instead
+gatherer yields HTTP 501. Typed-nil pointers, including a nil `*prometheus.Registry`, instead
 fail startup and yield a fixed HTTP 503 even before startup.
 
 The namespace prefixes managed instruments, not runtime metrics or `target_info`.
-`RuntimeMetrics` and `TargetInfo` default to true; explicit false disables each.
+`DisableRuntimeMetrics` and `DisableTargetInfo` switch those off; both are on by default.
 Keep the native registry for your own collector registration and removal: there
 is no registry getter, and your collectors remain yours after driver stop.
 Prevent generated sample-name conflicts yourself. Managed validation cannot

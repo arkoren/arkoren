@@ -33,8 +33,8 @@ var Telemetry = application.Provide(func(compose *application.Composer) *telemet
 })
 
 var App = application.Provide(func(compose *application.Composer) *application.Application {
-	return application.New(func(app *application.Builder) {
-		app.Telemetry(compose.Use(Telemetry))
+	return application.New({
+		Telemetry: compose.Use(Telemetry),
 	})
 })
 ```
@@ -53,12 +53,12 @@ existing database driver `backend` and `database` imported from
 `arkoren.dev/core/service/database`:
 
 ```go
-db := database.New(backend, func(connection *database.Builder) {
-	connection.Telemetry(app.Telemetry())
+db := database.New(backend, {
+	Telemetry: app.Telemetry(),
 })
 ```
 
-The [component catalog](instrumented-components.md) identifies each builder and
+The [component catalog](instrumented-components.md) identifies each constructor and
 its observations. An omitted or nil handle follows `telemetry.Default()` at
 operation time. To publish the application's logger and telemetry together:
 
@@ -81,9 +81,11 @@ your application's package, and keep the operation name fixed:
 
 ```go
 tracer := app.Telemetry().Tracer("example.com/reports")
-ctx, span := tracer.Start(ctx, "report render",
-	telemetry.Attrs(telemetry.String("format", format)),
-)
+ctx, span := tracer.Start(ctx, "report render", {
+	Attrs: {
+		telemetry.String("format", format),
+	},
+})
 defer span.End()
 ```
 
@@ -127,9 +129,12 @@ report renderer, count completions by the bounded format value:
 
 ```go
 meter := app.Telemetry().Meter("example.com/reports")
-renders := meter.Counter("reports.renders",
-	telemetry.Unit("{render}"), telemetry.Keys("format"),
-)
+renders := meter.Counter("reports.renders", {
+	Unit: "{render}",
+	Keys: {
+		"format",
+	},
+})
 ```
 
 At the operation boundary, record one observation with its context:
@@ -143,9 +148,12 @@ gauge for a current value. To record rendering duration, import standard-library
 `time`; `startedAt` is captured before rendering:
 
 ```go
-duration := meter.Histogram("reports.render.duration",
-	telemetry.Unit("s"), telemetry.Keys("format"),
-)
+duration := meter.Histogram("reports.render.duration", {
+	Unit: "s",
+	Keys: {
+		"format",
+	},
+})
 duration.Record(ctx, time.Since(startedAt).Seconds(), telemetry.String("format", format))
 ```
 
@@ -160,9 +168,8 @@ strings; undeclared keys disappear and non-string values become text. This does
 not bound the number or size of label values: never use request IDs, arbitrary
 paths, or user input. Negative counter additions and NaN histogram values are
 ignored. Bucket hints are sorted, deduplicated, and stripped of non-finite bounds.
-Published key and bucket containers are detached from option drafts, and backends
-receive independent copies; retaining or normalizing a draft cannot change the
-facade's label schema.
+The key and bucket lists are copied, and backends receive independent copies;
+editing your slices afterwards cannot change the facade's label schema.
 
 For reusable package instrumentation that follows changing handles,
 `telemetry.NewInstruments` lazily builds and caches instruments for the most

@@ -21,16 +21,15 @@ Suppose `users` contains `id`, `email`, and `active`. Select only the fields you
 result needs and give bounded reads an explicit order:
 
 ```go
-users := query.Table("users", func(statement *query.Builder) {
-	statement.Select("id", "email")
-	statement.Where("active", true)
-	statement.OrderBy("id")
-	statement.Limit(20)
-})
+users := query.Table("users").
+	Select("id", "email").
+	Where("active", true).
+	OrderBy("id").
+	Limit(20)
 ```
 
-`Table` publishes an immutable `query.Query`. Its callback edits a temporary
-draft; retaining that draft cannot change the published query. Values such as
+`Table` starts an immutable `query.Query`. Every method returns a new query and
+leaves its receiver unchanged, so a stored query is safe to share and extend. Values such as
 `true` become bound arguments. Valid identifiers are quoted for the chosen
 dialect, not treated as raw SQL. `Select` replaces the selected columns;
 `AddSelect` appends to them. Without a selection, the default is `*`.
@@ -40,12 +39,10 @@ Use `WhereNull` for SQL NULL, `WhereIn` for membership, and `WhereBetween` for
 inclusive bounds. Empty `WhereIn` is false; empty `WhereNotIn` is true. In
 particular, an empty exclusion list does not restrict a write.
 
-For an independent variation, derive from the published definition:
+For an independent variation, extend the stored query. The original does not change:
 
 ```go
-recent := users.Derive(func(statement *query.Builder) {
-	statement.Where("id", ">", 100)
-})
+recent := users.Where("id", ">", 100)
 ```
 
 `users` remains unchanged. Arbitrary argument objects are still caller-owned;
@@ -67,9 +64,7 @@ type NewUser struct {
 With a validated `input` of that type, convert the fields to column values:
 
 ```go
-insert := query.Table("users", func(statement *query.Builder) {
-	statement.Insert(query.Values(input))
-})
+insert := query.Table("users").Insert(query.Values(input))
 ```
 
 `Values` uses `db` tags, not JSON tags. It includes zero values, so `false` is
@@ -89,10 +84,9 @@ After decoding and validating that input, select the target using an authorized
 ID outside the body. `Update` needs `query.Values(input)`, not the struct itself:
 
 ```go
-update := query.Table("users", func(statement *query.Builder) {
-	statement.Where("id", userID)
-	statement.Update(query.Values(input))
-})
+update := query.Table("users").
+	Where("id", userID).
+	Update(query.Values(input))
 ```
 
 Use the same explicit filtering approach with `Delete()`. UPDATE and DELETE
@@ -112,10 +106,9 @@ PostgreSQL and SQLite can return a newly inserted row without a separate lookup.
 For this independent insert, `input` is the validated `NewUser` shape above:
 
 ```go
-insert := query.Table("users", func(statement *query.Builder) {
-	statement.Insert(query.Values(input))
-	statement.Returning("id", "email")
-})
+insert := query.Table("users").
+	Insert(query.Values(input)).
+	Returning("id", "email")
 ```
 
 With a configured `db`, operation context `ctx`, and the `User` result from
@@ -135,10 +128,9 @@ not an exact conflict-target equivalent. ANSI rejects upserts.
 To display a user's team name, assume `users.team_id` references `teams.id`:
 
 ```go
-members := query.Table("users", func(statement *query.Builder) {
-	statement.Select("users.id", "users.email", "teams.name AS team")
-	statement.Join("teams", "users.team_id", "=", "teams.id")
-})
+members := query.Table("users").
+	Select("users.id", "users.email", "teams.name AS team").
+	Join("teams", "users.team_id", "=", "teams.id")
 ```
 
 The result type needs fields for the returned column names, including `db:"team"`.
@@ -149,12 +141,11 @@ column name as a value.
 For counts per team, define the aggregate expression as trusted SQL:
 
 ```go
-totals := query.Table("users", func(statement *query.Builder) {
-	statement.Select("team_id")
-	statement.SelectRaw("COUNT(*) AS total")
-	statement.GroupBy("team_id")
-	statement.HavingRaw("COUNT(*) > ?", 5)
-})
+totals := query.Table("users").
+	Select("team_id").
+	SelectRaw("COUNT(*) AS total").
+	GroupBy("team_id").
+	HavingRaw("COUNT(*) > ?", 5)
 ```
 
 `SelectRaw` appends a verbatim expression and accepts no arguments; `HavingRaw`
@@ -165,16 +156,14 @@ so their selected columns need unique names.
 ## Reusable Filters
 
 If a tenant condition must constrain every branch of a query, use a scope rather
-than relying on the placement of an ordinary `Where` beside OR conditions:
+than relying on the placement of an ordinary `Where` beside OR conditions. A scope
+is a `query.Condition`, so a reusable one is a function that returns it:
 
 ```go
-users := query.Table("users", func(statement *query.Builder) {
-	statement.Scope(func(predicate *query.PredicateBuilder) {
-		predicate.Where("tenant_id", tenantID)
-	})
-	statement.Where("active", true)
-	statement.OrWhere("invited", true)
-})
+users := query.Table("users").
+	Scope(query.Where("tenant_id", tenantID)).
+	Where("active", true).
+	OrWhere("invited", true)
 ```
 
 The complete user filter is grouped, then ANDed with the scope. A later
@@ -183,7 +172,10 @@ The complete user filter is grouped, then ANDed with the scope. A later
 scopes do nothing, and raw SQL remains trusted SQL even inside a scope. See
 [Row Access](../authorization/row-access.md) for policy integration.
 
-For ordinary parentheses, use `WhereGroup` with a `PredicateBuilder`. For
+For ordinary parentheses, pass a `query.Condition` to `WhereGroup`, such as
+`query.WhereGroup(query.Where("paid", true).OrWhere("total", 0))`. Use `When(ok,
+condition)` to add an optional filter as its own group, so an `OrWhere` inside it
+cannot widen the rest of the query. For
 existence checks, pass a published SELECT to `WhereExists` or `WhereNotExists`,
 using `WhereColumn` for correlation. MySQL can reject an UPDATE or DELETE whose
 subquery reads the target table with native error 1093.

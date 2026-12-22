@@ -109,8 +109,8 @@ client:
 
 ```go
 writes := &http.Client{
-	Transport: client.Transport(http.DefaultTransport, func(transport *client.Builder) {
-		transport.Attempts(1)
+	Transport: client.Transport(http.DefaultTransport, {
+		Attempts: -1,
 	}),
 	Timeout: 8 * time.Second,
 }
@@ -194,8 +194,8 @@ per-attempt limit:
 
 ```go
 outgoing := &http.Client{
-	Transport: client.Transport(http.DefaultTransport, func(transport *client.Builder) {
-		transport.AttemptTimeout(2 * time.Second)
+	Transport: client.Transport(http.DefaultTransport, {
+		AttemptTimeout: 2 * time.Second,
 	}),
 	Timeout: 8 * time.Second,
 }
@@ -243,22 +243,23 @@ func retryReports(res *http.Response, err error) bool {
 }
 ```
 
-Attach this function and, if needed, a different jittered backoff during
-construction:
+Attach this function and, if needed, a different jittered backoff in the
+transport options:
 
 ```go
-transport := client.Transport(http.DefaultTransport, func(transport *client.Builder) {
-	transport.RetryIf(retryReports)
-	transport.Backoff(client.Backoff(200*time.Millisecond, 2, 2*time.Second))
+transport := client.Transport(http.DefaultTransport, {
+	RetryIf: retryReports,
+	Backoff: client.Backoff(200*time.Millisecond, 2, 2*time.Second),
 })
 ```
 
 `RetryIf` replaces rather than extends the predicate. Exactly one of its
 response and error is nonnil. It cannot override method safety, body
-replayability, the attempt limit, or cancellation. Nil restores the default
-predicate; nil `Backoff` restores the default delay function.
+replayability, the attempt limit, or cancellation. A nil `RetryIf` is the default predicate and a nil `Backoff` is the default delay
+function.
 
-`Attempts(0)` selects three total attempts; negative values send once. A custom
+`Attempts: 0` selects three total attempts; exactly `-1` sends once, and any other
+negative value keeps the three. A custom
 backoff receives the attempt about to run: `2` for the first retry. Nonpositive
 delays mean no wait; avoid repeated immediate retries against a struggling
 service. While the caller context is active, `RetryIf` runs after every attempt,
@@ -297,7 +298,7 @@ outgoing := &http.Client{Transport: transport, Timeout: 8 * time.Second}
 
 Construction clones the current nonnil `*http.Transport` default and preserves
 its proxy, pooling, and HTTP/2 settings. Another default implementation returns
-an error before configuration callbacks run; wrap that implementation with
+an error before the options apply; wrap that implementation with
 `Transport` instead. Call `outgoing.CloseIdleConnections()` when retiring this
 owned pool; active requests are not interrupted.
 
@@ -325,8 +326,8 @@ application, choose its [shared handle](../observability/telemetry.md#shared-han
 explicitly:
 
 ```go
-transport := client.Transport(http.DefaultTransport, func(transport *client.Builder) {
-	transport.Telemetry(app.Telemetry())
+transport := client.Transport(http.DefaultTransport, {
+	Telemetry: app.Telemetry(),
 })
 ```
 
@@ -345,8 +346,8 @@ For a client that must not inject trace context, import
 `arkoren.dev/core/service/telemetry` and set the predicate:
 
 ```go
-transport := client.Transport(http.DefaultTransport, func(transport *client.Builder) {
-	transport.Propagate(telemetry.PropagateNone)
+transport := client.Transport(http.DefaultTransport, {
+	Propagate: telemetry.PropagateNone,
 })
 ```
 
@@ -364,8 +365,8 @@ delay, and status or error type—not paths, queries, bodies, or error text.
 Enable debug level on that logger to see them. These are planned retry records,
 not a log of every call.
 
-To receive terminal outcome events, set `transport.Events(app.Events())` in the
-construction callback and subscribe to `client.RequestFailed` on that bus.
+To receive terminal outcome events, set `Events: app.Events()` in the
+transport options and subscribe to `client.RequestFailed` on that bus.
 Its payload includes `Method`, hostname-only `Host`, `Attempts`, `StatusCode`,
 and `Err`. A transport failure has zero status; an HTTP response has nil error.
 Keep listeners short because dispatch is synchronous, and

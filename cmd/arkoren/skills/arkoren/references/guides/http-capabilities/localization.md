@@ -49,7 +49,7 @@ Add English as the default, using the independently mutable copy returned by
 ```go
 catalog := validate.Catalog{
 	Default: "en",
-	Locales: map[string]validate.Messages{
+	Locales: {
 		"en": validate.English(),
 		"es": spanish,
 	},
@@ -66,8 +66,8 @@ With an existing router `routes`, import
 that validate or use translated text:
 
 ```go
-routes.Use(locale.Middleware(func(language *locale.Builder) {
-	language.Catalog(catalog)
+routes.Use(locale.Middleware({
+	Catalog: catalog,
 }))
 ```
 
@@ -80,10 +80,10 @@ If links should force a language and your interface remembers a visitor's choice
 use this alternative registration:
 
 ```go
-routes.Use(locale.Middleware(func(language *locale.Builder) {
-	language.Catalog(catalog)
-	language.QueryParam("lang")
-	language.Cookie("language")
+routes.Use(locale.Middleware({
+	Catalog:    catalog,
+	QueryParam: "lang",
+	Cookie:     "language",
 }))
 ```
 
@@ -121,18 +121,18 @@ request errors. Skipping a candidate does not veto the configured fallback.
 
 ### Configuration Checks
 
-The completed catalog and nonempty cookie name are checked after every
-construction callback has run. Tags require one to eight ASCII letters followed
+The catalog and a nonempty cookie name are checked when the middleware is built. Tags require one to eight ASCII letters followed
 by optional one-to-eight-character alphanumeric subtags, separated with `-` or
 `_`; surrounding ASCII whitespace is ignored for matching. This is a shape
 check, not full BCP 47 validation or a registry lookup.
 
 Invalid tags, duplicate normalized keys such as `en-US` and `EN_us`, and cookie
-names that fail `net/http.Cookie.Valid` panic during construction. An empty
-catalog/default is valid. Callbacks run once in order, so a later callback can
-replace an earlier invalid setting; nil callbacks panic. Finish loading messages
-before construction: middleware copies both catalog map layers, and later edits
-or retained builders do not reconfigure it.
+names that fail `net/http.Cookie.Valid` panic during construction. Omitting
+`Catalog` selects the built-in English messages with default `en`; a catalog cannot
+be spelled as empty, and an empty `Default` in a nonzero catalog falls back to `en`.
+When several literals are passed, a nonzero catalog replaces an earlier one whole.
+Finish loading messages before construction: middleware copies both catalog map
+layers, and later edits do not reconfigure it.
 
 ## Read Languages
 

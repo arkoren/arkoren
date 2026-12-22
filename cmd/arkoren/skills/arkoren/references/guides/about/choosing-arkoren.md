@@ -79,7 +79,7 @@ integration.
 
 ## Try One Capability
 
-Arkoren requires Go 1.27 or later and is pre-1.0. Modules version independently,
+Arkoren requires Go 1.28 or later and is pre-1.0. Modules version independently,
 and v0 minor releases can break APIs. Read the
 [compatibility and support policy](../first-steps/installation.md#compatibility-and-support)
 before adopting a module: security fixes target its latest published version,

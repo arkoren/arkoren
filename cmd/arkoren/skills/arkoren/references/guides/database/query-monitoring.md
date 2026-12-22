@@ -22,9 +22,9 @@ With an existing `driver` and `signals` of type `*telemetry.Telemetry`, configur
 the facade using `arkoren.dev/core/service/database`:
 
 ```go
-db := database.New(driver, func(connection *database.Builder) {
-	connection.Telemetry(signals)
-	connection.Namespace("application")
+db := database.New(driver, {
+	Telemetry: signals,
+	Namespace: "application",
 })
 ```
 
@@ -58,9 +58,9 @@ Only after auditing every statement sent through this facade, opt into verbatim
 compiled text:
 
 ```go
-db := database.New(driver, func(connection *database.Builder) {
-	connection.Telemetry(signals)
-	connection.QueryText(true)
+db := database.New(driver, {
+	Telemetry: signals,
+	QueryText: true,
 })
 ```
 
@@ -73,8 +73,8 @@ query itself; parameter binding alone does not make all statement text public.
 To observe commits and rollbacks, pass an existing event bus:
 
 ```go
-db := database.New(driver, func(connection *database.Builder) {
-	connection.Events(bus)
+db := database.New(driver, {
+	Events: bus,
 })
 ```
 

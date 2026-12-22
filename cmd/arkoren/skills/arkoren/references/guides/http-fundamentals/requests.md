@@ -94,10 +94,10 @@ Decode the struct, rejecting misspelled or extra members when the endpoint has
 a fixed input shape:
 
 ```go
-input, err := request.JSON[CreateInvoice](r,
-	request.Strict(),
-	request.MaxSize(64<<10),
-)
+input, err := request.JSON[CreateInvoice](r, {
+	Strict:  true,
+	MaxSize: 64 << 10,
+})
 ```
 
 This reads at most 64 KiB under the helper's cap. Without options, body helpers
@@ -129,10 +129,10 @@ Decoding establishes a Go value, not a valid invoice. With an existing
 schema preparation:
 
 ```go
-input, err := request.ParseJSON(r, invoiceInput,
-	request.Strict(),
-	request.MaxSize(64<<10),
-)
+input, err := request.ParseJSON(r, invoiceInput, {
+	Strict:  true,
+	MaxSize: 64 << 10,
+})
 ```
 
 `ParseJSON` returns the schema's prepared copy, including normalizations and
@@ -179,11 +179,9 @@ registration rejects `embed`, `inline`, and `unknown` layouts. See
 For a small XML acknowledgment, choose the wire shape explicitly:
 
 ```go
-type Acknowledgment struct {
-	Reference string `xml:"reference"`
-}
-
-ack, err := request.XML[Acknowledgment](r, request.MaxSize(16<<10))
+ack, err := request.XML[Acknowledgment](r, {
+	MaxSize: 16 << 10,
+})
 ```
 
 `XML` decodes only the first element and ignores trailing data. Native XML

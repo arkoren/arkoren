@@ -40,20 +40,19 @@ type Invoice struct {
 }
 ```
 
-Import `query` from `arkoren.dev/foundation/query`. The customer's identity,
-not a customer ID submitted in the request, determines the invoice boundary:
+Import `query` from `arkoren.dev/foundation/query`. A stored filter is a function that
+returns a `query.Condition`. The customer's identity, not a customer ID submitted in
+the request, determines the invoice boundary:
 
 ```go
-func visibleInvoices(user User) query.Scope {
-	return func(predicate *query.PredicateBuilder) {
-		predicate.Where("customer_id", user.CustomerID)
-	}
+func visibleInvoices(user User) query.Condition {
+	return query.Where("customer_id", user.CustomerID)
 }
 ```
 
-`Builder.Scope` ANDs each scope with the complete ordinary condition chain,
+`Query.Scope` ANDs each scope with the complete ordinary condition chain,
 grouping both so a later `OrWhere` or an OR in `WhereRaw` cannot bypass it.
-Scopes also apply to updates, deletes, and derived counts. An empty scope adds
+Scopes also apply to updates, deletes, and derived counts. An empty condition adds
 no restriction, so every authorization scope must actually express its boundary.
 Raw SQL still needs trusted SQL text and separately bound values; grouping does
 not make arbitrary input safe SQL.
@@ -70,10 +69,9 @@ type Invoices struct {
 }
 
 func (invoices *Invoices) Find(ctx context.Context, user User, id int) (Invoice, error) {
-	return invoices.db.Find[Invoice](ctx, query.Table("invoices", func(statement *query.Builder) {
-		statement.Where("id", id)
-		statement.Scope(visibleInvoices(user))
-	}))
+	return invoices.db.Find[Invoice](ctx, query.Table("invoices").
+		Where("id", id).
+		Scope(visibleInvoices(user)))
 }
 ```
 
@@ -82,10 +80,9 @@ Apply the same scope in list methods. For an existing `db`, authenticated
 `arkoren.dev/core/pagination`, the page and its total both use scoped rows:
 
 ```go
-invoices := query.Table("invoices", func(statement *query.Builder) {
-	statement.Scope(visibleInvoices(user))
-	statement.OrderBy("id")
-})
+invoices := query.Table("invoices").
+	Scope(visibleInvoices(user)).
+	OrderBy("id")
 result, err := db.Paginate[Invoice](ctx, invoices, page)
 ```
 
@@ -145,11 +142,10 @@ Inside the scoped store operation, with `input` of that type and the requested
 `id`, convert the allowlisted struct with `query.Values`:
 
 ```go
-change := query.Table("invoices", func(statement *query.Builder) {
-	statement.Where("id", id)
-	statement.Scope(visibleInvoices(user))
-	statement.Update(query.Values(input))
-})
+change := query.Table("invoices").
+	Where("id", id).
+	Scope(visibleInvoices(user)).
+	Update(query.Values(input))
 ```
 
 Execute the conditional write and distinguish an execution error from a
@@ -194,11 +190,10 @@ operation, the transaction first locks the team, then checks the actor:
 
 ```go
 err := db.WithTransaction(ctx, func(ctx context.Context) error {
-	team, err := db.Find[Team](ctx, query.Table("teams", func(statement *query.Builder) {
-		statement.Select("id")
-		statement.Where("id", teamID)
-		statement.ForUpdate()
-	}))
+	team, err := db.Find[Team](ctx, query.Table("teams").
+		Select("id").
+		Where("id", teamID).
+		ForUpdate())
 	if err != nil {
 		return err
 	}
@@ -223,11 +218,10 @@ team. Do not delete by `targetUserID` alone, since that could remove the same
 user's memberships in other teams:
 
 ```go
-remove := query.Table("memberships", func(statement *query.Builder) {
-	statement.Where("team_id", team.ID)
-	statement.Where("user_id", targetUserID)
-	statement.Delete()
-})
+remove := query.Table("memberships").
+	Where("team_id", team.ID).
+	Where("user_id", targetUserID).
+	Delete()
 affected, err := db.Exec(ctx, remove)
 ```
 

@@ -32,10 +32,9 @@ Both helpers require a SELECT with an explicit order and no existing `Limit`
 or `Offset`. Define the common query once:
 
 ```go
-users := query.Table("users", func(statement *query.Builder) {
-	statement.Select("id", "email")
-	statement.OrderBy("id")
-})
+users := query.Table("users").
+	Select("id", "email").
+	OrderBy("id")
 ```
 
 End any compound order with a unique tiebreaker, such as `created_at` followed
@@ -97,7 +96,9 @@ For an existing HTTP request `r`, import `arkoren.dev/core/http/request` and
 parse the query parameters before execution:
 
 ```go
-params, err := request.Page(r, pagination.WithMaxPerPage(50))
+params, err := request.Page(r, {
+	MaxPerPage: 50,
+})
 ```
 
 This reads `page` and `per_page`; `request.Cursor(r)` reads `cursor` and
@@ -137,8 +138,8 @@ instead of committing it. After handling those construction errors, configure
 the facade using `arkoren.dev/core/service/database`:
 
 ```go
-db := database.New(driver, func(connection *database.Builder) {
-	connection.CursorCodec(codec)
+db := database.New(driver, {
+	CursorCodec: codec,
 })
 ```
 

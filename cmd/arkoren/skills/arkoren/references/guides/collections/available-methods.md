@@ -35,9 +35,24 @@ type Order struct {
 }
 
 orders := collection.NewSlice([]Order{
-	{ID: "ord-41", Zone: "north", Units: 3, Ready: true},
-	{ID: "ord-42", Zone: "south", Units: 1, Ready: false},
-	{ID: "ord-43", Zone: "north", Units: 2, Ready: true},
+	{
+		ID: "ord-41",
+		Zone: "north",
+		Units: 3,
+		Ready: true,
+	},
+	{
+		ID: "ord-42",
+		Zone: "south",
+		Units: 1,
+		Ready: false,
+	},
+	{
+		ID: "ord-43",
+		Zone: "north",
+		Units: 2,
+		Ready: true,
+	},
 })
 capacity := collection.NewMap(map[string]int{"north": 8, "south": 0})
 ready := func(_ int, order Order) bool {

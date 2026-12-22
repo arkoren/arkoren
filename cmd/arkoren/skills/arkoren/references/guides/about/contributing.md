@@ -15,7 +15,7 @@ Start with a checkout of `github.com/arkoren/arkoren` and read its `AGENTS.md`.
 Identify the module that owns your change before editing: a service contract
 can affect several drivers even when the interface change is small.
 
-Run the commands below from the repository root. Go work needs Go 1.27 or later;
+Run the commands below from the repository root. Go work needs Go 1.28 or later;
 linting also needs `golangci-lint`, and race tests need a C compiler. Additional
 requirements for integration and documentation checks appear beside those tasks.
 

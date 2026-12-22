@@ -96,9 +96,9 @@ cross-process lock guarantee. SQLite is not a horizontally scaled database.
 For a file database, bound connections explicitly when needed:
 
 ```go
-driver, err := sqlitedatabase.New("app.db", func(connection *sqlitedatabase.Builder) {
-	connection.MaxOpenConns(4)
-	connection.MaxIdleConns(2)
+driver, err := sqlitedatabase.New("app.db", {
+	MaxOpenConns: 4,
+	MaxIdleConns: 2,
 })
 ```
 
@@ -132,7 +132,7 @@ needs WAL's reader/writer behavior, after checking its filesystem requirements.
 If you already own a `*sql.DB` opened with the SQLite driver, transfer it with
 `sqlitedatabase.NewFrom(pool)`. The Arkoren driver then owns shutdown. `NewFrom`
 does not rewrite the DSN or apply the memory single-connection default; configure
-both on the supplied pool yourself. Its positive builder policies apply to the
+both on the supplied pool yourself. Its positive pool limits apply to the
 existing pool.
 
 Native connections supplied to SQLite must implement
@@ -194,9 +194,9 @@ ends, it returns that error while pool closure continues in the background.
 If the application's connection budget is twenty, configure the pool at construction:
 
 ```go
-driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-	connection.MaxOpenConns(20)
-	connection.ConnMaxIdleTime(10 * time.Minute)
+driver, err := postgresdatabase.New(dsn, {
+	MaxOpenConns:    20,
+	ConnMaxIdleTime: 10 * time.Minute,
 })
 ```
 
@@ -213,7 +213,7 @@ startup and transfer ownership with `NewFrom`.
 ### Native Pools
 
 With an existing `*pgxpool.Pool`, call `postgresdatabase.NewFrom(pool)`. Configure
-its `pgxpool.Config` before creating it: `NewFrom` has no builder callbacks.
+its `pgxpool.Config` before creating it: `NewFrom` takes no options.
 The Arkoren driver owns the pool and closes it on stop.
 
 `driver.DB()` exposes that root pool for pgx features such as COPY, LISTEN, and
@@ -225,8 +225,15 @@ For a native bulk import, assume an existing `imports` table with a text `email`
 column and import `github.com/jackc/pgx/v5`:
 
 ```go
-copied, err := driver.DB().CopyFrom(ctx, pgx.Identifier{"imports"}, []string{"email"},
-	pgx.CopyFromRows([][]any{{"ada@example.com"}, {"grace@example.com"}}))
+rows := [][]any{
+	{
+		"ada@example.com",
+	},
+	{
+		"grace@example.com",
+	},
+}
+copied, err := driver.DB().CopyFrom(ctx, pgx.Identifier{"imports"}, []string{"email"}, pgx.CopyFromRows(rows))
 ```
 
 On success, `copied` is 2. This native operation is outside facade transactions;
@@ -307,9 +314,9 @@ pool through `database/sql`.
 To keep this process within its connection budget:
 
 ```go
-driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-	connection.MaxOpenConns(20)
-	connection.MaxIdleConns(5)
+driver, err := mysqldatabase.New(dsn, {
+	MaxOpenConns: 20,
+	MaxIdleConns: 5,
 })
 ```
 
@@ -327,7 +334,7 @@ storage and connection policy.
 
 Transfer a `*sql.DB` opened with the native MySQL driver through
 `mysqldatabase.NewFrom(pool)`. The Arkoren driver owns it afterward. `NewFrom`
-applies positive builder policies but does not add `parseTime=true`; configure
+applies positive pool limits but does not add `parseTime=true`; configure
 the original DSN if time scanning needs it. `driver.SQL().Stats()` exposes
 native utilization. Native SQL bypasses facade telemetry and context scopes.
 

@@ -26,10 +26,9 @@ For a large user export, order by a unique non-null key so the next batch can
 start after the last row already processed:
 
 ```go
-users := query.Table("users", func(statement *query.Builder) {
-	statement.Select("id", "email")
-	statement.OrderBy("id")
-})
+users := query.Table("users").
+	Select("id", "email").
+	OrderBy("id")
 ```
 
 Read at most 100 rows per database query, then process them individually:

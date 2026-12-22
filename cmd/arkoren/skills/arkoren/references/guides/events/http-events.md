@@ -25,21 +25,21 @@ but raw errors and caller context values are not universally redacted.
 
 | Topic | Name | Enabling Policy |
 | --- | --- | --- |
-| `server.Listening` | `http.server.listening` | `server.Builder.Events` |
-| `server.ShutdownTimedOut` | `http.server.shutdown.timed-out` | `server.Builder.Events` |
-| `router.PanicRecovered` | `http.panic.recovered` | `router.RecoverBuilder.Events` |
-| `client.RequestFailed` | `http.client.request.failed` | `client.Builder.Events` |
-| `csrf.Blocked` | `http.csrf.blocked` | `csrf.Builder.Events` |
-| `ratelimit.Exceeded` | `http.ratelimit.exceeded` | `ratelimit.Builder.Events` |
-| `contenttype.Rejected` | `http.contenttype.rejected` | `contenttype.Builder.Events` |
-| `session.Expired` | `session.expired` | `session.Builder.Events` |
-| `session.Destroyed` | `session.destroyed` | `session.Builder.Events` |
-| `session.PersistFailed` | `session.persist.failed` | `session.Builder.Events` |
-| `link.Rejected` | `link.rejected` | `link.Builder.Events` on the signer |
-| `link.Consumed` | `link.consumed` | `link.Builder.Events` on the signer |
-| `webhook.Rejected` | `http.webhook.rejected` | `webhook.Builder.Events` |
-| `webhook.Failed` | `http.webhook.failed` | `webhook.Builder.Events` |
-| `webhook.Ignored` | `http.webhook.ignored` | `webhook.Builder.Events` |
+| `server.Listening` | `http.server.listening` | `server.Options.Events` |
+| `server.ShutdownTimedOut` | `http.server.shutdown.timed-out` | `server.Options.Events` |
+| `router.PanicRecovered` | `http.panic.recovered` | `router.RecoverOptions.Events` |
+| `client.RequestFailed` | `http.client.request.failed` | `client.Options.Events` |
+| `csrf.Blocked` | `http.csrf.blocked` | `csrf.Options.Events` |
+| `ratelimit.Exceeded` | `http.ratelimit.exceeded` | `ratelimit.Options.Events` |
+| `contenttype.Rejected` | `http.contenttype.rejected` | `contenttype.Options.Events` |
+| `session.Expired` | `session.expired` | `session.Options.Events` |
+| `session.Destroyed` | `session.destroyed` | `session.Options.Events` |
+| `session.PersistFailed` | `session.persist.failed` | `session.Options.Events` |
+| `link.Rejected` | `link.rejected` | `link.Options.Events` on the signer |
+| `link.Consumed` | `link.consumed` | `link.Options.Events` on the signer |
+| `webhook.Rejected` | `http.webhook.rejected` | `webhook.Options.Events` |
+| `webhook.Failed` | `http.webhook.failed` | `webhook.Options.Events` |
+| `webhook.Ignored` | `http.webhook.ignored` | `webhook.Options.Events` |
 
 Authentication, gate, and OAuth notifications have their own
 [catalog entries](built-in-events.md#authentication-and-authorization).
@@ -149,7 +149,7 @@ for server-error responses.
 `PersistFailedEvent{Operation, Method, Path}` describes the failed persistence step:
 `session.PersistSave` (`save`) writes the record, `session.PersistVerify` (`verify`)
 checks the original record is live, and `session.PersistRetire` (`retire`) writes
-a tombstone. The payload omits the storage error. `session.Builder.ErrorHandler`
+a tombstone. The payload omits the storage error. `session.Options.ErrorHandler`
 still receives that diagnostic with its cause; sanitize it separately.
 
 For destruction and persistence failure, `Path` is the registered route pattern

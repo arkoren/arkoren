@@ -68,8 +68,8 @@ If you need a smaller log window, replace the preceding attachment with this
 alternative; do not call both:
 
 ```go
-tools, err := composer.MCPTools("app", func(tools *application.MCPToolsBuilder) {
-	tools.Limits(application.CaptureLimits{Logs: 1000})
+tools, err := composer.MCPTools("app", {
+	Logs: 1000,
 })
 composer.Require(err)
 ```
@@ -138,14 +138,17 @@ source paths, handler identities, log text, telemetry attributes, and possibly
 approved health error details. Restrict access to authorized operators and
 protect any saved output as well as the live endpoint.
 
-In your existing `mcpserver.New` callback, register `selected` with the shared
-application handles obtained above. Here `listener` is the
-`*mcpserver.Builder` from `arkoren.dev/ark/mcp/mcpserver`:
+Register `selected` with the shared application handles obtained above when you
+construct the server with `mcpserver.New` from `arkoren.dev/ark/mcp/mcpserver`. A
+later `Tools` list replaces an earlier one, so pass the complete list:
 
 ```go
-listener.Tools(selected...)
-listener.Logger(logger)
-listener.Telemetry(telemetry)
+server, err := mcpserver.New("operations", "1.0", {
+	Tools:     selected,
+	Logger:    logger,
+	Telemetry: telemetry,
+})
+composer.Require(err)
 ```
 
 Keep the admin listener private, authenticate and admit requests before the

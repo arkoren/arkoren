@@ -50,6 +50,65 @@ The facade uses that driver; constructing another facade does not create a
 separate backend unless you also supply a separate driver. Pass `store` to the
 handlers or services that need caching, rather than making them select drivers.
 
+## Options Literals
+
+Values with no safe default are arguments: `cache.New` takes its driver first.
+Everything optional goes in one trailing literal of the package's options type,
+and the type name is left out because the parameter supplies it. Write the
+literal on several lines, one field per line:
+
+```go
+store := cache.New(driver, {
+	Name: "sessions",
+})
+```
+
+Every constructor in Arkoren follows these rules, so learn them once:
+
+- Required values come first, in the order the page names them. The options are
+  optional: leave them out to accept every default.
+- A zero field means "use the default". Fields are never pointers just to tell
+  zero from unset, and a field documents its default.
+- You can pass several literals. A later literal replaces each field the
+  earlier one set to a non-zero value, and leaves the others alone.
+- A list, map or nested group is replaced whole, never joined with the earlier
+  one. An empty list counts as unset: it neither replaces nor clears an earlier
+  list. The few security lists where an empty list means "allow nothing", such as
+  the CORS and token audience lists, say so on the field. Join lists yourself with `slices.Concat` when several sources
+  contribute.
+- A later literal cannot set a field back to zero. Declare the value without
+  that field instead.
+- A switch that is on by default is named for the off state, such as
+  `DisableDevices`. A switch that is off by default has a positive name, such
+  as `Registration`.
+- Where `0` already means the default, exactly `-1` turns the setting off or
+  makes it unlimited, if the setting's documentation says so. Other negative
+  values are invalid or keep the limit, never "unlimited".
+- A part you build has a constructor even when nothing is required: a field `X`
+  holds the value of `pkg.NewX(...)`, such as `Tokens: iam.NewTokens()`. Plain
+  groups of values are nested literals.
+- A function you pass to Arkoren is code that runs later, such as a handler. It
+  is never configuration. The exceptions are table definitions in migrations and
+  route group callbacks.
+
+Share a base literal in a variable and refine it per call. The later literal
+wins field by field:
+
+```go
+var reports = queue.JobOptions{
+	Queue:   "reports",
+	Timeout: 45 * time.Second,
+}
+
+var ExportReport = queue.NewJob[Export]("export-report", reports, {
+	Timeout: 10 * time.Minute,
+})
+```
+
+`ExportReport` runs on the `reports` queue with a ten-minute timeout. The
+literals are read when the constructor runs, and slices and maps are copied, so
+changing the variable afterward changes nothing that was already built.
+
 To cache a report status, define the value your application wants to read:
 
 ```go
@@ -62,8 +121,8 @@ A `cache.Key[T]` associates a physical entry name with a Go value type and write
 policy. Import `time` and give this entry a ten-minute lifetime:
 
 ```go
-key := cache.NewKey[ReportStatus]("reports:42:status", func(entry *cache.KeyBuilder) {
-	entry.TTL(10 * time.Minute)
+key := cache.NewKey[ReportStatus]("reports:42:status", {
+	TTL: 10 * time.Minute,
 })
 ```
 
@@ -107,7 +166,7 @@ selected driver supplies, under one owner, using
 [Lifecycle and Ownership](../application/lifecycle-and-ownership.md).
 
 Several facades can coexist. For example, a service can use one cache for
-sessions and another for report status. The cache facade's `Name` setting labels
+sessions and another for report status. The cache facade's `Name` option labels
 telemetry; it does not isolate entries. Use separate backend configuration or
 explicit key prefixes when you need separate data.
 

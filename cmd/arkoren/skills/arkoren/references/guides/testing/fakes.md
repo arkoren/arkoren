@@ -39,9 +39,15 @@ Keep the operation being tested real. This small application function constructs
 ```go
 func sendWelcome(ctx context.Context, mailer *mail.Mailer, address string) error {
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: address}},
-	}, mail.Body{Text: "Your account is ready."}, func(letter *mail.MessageBuilder) {
-		letter.Subject("Welcome")
+		To: {
+			{
+				Email: address,
+			},
+		},
+	}, mail.Body{
+		Text: "Your account is ready.",
+	}, {
+		Subject: "Welcome",
 	})
 	_, err := mailer.Send(ctx, message)
 	return err
@@ -53,8 +59,8 @@ func sendWelcome(ctx context.Context, mailer *mail.Mailer, address string) error
 ```go
 func TestWelcomeMessage(t *testing.T) {
 	fake := mailtest.New()
-	mailer := mail.New(fake, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: "accounts@example.com"})
+	mailer := mail.New(fake, {
+		From: mail.Address{Email: "accounts@example.com"},
 	})
 	if err := sendWelcome(t.Context(), mailer, "reader@example.com"); err != nil {
 		t.Fatal(err)
@@ -80,8 +86,8 @@ Use an injected failure to exercise the caller's response, not only the fake's r
 ```go
 func TestWelcomeFailure(t *testing.T) {
 	fake := mailtest.New()
-	mailer := mail.New(fake, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: "accounts@example.com"})
+	mailer := mail.New(fake, {
+		From: mail.Address{Email: "accounts@example.com"},
 	})
 	failure := errors.New("mail service unavailable")
 	fake.FailNext(failure)
@@ -129,7 +135,7 @@ if err := fake.Drain(t.Context(), consumer); err != nil {
 
 Assert the handler's observable effect afterward. The drain uses the real consumer's decoding, retry, and failure behavior, but not broker persistence or recovery after process crashes. [Producing Jobs](../queues/producing-jobs.md) owns job declarations and typed payloads.
 
-Delayed jobs remain pending until due unless you use `queuetest.WithScheduled()`, which skips the delay rather than advancing time. By default, a drain permits at most 100 deliveries per message and returns `queuetest.ErrDrainLimit` if that bound is exceeded. For actual timer behavior use [Controlling Time](time.md).
+Delayed jobs remain pending until due unless you pass `{Scheduled: true}` to `Drain`, which skips the delay rather than advancing time. By default, a drain permits at most 100 deliveries per message and returns `queuetest.ErrDrainLimit` if that bound is exceeded. For actual timer behavior use [Controlling Time](time.md).
 
 Do not assume every fake has this execution model. The broadcast fake drains listeners; the schedule fake drains deferred tasks. The workflow fake uses `Complete` or `Fail` to supply a result without executing workflow code. Test engine behavior using the [workflow testing tools](../workflows/testing.md) instead.
 

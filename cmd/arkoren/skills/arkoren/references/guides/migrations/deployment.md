@@ -23,12 +23,13 @@ transaction. The context's deadline must cover the work, not only lock acquisiti
 
 For a production runner, reject unexpected out-of-order changes and bound the
 wait for capacity and the migration lock. Import `time` and
-`arkoren.dev/core/service/database/migrate`:
+`arkoren.dev/core/service/database/migrate`. A negative `LockTimeout` waits until
+the caller's context ends; zero uses five minutes:
 
 ```go
-migrator := migrate.New(db, func(runner *migrate.Builder) {
-	runner.OutOfOrder(migrate.OutOfOrderError)
-	runner.LockTimeout(time.Minute)
+migrator := migrate.New(db, {
+	OutOfOrder:  migrate.OutOfOrderError,
+	LockTimeout: time.Minute,
 })
 ```
 
@@ -52,7 +53,7 @@ safe for already-running code.
 
 ## Lock Ownership
 
-`Up`, `Rollback`, and `Status` all acquire the configured named lock. The default
+`Up` and `Status` both acquire the configured named lock. The default
 table and lock name are `arkoren_migrations`; if you customize them, keep all
 runners for the same history on the same target and lock. Different lock names
 do not serialize one another.
@@ -93,13 +94,13 @@ all pool capacity.
 
 PostgreSQL and SQLite normally run each migration's steps and bookkeeping in
 one transaction. MySQL migrations run without that transaction because DDL can
-implicitly commit. `WithoutTransaction()` also disables the per-migration
+implicitly commit. `DisableTransaction` also disables the per-migration
 transaction on transactional-DDL dialects. Use it when a database statement
 cannot run in a transaction, such as PostgreSQL `CREATE INDEX CONCURRENTLY`.
 That statement can leave an invalid index after failure; `IF NOT EXISTS` alone
 does not repair it.
 
-There is no transaction around the complete `Up` or `Rollback` operation.
+There is no transaction around the complete `Up` operation.
 Earlier migration commits survive a later failure. Without a per-migration
 transaction, earlier statements can survive even when the current migration
 has no ledger record. Such work must be safe to repeat after deliberate recovery.
@@ -111,7 +112,7 @@ Keep nontransactional migrations small and give each change a specific recovery 
 
 Do not pass a preexisting transaction to a deployment runner: the migrator joins
 it, making final commit and lock release depend on that outer transaction.
-`WithoutTransaction` cannot escape a transaction the caller already started.
+`DisableTransaction` cannot escape a transaction the caller already started.
 An explicit nested transaction inside a transactional step creates a savepoint
 or fails with `database.ErrNestedTransaction` for a driver without nesting.
 
@@ -141,12 +142,12 @@ lock duration. A valid schema operation does not guarantee an online change.
 To attach in-process deployment observations, provide an existing event bus:
 
 ```go
-migrator := migrate.New(db, func(runner *migrate.Builder) {
-	runner.Events(bus)
+migrator := migrate.New(db, {
+	Events: bus,
 })
 ```
 
-`migrate.Applied`, `migrate.RolledBack`, and `migrate.Failed` describe individual
+`migrate.Applied` and `migrate.Failed` describe individual
 migrations, not an all-or-nothing deployment. A confirmed migration commit with
 post-commit failure publishes success with nil event error but stops later work.
 A step error is failure even if it happens to wrap `database.ErrAfterCommit`.

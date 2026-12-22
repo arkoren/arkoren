@@ -18,7 +18,7 @@ modules](installation.md#existing-applications) instead.
 
 ## Installing Tools
 
-With [Go 1.27 or later](installation.md#go-requirements), install the CLI:
+With [Go 1.28 or later](installation.md#go-requirements), install the CLI:
 
 ```sh
 go install arkoren.dev/cmd/arkoren@latest

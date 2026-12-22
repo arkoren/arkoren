@@ -137,12 +137,12 @@ The per-write timeout defaults to 30 seconds. For a feed that should drop slow
 clients sooner, import `time` and set a shorter bound:
 
 ```go
-return response.SSEJSON(w, r, updates,
-	response.WithWriteTimeout(10*time.Second),
-)
+return response.SSEJSON(w, r, updates, {
+	WriteTimeout: 10 * time.Second,
+})
 ```
 
-Zero or negative values select the default. A deadline-setting error matching
+Zero or negative `WriteTimeout` values select the default. A deadline-setting error matching
 `http.ErrNotSupported`, even when wrapped, leaves the writer's existing timeout
 policy in effect. That fallback does not guarantee bounded writes. Other
 deadline-setting errors return unchanged: an initial failure is before

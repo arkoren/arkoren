@@ -1,20 +1,20 @@
 ---
 title: Configuration
-description: Translate application settings into typed construction callbacks while preserving component defaults and ownership.
+description: Translate application settings into component arguments and options literals while preserving defaults and ownership.
 order: 40
 summary:
-  - Separate required constructor arguments from optional builder settings.
-  - Preserve defaults and reuse typed policies with explicit local overrides.
+  - Separate required constructor arguments from optional settings in an options literal.
+  - Preserve defaults and reuse named option values with explicit local overrides.
   - Read and validate application settings before passing them to components.
-  - Distinguish published settings from shared clients and lifecycle validation.
+  - Distinguish copied settings from shared clients and lifecycle validation.
 ---
 
 # Configuration
 
 Your application decides where settings come from; Arkoren components receive
 the values they need when you construct them. Required dependencies and settings
-are constructor arguments. Optional settings use a **builder callback**, a
-function that edits a temporary construction draft.
+are constructor arguments. Optional settings go in a trailing **options
+literal**, described in [Options Literals](../core-concepts/facades-and-drivers.md#options-literals).
 
 Keep environment and file formats in your application rather than decoding them
 into package-internal settings. This lets your deployment configuration stay
@@ -33,23 +33,23 @@ The handler is a required dependency. Construction does not bind a socket;
 `Start` opens the listener. The generated project registers that startup and
 cleanup in `internal/bootstrap/server.go`.
 
-To select a loopback address, change only that setting during construction:
+To select a loopback address, set only that field:
 
 ```go
-listener := server.New(handler, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:9090")
+listener := server.New(handler, {
+	Addr: "127.0.0.1:9090",
 })
 ```
 
-These are alternative constructions, not consecutive declarations. The callback
-changes the address without replacing the server's other defaults. Its parameter
-is a `*server.Builder`, not a server you can reconfigure later. After construction,
-changing a retained draft does not change the published component.
+These are alternative constructions, not consecutive declarations. The literal
+changes the address without replacing the server's other defaults. The server
+copies its settings at construction, so editing a retained `server.Options` value
+afterwards does not change it.
 
 Required arguments can also be settings with no safe default, such as a validated
 signing key or a database connection string. Their validation and provisioning
 belong to the relevant [key](../keys/overview.md) or
-[driver guide](../database/drivers.md), not an optional callback.
+[driver guide](../database/drivers.md), not an optional literal.
 
 ## Preserving Defaults
 
@@ -61,41 +61,38 @@ Defaults are not a substitute for application security policy.
 Zero and empty values are package-specific. The server restores its default for
 an empty address or zero timeout. Its negative write timeout disables the write
 deadline; that exception is useful for streaming but should not be applied to
-ordinary endpoints without a reason. Other builders can treat an empty value as
-an explicit instruction to disable or clear a setting.
+ordinary endpoints without a reason. Other components document their own
+meaning for zero, `-1` and `Disable` fields.
 
-Do not copy every documented default into your callback or assume every
-collection setting appends. Check the particular method's contract when replacing
-lists, clearing values, or disabling protection.
+Do not copy every documented default into your literal or assume every list
+field appends. Check the field's contract when replacing lists or disabling
+protection.
 
 ## Shared Policies
 
-When several listeners need the same header deadline, give that construction
-policy a typed name. Import `time` for the duration:
+When several listeners need the same header deadline, give that policy a name as
+a `server.Options` value. Import `time` for the duration:
 
 ```go
-headers := server.BuilderFunc(func(listener *server.Builder) {
-	listener.ReadHeaderTimeout(5 * time.Second)
+headers := server.Options{
+	ReadHeaderTimeout: 5 * time.Second,
+}
+```
+
+Pass the policy, then add the settings specific to this listener:
+
+```go
+listener := server.New(handler, headers, {
+	Addr: "127.0.0.1:9090",
 })
 ```
 
-Apply the policy, then add the settings specific to this listener:
-
-```go
-listener := server.New(handler, headers, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:9090")
-})
-```
-
-Callbacks run once, synchronously, in argument order on one fresh draft. A later
-scalar setting replaces an earlier one. `server.BuilderFunc` is an alias for the
-ordinary callback type, so it also works in slices passed with `policies...`.
-Use the alias belonging to the constructor's role; a server policy cannot configure
-a cache or queue consumer.
-
-To omit optional policies, omit arguments or expand an empty slice. Supplying a
-nil callback panics; it does not mean “use defaults.” Do not mutate the draft
-concurrently with construction.
+The literals merge in argument order and a later non-zero field replaces an
+earlier one. Use the options type belonging to the constructor's role; a server
+policy cannot configure a cache or queue consumer. Several policies also work as
+a slice passed with `policies...`. To omit optional policies, omit the arguments
+or expand an empty slice. Do not mutate a policy variable concurrently with
+construction.
 
 ## Environment Settings
 
@@ -104,8 +101,8 @@ Read values beside the code that constructs their consumer. In the generated
 constructs its listener with:
 
 ```go
-listener := server.New(handler, func(listener *server.Builder) {
-	listener.Addr(os.Getenv("HTTP_ADDR"))
+listener := server.New(handler, {
+	Addr: os.Getenv("HTTP_ADDR"),
 })
 ```
 
@@ -121,11 +118,11 @@ factory, and `Telemetry` provider, whose value is a `*telemetry.Telemetry`:
 
 ```go
 var App = application.Provide(func(compose *application.Composer) *application.Application {
-	return application.New(func(app *application.Builder) {
-		app.Name("shop")
-		app.Debug(os.Getenv("APP_DEBUG") == "true")
-		app.LogHandler(compose.Use(LogHandler))
-		app.Telemetry(compose.Use(Telemetry))
+	return application.New({
+		Name:       "shop",
+		Debug:      os.Getenv("APP_DEBUG") == "true",
+		LogHandler: compose.Use(LogHandler),
+		Telemetry:  compose.Use(Telemetry),
 	})
 })
 ```
@@ -193,9 +190,9 @@ After checking the loader's error, translate its result into component settings
 where you construct the server:
 
 ```go
-listener := server.New(handler, func(listener *server.Builder) {
-	listener.Addr(cfg.Addr)
-	listener.ShutdownTimeout(cfg.ShutdownTimeout)
+listener := server.New(handler, {
+	Addr:            cfg.Addr,
+	ShutdownTimeout: cfg.ShutdownTimeout,
 })
 ```
 
@@ -213,8 +210,7 @@ definitions can retain domain errors until registration or use. Network and TLS
 failures can appear during startup. A successful constructor does not establish
 that a backend is reachable.
 
-Publication separates owned settings from the temporary draft, not every object
-reachable from it. Clients, service pointers, functions, captures, and native TLS
+Construction copies owned settings, not every object reachable from them. Clients, service pointers, functions, captures, and native TLS
 configuration can remain shared. Finish their setup before concurrent use.
 Before wrapping a native client with `NewFrom`, read the driver's ownership rules:
 wrapping does not necessarily mean borrowing, and `Stop` can close that client.
@@ -222,4 +218,4 @@ wrapping does not necessarily mean borrowing, and `Stop` can close that client.
 For startup and cleanup ownership, continue with
 [Lifecycle and Ownership](../application/lifecycle-and-ownership.md). The
 [`server` API reference](https://pkg.go.dev/arkoren.dev/core/http/server)
-documents the defaults and builder methods used here.
+documents the defaults and options used here.

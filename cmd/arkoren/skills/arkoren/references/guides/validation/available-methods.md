@@ -18,8 +18,8 @@ must produce a diagnostic rather than a silently changed result. The
 Absent scalar values skip ordinary rules. Add `Required` to reject absence, or
 use a [pointer](structs-and-reuse.md#explicit-zero-values) when an explicit zero
 must be checked. `String`, `Int`, `Uint`, `Float`, and `Bool` preserve named Go
-types as well as built-in types. Without a callback to infer the type, write
-`validate.String[string]()` or `validate.Int[int64]()`.
+types as well as built-in types. For a named type, use `validate.StringOf[Name]()` or
+`validate.IntOf[int64]()`.
 
 ## Text Constraints
 
@@ -27,11 +27,7 @@ For a public display name, reject blank or overlong text without changing its
 spelling:
 
 ```go
-name := validate.String(func(text *validate.StringBuilder[string]) {
-	text.Required()
-	text.NotBlank()
-	text.Max(80)
-})
+name := validate.String().Required().NotBlank().Max(80)
 err := name.Validate(ctx, "Ada Lovelace")
 ```
 
@@ -50,7 +46,7 @@ deliberate transformations.
 | [`Alpha`, `AlphaNumeric`, `AlphaDash`](#text-constraints) | ASCII letters; letters/digits; or letters/digits/hyphens/underscores |
 | [`ASCII`](#text-constraints) | ASCII code points only |
 
-For an application plan, `plan.OneOf("free", "pro")` inside its string callback
+For an application plan, `validate.String().OneOf("free", "pro")`
 accepts only those supplied values. There is no separate enum constructor.
 `NotOneOf("admin", "root")` excludes reserved names. Negative length bounds
 record [definition errors](errors.md#definition-errors), not input violations.
@@ -60,10 +56,7 @@ record [definition errors](errors.md#definition-errors), not input violations.
 A callback URL should use a scheme your application intends to handle:
 
 ```go
-callback := validate.String(func(address *validate.StringBuilder[string]) {
-	address.Required()
-	address.URL("https")
-})
+callback := validate.String().Required().URL("https")
 err := callback.Validate(ctx, "https://example.com/events")
 ```
 
@@ -92,11 +85,7 @@ Use integral units when a quantity is naturally a count. A batch size can be
 bounded without floating-point calculations:
 
 ```go
-batch := validate.Int(func(count *validate.IntBuilder[int]) {
-	count.Required()
-	count.Between(1, 100)
-	count.MultipleOf(5)
-})
+batch := validate.Int().Required().Between(1, 100).MultipleOf(5)
 err := batch.Validate(ctx, 25)
 ```
 
@@ -129,16 +118,13 @@ type Passwords struct {
 	Password string `json:"password"`
 	Confirm  string `json:"confirm"`
 }
-passwords := validate.Struct(func(object *validate.StructBuilder[Passwords]) {
-	object.Field("Confirm", func(text *validate.StringBuilder[string]) {
-		text.Required()
-		text.EqField("Password")
-	})
+passwords := validate.Struct[Passwords]({
+	"Confirm": validate.String().Required().EqField("Password"),
 })
 ```
 
 A supplied confirmation must match `Password`. `NeField` checks inequality;
-numeric builders additionally have `GtField`, `GteField`, `LtField`, and
+numeric schemas additionally have `GtField`, `GteField`, `LtField`, and
 `LteField`. Paths use Go names, not JSON names, and an unreachable target fails
 the comparison. See [Field Paths](conditions.md#field-paths) for nested scope.
 
@@ -147,9 +133,7 @@ the comparison. See [Field Paths](conditions.md#field-paths) for nested scope.
 Agreement needs an affirmative value, not merely a non-nil field:
 
 ```go
-terms := validate.Bool(func(consent *validate.BoolBuilder[bool]) {
-	consent.Accepted()
-})
+terms := validate.Bool().Accepted()
 err := terms.Validate(ctx, false)
 ```
 
@@ -168,10 +152,7 @@ now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 fixed := validate.NewClockContext(ctx, func() time.Time {
 	return now
 })
-appointment := validate.Time(func(instant *validate.TimeBuilder) {
-	instant.Required()
-	instant.Future()
-})
+appointment := validate.Time().Required().Future()
 err := appointment.Validate(fixed, now.Add(time.Hour))
 ```
 
@@ -204,12 +185,11 @@ not string-format methods.
 After multipart decoding, constrain the `*multipart.FileHeader` itself:
 
 ```go
-avatar := validate.File(func(upload *validate.FileBuilder) {
-	upload.Required()
-	upload.Max(2 << 20)
-	upload.Extensions("png")
-	upload.Types("image/png")
-})
+avatar := validate.File().
+	Required().
+	Max(2 << 20).
+	Extensions("png").
+	Types("image/png")
 ```
 
 Nil fails `Required`. `Min` and `Max` use the multipart parser's size in bytes.

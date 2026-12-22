@@ -35,9 +35,18 @@ type QuantityLine struct {
 }
 
 lines := collection.NewSlice([]QuantityLine{
-	{Line: 1, Units: "3"},
-	{Line: 2, Units: "unknown"},
-	{Line: 3, Units: "5"},
+	{
+		Line: 1,
+		Units: "3",
+	},
+	{
+		Line: 2,
+		Units: "unknown",
+	},
+	{
+		Line: 3,
+		Units: "5",
+	},
 })
 ```
 

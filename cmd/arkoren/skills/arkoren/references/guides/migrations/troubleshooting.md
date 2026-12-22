@@ -55,13 +55,12 @@ the error. The default policy warns and runs late work.
 ## History Mismatches
 
 `Status` marks recorded IDs absent from registration as `Missing`. Restore the
-original definitions and their relative order. Rollback rejects unknown targets
-with `ErrUnknownMigration` before executing Down steps; do not delete ledger rows
+original definitions and their relative order. Do not delete ledger rows
 or guess the ordering from timestamps to force it through.
 
-`ErrIrreversible` means a rollback target has no Down steps. Restore from an
-appropriate backup or deploy a reviewed forward correction. Inventing a Down
-step after data has been discarded does not make that data recoverable.
+Migrations only move forward. To undo an applied change, restore from an
+appropriate backup or deploy a reviewed forward correction as a new migration.
+A correction after data has been discarded does not make that data recoverable.
 
 With `arkoren.dev/core/service/database/migrate` imported, inspect history after
 resolving connectivity and acquisition problems:
@@ -78,7 +77,7 @@ schema/data, not only the last log line.
 
 ## Partial Changes
 
-On MySQL or with `WithoutTransaction`, a failed step or ledger insert can leave
+On MySQL or with `DisableTransaction`, a failed step or ledger insert can leave
 changes applied but unrecorded. `Up` sees that ID as pending and will run it again.
 A later failure also leaves earlier successfully committed migrations in place.
 Do not treat the whole batch as rolled back.

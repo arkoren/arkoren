@@ -36,7 +36,7 @@ Register resource cleanup with `t.Cleanup` on the `*testing.T` passed to the fac
 
 Do not defer a driver's shutdown in the factory: that closes it when the factory returns, before the suite uses it. A defer in a parent test is also too early for parallel subtests; test cleanup runs after its subtests finish.
 
-Workflow factories need particular care. Without `workflowtest.WithSynctest()`, the suite calls its factory once with the parent test and runs parallel cases against that shared driver. With the option, each case gets a fresh driver inside its own bubble and cases run sequentially. Register cleanup on the test supplied by the suite in either mode. [Workflow driver conformance](../workflows/testing.md#driver-conformance) owns the required registry and engine setup; a recording fake does not execute that engine.
+Workflow factories need particular care. Without `Synctest: true` in the workflow suite's options, the suite calls its factory once with the parent test and runs parallel cases against that shared driver. With the option, each case gets a fresh driver inside its own bubble and cases run sequentially. Register cleanup on the test supplied by the suite in either mode. [Workflow driver conformance](../workflows/testing.md#driver-conformance) owns the required registry and engine setup; a recording fake does not execute that engine.
 
 ## Connect Both Roles
 
@@ -54,7 +54,9 @@ func TestQueueContract(t *testing.T) {
 			}
 		})
 		return queuetest.Driver{Dispatcher: driver, Consumer: driver}
-	}, queuetest.WithSynctest())
+	}, {
+		Synctest: true,
+	})
 }
 ```
 
@@ -66,13 +68,15 @@ Do not use the in-process clock option for a driver that talks to an external sy
 
 Suite options describe actual supported capabilities or the test environment; they do not redefine an operation's meaning.
 
-For expiry governed by a remote server, the cache suite uses real time when given `cachetest.WithExternalClock()`. With your configured factory named `newDriver`, the invocation is:
+For expiry governed by a remote server, the cache suite uses real time when its options set `ExternalClock: true`. With your configured factory named `newDriver`, the invocation is:
 
 ```go
-cachetest.Run(t, newDriver, cachetest.WithExternalClock())
+cachetest.Run(t, newDriver, {
+	ExternalClock: true,
+})
 ```
 
-Without that option, timed cache cases construct the driver in a synctest bubble. Queue and workflow suites instead opt into bubbles explicitly with their own `WithSynctest()` options. Follow the particular suite, not a guessed common default; [Controlling Time](time.md) explains why a process clock cannot control a server clock.
+Without that option, timed cache cases construct the driver in a synctest bubble. Queue and workflow suites instead opt into bubbles explicitly with their own `Synctest` option. Follow the particular suite, not a guessed common default; [Controlling Time](time.md) explains why a process clock cannot control a server clock.
 
 Where a contract permits an unsupported operation, a suite may expose a corresponding option. Use it only when the implementation really has that documented limitation and returns the required unsupported result. Some options assert rejection without submission rather than merely skipping a check. A failing required operation cannot be made conformant by treating it as an optional feature.
 

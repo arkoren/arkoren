@@ -50,8 +50,8 @@ authentication and state-changing handlers. `HttpOnly` limits script access;
 For local plain HTTP only, use this alternative registration:
 
 ```go
-routes.Use(session.Middleware(store, func(cookies *session.Builder) {
-	cookies.AllowInsecure(true)
+routes.Use(session.Middleware(store, {
+	AllowInsecure: true,
 }))
 ```
 
@@ -159,27 +159,27 @@ without migrating data, preserve each existing physical name.
 alternative definition can retain that convention:
 
 ```go
-legacy := cart.Derive(func(space *session.NamespaceBuilder) {
-	space.Separator(".")
+legacy := cart.Derive({
+	Separator: ".",
 })
 city := legacy.Subnamespace("shipping").Field("city")
 ```
 
 `city.Name()` is `cart.shipping.city`. A subnamespace joins with its parent's
-separator before its own callbacks configure future joins. Empty separators
-concatenate names. Names are not escaped: `a:b` joined with `c` collides with `a`
+separator before its own options configure future joins. An empty `Separator` keeps the inherited one; use `DisableSeparator` to concatenate names. Names are not escaped: `a:b` joined with `c` collides with `a`
 joined with `b:c`. Validate or encode untrusted components and convert numeric
 IDs explicitly. Invalid ancestors retain their first `ErrInvalidField` through
-derivation; fields inherit it. Construction callbacks run once in order, nil
-callbacks panic, and retained drafts cannot change published definitions.
+derivation; fields inherit it. A namespace is immutable: deriving
+never changes the original. `DisableSeparator` joins children by plain
+concatenation, and wins over `Separator`.
 Namespace formatting also redacts names; `Name()` deliberately reveals them.
 
 This field namespace is distinct from the middleware's cache namespace, which
-names whole records. To customize record names, pass `Builder.Namespace` a
+names whole records. To customize record names, set `Options.Namespace` to a
 `cache.Namespace[jsontext.Value]`, as explained under
 [cache key policy](../cache/keys.md). The default produces
-`arkoren:session:ID`. Choose collision-free literal names; a zero or invalid
-namespace panics after configuration. Session lifetime overrides its TTL.
+`arkoren:session:ID`. Choose collision-free literal names; an invalid
+namespace panics at construction, and the zero namespace selects the default. Session lifetime overrides its TTL.
 
 ## Change Identity
 
@@ -272,9 +272,9 @@ not on every request. The absolute maximum is 24 hours from original creation.
 With `time` imported, choose a different policy at construction:
 
 ```go
-routes.Use(session.Middleware(store, func(cookies *session.Builder) {
-	cookies.TTL(time.Hour)
-	cookies.MaxLifetime(7 * 24 * time.Hour)
+routes.Use(session.Middleware(store, {
+	TTL:         time.Hour,
+	MaxLifetime: 7 * 24 * time.Hour,
 }))
 ```
 
@@ -293,12 +293,12 @@ during a handler can still trigger regeneration and renewal, subject to the
 absolute maximum. No nonpositive remaining TTL is passed to the cache as its
 zero-TTL/no-expiry policy.
 
-Zero restores defaults for `TTL`, `MaxLifetime`, `ExpirationDelta`, and
-`PersistenceTimeout`; session TTL zero never means forever. Negative
-`MaxLifetime` disables the absolute cap; negative `ExpirationDelta` disables
-near-expiry renewal. Final negative `TTL` or `PersistenceTimeout` panics after
-all configuration callbacks. A later callback can replace an earlier invalid
-setting before validation.
+Zero selects the default for `TTL`, `MaxLifetime`, `ExpirationDelta`, and
+`PersistenceTimeout`; session TTL zero never means forever. Exactly `-1` disables
+the absolute cap in `MaxLifetime` and near-expiry renewal in `ExpirationDelta`;
+any other negative value of those two keeps the default. A negative `TTL` or
+`PersistenceTimeout` panics. When several literals are passed, a later non-zero
+field replaces an earlier one, so a later literal cannot restore a default.
 
 ## Observe Failures
 
@@ -308,15 +308,15 @@ Use your access-controlled `*slog.Logger` named `logger` and optional applicatio
 event bus `events` in this alternative registration:
 
 ```go
-routes.Use(session.Middleware(store, func(cookies *session.Builder) {
-	cookies.ErrorHandler(func(err error) {
+routes.Use(session.Middleware(store, {
+	ErrorHandler: func(err error) {
 		logger.Error("session persistence failed", "error", err)
-	})
-	cookies.Events(events)
+	},
+	Events: events,
 }))
 ```
 
-The error callback receives unredacted diagnostics, including backend causes
+The `ErrorHandler` receives unredacted diagnostics, including backend causes
 that can contain session keys. Apply your own redaction and retention policy.
 This is different from the field-name formatting protections above.
 

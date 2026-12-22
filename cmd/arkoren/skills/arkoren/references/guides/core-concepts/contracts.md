@@ -124,7 +124,7 @@ func TestCacheContract(t *testing.T) {
 The factory is called for each subtest. The cache suite uses unique keys, so an
 external backend need not start empty. It checks expiry, byte copying,
 conditional writes, counters, cancellation, and concurrent access. Server-owned
-expiry needs the suite's `WithExternalClock` option; local expiry can use
+expiry needs the suite's `ExternalClock` option; local expiry can use
 simulated time.
 
 Passing the suite is evidence for the tested behavior, not proof about every

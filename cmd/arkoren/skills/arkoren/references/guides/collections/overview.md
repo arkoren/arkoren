@@ -23,7 +23,7 @@ clearer than a chain.
 
 ## Creating Collections
 
-The standalone module requires Go 1.27 and works without the rest of Arkoren.
+The standalone module requires Go 1.28 and works without the rest of Arkoren.
 Install it from your application's module directory:
 
 ```sh
@@ -42,9 +42,24 @@ type Order struct {
 }
 
 orders := collection.NewSlice([]Order{
-	{ID: "ord-104", Warehouse: "north", Units: 3, Ready: true},
-	{ID: "ord-105", Warehouse: "south", Units: 2, Ready: false},
-	{ID: "ord-106", Warehouse: "north", Units: 5, Ready: true},
+	{
+		ID: "ord-104",
+		Warehouse: "north",
+		Units: 3,
+		Ready: true,
+	},
+	{
+		ID: "ord-105",
+		Warehouse: "south",
+		Units: 2,
+		Ready: false,
+	},
+	{
+		ID: "ord-106",
+		Warehouse: "north",
+		Units: 5,
+		Ready: true,
+	},
 })
 ```
 

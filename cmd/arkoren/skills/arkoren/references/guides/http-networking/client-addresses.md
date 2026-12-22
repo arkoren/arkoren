@@ -48,12 +48,12 @@ addresses with ports. An untrusted peer cannot supply a forwarding chain.
 Trusting a network that arbitrary clients can use allows address spoofing.
 
 Call `resolve(r)` for an HTTP request `r`. To use this resolver for IAM's abuse
-limits, pass it in the construction callback. Assume the `db` and `store`
+limits, pass it in the IAM options. Assume the `db` and `store`
 collaborators from [IAM Overview](../iam/overview.md):
 
 ```go
-identity, err := iam.New(db, store, func(identity *iam.Builder) {
-	identity.ClientIP(resolve)
+identity, err := iam.New(db, store, {
+	ClientIP: resolve,
 })
 ```
 
@@ -65,13 +65,15 @@ For a generic rate limiter, convert the resolved address to a bucket at the
 `arkoren.dev/core/http/middleware/ratelimit`:
 
 ```go
-limiter.KeyFunc(func(r *http.Request) string {
-	return ratelimit.AddressKey(resolve(r))
+limit := ratelimit.Middleware(store, {
+	KeyFunc: func(r *http.Request) string {
+		return ratelimit.AddressKey(resolve(r))
+	},
 })
 ```
 
-Here `limiter` is the `*ratelimit.Builder` in the
-[middleware construction callback](../abuse-prevention/rate-limiting.md#client-keys).
+Here `store` is the `*cache.Cache` that holds the counters, and `KeyFunc` is a field of the
+[rate limiter options](../abuse-prevention/rate-limiting.md#client-keys).
 `AddressKey` applies the limiter's IPv6 `/64` grouping; passing `resolve`
 directly would use a separate key for every IPv6 address.
 

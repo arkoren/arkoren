@@ -29,19 +29,19 @@ With an existing handler named `routes`, import
 `arkoren.dev/core/http/server` and choose an explicit loopback address:
 
 ```go
-srv := server.New(routes, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:8080")
+srv := server.New(routes, {
+	Addr: "127.0.0.1:8080",
 })
 ```
 
-Construction opens no socket. Without the callback, the address is `:8080`,
+Construction opens no socket. Without `Addr`, the address is `:8080`,
 which listens on all interfaces. Use that broader address only when the
 deployment's network policy permits access. Without TLS settings the listener
 serves plaintext HTTP; use TLS termination at your ingress or configure
 [HTTPS](#serving-https) before exposing sensitive traffic.
 
 Configure native fields through `srv.HTTP()` before `Start` if you need a Go
-server setting that the builder does not expose. Server and TLS configuration
+server setting that `server.Options` does not expose. Server and TLS configuration
 must not be mutated after startup.
 
 ## Register Lifecycle
@@ -92,16 +92,16 @@ Prepare a `*tls.Config` named `settings` by
 constructing the listener:
 
 ```go
-srv := server.New(routes, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:8443")
-	listener.TLS(settings)
+srv := server.New(routes, {
+	Addr: "127.0.0.1:8443",
+	TLS:  settings,
 })
 ```
 
 Use the same lifecycle registrations. `Start` rejects missing credentials and
 obviously invalid static certificates before binding. A nonnil configuration
 needs a static certificate, `GetCertificate`, or `GetConfigForClient`.
-`TLS(nil)` selects plaintext instead; an HTTPS failure never falls back to HTTP.
+A nil `TLS` selects plaintext instead; an HTTPS failure never falls back to HTTP.
 
 The native TLS configuration remains shared. Finish preparing its certificates,
 trust pools, and callbacks before startup. Callbacks are not invoked by the
@@ -123,12 +123,12 @@ connection indefinitely under the default configuration:
 | `MaxHeaderBytes` | 1 MiB | Request headers, with Go's additional parser buffer allowance. |
 
 For an upload listener whose request bodies legitimately take longer, import
-`time` and change its read budget during construction:
+`time` and change its read budget:
 
 ```go
-uploads := server.New(routes, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:8081")
-	listener.ReadTimeout(2 * time.Minute)
+uploads := server.New(routes, {
+	Addr:        "127.0.0.1:8081",
+	ReadTimeout: 2 * time.Minute,
 })
 ```
 
@@ -150,9 +150,9 @@ Go's HTTP server to drain tracked connections. The default drain budget is
 15 seconds. Choose a different budget before startup with `time` imported:
 
 ```go
-srv := server.New(routes, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:8080")
-	listener.ShutdownTimeout(10 * time.Second)
+srv := server.New(routes, {
+	Addr:            "127.0.0.1:8080",
+	ShutdownTimeout: 10 * time.Second,
 })
 ```
 
@@ -208,7 +208,7 @@ rather than trying to replace the response.
 
 ## Observe Outcomes
 
-Set `listener.Events(app.Events())` in the construction callback to publish
+Set `Events: app.Events()` in the server options to publish
 listener events on your application's bus. `server.Listening` reports the bound
 address; it does not mean serving has begun or an HTTPS handshake succeeded.
 `server.ShutdownTimedOut` reports a `Serve` drain deadline that forced tracked
@@ -228,8 +228,8 @@ If operational routes need a different exposure policy, construct another
 server with its own handler and address:
 
 ```go
-admin := server.New(operatorRoutes, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:9090")
+admin := server.New(operatorRoutes, {
+	Addr: "127.0.0.1:9090",
 })
 ```
 
@@ -245,8 +245,8 @@ Most handler tests need no socket; use [HTTP Tests](../testing/http-tests.md).
 When a test needs a real listener, let the OS assign a port:
 
 ```go
-srv := server.New(routes, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:0")
+srv := server.New(routes, {
+	Addr: "127.0.0.1:0",
 })
 if err := srv.Start(ctx); err != nil {
 	return err

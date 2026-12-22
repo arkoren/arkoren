@@ -138,8 +138,11 @@ verifyKey := func(ctx context.Context, token string) (auth.Identity, error) {
 
 	subject := strconv.Itoa(user.ID)
 
-	return auth.NewIdentity(subject, func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Subject: subject, Value: user})
+	return auth.NewIdentity(subject, {
+		Record: auth.UserRecord{
+			Subject: subject,
+			Value:   user,
+		},
 	}), nil
 }
 ```
@@ -194,7 +197,7 @@ Prefer bearer-only API groups when scripts should not inherit browser session
 authority. Such routes do not need CSRF protection for bearer authentication
 because the credential is explicitly supplied, not automatically sent as a cookie.
 Do not apply that exception to routes that also accept sessions. This matters
-more once the guard has `auth.GuardBuilder.Grants`: session identities then
+more once the guard has `GuardOptions.Grants`: session identities then
 carry scopes and pass the same `gate.HasPermission` and `gate.HasScopes` checks
 as keys, so a scope check no longer keeps browsers out of a group that also runs
 the guard authenticator.

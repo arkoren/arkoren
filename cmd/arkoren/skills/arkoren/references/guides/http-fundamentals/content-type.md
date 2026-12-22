@@ -67,8 +67,10 @@ than adding multipart to every JSON route. On a router without the global JSON
 policy above, with an existing `uploadAttachment` handler:
 
 ```go
-routes.With(contenttype.Middleware(func(content *contenttype.Builder) {
-	content.Allowed("multipart/form-data")
+routes.With(contenttype.Middleware({
+	Allowed: {
+		"multipart/form-data",
+	},
 })).Post("/attachments", uploadAttachment)
 ```
 
@@ -90,16 +92,16 @@ For a more useful client explanation without changing status or identity,
 derive the default problem. Import `arkoren.dev/foundation/problem`:
 
 ```go
-failure := contenttype.ErrUnsupportedMediaType.Derive(func(details *problem.Builder) {
-	details.Detail("Send application/json for invoice drafts.")
+failure := contenttype.ErrUnsupportedMediaType.Derive({
+	Detail: "Send application/json for invoice drafts.",
 })
 ```
 
 Pass it in place of the earlier middleware registration, before routes:
 
 ```go
-routes.Use(contenttype.Middleware(func(content *contenttype.Builder) {
-	content.ErrorResponse(failure)
+routes.Use(contenttype.Middleware({
+	ErrorResponse: failure,
 }))
 ```
 
@@ -111,12 +113,11 @@ owns negotiation and rendering defaults.
 
 ## Observe Rejections
 
-With an existing application `app`, add its bus to the same policy construction
-callback. Do not stack another policy merely to enable events:
+With an existing application `app`, set its bus in the same policy. Do not stack another policy merely to enable events:
 
 ```go
-routes.Use(contenttype.Middleware(func(content *contenttype.Builder) {
-	content.Events(app.Events())
+routes.Use(contenttype.Middleware({
+	Events: app.Events(),
 }))
 ```
 

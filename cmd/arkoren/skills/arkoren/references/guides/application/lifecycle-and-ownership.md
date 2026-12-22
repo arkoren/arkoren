@@ -170,8 +170,8 @@ more time, configure it when constructing the application (`time` is the standar
 library package):
 
 ```go
-app := application.New(func(app *application.Builder) {
-	app.ShutdownTimeout(45 * time.Second)
+app := application.New({
+	ShutdownTimeout: 45 * time.Second,
 })
 ```
 

@@ -68,8 +68,10 @@ when several users share them. Import `gate` from `arkoren.dev/core/auth/gate`:
 var (
 	BillingExport = gate.NewPermission("billing:export")
 
-	Accountant = gate.NewRole("accountant", func(role *gate.RoleBuilder) {
-		role.Grants(BillingExport)
+	Accountant = gate.NewRole("accountant", {
+		Grants: {
+			BillingExport,
+		},
 	})
 )
 ```
@@ -84,8 +86,8 @@ include, and permission names. With `users` and `store` from your
 `permissions.Load(context.Context, string) (roles, scopes []string, err error)`:
 
 ```go
-guard, err := auth.NewGuard(users, store, func(policy *auth.GuardBuilder) {
-	policy.Grants(permissions.Load)
+guard, err := auth.NewGuard(users, store, {
+	Grants: permissions.Load,
 })
 ```
 
@@ -132,11 +134,10 @@ Import standard-library `context` and `errors`, and `query` from
 ```go
 func (policy *BillingPolicy) CanManage(team Team) func(context.Context, User) (bool, error) {
 	return func(ctx context.Context, user User) (bool, error) {
-		member, err := policy.db.Find[Membership](ctx, query.Table("memberships", func(statement *query.Builder) {
-			statement.Select("role")
-			statement.Where("team_id", team.ID)
-			statement.Where("user_id", user.ID)
-		}))
+		member, err := policy.db.Find[Membership](ctx, query.Table("memberships").
+			Select("role").
+			Where("team_id", team.ID).
+			Where("user_id", user.ID))
 		if errors.Is(err, database.ErrNoRows) {
 			return false, nil
 		}
@@ -192,11 +193,11 @@ a token, whose scopes are its grants. That only holds if a token can never be
 granted more than its owner holds. Your token issuer and verifier own that
 limit: [API keys](../authentication/api-tokens.md#issue-keys) must intersect
 their scopes with the owner's current permissions. [IAM tokens](../iam/tokens.md)
-narrow their stored scopes to the result of the grant function you pass to
-`apitoken.Builder.Grants` when the token authenticates: on every request with the
-default `GrantTTL` of zero, or at most once per TTL when it is positive. With a
-negative `GrantTTL`, or with `apitoken.AnyScope` as the grant function, the
-stored scopes are used as issued and not narrowed to the owner's current
+narrow their stored scopes to the result of the grant function you configure
+on the token issuer when the token authenticates: on every request with the
+default `TTL` of zero in `apitoken.GrantsOptions`, or at most once per `TTL` when
+it is positive. With a `TTL` of `-1`, or with `apitoken.AnyScope` as the grant
+function, the stored scopes are used as issued and not narrowed to the owner's current
 permissions, so a revoked permission stays on existing tokens. Do not fill the identity's scopes from a header or
 unverified claim, or copy the user's full permissions into a token's scopes:
 either action expands what a restricted credential may do.

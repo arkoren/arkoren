@@ -37,7 +37,7 @@ routes.Group("/account", func(account *router.Router) {
 })
 ```
 
-Later group policy examples replace this `Use` call; configure the chosen
+Later group policy examples replace this `Use` call; choose the
 policy before registering the group's routes.
 
 The policy rejects unsafe cross-origin browser requests before either inner
@@ -96,8 +96,10 @@ trust its exact browser origin rather than every subdomain. Replace the default
 CSRF registration in the account group with:
 
 ```go
-account.Use(csrf.Middleware(func(protection *csrf.Builder) {
-	protection.TrustedOrigins("https://portal.example.com")
+account.Use(csrf.Middleware({
+	TrustedOrigins: {
+		"https://portal.example.com",
+	},
 }), requireAccount)
 ```
 
@@ -134,8 +136,8 @@ narrow bypass. Import `net/http` and use this alternative global policy:
 engine := http.NewCrossOriginProtection()
 engine.AddInsecureBypassPattern("POST /callbacks/payment")
 
-routes.Use(csrf.Middleware(func(protection *csrf.Builder) {
-	protection.Protection(engine)
+routes.Use(csrf.Middleware({
+	Protection: engine,
 }))
 ```
 
@@ -176,11 +178,11 @@ header checks and any configured trusted origins.
 ## Observe Rejections
 
 To receive rejection notifications, pass your existing `*event.Bus` named `bus`
-in a construction callback, keeping authentication after the checker:
+in the options, keeping authentication after the checker:
 
 ```go
-account.Use(csrf.Middleware(func(protection *csrf.Builder) {
-	protection.Events(bus)
+account.Use(csrf.Middleware({
+	Events: bus,
 }), requireAccount)
 ```
 
@@ -191,7 +193,7 @@ and error values are diagnostic, potentially untrusted data; review them before
 logging or exporting them. A rejection can indicate either an attack or a
 misconfigured browser policy, not proof of either.
 
-If clients need different failure wording, `Builder.ErrorResponse` accepts a
+If clients need different failure wording, `Options.ErrorResponse` accepts a
 `problem.Details` value. Derive from `csrf.ErrBlocked` to preserve the `403` status
 and stable problem identity, and keep internal causes out of client-facing text.
 

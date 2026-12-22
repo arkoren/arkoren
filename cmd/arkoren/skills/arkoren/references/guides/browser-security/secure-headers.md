@@ -54,9 +54,9 @@ resource loading explicitly. Replace the baseline registration with this
 application-specific policy:
 
 ```go
-routes.Use(secureheaders.Middleware(func(headers *secureheaders.Builder) {
-	headers.ContentSecurityPolicy("default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
-	headers.PermissionsPolicy("camera=(), microphone=(), geolocation=()")
+routes.Use(secureheaders.Middleware({
+	ContentSecurityPolicy: "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+	PermissionsPolicy:     "camera=(), microphone=(), geolocation=()",
 }))
 ```
 
@@ -68,7 +68,7 @@ Permissions Policy separately disables the named browser capabilities.
 `ContentSecurityPolicy` replaces the whole default string. Keep
 `frame-ancestors 'none'` if framing must remain forbidden. If your own pages
 must frame one another, use `frame-ancestors 'self'` and set
-`headers.FrameOptions("SAMEORIGIN")` in the same construction callback so the
+`FrameOptions: "SAMEORIGIN"` in the same literal so the
 two framing policies agree. A resource policy reduces exposure; it does not
 replace safe HTML rendering or output escaping.
 
@@ -81,11 +81,11 @@ available over HTTPS for the entire selected duration. HSTS neither configures
 TLS nor redirects an initial HTTP visit.
 
 For a host ready to commit to one day, use this alternative registration. If you
-also need the resource policy above, keep those settings in the same callback:
+also need the resource policy above, keep those fields in the same literal:
 
 ```go
-routes.Use(secureheaders.Middleware(func(headers *secureheaders.Builder) {
-	headers.StrictTransportSecurity("max-age=86400")
+routes.Use(secureheaders.Middleware({
+	StrictTransportSecurity: "max-age=86400",
 }))
 ```
 
@@ -103,23 +103,25 @@ HTTP connection into HTTPS.
 > it is a separate deployment commitment.
 
 If you relied on the previous automatic two-year policy, preserve it explicitly
-with `headers.StrictTransportSecurity("max-age=63072000")`. The current default
-omits it. Omitting HSTS, or configuring an empty string, does not clear a policy
+with `StrictTransportSecurity: "max-age=63072000"`. The current default
+omits it. Omitting HSTS, or setting an empty string, does not clear a policy
 already remembered by browsers.
 
 ## Delegate Headers
 
 If your ingress owns a particular response header, omit that header from this
-middleware rather than maintaining two policies. For an ingress-owned referrer
-policy, use this alternative configuration:
+middleware rather than maintaining two policies. Each recommended header has a
+`Disable` field. For an ingress-owned referrer policy, use this alternative
+configuration:
 
 ```go
-routes.Use(secureheaders.Middleware(func(headers *secureheaders.Builder) {
-	headers.ReferrerPolicy("")
+routes.Use(secureheaders.Middleware({
+	DisableReferrerPolicy: true,
 }))
 ```
 
-An explicit empty setting stays omitted; other settings retain their defaults.
+The other headers keep their defaults. A `Disable` field set to true wins over any
+value in the same or an earlier literal.
 Omission does not remove a header another handler or proxy sets. Review the
 final response at the browser-facing edge, not only the application response.
 

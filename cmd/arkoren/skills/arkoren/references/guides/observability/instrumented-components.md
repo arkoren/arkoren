@@ -25,9 +25,9 @@ Core service scopes are their package paths, such as
 fallbacks, and Go type names. Automatic spans and metrics omit raw error text
 and do not call `RecordError`.
 
-Set the component's `Builder.Telemetry(handle)` to select an explicit handle.
+Set the `Telemetry` field of the component's options to select an explicit handle.
 Nil or omission follows the process default at operation time; messaging,
-workflow, and LLM use their role-specific builders below. Native driver calls
+workflow, and LLM use their role-specific options below. Native driver calls
 bypass facade instrumentation. An inactive handle skips observation work;
 an enabled handle does not imply every signal has a backend.
 
@@ -38,7 +38,7 @@ Counts describe observed calls or attempts, not an exactly-once business feed;
 
 ## Database
 
-`database.Builder.Telemetry` selects the handle. Statements through `Exec`,
+`database.Options.Telemetry` selects the handle. Statements through `Exec`,
 `Select`, `Find`, and `Cursor` record spans named by SQL verb and known table,
 such as `SELECT reports`; without a known table they use the verb, and without
 a known verb they use the database system. Cursor timing covers traversal,
@@ -47,10 +47,10 @@ and `TRY_LOCK`.
 
 | Field | Meaning |
 | --- | --- |
-| `db.system.name` | Dialect-derived `postgresql`, `mysql`, `sqlite`, or `other_sql`; overridden by `Builder.System` |
-| `db.namespace` | `Builder.Namespace`, omitted when empty |
+| `db.system.name` | Dialect-derived `postgresql`, `mysql`, `sqlite`, or `other_sql`; overridden by `Options.System` |
+| `db.namespace` | `Options.Namespace`, omitted when empty |
 | `db.operation.name` | Recognized leading SQL verb, or `LOCK` / `TRY_LOCK` |
-| `db.collection.name` | Table known from a table-based query builder |
+| `db.collection.name` | Table known from a table-based query |
 | `db.query.text` | Span only; compiled SQL when explicitly enabled |
 
 `db.client.operation.duration` uses `db.system.name`, `db.namespace`,
@@ -66,7 +66,7 @@ values are not redacted. Query text never becomes a metric label. See
 
 ## Cache
 
-`cache.Builder.Telemetry` selects spans named `cache {operation}` and these
+`cache.Options.Telemetry` selects spans named `cache {operation}` and these
 metrics:
 
 | Instrument | Label Keys |
@@ -76,7 +76,7 @@ metrics:
 
 Operations are `get`, `put`, `compare_and_put`, `delete`, `add`, `has`, `pull`,
 `increment`, `decrement`, `increment_with_ttl`, `ttl`, `lock`, `try_lock`, and
-`remember`. Store is `Builder.Name`, or `default`. Lock spans cover acquisition,
+`remember`. Store is `Options.Name`, or `default`. Lock spans cover acquisition,
 including the blocking wait, not lease extension or release.
 
 Known reads add a boolean `arkoren.cache.hit` span attribute and a `true` or
@@ -89,7 +89,7 @@ ratio and nested `remember` observations, see [cache monitoring](../cache/monito
 
 ## Feature Flags
 
-`feature.Builder.Telemetry` observes each evaluation with an internal
+`feature.Options.Telemetry` observes each evaluation with an internal
 `feature evaluate` span.
 
 | Instrument | Label Keys |
@@ -97,7 +97,7 @@ ratio and nested `remember` observations, see [cache monitoring](../cache/monito
 | `arkoren.feature.evaluations` (counter) | `feature_flag.key`, `feature_flag.provider.name`, `feature_flag.result.reason`, `error.type` |
 | `arkoren.feature.evaluation.duration` | `feature_flag.key`, `feature_flag.provider.name`, `error.type` |
 
-The provider name is `Builder.Name` or `default`. Reason comes from the driver,
+The provider name is `Options.Name` or `default`. Reason comes from the driver,
 such as `static` or `targeting_match`, and becomes `error` on failure. A supplied
 `feature_flag.result.variant` is span-only. Subject keys, subject attributes,
 and flag values are omitted; flag keys and variants still require your privacy
@@ -105,24 +105,24 @@ and cardinality review. See [feature evaluation](../feature-flags/overview.md).
 
 ## Search
 
-`search.Builder.Telemetry` observes `sync`, `check`, `put`, `delete`, `drop`, and
+`search.Options.Telemetry` observes `sync`, `check`, `put`, `delete`, `drop`, and
 `search` as `search {operation}` spans. `arkoren.search.operations` is the
 counter; `arkoren.search.operation.duration` is the histogram. Both use
 `arkoren.search.operation`, `arkoren.search.name`, `arkoren.search.index`, and
 `error.type`.
 
-Name is `Builder.Name` or `default`; index is empty for engine-wide `sync`
+Name is `Options.Name` or `default`; index is empty for engine-wide `sync`
 and `check`. Successful search spans add `arkoren.search.hits` for the returned
 page only. Queries, documents, and raw diagnostics are omitted. Index names can
 still reveal tenants; keep them bounded. See [Search](../search/overview.md).
 
 ## Storage
 
-`storage.Builder.Telemetry` records `storage {operation}` spans for `open`,
+`storage.Options.Telemetry` records `storage {operation}` spans for `open`,
 `put`, `stat`, `delete`, `list`, and `sign`. The counter
 `arkoren.storage.operations` and histogram `arkoren.storage.operation.duration`
 use `arkoren.storage.operation`, `arkoren.storage.store`, and `error.type`.
-Store is `Builder.Name` or `default`; successful writes add the span-only
+Store is `Options.Name` or `default`; successful writes add the span-only
 `arkoren.storage.object.size` in bytes. Histogram bounds span 1 ms to 1 minute.
 
 `open` ends when the driver returns the body, not after the caller reads or
@@ -134,7 +134,7 @@ prefixes, cursors, and signed bearer URLs are omitted. See
 
 ## Mail
 
-`mail.Builder.Telemetry` records `mail send` for `Mailer.Send` with a nonnil
+`mail.Options.Telemetry` records `mail send` for `Mailer.Send` with a nonnil
 context. `arkoren.mail.operation` is `send`; span-only counts are
 `arkoren.mail.recipients` (to, cc, and bcc combined) and
 `arkoren.mail.attachments`. The `arkoren.mail.operations` counter and
@@ -156,7 +156,7 @@ separate from telemetry's native-type fallback; see
 
 ## Push Notifications
 
-`push.Builder.Telemetry` observes calls after portable preflight validation as
+`push.Options.Telemetry` observes calls after portable preflight validation as
 `push send`. The counter `arkoren.push.operations` and histogram
 `arkoren.push.operation.duration` use `arkoren.push.operation` and `error.type`.
 Operation is `send`.
@@ -173,7 +173,7 @@ display. See [Push Notifications](../push/overview.md).
 
 ## Payments
 
-`payment.Builder.Telemetry` observes provider operations after portable
+`payment.Options.Telemetry` observes provider operations after portable
 validation as `payment {operation}`. The counter `arkoren.payment.operations`
 and histogram `arkoren.payment.operation.duration` use
 `arkoren.payment.operation` and `error.type`.
@@ -184,7 +184,7 @@ observations and business reconciliation, see [Payments](../payments/overview.md
 
 ## Secrets
 
-`secret.Builder.Telemetry` observes provider `get`, `put`, `update`, and
+`secret.Options.Telemetry` observes provider `get`, `put`, `update`, and
 `delete` as `secret {operation}`. The `arkoren.secret.operations` counter and
 `arkoren.secret.operation.duration` histogram use `arkoren.secret.operation`
 and `error.type`. Failure classes are only `context.Canceled`,
@@ -198,7 +198,7 @@ diagnostics are omitted. See [Managing Secrets](../secrets/managing.md).
 
 ## Hashing And Encryption
 
-`hash.Builder.Telemetry` and `crypto.Builder.Telemetry` record metrics only:
+`hash.Options.Telemetry` and `crypto.Options.Telemetry` record metrics only:
 their contextless APIs create no synthetic root spans.
 
 | Component | Counter | Duration Histogram | Label Keys |
@@ -222,9 +222,9 @@ prove a persisted upgrade; applications own persistence as described in
 
 ## Queues And Broadcast
 
-Set telemetry on every participating `queue.DispatcherBuilder`,
-`queue.ConsumerBuilder`, `broadcast.PublisherBuilder`, and
-`broadcast.ConsumerBuilder`. Producers record `send {destination}`;
+Set telemetry on every participating `queue.DispatcherOptions`,
+`queue.ConsumerOptions`, `broadcast.PublisherOptions`, and
+`broadcast.ConsumerOptions`. Producers record `send {destination}`;
 consumers record `process {destination}`. With propagation enabled on both
 sides and preserved by the transport, consumer work can continue the producer
 trace. Queue retries are separate consumer attempts.
@@ -254,7 +254,7 @@ incoming trust policy does not authenticate broker messages. See
 
 ## Scheduling
 
-`schedule.Builder.Telemetry` records an internal `schedule run` span for a
+`schedule.Options.Telemetry` records an internal `schedule run` span for a
 recurring entry or deferred task. Its returned execution context lets the
 task's dependencies become child spans.
 
@@ -269,7 +269,7 @@ error text are omitted, but developer-selected names are recorded. See
 
 ## HTTP
 
-Use the handle's `Middleware()` and `Transport()` rather than service-builder
+Use the handle's `Middleware()` and `Transport()` rather than service
 options. Their scope is `arkoren.dev/core/service/telemetry`.
 
 | Boundary | Span | Instruments |
@@ -292,7 +292,7 @@ wrapping it again duplicates observations.
 
 ## MCP
 
-`mcpserver.Builder.Telemetry` selects managed-call observations in scope
+`mcpserver.Options.Telemetry` selects managed-call observations in scope
 `arkoren.dev/driver/mcp`. An internal `mcp call_tool` span, the counter
 `arkoren.mcp.calls`, and histogram `arkoren.mcp.call.duration` use only
 `arkoren.mcp.tool` (registered name) and `arkoren.mcp.outcome` (`success` or
@@ -306,7 +306,7 @@ and [protected diagnostic registration](../diagnostics/capture-setup.md#protect-
 
 ## Language Models
 
-`llm.ModelBuilder.Telemetry` and `llm.EmbedderBuilder.Telemetry` select these
+`llm.Options.Telemetry` and `llm.EmbedderOptions.Telemetry` select these
 observations in `arkoren.dev/core/service/llm`:
 
 | Operation | Span |
@@ -338,8 +338,8 @@ user startup callbacks, so listeners can log through active telemetry. See
 
 ## Workflow Attempts
 
-Configure `workflow.ClientBuilder.Telemetry` in producers and
-`workflow.RegistryBuilder.Telemetry` through `workflow.NewRegistry` in workers.
+Configure `workflow.ClientOptions.Telemetry` in producers and
+`workflow.RegistryOptions.Telemetry` through `workflow.NewRegistry` in workers.
 Each process follows its own dynamic default when omitted. Client spans are
 `workflow start`, `workflow signal`, `workflow cancel`, `workflow status`, and
 `workflow result`; actual registered handler invocations get internal

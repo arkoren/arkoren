@@ -32,8 +32,8 @@ the rest of the stack. Import `requestlog` from
 handle := app.Telemetry()
 r.Use(
 	handle.Middleware(),
-	requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(app.Logger())
+	requestlog.Middleware({
+		Logger: app.Logger(),
 	}),
 	router.Recover(),
 )
@@ -96,16 +96,20 @@ parent, preserving IDs, sampling, remote bit, and tracestate.
 
 If a restricted workload network establishes that trust, opt in narrowly.
 Import standard-library `net/netip`; this is an alternative middleware
-construction, not an additional tracing layer:
+registration, not an additional tracing layer:
 
 ```go
-r.Use(handle.Middleware(func(policy *telemetry.MiddlewareBuilder) {
-	policy.TrustedNetworks(netip.MustParsePrefix("10.42.0.0/16"))
+r.Use(handle.Middleware({
+	TrustedNetworks: {
+		netip.MustParsePrefix("10.42.0.0/16"),
+	},
 }))
 ```
 
 `TrustedNetworks` tests the immediate peer against those prefixes. For a more
-specific request decision, use `TrustRemote` with your own predicate.
+specific request decision, use `TrustRemote` with your own predicate. When you set
+both, a request is trusted only if the predicate accepts it and its peer lies in a
+listed network, so together they never trust more than either alone.
 `TrustAll` is appropriate only when all reachable callers are trusted workloads.
 
 `TrustInternal` is another explicit opt-in: it accepts loopback, RFC 1918
@@ -121,17 +125,17 @@ header as `00-<trace-id>-<span-id>-<flags>` and adds `trace_id` to problem
 responses. A client can quote that identity to support; it is not an access
 credential or a guarantee the backend retained the trace.
 
-If your clients also need a bare-ID header, configure it at construction:
+If your clients also need a bare-ID header, set `TraceHeader`:
 
 ```go
-r.Use(handle.Middleware(func(policy *telemetry.MiddlewareBuilder) {
-	policy.TraceHeader("X-Trace-ID")
+r.Use(handle.Middleware({
+	TraceHeader: "X-Trace-ID",
 }))
 ```
 
-No extra bare-ID header exists by default. `ProblemKey("request_id")` renames
-the problem member; `ProblemKey("")` omits it. `TraceResponse(false)` disables
-the W3C response header. Disable any configured `TraceHeader` separately if
+No extra bare-ID header exists by default. `ProblemKey: "request_id"` renames
+the problem member; `DisableProblemKey` omits it. `DisableTraceResponse` disables
+the W3C response header. Leave `TraceHeader` empty as well if
 you want no response identity. Invalid/no-op spans add none of these fields.
 Request propagation uses `traceparent`, not an arbitrary correlation header.
 
@@ -214,19 +218,23 @@ Injection can reveal trace IDs and, with the default OpenTelemetry propagator,
 baggage. Do not copy inbound headers wholesale: a denied injection does not
 remove propagation headers you already placed on the request.
 
-If an approved partner should receive context, construct this alternative
+If an approved partner should receive context, list its hosts in this alternative
 client transport:
 
 ```go
-sender := &http.Client{Transport: handle.Transport(nil,
-	func(policy *telemetry.TransportBuilder) {
-		policy.PropagationHosts("api.partner.example", "*.services.example")
+sender := &http.Client{Transport: handle.Transport(nil, {
+	PropagationHosts: {
+		"api.partner.example",
+		"*.services.example",
 	},
-)}
+})}
 ```
 
 The `*.` form matches subdomains, not the bare domain. `Propagation` replaces
-the predicate with your own request function; `PropagateAll` injects everywhere
+the predicate with your own request function. When you set both `Propagation` and
+`PropagationHosts`, context is injected only if the predicate accepts the request
+and the destination is internal or listed; to inject everywhere, set only
+`PropagateAll`. `PropagateAll` injects everywhere
 and `PropagateNone` nowhere. These choices govern injection, not collection or
 removal of existing headers. The retrying client's equivalent option is
 `Propagate`. Keep baggage nonsensitive and restrict which receivers may see it.

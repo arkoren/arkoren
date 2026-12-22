@@ -38,19 +38,17 @@ bus := event.New()
 
 Each bus has independent registrations. It needs no startup or shutdown and has
 no resources to close. To choose where best-effort listener failures are logged,
-use a construction callback; `slog` comes from `log/slog`:
+pass an options literal; `slog` comes from `log/slog`:
 
 ```go
-bus := event.New(func(events *event.Builder) {
-	events.Logger(slog.Default())
+bus := event.New({
+	Logger: slog.Default(),
 })
 ```
 
-This is an alternative construction. Settings are copied when construction ends;
-retaining the builder does not reconfigure the bus. The logger remains shared.
-Callbacks run once in order, later logger settings win, and nil selects
-`slog.Default()` when a failure is logged. A supplied nil callback or callback
-panic propagates. The application's own bus uses its application logger.
+The logger is shared, not copied. A nil logger selects `slog.Default()` when a
+failure is logged, so a later `slog.SetDefault` still applies. The application's
+own bus uses its application logger.
 
 ## Defining Topics
 

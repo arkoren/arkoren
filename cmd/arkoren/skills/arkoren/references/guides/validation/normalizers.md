@@ -5,7 +5,7 @@ order: 60
 summary:
   - Choose deliberate transformations instead of rejecting the original value.
   - Clean text, numbers, times, and lists in the parsed result.
-  - Account for child preparation, defaults, diagnostic indices, and callback ownership.
+  - Account for child preparation, defaults, diagnostic indices, and function ownership.
 ---
 
 # Normalizers
@@ -23,11 +23,7 @@ Neither modifies caller-owned input. Examples import
 Accept surrounding whitespace and mixed case for imported tags:
 
 ```go
-tag := validate.String(func(text *validate.StringBuilder[string]) {
-	text.Trim()
-	text.ToLower()
-	text.Required()
-})
+tag := validate.String().Trim().ToLower().Required()
 parsed, err := tag.Parse(ctx, " Go ")
 ```
 
@@ -41,7 +37,7 @@ letters without changing them.
 | `TrimPrefix(prefix)`, `TrimSuffix(suffix)` | Remove one matching prefix or suffix |
 | `Truncate(n)` | Keep at most n runes |
 
-These preserve the builder's exact string type. Truncation does not report a
+These preserve the schema's exact string type. Truncation does not report a
 length violation: use `Max` to reject long text. Zero truncates to empty;
 negative lengths are invalid definitions.
 
@@ -51,23 +47,19 @@ For an import policy that intentionally caps percentages rather than rejecting
 out-of-range input, use `Clamp`:
 
 ```go
-percentage := validate.Int(func(number *validate.IntBuilder[int]) {
-	number.Clamp(0, 100)
-})
+percentage := validate.Int().Clamp(0, 100)
 parsed, err := percentage.Parse(ctx, 120)
 ```
 
 The result is 100 on success. `Max(100)` would reject 120 instead. Signed,
-unsigned, and floating builders support inclusive `Clamp`; reversed bounds
-panic. Signed and floating builders also support `Abs`; the minimum signed
+unsigned, and floating schemas support inclusive `Clamp`; reversed bounds
+panic. Signed and floating schemas also support `Abs`; the minimum signed
 integer stays unchanged because its positive counterpart cannot fit.
 
-Floating builders additionally support decimal rounding:
+Floating schemas additionally support decimal rounding:
 
 ```go
-measurement := validate.Float(func(number *validate.FloatBuilder[float64]) {
-	number.Round(2)
-})
+measurement := validate.Float().Round(2)
 parsed, err := measurement.Parse(ctx, 12.345)
 ```
 
@@ -78,12 +70,10 @@ apply it when the original precision is part of the contract.
 ## Normalize Time
 
 To store an accepted timestamp with UTC location, import the standard `time`
-package for your input and configure `Time`:
+package for your input and extend `Time`:
 
 ```go
-timestamp := validate.Time(func(instant *validate.TimeBuilder) {
-	instant.UTC()
-})
+timestamp := validate.Time().UTC()
 ```
 
 Parsing changes its location to UTC without changing the instant or original
@@ -94,15 +84,10 @@ value. Time assertions still compare instants.
 Normalize entries before removing empty tags and duplicates:
 
 ```go
-tags := validate.Slice(func(items *validate.SliceBuilder[string]) {
-	items.Values(func(tag *validate.StringBuilder[string]) {
-		tag.Trim()
-		tag.ToLower()
-	})
-	items.RejectZero()
-	items.Dedupe()
-	items.Min(1)
-})
+tags := validate.Slice(validate.String().Trim().ToLower()).
+	RejectZero().
+	Dedupe().
+	Min(1)
 parsed, err := tags.Parse(ctx, []string{" Go ", "", "go", "Queues"})
 ```
 
@@ -126,14 +111,12 @@ For an application-specific decoration, return a same-type replacement from
 `Normalize`. With the standard `strings` package imported:
 
 ```go
-name := validate.String(func(text *validate.StringBuilder[string]) {
-	text.Normalize(func(input string) string {
-		return strings.TrimPrefix(input, "@")
-	})
+name := validate.String().Normalize(func(input string) string {
+	return strings.TrimPrefix(input, "@")
 })
 ```
 
-Parsing `"@ada"` produces `"ada"`. Every explicit rule builder supports typed
+Parsing `"@ada"` produces `"ada"`. Every explicit rule schema supports typed
 `Normalize`, including structs, pointers, maps, files, text values, and dynamic
 values. Named-container adapters instead attach a configured source schema.
 

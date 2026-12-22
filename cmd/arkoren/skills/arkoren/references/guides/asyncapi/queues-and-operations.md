@@ -39,12 +39,12 @@ Define both jobs on the logical queue `reports`, sharing these same definitions
 with runtime dispatchers and consumers:
 
 ```go
-var Build = queue.NewJob[BuildReport]("build-report", func(job *queue.JobBuilder) {
-	job.OnQueue("reports")
+var Build = queue.NewJob[BuildReport]("build-report", {
+	Queue: "reports",
 })
 
-var Remove = queue.NewJob[RemoveReport]("remove-report", func(job *queue.JobBuilder) {
-	job.OnQueue("reports")
+var Remove = queue.NewJob[RemoveReport]("remove-report", {
+	Queue: "reports",
 })
 ```
 
@@ -58,14 +58,29 @@ Suppose both jobs travel through `production.report-work`. Describe that physica
 destination once and add both job envelopes to it:
 
 ```go
-var Document = asyncapi.New("Reporting worker", "1.0.0", func(definition *asyncapi.Builder) {
-	definition.Channel("work", "production.report-work", func(channel *asyncapi.ChannelBuilder) {
-		channel.JSONJob("build", Build, validate.Infer[BuildReport]())
-		channel.JSONJob("remove", Remove, validate.Infer[RemoveReport]())
-	})
-	definition.Receive("process-reports", "work", func(action *asyncapi.OperationBuilder) {
-		action.Messages("build", "remove")
-	})
+var Document = asyncapi.New("Reporting worker", "1.0.0", {
+	Channels: {
+		"work": {
+			Address: "production.report-work",
+			Messages: {
+				"build": {
+					Envelope: asyncapi.JSONJob(Build, validate.Infer[BuildReport]()),
+				},
+				"remove": {
+					Envelope: asyncapi.JSONJob(Remove, validate.Infer[RemoveReport]()),
+				},
+			},
+		},
+	},
+	Receive: {
+		"process-reports": {
+			Channel: "work",
+			Messages: {
+				"build",
+				"remove",
+			},
+		},
+	},
 })
 ```
 
@@ -91,19 +106,28 @@ these schemas neither enforce those policies nor guarantee delivery.
 An operation describes the application named by the document. The worker above
 receives both jobs. A separate frontend that only requests report creation
 should declare a sending operation selecting only `build`. In that producer's
-document callback, use this instead of the worker's `Receive`:
+document, declare the same `work` channel and add a `Send` map instead of the
+worker's `Receive`. Because literals merge field by field, you can keep the
+channels in one shared literal and pass this one after it:
 
 ```go
-definition.Send("request-report", "work", func(action *asyncapi.OperationBuilder) {
-	action.Messages("build")
-	action.Summary("Request report creation")
-})
+var requests = asyncapi.Options{
+	Send: {
+		"request-report": {
+			Summary: "Request report creation",
+			Channel: "work",
+			Messages: {
+				"build",
+			},
+		},
+	},
+}
 ```
 
 Declaring `remove` on the channel does not automatically add it to the producer's
 operation. Every operation must explicitly select at least one message from its
 own channel. Selections preserve their supplied order; duplicates, including
-duplicates across repeated `Messages` calls, are errors rather than deduplication.
+duplicates within one `Messages` list, are errors rather than deduplication.
 
 Channel and message declarations may appear after their operation: references
 are resolved against the completed document at export. A selection cannot reach
@@ -117,15 +141,50 @@ Reuse `Ready` and `ReportReady` from the
 [overview's shared definitions](overview.md#shared-definitions), with the same
 definitions used by your runtime publisher.
 
-Inside the worker document callback, retain the `work` channel and receiving
-operation, then add the completion destination and sending role:
+In the worker document, keep the `work` channel and receiving operation, then
+add the completion destination and sending role. This literal declares the whole
+`Channels` and `Send` maps, so repeat the `work` entries beside the new ones:
 
 ```go
-definition.Channel("events", "production.reports", func(channel *asyncapi.ChannelBuilder) {
-	channel.JSONTopic("ready", Ready, validate.Infer[ReportReady]())
-})
-definition.Send("announce-report", "events", func(action *asyncapi.OperationBuilder) {
-	action.Messages("ready")
+var Worker = asyncapi.New("Reporting worker", "1.0.0", {
+	Channels: {
+		"work": {
+			Address: "production.report-work",
+			Messages: {
+				"build": {
+					Envelope: asyncapi.JSONJob(Build, validate.Infer[BuildReport]()),
+				},
+				"remove": {
+					Envelope: asyncapi.JSONJob(Remove, validate.Infer[RemoveReport]()),
+				},
+			},
+		},
+		"events": {
+			Address: "production.reports",
+			Messages: {
+				"ready": {
+					Envelope: asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]()),
+				},
+			},
+		},
+	},
+	Receive: {
+		"process-reports": {
+			Channel: "work",
+			Messages: {
+				"build",
+				"remove",
+			},
+		},
+	},
+	Send: {
+		"announce-report": {
+			Channel: "events",
+			Messages: {
+				"ready",
+			},
+		},
+	},
 })
 ```
 

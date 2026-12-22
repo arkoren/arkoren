@@ -49,8 +49,8 @@ explanation. Inside an invoice handler with a loaded `invoice`:
 
 ```go
 if invoice.Paid {
-	return problem.Conflict().Derive(func(details *problem.Builder) {
-		details.Detail("A paid invoice cannot be edited.")
+	return problem.Conflict().Derive({
+		Detail: "A paid invoice cannot be edited.",
 	})
 }
 ```
@@ -65,9 +65,9 @@ If another failure caused this result, retain it as a diagnostic cause, not
 as the client explanation. Here `err` is an existing application error:
 
 ```go
-return problem.Conflict().Derive(func(details *problem.Builder) {
-	details.Detail("The invoice changed. Reload it before editing.")
-	details.Error(err)
+return problem.Conflict().Derive({
+	Detail: "The invoice changed. Reload it before editing.",
+	Cause:  err,
 })
 ```
 
@@ -81,10 +81,10 @@ another response's detail.
 If clients distinguish an application failure, define its identity once:
 
 ```go
-var ErrInvoiceClosed = problem.New(func(details *problem.Builder) {
-	details.Type("https://api.example.com/problems/invoice-closed")
-	details.Title("Invoice closed")
-	details.Status(http.StatusConflict)
+var ErrInvoiceClosed = problem.New({
+	Type:   "https://api.example.com/problems/invoice-closed",
+	Title:  "Invoice closed",
+	Status: http.StatusConflict,
 })
 ```
 
@@ -101,10 +101,12 @@ value problem matches `problem.Details`, while a pointer matches
 
 `New` defaults missing status to `500`, type to `about:blank`, and an empty
 title to the final status phrase. `Derive` inherits stored members: changing
-status alone does not reset an existing title. Callbacks run directly in order;
-omitting callbacks makes no edits, but a supplied nil callback panics. Retaining
-a builder cannot alter the published value. Outer extension maps and header
-slices are copied; nested mutable values remain shared.
+status alone does not reset an existing title. A field you leave out keeps the
+inherited value, and a later literal replaces the non-zero fields of an earlier
+one. `Extensions` and `Headers` are replaced whole, never joined, so copy an
+inherited set into the new literal to extend it, and a literal cannot clear a
+cause, header or extension. Outer extension maps and header slices are copied;
+nested mutable values remain shared.
 
 ## Map Domain Errors
 
@@ -143,9 +145,15 @@ only failures from layers inside it.
 Use extensions for small, client-safe fields, not arbitrary diagnostic objects:
 
 ```go
-return ErrInvoiceClosed.Derive(func(details *problem.Builder) {
-	details.Extension("invoice_id", invoice.ID)
-	details.Header("Cache-Control", "no-store")
+return ErrInvoiceClosed.Derive({
+	Extensions: {
+		"invoice_id": invoice.ID,
+	},
+	Headers: {
+		"Cache-Control": {
+			"no-store",
+		},
+	},
 })
 ```
 
@@ -215,11 +223,11 @@ routes.Use(router.Recover())
 ```
 
 Before output starts, an ordinary panic becomes an error for normal rendering,
-usually a generic `500`. `RecoverBuilder.Handler` supplies a custom conversion;
-`Handler(nil)` chooses the default. A converter returning nil still produces
+usually a generic `500`. `RecoverOptions.Handler` supplies a custom conversion;
+leaving it nil chooses the default. A converter returning nil still produces
 an error matching `router.ErrRecoverUnexpected`, never success.
 
-`RecoverBuilder.Events` publishes `router.PanicRecovered` through your event
+`RecoverOptions.Events` publishes `router.PanicRecovered` through your event
 bus. Its error and stack contain sensitive diagnostics. Restrict listeners and
 sanitize forwarded reports. Recovered errors expose `Stack() []byte` through
 `errors.As`; each call copies the stack, separately from the event's storage.

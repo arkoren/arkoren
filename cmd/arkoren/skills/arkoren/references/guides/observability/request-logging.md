@@ -29,8 +29,8 @@ With an existing application `app` and router `r`, import `requestlog` from
 before registering routes:
 
 ```go
-r.Use(requestlog.Middleware(func(log *requestlog.Builder) {
-	log.Logger(app.Logger())
+r.Use(requestlog.Middleware({
+	Logger: app.Logger(),
 }))
 ```
 
@@ -62,8 +62,8 @@ application's [configured telemetry](telemetry.md#shared-handle). Import
 ```go
 r.Use(
 	app.Telemetry().Middleware(),
-	requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(app.Logger())
+	requestlog.Middleware({
+		Logger: app.Logger(),
 	}),
 	router.Recover(),
 )

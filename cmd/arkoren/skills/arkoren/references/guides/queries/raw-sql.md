@@ -69,12 +69,9 @@ When handwritten SQL produces a reusable result set, wrap it with `FromRaw`
 and apply ordinary builder filtering outside it:
 
 ```go
-users := query.FromRaw(query.Raw(
-	"SELECT id, email FROM users WHERE active = ?", true,
-), func(statement *query.Builder) {
-	statement.Select("id", "email")
-	statement.OrderBy("id")
-})
+users := query.FromRaw(query.Raw("SELECT id, email FROM users WHERE active = ?", true)).
+	Select("id", "email").
+	OrderBy("id")
 ```
 
 This renders the raw SELECT as a subquery with alias `t` by default; `As`

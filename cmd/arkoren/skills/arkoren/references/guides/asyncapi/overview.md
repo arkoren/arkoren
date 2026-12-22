@@ -62,16 +62,30 @@ wire representation needs an explicit [message schema](messages-and-schemas.md#o
 ## Document Generation
 
 Import `arkoren.dev/core/asyncapi` and `arkoren.dev/foundation/validate`. In the
-same application package, describe the physical destination and sending role:
+same application package, describe the physical destination and sending role.
+Channels, messages and operations are maps keyed by their local IDs, so one ID
+can never be declared twice:
 
 ```go
-var Document = asyncapi.New("Reporting events", "1.0.0", func(definition *asyncapi.Builder) {
-	definition.Channel("reports", "production.reports", func(channel *asyncapi.ChannelBuilder) {
-		channel.JSONTopic("ready", Ready, validate.Infer[ReportReady]())
-	})
-	definition.Send("announce-report", "reports", func(action *asyncapi.OperationBuilder) {
-		action.Messages("ready")
-	})
+var Document = asyncapi.New("Reporting events", "1.0.0", {
+	Channels: {
+		"reports": {
+			Address: "production.reports",
+			Messages: {
+				"ready": {
+					Envelope: asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]()),
+				},
+			},
+		},
+	},
+	Send: {
+		"announce-report": {
+			Channel: "reports",
+			Messages: {
+				"ready",
+			},
+		},
+	},
 })
 ```
 
@@ -122,14 +136,13 @@ templates containing braces are unsupported.
 
 ## Early Checks
 
-`New` runs supplied construction callbacks synchronously, once in order, and
-captures schemas and examples immediately. It retains declaration errors rather
+`New` captures the option literals, schemas and examples immediately. It retains declaration errors rather
 than returning them. `JSON()` checks the completed graph, including forward
 references, and caches either the export or its error. Run an export before
 deployment so an invalid declaration does not first fail on an HTTP request.
 
 The resulting document is immutable and has no startup or cleanup work. Construct
-a new document when the contract changes; changing a retained builder or an
+a new document when the contract changes; changing a retained literal or an
 exported byte slice does not update it. The exact
 [snapshot and failure behavior](serving.md#snapshot-behavior) also applies when
 you serve the document.

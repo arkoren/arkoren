@@ -58,20 +58,23 @@ shows the focused pattern.
 
 ### Override Order
 
-Construction callbacks run in argument order on one draft. When a setting
-replaces an earlier value, put shared defaults first and the local override
-last. With an existing `cache.Driver` named `driver` and a shared
-`cache.BuilderFunc` named `defaults`, import `arkoren.dev/core/service/cache`:
+Option literals merge in argument order. Each non-zero field of a later literal
+replaces the earlier value, and a list or map is replaced whole, never joined.
+Put shared defaults first and the local override last. With an existing
+`cache.Driver` named `driver` and a shared `cache.Options` named `defaults`,
+import `arkoren.dev/core/service/cache`:
 
 ```go
-store := cache.New(driver, defaults, func(store *cache.Builder) {
-	store.Name("reports")
+store := cache.New(driver, defaults, {
+	Name: "reports",
 })
 ```
 
-The final name is `reports`; reversing the callbacks lets `defaults` replace
-it. This is construction-time configuration, not a runtime settings API.
-Changing a retained draft cannot reconfigure the published facade. See
+The final name is `reports`; reversing the literals lets `defaults` replace
+it. A later literal cannot set a field back to zero, so keep the shared
+defaults free of values that a caller must be able to leave unset. This is
+construction-time configuration, not a runtime settings API: changing
+`defaults` afterward cannot reconfigure the published facade. See
 [Configuration](../first-steps/configuration.md#shared-policies) for reusable
 policies and validation boundaries.
 
@@ -161,10 +164,9 @@ can skip or repeat rows at page boundaries. For a `reports` table with a unique
 `id`, import `arkoren.dev/foundation/query` and end the order with that key:
 
 ```go
-reports := query.Table("reports", func(statement *query.Builder) {
-	statement.OrderByDesc("created_at")
-	statement.OrderByDesc("id")
-})
+reports := query.Table("reports").
+	OrderByDesc("created_at").
+	OrderByDesc("id")
 ```
 
 Rows sharing `created_at` now have a deterministic tie-breaker. Use

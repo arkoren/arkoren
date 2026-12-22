@@ -77,7 +77,7 @@ or UTF-8 validation is not confidentiality protection.
 
 ## Query Text
 
-Leave `database.Builder.QueryText` off unless you have audited complete SQL
+Leave `database.Options.QueryText` off unless you have audited complete SQL
 statements for export. Enabling it records compiled SQL **verbatim**: separately
 bound arguments remain omitted, but embedded literals and comments are not
 redacted. Parameter binding alone does not make the whole statement safe.
@@ -86,8 +86,8 @@ If your application has approved those statements, import `database` from
 `arkoren.dev/core/service/database` and opt in for that configured `backend`:
 
 ```go
-db := database.New(backend, func(connection *database.Builder) {
-	connection.QueryText(true)
+db := database.New(backend, {
+	QueryText: true,
 })
 ```
 
@@ -147,9 +147,9 @@ configured telemetry and `r` your existing router; import `telemetry` from
 `arkoren.dev/core/service/telemetry`:
 
 ```go
-r.Use(handle.Middleware(func(policy *telemetry.MiddlewareBuilder) {
-	policy.TraceResponse(false)
-	policy.ProblemKey("")
+r.Use(handle.Middleware({
+	DisableTraceResponse: true,
+	DisableProblemKey:    true,
 }))
 ```
 

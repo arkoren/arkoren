@@ -26,8 +26,8 @@ For a handler test, attach an identity whose record holds the exact user type th
 
 ```go
 incoming := httptest.NewRequest(http.MethodGet, "/me", nil)
-ctx := auth.NewContext(incoming.Context(), auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-	principal.Record(auth.UserRecord{Subject: "42", Value: testUser{ID: 42}})
+ctx := auth.NewContext(incoming.Context(), auth.NewIdentity("42", {
+	Record: auth.UserRecord{Subject: "42", Value: testUser{ID: 42}},
 }))
 res := router.Handler(showProfile).Record(incoming.WithContext(ctx))
 ```
@@ -45,8 +45,8 @@ authenticate := auth.Bearer(func(ctx context.Context, token string) (auth.Identi
 	if token != "profile-test-token" {
 		return auth.Identity{}, auth.ErrUnauthenticated
 	}
-	return auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Subject: "42", Value: testUser{ID: 42}})
+	return auth.NewIdentity("42", {
+		Record: auth.UserRecord{Subject: "42", Value: testUser{ID: 42}},
 	}), nil
 })
 ```
@@ -87,17 +87,17 @@ For your own authenticator, `authtest.Run` checks the public authentication cont
 
 ```go
 func TestAPIKeyContract(t *testing.T) {
-	authtest.Run(t, apiKeyAuthenticator, anonymousRequest, validRequest,
-		authtest.WithInvalid(rejectedRequest),
-		authtest.WithIdentity(func(t *testing.T, identity auth.Identity) {
+	authtest.Run(t, apiKeyAuthenticator, anonymousRequest, validRequest, {
+		Invalid: rejectedRequest,
+		Identity: func(t *testing.T, identity auth.Identity) {
 			if identity.Subject() != "42" {
 				t.Fatalf("subject = %q, want 42", identity.Subject())
 			}
-		}),
-	)
+		},
+	})
 }
 ```
 
-The suite checks that absent credentials yield `auth.ErrNoCredentials`, valid credentials resolve and store an identity, and rejected credentials yield `auth.ErrUnauthenticated` and stop middleware. `WithInvalid` enables rejection checks; without it those checks are skipped. Add application tests for credential expiry, revocation, and backend failures beyond that shared contract.
+The suite checks that absent credentials yield `auth.ErrNoCredentials`, valid credentials resolve and store an identity, and rejected credentials yield `auth.ErrUnauthenticated` and stop middleware. `Invalid` enables rejection checks; without it those checks are skipped. `Identity` checks the identity resolved from the valid request. Add application tests for credential expiry, revocation, and backend failures beyond that shared contract.
 
 See the [`auth` API reference](https://pkg.go.dev/arkoren.dev/core/auth) and [`authtest` suite](https://pkg.go.dev/arkoren.dev/core/auth/authtest).

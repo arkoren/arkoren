@@ -45,10 +45,9 @@ type User struct {
 To look up a user, describe the selected columns and filter by the primary key:
 
 ```go
-lookup := query.Table("users", func(statement *query.Builder) {
-	statement.Select("id", "email")
-	statement.Where("id", 7)
-})
+lookup := query.Table("users").
+	Select("id", "email").
+	Where("id", 7)
 ```
 
 This builds a statement without executing it. `Find` runs it and scans one row
@@ -80,11 +79,10 @@ For several users, use `Select`. This query reads the first twenty users in ID
 order:
 
 ```go
-users, err := db.Select[User](ctx, query.Table("users", func(statement *query.Builder) {
-	statement.Select("id", "email")
-	statement.OrderBy("id")
-	statement.Limit(20)
-}))
+users, err := db.Select[User](ctx, query.Table("users").
+	Select("id", "email").
+	OrderBy("id").
+	Limit(20))
 ```
 
 `Select` returns a `collection.Slice[User]`; `users.Items()` exposes its items
@@ -112,10 +110,9 @@ Build an update with a filter that identifies the intended row. Without a
 filter, an update can affect every row in the table:
 
 ```go
-update := query.Table("users", func(statement *query.Builder) {
-	statement.Where("id", 7)
-	statement.Update(query.Values(input))
-})
+update := query.Table("users").
+	Where("id", 7).
+	Update(query.Values(input))
 ```
 
 `Exec` executes a statement without scanning result rows:

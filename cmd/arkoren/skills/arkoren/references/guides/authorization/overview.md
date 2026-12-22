@@ -61,11 +61,11 @@ func canExport(_ context.Context, user User) (bool, error) {
 }
 ```
 
-With your authenticated router `r` and application handler `exportReport`, apply
+With your authenticated router `routes` and application handler `exportReport`, apply
 the rule before the handler runs:
 
 ```go
-r.With(gate.Require(canExport)).Post("/reports/{id}/export", exportReport)
+routes.With(gate.Require(canExport)).Post("/reports/{id}/export", exportReport)
 ```
 
 No identity, or one without a `User`, produces `401`. A rule returning `false, nil` produces
@@ -92,11 +92,18 @@ var (
 	ReportsRead   = gate.NewPermission("reports:read")
 	ReportsExport = gate.NewPermission("reports:export")
 
-	Viewer = gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(ReportsRead)
+	Viewer = gate.NewRole("viewer", {
+		Grants: {
+			ReportsRead,
+		},
 	})
-	Analyst = gate.NewRole("analyst", func(role *gate.RoleBuilder) {
-		role.Includes(Viewer).Grants(ReportsExport)
+	Analyst = gate.NewRole("analyst", {
+		Includes: {
+			Viewer,
+		},
+		Grants: {
+			ReportsExport,
+		},
 	})
 )
 ```
@@ -113,7 +120,7 @@ like itself; reaching the same role through two paths is fine.
 permission. Use it in place of `canExport`:
 
 ```go
-r.With(gate.Require(gate.HasPermission(ReportsExport))).Post("/reports/{id}/export", exportReport)
+routes.With(gate.Require(gate.HasPermission(ReportsExport))).Post("/reports/{id}/export", exportReport)
 ```
 
 `gate.HasAnyPermission` accepts one of several, and `gate.HasRole` and
@@ -124,7 +131,7 @@ than silently denying every request.
 The rules read only the identity: its scopes hold the user's permission names
 and its roles hold role names. The gate defines this vocabulary but stores no
 assignments. Your permission store assigns roles and permissions to users, and
-a session receives them through `auth.GuardBuilder.Grants`, which calls your
+a session receives them through `GuardOptions.Grants`, which calls your
 loader on every authenticated request; [Writing Policies](policies.md#global-permissions)
 shows the wiring, and [IAM Permissions](../iam/permissions.md) provides a ready
 store. The loader must put the expanded role set on the identity, so
@@ -191,8 +198,11 @@ runs, rather than trusting the queued permission snapshot. With those trusted
 rules:
 
 ```go
-actor := auth.NewIdentity(strconv.Itoa(user.ID), func(principal *auth.IdentityBuilder) {
-	principal.Record(auth.UserRecord{Subject: strconv.Itoa(user.ID), Value: user})
+actor := auth.NewIdentity(strconv.Itoa(user.ID), {
+	Record: auth.UserRecord{
+		Subject: strconv.Itoa(user.ID),
+		Value:   user,
+	},
 })
 ctx = auth.NewContext(ctx, actor)
 if err := gate.Authorize(ctx, canExport, canExportReport(report)); err != nil {

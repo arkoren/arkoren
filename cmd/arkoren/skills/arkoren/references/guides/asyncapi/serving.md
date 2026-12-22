@@ -85,17 +85,17 @@ it does not rebuild the contract on each request.
 
 Construction and export happen at different times:
 
-1. `New` runs supplied callbacks synchronously, once in their supplied order,
-   including callbacks for invalid declarations.
+1. `New` merges the supplied literals in order and captures them, including
+   invalid declarations.
 2. Each message declaration calls its non-nil schema provider once and copies
-   the returned bytes immediately. Each `WireExample` encodes and copies its
-   value when declared. Raw objects and retained construction drafts are also
+   the returned bytes immediately. Each example encodes and copies its value
+   when captured. Raw objects and the maps and slices of your literals are also
    detached from the published document.
 3. The first export checks the completed document graph. `JSON()` and every
    handler from that document share one cached result, including an error.
    Concurrent callers do not repeat validation or schema-provider calls.
 
-Later changes to captured inputs or retained builders cannot change the contract.
+Later changes to captured inputs or retained literals cannot change the contract.
 Do not mutate inputs concurrently with capture, and keep providers free of network
 resolution. The package performs no broker I/O; application callbacks and
 providers remain your code.
@@ -119,8 +119,7 @@ so your [router's error handling](../http-fundamentals/error-handling.md) contro
 the response. Response-write errors also propagate, but can occur after headers
 or part of the body have already been sent.
 
-Omitting construction callbacks is valid. Supplying a nil callback panics, and
-application panics are not recovered. Nil or typed-nil schema providers instead
+Omitting the option literals is valid. Nil or typed-nil schema providers
 become deferred export errors without invoking their methods. A nil or zero
 `Document` returns an error from `JSON()`; construct documents with `New`.
 

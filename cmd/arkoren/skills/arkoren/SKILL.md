@@ -140,7 +140,7 @@ opaque to inference.
 - [Installation](references/guides/first-steps/installation.md): Choose Arkoren modules and add a capability to an existing Go application without changing its structure.
 - [Creating Projects](references/guides/first-steps/creating-a-project.md): Preview and generate an owned HTTP starter, resolve its dependencies, and understand its development defaults.
 - [Quickstart](references/guides/first-steps/quickstart.md): Extend the generated HTTP service with a greeting route, a process-local counter, and a checked error response.
-- [Configuration](references/guides/first-steps/configuration.md): Translate application settings into typed construction callbacks while preserving component defaults and ownership.
+- [Configuration](references/guides/first-steps/configuration.md): Translate application settings into component arguments and options literals while preserving defaults and ownership.
 - [Project Layout](references/guides/first-steps/project-layout.md): Organize a service into processes, bootstrap providers, and plain-Go feature packages, with one visible place that wires each process.
 - [Deployment](references/guides/first-steps/deploying.md): Build and run a service with explicit production settings, health probes, bounded shutdown, and application-owned credentials.
 
@@ -263,7 +263,7 @@ opaque to inference.
 
 #### Migrations
 
-- [Overview](references/guides/migrations/overview.md): Define, register, apply, inspect, roll back, and test schema or data changes.
+- [Overview](references/guides/migrations/overview.md): Define, register, apply, inspect, and test schema or data changes that only move forward.
 - [Schema Builder](references/guides/migrations/schema-builder.md): Define and change tables, columns, indexes, and constraints across database dialects.
 - [Deployment](references/guides/migrations/deployment.md): Ship schema changes safely through rolling deployments, concurrent runners, and failure recovery.
 - [Troubleshooting](references/guides/migrations/troubleshooting.md): Diagnose migration failures and follow targeted recovery procedures, including MySQL ledger repair.
