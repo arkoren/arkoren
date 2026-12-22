@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"arkoren.dev/core/auth"
+	"arkoren.dev/core/options"
 )
 
-// defaultTimeout bounds the context of each subtest unless [WithTimeout]
+// defaultTimeout bounds the context of each subtest unless [Options.Timeout]
 // overrides it.
 const defaultTimeout = 30 * time.Second
 
@@ -47,41 +48,53 @@ type User struct {
 	Disabled bool
 }
 
-// settings holds the suite configuration built from [Option] values. Each
-// suite reads only the fields that apply to it.
-type settings struct {
-	// timeout bounds the context handed to each [RunUserDriver] subtest.
-	timeout time.Duration
-
-	// newInvalid optionally creates a request with rejected credentials for [Run].
-	newInvalid func(t *testing.T) *http.Request
-
-	// checkIdentity optionally checks the identity [Run] resolves from a valid request.
-	checkIdentity func(t *testing.T, identity auth.Identity)
-}
-
-// Option configures [Run] or [RunUserDriver]; create one with [WithTimeout],
-// [WithInvalid] or [WithIdentity]. A suite ignores the options it does not
-// use: [WithTimeout] only affects [RunUserDriver], the other two only [Run].
+// Options configures [Run] and [RunUserDriver]. Every field is optional. When a
+// suite receives several literals, each non-zero field of a later one replaces
+// the earlier value (see [options.Merge]). A suite ignores the fields it does
+// not use: Timeout only affects [RunUserDriver], the other two only [Run].
 //
 // Example:
 //
-//	option := authtest.WithTimeout(time.Minute)
-//	authtest.RunUserDriver(t, newDriver, option)
-type Option func(*settings)
+//	authtest.RunUserDriver(t, newDriver, {
+//		Timeout: time.Minute,
+//	})
+type Options struct {
+	// Timeout bounds every subtest's context, for slow remote drivers. Zero or
+	// negative keeps the default of 30 seconds.
+	//
+	// Example:
+	//
+	//	authtest.RunUserDriver(t, newDriver, {
+	//		Timeout: time.Minute,
+	//	})
+	Timeout time.Duration
 
-// WithTimeout bounds every subtest's context, for slow remote drivers. A zero
-// or negative timeout keeps the default of 30 seconds.
-//
-// Example:
-//
-//	authtest.RunUserDriver(t, newDriver, authtest.WithTimeout(time.Minute))
-func WithTimeout(timeout time.Duration) Option {
-	return func(config *settings) {
-		if timeout > 0 {
-			config.timeout = timeout
-		}
-	}
+	// Invalid creates a request carrying credentials the authenticator rejects,
+	// such as an expired or forged token. It enables the checks that rejected
+	// credentials yield [auth.ErrUnauthenticated] and stop the request. Nil, the
+	// default, skips them, as for authenticators without a notion of invalid
+	// credentials such as [auth.Guard.Authenticator].
+	//
+	// Example:
+	//
+	//	authtest.Run(t, authenticate, anonymousRequest, validRequest, {
+	//		Invalid: forgedRequest,
+	//	})
+	Invalid func(t *testing.T) *http.Request
+
+	// Identity checks the [auth.Identity] resolved from the valid request, for
+	// example by comparing its subject. Nil, the default, runs no extra check.
+	//
+	// Example:
+	//
+	//	authtest.Run(t, authenticate, anonymousRequest, validRequest, {
+	//		Identity: func(t *testing.T, identity auth.Identity) {
+	//			if identity.Subject() != "42" {
+	//				t.Fatalf("subject = %q", identity.Subject())
+	//			}
+	//		},
+	//	})
+	Identity func(t *testing.T, identity auth.Identity)
 }
 
 // RunUserDriver executes the conformance suite against drivers returned by
@@ -104,13 +117,14 @@ func WithTimeout(timeout time.Duration) Option {
 //			return driver
 //		})
 //	}
-func RunUserDriver(t *testing.T, newDriver func(t *testing.T, users []User) auth.UserDriver, opts ...Option) {
+func RunUserDriver(t *testing.T, newDriver func(t *testing.T, users []User) auth.UserDriver, layers ...Options) {
 	t.Helper()
 
-	config := settings{timeout: defaultTimeout}
+	settings := options.Merge(layers)
+	timeout := settings.Timeout
 
-	for _, opt := range opts {
-		opt(&config)
+	if timeout <= 0 {
+		timeout = defaultTimeout
 	}
 
 	claims := map[string]any{"role": "admin"}
@@ -138,7 +152,7 @@ func RunUserDriver(t *testing.T, newDriver func(t *testing.T, users []User) auth
 	find := func(t *testing.T, driver auth.UserDriver, subject string) (auth.UserRecord, error) {
 		t.Helper()
 
-		ctx, cancel := context.WithTimeout(t.Context(), config.timeout)
+		ctx, cancel := context.WithTimeout(t.Context(), timeout)
 		defer cancel()
 
 		return driver.Find(ctx, subject)
@@ -195,42 +209,10 @@ func RunUserDriver(t *testing.T, newDriver func(t *testing.T, users []User) auth
 	})
 }
 
-// WithInvalid supplies a factory for a request carrying credentials the
-// authenticator rejects, such as an expired or forged token. It enables the
-// check that rejected credentials yield [auth.ErrUnauthenticated]. Leave it
-// out for authenticators without a notion of invalid credentials, such as
-// [auth.Guard.Authenticator]. It only affects [Run].
-//
-// Example:
-//
-//	authtest.Run(t, authenticate, anonymousRequest, validRequest,
-//		authtest.WithInvalid(forgedRequest))
-func WithInvalid(newRequest func(t *testing.T) *http.Request) Option {
-	return func(config *settings) {
-		config.newInvalid = newRequest
-	}
-}
-
-// WithIdentity supplies a check run on the [auth.Identity] resolved from the
-// valid request, for example comparing its subject. It only affects [Run].
-//
-// Example:
-//
-//	authtest.Run(t, authenticate, anonymousRequest, validRequest,
-//		authtest.WithIdentity(func(t *testing.T, identity auth.Identity) {
-//			if identity.Subject() != "42" {
-//				t.Fatalf("subject = %q", identity.Subject())
-//			}
-//		}))
-func WithIdentity(check func(t *testing.T, identity auth.Identity)) Option {
-	return func(config *settings) {
-		config.checkIdentity = check
-	}
-}
-
 // authenticatorSuite holds the settings and request factories of one [Run].
 type authenticatorSuite struct {
-	settings
+	// settings are the merged [Options] of this run.
+	settings Options
 
 	// authenticate is the authenticator under test.
 	authenticate auth.Authenticator
@@ -245,7 +227,7 @@ type authenticatorSuite struct {
 // Run checks that authenticate follows the [auth.Authenticator] contract:
 // a request without credentials yields [auth.ErrNoCredentials] and passes
 // [auth.Middleware] anonymously, a request with valid credentials yields an
-// identity that the middleware stores in the context, and, with [WithInvalid],
+// identity that the middleware stores in the context, and, with [Options.Invalid],
 // rejected credentials yield [auth.ErrUnauthenticated] and stop the request.
 //
 // newAnonymous and newValid are called once per subtest; each request must
@@ -255,19 +237,16 @@ type authenticatorSuite struct {
 //
 //	func TestBearer(t *testing.T) {
 //		authenticate := auth.Bearer(verify)
-//		authtest.Run(t, authenticate, anonymousRequest, validRequest,
-//			authtest.WithInvalid(forgedRequest))
+//		authtest.Run(t, authenticate, anonymousRequest, validRequest, {
+//			Invalid: forgedRequest,
+//		})
 //	}
-func Run(t *testing.T, authenticate auth.Authenticator, newAnonymous, newValid func(t *testing.T) *http.Request, opts ...Option) {
+func Run(t *testing.T, authenticate auth.Authenticator, newAnonymous, newValid func(t *testing.T) *http.Request, layers ...Options) {
 	suite := &authenticatorSuite{
-		settings:     settings{timeout: defaultTimeout},
+		settings:     options.Merge(layers),
 		authenticate: authenticate,
 		newAnonymous: newAnonymous,
 		newValid:     newValid,
-	}
-
-	for _, opt := range opts {
-		opt(&suite.settings)
 	}
 
 	t.Run("AnonymousHasNoCredentials", suite.testAnonymousHasNoCredentials)
@@ -321,8 +300,8 @@ func (suite *authenticatorSuite) testValidResolvesIdentity(t *testing.T) {
 		t.Fatalf("authenticate() error = %v", err)
 	}
 
-	if suite.checkIdentity != nil {
-		suite.checkIdentity(t, identity)
+	if suite.settings.Identity != nil {
+		suite.settings.Identity(t, identity)
 	}
 }
 
@@ -339,11 +318,11 @@ func (suite *authenticatorSuite) testValidStoresIdentity(t *testing.T) {
 // testInvalidIsUnauthenticated verifies rejected credentials yield
 // auth.ErrUnauthenticated, which renders as 401.
 func (suite *authenticatorSuite) testInvalidIsUnauthenticated(t *testing.T) {
-	if suite.newInvalid == nil {
-		t.Skip("no invalid request; see WithInvalid")
+	if suite.settings.Invalid == nil {
+		t.Skip("no invalid request; set Options.Invalid")
 	}
 
-	if _, err := suite.authenticate(suite.newInvalid(t)); !errors.Is(err, auth.ErrUnauthenticated) {
+	if _, err := suite.authenticate(suite.settings.Invalid(t)); !errors.Is(err, auth.ErrUnauthenticated) {
 		t.Fatalf("authenticate() error = %v, want ErrUnauthenticated", err)
 	}
 }
@@ -351,11 +330,11 @@ func (suite *authenticatorSuite) testInvalidIsUnauthenticated(t *testing.T) {
 // testInvalidStopsMiddleware verifies the middleware returns the error of
 // rejected credentials and does not call the next handler.
 func (suite *authenticatorSuite) testInvalidStopsMiddleware(t *testing.T) {
-	if suite.newInvalid == nil {
-		t.Skip("no invalid request; see WithInvalid")
+	if suite.settings.Invalid == nil {
+		t.Skip("no invalid request; set Options.Invalid")
 	}
 
-	called, _, err := suite.serve(suite.newInvalid(t))
+	called, _, err := suite.serve(suite.settings.Invalid(t))
 
 	if err == nil || called {
 		t.Fatalf("Middleware: error = %v, called = %v; want an error and false", err, called)

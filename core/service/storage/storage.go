@@ -155,7 +155,10 @@ type Object struct {
 //
 // Example:
 //
-//	page, err := files.List(ctx, storage.ListOptions{Prefix: "reports/", Limit: 20})
+//	page, err := files.List(ctx, {
+//		Prefix: "reports/",
+//		Limit:  20,
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -165,20 +168,27 @@ type ListOptions struct {
 	//
 	// Example:
 	//
-	//	options := storage.ListOptions{Prefix: "reports/"}
-	//	page, err := files.List(ctx, options)
-	//	_ = page // Check err before using the returned objects.
-	//	return err
+	//	page, err := files.List(ctx, {
+	//		Prefix: "reports/",
+	//	})
+	//	if err != nil {
+	//		return err
+	//	}
+	//	fmt.Println(len(page.Objects))
 	Prefix string
 
 	// Cursor continues a prior page from the same driver and prefix.
 	//
 	// Example:
 	//
-	//	options := storage.ListOptions{Prefix: "reports/", Cursor: page.NextCursor}
-	//	next, err := files.List(ctx, options)
-	//	_ = next
-	//	return err
+	//	next, err := files.List(ctx, {
+	//		Prefix: "reports/",
+	//		Cursor: page.NextCursor,
+	//	})
+	//	if err != nil {
+	//		return err
+	//	}
+	//	fmt.Println(len(next.Objects))
 	Cursor string
 
 	// Limit caps each page's returned objects, including pages fetched by
@@ -187,10 +197,13 @@ type ListOptions struct {
 	//
 	// Example:
 	//
-	//	options := storage.ListOptions{Limit: 20}
-	//	page, err := files.List(ctx, options)
-	//	_ = page
-	//	return err
+	//	page, err := files.List(ctx, {
+	//		Limit: 20,
+	//	})
+	//	if err != nil {
+	//		return err
+	//	}
+	//	fmt.Println(len(page.Objects))
 	Limit int
 }
 
@@ -223,7 +236,9 @@ type ListSpec struct {
 //
 // Example:
 //
-//	page, err := files.List(ctx, storage.ListOptions{Prefix: "reports/"})
+//	page, err := files.List(ctx, {
+//		Prefix: "reports/",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -235,7 +250,13 @@ type Page struct {
 	//
 	// Example:
 	//
-	//	page := storage.Page{Objects: []storage.ObjectInfo{{Key: "report.pdf"}}}
+	//	page := storage.Page{
+	//		Objects: {
+	//			{
+	//				Key: "report.pdf",
+	//			},
+	//		},
+	//	}
 	//	fmt.Println(page.Objects[0].Key) // report.pdf
 	Objects []ObjectInfo
 
@@ -244,9 +265,14 @@ type Page struct {
 	// Example:
 	//
 	//	if page.NextCursor != "" {
-	//		next, err := files.List(ctx, storage.ListOptions{Prefix: "reports/", Cursor: page.NextCursor})
-	//		_ = next
-	//		return err
+	//		next, err := files.List(ctx, {
+	//			Prefix: "reports/",
+	//			Cursor: page.NextCursor,
+	//		})
+	//		if err != nil {
+	//			return err
+	//		}
+	//		fmt.Println(len(next.Objects))
 	//	}
 	NextCursor string
 }
@@ -262,20 +288,24 @@ type Page struct {
 //
 // Example:
 //
-//	signed, err := files.SignURL(ctx, "avatars/42.png", 10*time.Minute, storage.SignOptions{
+//	signed, err := files.SignURL(ctx, "avatars/42.png", 10*time.Minute, {
 //		Method:        http.MethodPut,
 //		ContentType:   "image/png",
 //		ContentLength: 1024,
 //	})
-//	_ = signed // Return only to the authorized uploader.
-//	return err
+//	if err != nil {
+//		return err
+//	}
+//	_ = signed // Return it only to the authorized uploader.
 type SignOptions struct {
 	// Method is the HTTP method the URL grants. Empty, the default, selects
 	// http.MethodGet; http.MethodPut is the only other supported value.
 	//
 	// Example:
 	//
-	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, storage.SignOptions{Method: http.MethodPut})
+	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, {
+	//		Method: http.MethodPut,
+	//	})
 	//	return err
 	Method string
 
@@ -285,7 +315,7 @@ type SignOptions struct {
 	//
 	// Example:
 	//
-	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, storage.SignOptions{
+	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, {
 	//		Method:      http.MethodPut,
 	//		ContentType: "image/png",
 	//	})
@@ -302,7 +332,7 @@ type SignOptions struct {
 	//
 	// Example:
 	//
-	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, storage.SignOptions{
+	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, {
 	//		Method:        http.MethodPut,
 	//		ContentLength: 1024,
 	//	})
@@ -325,8 +355,10 @@ type SignOptions struct {
 //		ContentLength: 1024,
 //	}
 //	signed, err := driver.SignURL(ctx, "avatars/42.png", spec)
-//	_ = signed // Return only to the authorized uploader.
-//	return err
+//	if err != nil {
+//		return err
+//	}
+//	_ = signed // Return it only to the authorized uploader.
 type SignSpec struct {
 	// Method is the HTTP method the URL grants: http.MethodGet or
 	// http.MethodPut. The facade never passes it empty; a driver treats an
@@ -680,7 +712,10 @@ func (storage *Storage) Delete(ctx context.Context, key string) (err error) {
 //
 // Example:
 //
-//	page, err := files.List(ctx, storage.ListOptions{Prefix: "reports/", Limit: 20})
+//	page, err := files.List(ctx, {
+//		Prefix: "reports/",
+//		Limit:  20,
+//	})
 //	if err != nil {
 //		return err
 //	}

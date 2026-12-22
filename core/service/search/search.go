@@ -158,7 +158,16 @@ type Match struct {
 //
 // Example:
 //
-//	matches := search.Matches{Items: []search.Match{{Document: search.Document{ID: "p1"}}}, Total: 1}
+//	matches := search.Matches{
+//		Items: {
+//			{
+//				Document: {
+//					ID: "p1",
+//				},
+//			},
+//		},
+//		Total: 1,
+//	}
 //	fmt.Println(len(matches.Items), matches.Total)
 type Matches struct {
 	// Items is the requested window of results, in contract order. It is
@@ -166,7 +175,15 @@ type Matches struct {
 	//
 	// Example:
 	//
-	//	matches := search.Matches{Items: []search.Match{{Document: search.Document{ID: "p1"}}}}
+	//	matches := search.Matches{
+	//		Items: {
+	//			{
+	//				Document: {
+	//					ID: "p1",
+	//				},
+	//			},
+	//		},
+	//	}
 	//	for _, match := range matches.Items {
 	//		fmt.Println(match.ID)
 	//	}
@@ -281,7 +298,12 @@ type Driver interface {
 	//
 	// Example:
 	//
-	//	docs := []search.Document{{ID: "p1", Source: []byte(`{"title":"Red shoes"}`)}}
+	//	docs := []search.Document{
+	//		{
+	//			ID:     "p1",
+	//			Source: []byte(`{"title":"Red shoes"}`),
+	//		},
+	//	}
 	//	if err := driver.Put(ctx, Products.Schema(), docs); err != nil {
 	//		return err
 	//	}

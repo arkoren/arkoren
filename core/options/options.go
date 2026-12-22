@@ -72,8 +72,16 @@ import (
 //		Tags    []string
 //	}
 //
-//	base := Options{Table: "entries", Timeout: time.Minute}
-//	merged := options.Merge([]Options{base, {Timeout: time.Second}})
+//	base := Options{
+//		Table:   "entries",
+//		Timeout: time.Minute,
+//	}
+//	merged := options.Merge([]Options{
+//		base,
+//		{
+//			Timeout: time.Second,
+//		},
+//	})
 //	fmt.Println(merged.Table, merged.Timeout) // entries 1s
 func Merge[T any](layers []T) T {
 	var merged T

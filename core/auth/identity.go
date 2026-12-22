@@ -126,7 +126,10 @@ const (
 //
 //	identity := auth.NewIdentity("42", {
 //		Factors: {
-//			{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
+//			{
+//				Method: auth.MethodPassword,
+//				Kind:   auth.KindKnowledge,
+//			},
 //		},
 //		Scopes: {
 //			"posts:write",
@@ -211,7 +214,10 @@ type IdentityOptions struct {
 //
 //	identity := auth.NewIdentity("42", {
 //		Factors: {
-//			{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
+//			{
+//				Method: auth.MethodPassword,
+//				Kind:   auth.KindKnowledge,
+//			},
 //		},
 //	})
 //	ctx := auth.NewContext(ctx, identity)
@@ -245,7 +251,10 @@ func (identity Identity) Subject() string {
 //
 //	identity := auth.NewIdentity("42", {
 //		Factors: {
-//			{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
+//			{
+//				Method: auth.MethodPassword,
+//				Kind:   auth.KindKnowledge,
+//			},
 //		},
 //	})
 //	fmt.Println(len(identity.Factors()))
@@ -263,7 +272,10 @@ func (identity Identity) Factors() []Factor {
 //
 //	identity := auth.NewIdentity("42", {
 //		Factors: {
-//			{Method: "federated", Kind: auth.KindFederated},
+//			{
+//				Method: "federated",
+//				Kind:   auth.KindFederated,
+//			},
 //		},
 //	})
 //	fmt.Println(identity.Level() == auth.LevelSingle)

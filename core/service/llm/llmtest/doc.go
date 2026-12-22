@@ -40,6 +40,9 @@
 //	func TestDriver(t *testing.T) {
 //		llmtest.Run(t, func(t *testing.T) llm.Driver {
 //			return newDriver(t)
-//		}, llmtest.WithModel("gpt-5.2"), llmtest.WithoutDocuments())
+//		}, {
+//			Model:            "gpt-5.2",
+//			DisableDocuments: true,
+//		})
 //	}
 package llmtest

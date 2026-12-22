@@ -206,9 +206,7 @@
 //			return err
 //		}
 //
-//		user, err := db.Find[User](r.Context(), query.Table("users", func(statement *query.Builder) {
-//			statement.Where("email", in.Email)
-//		}))
+//		user, err := db.Find[User](r.Context(), query.Table("users").Where("email", in.Email))
 //		if err != nil && !errors.Is(err, database.ErrNoRows) {
 //			return err
 //		}

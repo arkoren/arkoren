@@ -155,12 +155,19 @@ type Runtime interface {
 // This raw record is for driver adapters. Application workflows create typed
 // alternatives with On and After rather than decoding signal bytes themselves.
 //
-//	cases := []workflow.RawCase{{Signal: "approved"}, {After: time.Minute}}
+//	cases := []workflow.RawCase{
+//		{
+//			Signal: "approved",
+//		},
+//		{
+//			After: time.Minute,
+//		},
+//	}
 //	index, value, err := runtime.Select(cases)
 //	if err != nil {
 //		return err
 //	}
-//	_, _ = index, value
+//	fmt.Println(index, value)
 type RawCase struct {
 	// Signal is the signal to wait for. Empty for a timer case.
 	Signal string

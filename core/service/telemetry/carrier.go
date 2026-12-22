@@ -67,7 +67,11 @@ func (carrier HeaderCarrier) Set(key, value string) {
 // Keys returns the header names present.
 // The returned slice is independent and its order is unspecified.
 //
-//	carrier := telemetry.HeaderCarrier(http.Header{"Baggage": {"region=eu"}})
+//	carrier := telemetry.HeaderCarrier(http.Header{
+//		"Baggage": {
+//			"region=eu",
+//		},
+//	})
 //	keys := carrier.Keys()
 //	slices.Sort(keys)
 //	fmt.Println(keys)

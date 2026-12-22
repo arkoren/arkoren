@@ -534,8 +534,8 @@ func TestObserveInFlightSpanFinishesAfterUnsubscribe(t *testing.T) {
 func TestObserveWorksWithTelemetryBuiltLikeTheApplicationDefault(t *testing.T) {
 	t.Parallel()
 
-	// The application builds telemetry.New(nil) when Builder.Telemetry is not
-	// used; once started it has no driver, so an observer fills in.
+	// The application builds telemetry.New(nil) when Options.Telemetry is not
+	// set; once started it has no driver, so an observer fills in.
 	tel := telemetry.New(nil)
 
 	if err := tel.Start(context.Background(), telemetry.Setup{}); err != nil {

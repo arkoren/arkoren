@@ -38,7 +38,11 @@ type jsonObjectKey struct {
 //
 // Example:
 //
-//	encoded, err := json.Marshal(map[jsonObjectKey]int{{name: "score"}: 3})
+//	encoded, err := json.Marshal(map[jsonObjectKey]int{
+//		{
+//			name: "score",
+//		}: 3,
+//	})
 //	if err != nil {
 //		panic(err)
 //	}

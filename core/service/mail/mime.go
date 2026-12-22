@@ -37,9 +37,17 @@ import (
 // Example:
 //
 //	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "reader@example.com"}},
-//	}, mail.Body{Text: "Notes attached."}, {
-//		From: mail.Address{Email: "sender@example.com"},
+//		To: {
+//			{
+//				Email: "reader@example.com",
+//			},
+//		},
+//	}, mail.Body{
+//		Text: "Notes attached.",
+//	}, {
+//		From: {
+//			Email: "sender@example.com",
+//		},
 //		Attachments: {
 //			{
 //				Filename:    "notes.txt",

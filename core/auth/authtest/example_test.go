@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/auth/authtest"
@@ -40,13 +41,6 @@ func ExampleRunUserDriver() {
 	// Output: run the suite from a Test function
 }
 
-func ExampleWithTimeout() {
-	option := authtest.WithTimeout(0) // Zero keeps the 30 second default.
-
-	fmt.Println(option != nil)
-	// Output: true
-}
-
 func ExampleUser() {
 	user := authtest.User{Subject: "1", Version: "v7", Claims: map[string]any{"role": "admin"}}
 
@@ -54,11 +48,13 @@ func ExampleUser() {
 	// Output: 1 v7 false
 }
 
-func ExampleOption() {
-	option := authtest.Option(authtest.WithTimeout(1))
+func ExampleOptions() {
+	options := authtest.Options{
+		Timeout: time.Minute,
+	}
 
-	fmt.Println(option != nil)
-	// Output: true
+	fmt.Println(options.Timeout)
+	// Output: 1m0s
 }
 
 func ExampleRun() {
@@ -83,30 +79,11 @@ func ExampleRun() {
 
 	// In a real package this is a Test function receiving its own *testing.T.
 	_ = func(t *testing.T) {
-		authtest.Run(t, authenticate, request(""), request("Bearer good"),
-			authtest.WithInvalid(request("Bearer forged")))
+		authtest.Run(t, authenticate, request(""), request("Bearer good"), {
+			Invalid: request("Bearer forged"),
+		})
 	}
 
 	fmt.Println("run the suite from a Test function")
 	// Output: run the suite from a Test function
-}
-
-func ExampleWithInvalid() {
-	option := authtest.WithInvalid(func(*testing.T) *http.Request {
-		return httptest.NewRequest(http.MethodGet, "/", nil)
-	})
-
-	fmt.Println(option != nil)
-	// Output: true
-}
-
-func ExampleWithIdentity() {
-	option := authtest.WithIdentity(func(t *testing.T, identity auth.Identity) {
-		if identity.Subject() != "42" {
-			t.Fatalf("subject = %q", identity.Subject())
-		}
-	})
-
-	fmt.Println(option != nil)
-	// Output: true
 }

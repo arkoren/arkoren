@@ -78,8 +78,8 @@ Hosts are explicit bare DNS names or IP addresses. No SAN is inferred from a
 common name or added for localhost. DNS names use ASCII hostname labels, with
 an optional leading `*.` wildcard; use punycode for international names. URLs,
 ports, bracketed IPv6, whitespace, and empty host lists are rejected. Generation
-does not prove DNS ownership. Callbacks run once in order, even for invalid
-inputs; supplied nil callbacks panic. Retained drafts cannot change the result.
+does not prove DNS ownership. When several option literals are given, each
+non-zero field of a later literal replaces the earlier value.
 
 ## Import existing certificates
 

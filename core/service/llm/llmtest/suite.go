@@ -2,6 +2,7 @@ package llmtest
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -14,66 +15,51 @@ import (
 	"strings"
 	"testing"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/llm"
 )
 
-// Option changes one conformance suite setting.
-type Option func(*suite)
+// Options configures [Run]. Every field is optional and its zero value is the
+// default, so the suite runs every check against the default models. The
+// Disable fields turn off checks a vendor or model cannot pass; they describe
+// what the driver supports, never divergent behavior. When [Run] receives
+// several literals, each non-zero field of a later one replaces the earlier
+// value (see [options.Merge]).
+//
+// Example:
+//
+//	llmtest.Run(t, newDriver, {
+//		Model:            "gpt-5.2",
+//		DisableDocuments: true,
+//	})
+type Options struct {
+	// Model is the model ID the suite sends requests to. Empty, the default,
+	// selects "test-model".
+	Model string
 
-// WithModel sets the model ID the suite sends requests to. The default is
-// "test-model".
-func WithModel(id string) Option {
-	return func(s *suite) {
-		s.model = id
-	}
-}
+	// EmbeddingModel is the model ID the suite embeds with. Empty, the default,
+	// selects "test-embedding-model".
+	EmbeddingModel string
 
-// WithEmbeddingModel sets the model ID the suite embeds with. The default is
-// "test-embedding-model".
-func WithEmbeddingModel(id string) Option {
-	return func(s *suite) {
-		s.embeddingModel = id
-	}
-}
+	// DisableEmbeddings skips the embedding checks, for a vendor or model that
+	// returns [llm.ErrUnsupported] from Embed.
+	DisableEmbeddings bool
 
-// WithoutEmbeddings skips the embedding checks, for a vendor or model that
-// returns [llm.ErrUnsupported] from Embed.
-func WithoutEmbeddings() Option {
-	return func(s *suite) {
-		s.embeddings = false
-	}
-}
+	// DisableImages skips the [llm.Image] input check, for a model that cannot
+	// look at pictures.
+	DisableImages bool
 
-// WithoutImages skips the [llm.Image] input check, for a model that cannot
-// look at pictures.
-func WithoutImages() Option {
-	return func(s *suite) {
-		s.images = false
-	}
-}
+	// DisableDocuments skips the [llm.Document] input check, for a vendor or
+	// model that cannot read files.
+	DisableDocuments bool
 
-// WithoutDocuments skips the [llm.Document] input check, for a vendor or
-// model that cannot read files.
-func WithoutDocuments() Option {
-	return func(s *suite) {
-		s.documents = false
-	}
-}
+	// DisableReasoning skips the reasoning round-trip check, for a model that
+	// does not reason.
+	DisableReasoning bool
 
-// WithoutReasoning skips the reasoning round-trip check, for a model that
-// does not reason.
-func WithoutReasoning() Option {
-	return func(s *suite) {
-		s.reasoning = false
-	}
-}
-
-// WithoutStructuredOutput skips the [llm.Request.Output] check, for a vendor
-// or model that cannot enforce a JSON schema.
-func WithoutStructuredOutput() Option {
-	return func(s *suite) {
-		s.structured = false
-	}
+	// DisableStructuredOutput skips the [llm.Request.Output] check, for a vendor
+	// or model that cannot enforce a JSON schema.
+	DisableStructuredOutput bool
 }
 
 // suite holds the settings and driver factory of one [Run].
@@ -125,8 +111,8 @@ var personSchema = []byte(`{"type":"object","properties":{"name":{"type":"string
 // honor context cancellation.
 //
 // newDriver is called once per subtest. The suite sends real requests, so a
-// vendor driver needs a model that can pass the checks; the Without options
-// turn off the checks a vendor cannot pass. The assertions ask for fixed
+// vendor driver needs a model that can pass the checks; the Disable fields of
+// [Options] turn off the checks a vendor cannot pass. The assertions ask for fixed
 // words and compare case-insensitively, because real models are not
 // deterministic. The embedding check also asks for 64 dimensions, which the
 // embedding model must support.
@@ -136,22 +122,22 @@ var personSchema = []byte(`{"type":"object","properties":{"name":{"type":"string
 //	func TestDriver(t *testing.T) {
 //		llmtest.Run(t, func(t *testing.T) llm.Driver {
 //			return openaillm.New(os.Getenv("OPENAI_API_KEY"))
-//		}, llmtest.WithModel("gpt-5.2"), llmtest.WithEmbeddingModel("text-embedding-3-small"))
+//		}, {
+//			Model:          "gpt-5.2",
+//			EmbeddingModel: "text-embedding-3-small",
+//		})
 //	}
-func Run(t *testing.T, newDriver func(t *testing.T) llm.Driver, opts ...Option) {
+func Run(t *testing.T, newDriver func(t *testing.T) llm.Driver, layers ...Options) {
+	settings := options.Merge(layers)
 	s := &suite{
 		newDriver:      newDriver,
-		model:          "test-model",
-		embeddingModel: "test-embedding-model",
-		embeddings:     true,
-		images:         true,
-		documents:      true,
-		reasoning:      true,
-		structured:     true,
-	}
-
-	for _, opt := range opts {
-		opt(s)
+		model:          cmp.Or(settings.Model, "test-model"),
+		embeddingModel: cmp.Or(settings.EmbeddingModel, "test-embedding-model"),
+		embeddings:     !settings.DisableEmbeddings,
+		images:         !settings.DisableImages,
+		documents:      !settings.DisableDocuments,
+		reasoning:      !settings.DisableReasoning,
+		structured:     !settings.DisableStructuredOutput,
 	}
 
 	t.Run("GeneratesText", s.testGeneratesText)

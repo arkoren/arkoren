@@ -22,7 +22,7 @@ Matching ignores case and parameters like `charset`. A request with a body must 
 Content-Type is rejected. A request without a body passes, except an unsafe-method request (POST, PUT,
 PATCH, DELETE, QUERY) that sets a disallowed Content-Type.
 
-Use `Middleware()` without a callback for the JSON-only policy.
+Use `Middleware()` without options for the JSON-only policy.
 
 `Options.ErrorResponse` replaces the rejection problem. Only its complete zero
 value restores the default. A nonzero problem decoded without a status retains

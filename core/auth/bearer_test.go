@@ -40,11 +40,12 @@ func verifyToken(_ context.Context, token string) (auth.Identity, error) {
 func TestBearerConformance(t *testing.T) {
 	t.Parallel()
 
-	authtest.Run(t, auth.Bearer(verifyToken), newRequest, authorizationRequest("Bearer good"),
-		authtest.WithInvalid(authorizationRequest("Bearer forged")),
-		authtest.WithIdentity(func(t *testing.T, got auth.Identity) {
+	authtest.Run(t, auth.Bearer(verifyToken), newRequest, authorizationRequest("Bearer good"), {
+		Invalid: authorizationRequest("Bearer forged"),
+		Identity: func(t *testing.T, got auth.Identity) {
 			if got.Subject() != "u" {
 				t.Fatalf("subject = %q, want u", got.Subject())
 			}
-		}))
+		},
+	})
 }

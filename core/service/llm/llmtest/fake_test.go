@@ -148,14 +148,20 @@ func TestFakeConformance(t *testing.T) {
 	})
 }
 
-// TestFakeConformanceWithoutOptionalChecks verifies the Without options skip
+// TestFakeConformanceWithoutOptionalChecks verifies the Disable options skip
 // their checks: a driver that supports none of them still passes.
 func TestFakeConformanceWithoutOptionalChecks(t *testing.T) {
 	llmtest.Run(t, func(*testing.T) llm.Driver {
 		return noOptional{scripted{llmtest.New()}}
-	},
-		llmtest.WithModel("m"), llmtest.WithEmbeddingModel("e"), llmtest.WithoutEmbeddings(),
-		llmtest.WithoutImages(), llmtest.WithoutDocuments(), llmtest.WithoutReasoning(), llmtest.WithoutStructuredOutput())
+	}, {
+		Model:                   "m",
+		EmbeddingModel:          "e",
+		DisableEmbeddings:       true,
+		DisableImages:           true,
+		DisableDocuments:        true,
+		DisableReasoning:        true,
+		DisableStructuredOutput: true,
+	})
 }
 
 // noOptional fails the requests the Without options promise are never made.

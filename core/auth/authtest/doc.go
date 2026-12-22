@@ -4,8 +4,8 @@
 // [Run] checks [auth.Authenticator] implementations against the rules every
 // authenticator shares. Call it from the authenticator's tests with factories
 // for a request without credentials, one with valid credentials and, through
-// [WithInvalid], one with rejected credentials. [Option] is one type that
-// serves both suites.
+// [Options.Invalid], one with rejected credentials. [Options] configures both
+// suites.
 //
 // [RunUserDriver] seeds a driver with known [User] fixtures and runs one
 // subtest per documented behavior: a found user with its version and claims, a

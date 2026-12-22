@@ -8,7 +8,7 @@ import (
 
 // NewTransport clones the current http.DefaultTransport and wraps it with
 // Transport's retry and telemetry policy. The default must be a nonnil
-// *http.Transport; any other value returns an error before callbacks run.
+// *http.Transport; any other value returns an error before the literals are merged.
 // Native proxy, connection pooling, and HTTP/2 settings are preserved.
 //
 // layers are the optional [Options] literals of [Transport].

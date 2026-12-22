@@ -14,28 +14,56 @@ import (
 //
 // Example:
 //
-//	recipients := mail.Recipients{To: []mail.Address{{Email: "person@example.com"}}}
-//	message := mail.NewMessage(recipients, mail.Body{Text: "Hello."})
-//	_ = message.Err()
+//	recipients := mail.Recipients{
+//		To: {
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}
+//	message := mail.NewMessage(recipients, mail.Body{
+//		Text: "Hello.",
+//	})
+//	if err := message.Err(); err != nil {
+//		return err
+//	}
 type Recipients struct {
 	// To contains primary recipients. NewMessage snapshots the slice.
 	//
 	// Example:
 	//
-	//	recipients := mail.Recipients{To: []mail.Address{{Email: "person@example.com"}}}
+	//	recipients := mail.Recipients{
+	//		To: {
+	//			{
+	//				Email: "person@example.com",
+	//			},
+	//		},
+	//	}
 	To []Address
 	// CC contains visible carbon-copy recipients, independently of To.
 	//
 	// Example:
 	//
-	//	recipients := mail.Recipients{CC: []mail.Address{{Email: "copy@example.com"}}}
+	//	recipients := mail.Recipients{
+	//		CC: {
+	//			{
+	//				Email: "copy@example.com",
+	//			},
+	//		},
+	//	}
 	CC []Address
 	// BCC contains hidden recipients, never exposed in visible MIME headers.
 	// A message may have only BCC recipients.
 	//
 	// Example:
 	//
-	//	recipients := mail.Recipients{BCC: []mail.Address{{Email: "hidden@example.com"}}}
+	//	recipients := mail.Recipients{
+	//		BCC: {
+	//			{
+	//				Email: "hidden@example.com",
+	//			},
+	//		},
+	//	}
 	BCC []Address
 }
 
@@ -68,8 +96,14 @@ type Body struct {
 // Example:
 //
 //	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."})
+//		To: {
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}, mail.Body{
+//		Text: "Hello.",
+//	})
 //	if err := message.Err(); err != nil {
 //		return err
 //	}
@@ -142,8 +176,14 @@ type MessageOptions struct {
 // Example:
 //
 //	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, {
+//		To: {
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}, mail.Body{
+//		Text: "Hello.",
+//	}, {
 //		Subject: "Welcome",
 //	})
 //	if err := message.Err(); err != nil {

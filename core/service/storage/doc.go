@@ -32,7 +32,10 @@
 // Cancellation is checked before page requests and between buffered objects.
 // Page preparation can still scan/sort matching keys or perform S3 read-ahead.
 //
-//	objects, err := files.Walk(ctx, storage.ListOptions{Prefix: "reports/", Limit: 100}).Take(10).Items()
+//	objects, err := files.Walk(ctx, {
+//		Prefix: "reports/",
+//		Limit:  100,
+//	}).Take(10).Items()
 //	if err != nil {
 //		return err // objects is an incomplete prefix, not a complete listing.
 //	}

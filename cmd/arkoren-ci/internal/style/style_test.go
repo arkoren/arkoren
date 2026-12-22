@@ -166,3 +166,138 @@ func TestEnforcedMissingFileEnforcesNothing(t *testing.T) {
 		t.Fatalf("enforced = %v, err = %v", enforced, err)
 	}
 }
+
+func TestExampleLineLiteralIsReported(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n// Example: f(1, {A: 1})\nfunc F() {}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 5 || !strings.Contains(violations[0].Message, "one line") {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestExampleLineWithTypedListAndEmptyLiteralIsClean(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n// Example: f([]string{\"a\", \"b\"}, map[string]int{\"a\": 1}, {})\nfunc F() {}\n"
+
+	if violations := check(t, map[string]string{"a.go": source}); len(violations) != 0 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestIndentedBlockLiteralIsReportedAtItsLine(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n//\tx := 1\n//\tf(x, {\n//\t\tA: 1, B: 2,\n//\t})\nfunc F() {}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 6 || !strings.Contains(violations[0].Message, "two elements") {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestIndentedBlockWithOptionsTypeIsReported(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n//\tvar v = server.Options{Addr: \":80\"}\nfunc F() {}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 5 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestIndentedBlockDeclarationsAreRead(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n//\tvar v = f({A: 1})\nfunc F() {}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 5 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestBlankCommentLineKeepsOneBlock(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n//\tx := 1\n//\n//\tf({A: 1})\nfunc F() {}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 7 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestCleanMultiLineBlockIsClean(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n//\tf(1, {\n//\t\tA: 1,\n//\t\tB: {\n//\t\t\tC,\n//\t\t},\n//\t})\nfunc F() {}\n"
+
+	if violations := check(t, map[string]string{"a.go": source}); len(violations) != 0 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestUnparsableAndNonGoSnippetsAreSkipped(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n//\tf(x, {A: 1}, ...)\n//\n//\t{\"a\": 1}\n//\n//\t$ arkoren new {a}\n//\n// Example: f(x, ...\nfunc F() {}\n"
+
+	if violations := check(t, map[string]string{"a.go": source}); len(violations) != 0 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestProseAndSpaceIndentedTextAreNotCode(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f. Use it like f({A: 1}) in prose.\n//\n//  - item f({A: 1})\n//    more {A: 1}\n/*\n\tf({A: 1})\n*/\nfunc F() {}\n"
+
+	if violations := check(t, map[string]string{"a.go": source}); len(violations) != 0 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestCommentInsideFunctionBodyIsChecked(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\nfunc F() {\n\t//\tf({A: 1})\n}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 4 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestTruncatedExampleWithUntypedLiteralIsReported(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n// Example: f(ctx, {Delay: time.Hour, Key: \"k...\n// Example: g(server.Options{Addr: \":80\"}, ...\nfunc F() {}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 2 || violations[0].Line != 5 || violations[1].Line != 6 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestTruncatedExampleWithTypedStructEmptyAndElidedContentsIsClean(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n// Example: if ok { f(session.Event{A: 1}, {}, {...}, []string{\"a\"}, ...\n// Example: for _, x := range xs { fmt.Println(x) } }}...\nfunc F() {}\n"
+
+	if violations := check(t, map[string]string{"a.go": source}); len(violations) != 0 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestExampleHeaderWithIndentedContinuationIsOneSnippet(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// Example: _ = f({\n//\tDetail: 1,\n// })\nfunc F() {}\n\n// Example: _ = f({\n//\tDetail: 1, B: 2,\n// })\nfunc G() {}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 8 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestUnparsableBlockIsCheckedByBlankSeparatedChunks(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n//\tfunc g() {\n//\t\treturn\n//\t}\n//\n//\tf({A: 1})\nfunc F() {}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 9 {
+		t.Fatalf("violations = %v", violations)
+	}
+}

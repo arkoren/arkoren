@@ -40,9 +40,16 @@ type Violation struct {
 	//
 	// Example:
 	//
-	//	failures := validate.Errors{"": {{
-	//		Code: "string.min", Params: map[string]any{"min": 3},
-	//	}}}
+	//	failures := validate.Errors{
+	//		"": {
+	//			{
+	//				Code: "string.min",
+	//				Params: map[string]any{
+	//					"min": 3,
+	//				},
+	//			},
+	//		},
+	//	}
 	//	localized := failures.Localize(context.Background())
 	//	localized[""][0].Params["min"] = 5
 	//	fmt.Println(failures[""][0].Params["min"]) // 3

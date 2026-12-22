@@ -31,7 +31,10 @@ import (
 // Example:
 //
 //	files := storage.New(memorystorage.New())
-//	objects, err := files.Walk(ctx, storage.ListOptions{Prefix: "reports/", Limit: 20}).Take(5).Items()
+//	objects, err := files.Walk(ctx, {
+//		Prefix: "reports/",
+//		Limit:  20,
+//	}).Take(5).Items()
 //	if err != nil {
 //		return err // objects contains only the successfully traversed prefix.
 //	}

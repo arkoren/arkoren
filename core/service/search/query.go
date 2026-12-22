@@ -169,10 +169,15 @@ type ConditionSpec struct {
 	//
 	// Example:
 	//
-	//	filter := search.ConditionSpec{Group: []search.ConditionSpec{
-	//		{Field: "category", Operator: search.OpEqual, Value: "shoes"},
-	//	}}
-	//	_ = filter.Group
+	//	filter := search.ConditionSpec{
+	//		Group: {
+	//			{
+	//				Field:    "category",
+	//				Operator: search.OpEqual,
+	//				Value:    "shoes",
+	//			},
+	//		},
+	//	}
 	Group []ConditionSpec
 }
 
@@ -181,8 +186,14 @@ type ConditionSpec struct {
 //
 // Example:
 //
-//	spec := search.Spec{Orders: []search.Order{{Field: "price", Desc: true}}}
-//	_ = spec.Orders
+//	spec := search.Spec{
+//		Orders: {
+//			{
+//				Field: "price",
+//				Desc:  true,
+//			},
+//		},
+//	}
 type Order struct {
 	// Field is the sortable field.
 	// It must appear in the corresponding Schema.Sortable list.
@@ -218,16 +229,29 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	spec := search.Spec{Where: []search.ConditionSpec{
-	//		{Field: "category", Operator: search.OpEqual, Value: "shoes"},
-	//	}}
-	//	_ = spec.Where
+	//	spec := search.Spec{
+	//		Where: {
+	//			{
+	//				Field:    "category",
+	//				Operator: search.OpEqual,
+	//				Value:    "shoes",
+	//			},
+	//		},
+	//	}
 	Where []ConditionSpec
 
 	// Orders lists the sort keys in priority order. See [Driver.Search] for
 	// how results with equal keys are ordered.
 	//
-	// Example: spec := search.Spec{Orders: []search.Order{{Field: "price"}}}
+	// Example:
+	//
+	//	spec := search.Spec{
+	//		Orders: {
+	//			{
+	//				Field: "price",
+	//			},
+	//		},
+	//	}
 	Orders []Order
 }
 

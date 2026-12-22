@@ -150,9 +150,9 @@
 // # Instrumented components
 //
 // The core database, cache, feature, storage, mail, queue, and broadcast facades
-// take a Telemetry setting on their role-specific construction builder, as does
-// the HTTP client, schedule, search and LLM components. LLM exposes separate
-// ModelBuilder and EmbedderBuilder roles. Nil telemetry follows [Default] per operation. They
+// take a Telemetry field in their options literal, as does the HTTP client,
+// schedule, search and LLM components. LLM has separate model and embedder
+// options. Nil telemetry follows [Default] per operation. They
 // keep their instruments in [Instruments] and check [Telemetry.Enabled] first,
 // so a disabled telemetry costs no allocations. Each records under its own
 // package path as scope, such as "arkoren.dev/core/service/database"; the HTTP

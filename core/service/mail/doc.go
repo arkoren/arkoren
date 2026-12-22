@@ -12,8 +12,14 @@
 // Message is invalid.
 //
 //	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, {
+//		To: {
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}, mail.Body{
+//		Text: "Hello.",
+//	}, {
 //		Subject: "Welcome",
 //	})
 //	if err := message.Err(); err != nil {

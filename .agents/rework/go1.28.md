@@ -304,6 +304,8 @@ Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is fie
 | workflow | `StartOptions`, `StepOptions`, `WorkflowOptions`; field `Options` on `WorkflowHandler`, `StepHandler`, `StartCall` | `StartSpec`, `StepSpec`, `WorkflowSpec`; field `Spec`. In a raw `StepSpec` zero still means no delay, cap or limit |
 | telemetry | `telemetrytest.WithReader(fn)`; `Kind`, `Attrs`, `Keys`, `Unit`, `Description`, `Buckets` helpers | `telemetrytest.Options` field `Reader`; `StartOptions` and `InstrumentOptions` literals. Driver records are unchanged |
 | migrate, query | callbacks in tests | step lists and fluent queries |
+| llm | `llmtest.Run(t, newDriver, ...Option)` with `WithModel`, `WithEmbeddingModel`, `WithoutEmbeddings`, `WithoutImages`, `WithoutDocuments`, `WithoutReasoning`, `WithoutStructuredOutput` | `llmtest.Options` fields `Model`, `EmbeddingModel`, `DisableEmbeddings`, `DisableImages`, `DisableDocuments`, `DisableReasoning`, `DisableStructuredOutput` |
+| auth | `authtest.Run` and `RunUserDriver` with `WithTimeout`, `WithInvalid`, `WithIdentity` | `authtest.Options` fields `Timeout`, `Invalid`, `Identity`; a nil `Invalid` skips the invalid-credential checks as before |
 
 Add a decision here when a task needs one that this document does not cover. Raise it
 with the coordinator first if it changes a public API.

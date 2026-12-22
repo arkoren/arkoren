@@ -27,8 +27,8 @@ import (
 var ErrEncrypterClosed = errors.New("encrypter is closed")
 
 // ErrInvalidDriver identifies a nil current or previous encryption driver.
-// New rejects a nil current driver before construction callbacks and a nil
-// previous driver after all callbacks; no driver operation is invoked.
+// New rejects a nil current driver and a nil entry in [Options.Previous]; no
+// driver operation is invoked.
 //
 // Example:
 //
