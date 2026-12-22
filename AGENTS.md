@@ -37,7 +37,7 @@ activation is separate from the publisher and requires explicit authorization.
 
 Work on `feat/go1.28` follows `.agents/rework/go1.28.md`: read it completely before
 starting a task. It wins over the skills until they say the same, and it is deleted
-before the branch merges into `main`. Code not yet reworked still uses the old API.
+before the branch merges into `main`. Every module follows the new API.
 
 `make style MODULE=...` checks the multi-line literal rule. It fails only for modules
 listed in `.github/style-modules.txt`; each task adds its module there. `make act

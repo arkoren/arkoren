@@ -11,7 +11,7 @@ import (
 )
 
 // LogHandler is the application's log handler factory, the value each
-// process's App provider passes to Builder.LogHandler. Terminal output uses
+// process's App provider passes to Options.LogHandler. Terminal output uses
 // Tint; redirected output uses JSON. A nonempty NO_COLOR disables ANSI colors
 // without changing the terminal format. The supplied level keeps runtime
 // log-level changes connected to either handler. The environment and terminal

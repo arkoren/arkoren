@@ -11,6 +11,10 @@ const (
 	// Example: meter.Counter(semconv.HashOperations).
 	HashOperations = "arkoren.hash.operations"
 	// HashOperationDuration measures complete facade calls in seconds.
-	// Example: meter.Histogram(semconv.HashOperationDuration, telemetry.Unit("s")).
+	// Example:
+	//
+	//	meter.Histogram(semconv.HashOperationDuration, {
+	//		Unit: "s",
+	//	})
 	HashOperationDuration = "arkoren.hash.operation.duration"
 )

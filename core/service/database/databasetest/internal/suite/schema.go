@@ -12,7 +12,7 @@ import (
 )
 
 // schemaTests create one table per portable column type from
-// [schema.Create], write a Go value with the query builder, and read the
+// [schema.Create], write a Go value with a query, and read the
 // same value back through [database.Database]. They pin the claim that every
 // driver round-trips each portable type, so a migration written once behaves
 // the same on Postgres, MySQL, and SQLite.
@@ -109,7 +109,7 @@ type jsonPayload struct {
 }
 
 // roundTrip creates a table whose column v is defined by column, inserts each
-// of values through the query builder (positional args, never SQL text),
+// of values through a query (positional args, never SQL text),
 // reads each back with [database.Find], and reports any value for which
 // equal is false. The table is dropped when the subtest ends.
 //

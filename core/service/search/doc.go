@@ -5,7 +5,7 @@
 // type, registers the indexes with an [Engine], puts documents into them, and
 // searches them with a [Query]. An index is declared by an [IndexOptions]
 // literal and the engine by an [Options] literal; published indexes expose no
-// configuration setters. A query is an immutable value: every chained method
+// way to change their configuration. A query is an immutable value: every chained method
 // returns a new query, so a stored query is a safe base for variants. For
 // example:
 //

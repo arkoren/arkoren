@@ -11,6 +11,10 @@ const (
 	// Example: meter.Counter(semconv.CryptoOperations).
 	CryptoOperations = "arkoren.crypto.operations"
 	// CryptoOperationDuration measures complete facade calls in seconds.
-	// Example: meter.Histogram(semconv.CryptoOperationDuration, telemetry.Unit("s")).
+	// Example:
+	//
+	//	meter.Histogram(semconv.CryptoOperationDuration, {
+	//		Unit: "s",
+	//	})
 	CryptoOperationDuration = "arkoren.crypto.operation.duration"
 )

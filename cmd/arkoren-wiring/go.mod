@@ -5,12 +5,12 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/ark/iam v0.8.0
-	arkoren.dev/ark/oauth v0.9.0
-	arkoren.dev/core v0.23.0
-	arkoren.dev/driver/aes v0.2.0
-	arkoren.dev/driver/bcrypt v0.1.0
-	arkoren.dev/driver/sqlite v0.1.0
+	arkoren.dev/ark/iam v0.8.2-0.20261222173033-bcac630999b3
+	arkoren.dev/ark/oauth v0.9.2-0.20261222173033-bcac630999b3
+	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
+	arkoren.dev/driver/aes v0.2.2-0.20261222173033-bcac630999b3
+	arkoren.dev/driver/bcrypt v0.1.1-0.20261222173033-bcac630999b3
+	arkoren.dev/driver/sqlite v0.1.1-0.20261222173033-bcac630999b3
 	arkoren.dev/foundation/key v0.2.0
 	arkoren.dev/foundation/totp v0.2.0
 	github.com/coreos/go-oidc/v3 v3.21.0
@@ -19,9 +19,9 @@ require (
 
 require (
 	arkoren.dev/foundation/collection v0.1.0 // indirect
-	arkoren.dev/foundation/problem v0.1.0 // indirect
-	arkoren.dev/foundation/query v0.2.0 // indirect
-	arkoren.dev/foundation/validate v0.1.0 // indirect
+	arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8 // indirect
+	arkoren.dev/foundation/query v0.2.1-0.20261222074758-4f23fd7e89e8 // indirect
+	arkoren.dev/foundation/validate v0.1.1-0.20261222012102-c9ad7dc9e139 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

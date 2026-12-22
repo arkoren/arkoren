@@ -102,7 +102,9 @@ const (
 	// HTTPServerRequestDuration is the server request duration histogram, in
 	// seconds.
 	//
-	//	histogram := meter.Histogram(semconv.HTTPServerRequestDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.HTTPServerRequestDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.2)
 	HTTPServerRequestDuration = "http.server.request.duration"
 
@@ -114,7 +116,9 @@ const (
 	// HTTPClientRequestDuration is the client request duration histogram, in
 	// seconds.
 	//
-	//	histogram := meter.Histogram(semconv.HTTPClientRequestDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.HTTPClientRequestDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.2)
 	HTTPClientRequestDuration = "http.client.request.duration"
 )
@@ -153,7 +157,9 @@ const (
 	// DBClientOperationDuration is the client operation duration histogram,
 	// in seconds.
 	//
-	//	histogram := meter.Histogram(semconv.DBClientOperationDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.DBClientOperationDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.02)
 	DBClientOperationDuration = "db.client.operation.duration"
 )
@@ -193,14 +199,18 @@ const (
 	// MessagingClientOperationDuration is the client operation duration
 	// histogram, in seconds.
 	//
-	//	histogram := meter.Histogram(semconv.MessagingClientOperationDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.MessagingClientOperationDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.02)
 	MessagingClientOperationDuration = "messaging.client.operation.duration"
 
 	// MessagingProcessDuration is the consumer processing duration
 	// histogram, in seconds.
 	//
-	//	histogram := meter.Histogram(semconv.MessagingProcessDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.MessagingProcessDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.02)
 	MessagingProcessDuration = "messaging.process.duration"
 
@@ -271,7 +281,9 @@ const (
 	// CacheOperationDuration is the cache operation duration histogram, in
 	// seconds.
 	//
-	//	histogram := meter.Histogram(semconv.CacheOperationDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.CacheOperationDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.01)
 	CacheOperationDuration = "arkoren.cache.operation.duration"
 
@@ -303,7 +315,9 @@ const (
 	// SearchOperationDuration is the search operation duration histogram,
 	// in seconds.
 	//
-	//	histogram := meter.Histogram(semconv.SearchOperationDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.SearchOperationDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.1)
 	SearchOperationDuration = "arkoren.search.operation.duration"
 
@@ -339,7 +353,9 @@ const (
 	// FeatureEvaluationDuration is the flag evaluation duration histogram, in
 	// seconds.
 	//
-	//	histogram := meter.Histogram(semconv.FeatureEvaluationDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.FeatureEvaluationDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.001)
 	FeatureEvaluationDuration = "arkoren.feature.evaluation.duration"
 
@@ -372,7 +388,12 @@ const (
 
 	// ScheduleRunDuration is the scheduled run duration histogram, in
 	// seconds.
-	// Example: histogram := meter.Histogram(semconv.ScheduleRunDuration, telemetry.Unit("s")); histogram.Record(ctx, 1.5)
+	// Example:
+	//
+	//	histogram := meter.Histogram(semconv.ScheduleRunDuration, {
+	//		Unit: "s",
+	//	})
+	//	histogram.Record(ctx, 1.5)
 	ScheduleRunDuration = "arkoren.schedule.run.duration"
 )
 
@@ -422,7 +443,9 @@ const (
 	// StorageOperationDuration is the storage operation duration histogram,
 	// in seconds.
 	//
-	//	histogram := meter.Histogram(semconv.StorageOperationDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.StorageOperationDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.1)
 	StorageOperationDuration = "arkoren.storage.operation.duration"
 )
@@ -451,7 +474,9 @@ const (
 	// MailOperationDuration is the mail operation duration histogram, in
 	// seconds.
 	//
-	//	histogram := meter.Histogram(semconv.MailOperationDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.MailOperationDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.2)
 	MailOperationDuration = "arkoren.mail.operation.duration"
 )
@@ -577,14 +602,18 @@ const (
 
 	// GenAIClientTokenUsage is the token usage histogram, in tokens.
 	//
-	//	tokens := meter.Histogram(semconv.GenAIClientTokenUsage, telemetry.Unit("{token}"))
+	//	tokens := meter.Histogram(semconv.GenAIClientTokenUsage, {
+	//		Unit: "{token}",
+	//	})
 	//	tokens.Record(ctx, 120)
 	GenAIClientTokenUsage = "gen_ai.client.token.usage"
 
 	// GenAIClientOperationDuration is the client operation duration
 	// histogram, in seconds.
 	//
-	//	histogram := meter.Histogram(semconv.GenAIClientOperationDuration, telemetry.Unit("s"))
+	//	histogram := meter.Histogram(semconv.GenAIClientOperationDuration, {
+	//		Unit: "s",
+	//	})
 	//	histogram.Record(ctx, 0.2)
 	GenAIClientOperationDuration = "gen_ai.client.operation.duration"
 )

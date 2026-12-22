@@ -164,7 +164,7 @@ func TestFakeConformanceWithoutOptionalChecks(t *testing.T) {
 	})
 }
 
-// noOptional fails the requests the Without options promise are never made.
+// noOptional fails the requests the Disable options promise are never made.
 type noOptional struct {
 	// scripted supplies required capabilities while overrides reject optional ones.
 	scripted

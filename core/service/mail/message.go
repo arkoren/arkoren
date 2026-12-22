@@ -417,8 +417,8 @@ func cloneAttachments(attachments []Attachment) []Attachment {
 	return result
 }
 
-// cloneMessage detaches all owned containers before publishing a draft. The
-// stored error remains shared and callbacks are neither retained nor replayed.
+// cloneMessage detaches all owned containers before publishing a message. The
+// stored error remains shared and the options literal is neither retained nor replayed.
 func cloneMessage(message Message) Message {
 	message.to = slices.Clone(message.to)
 	message.cc = slices.Clone(message.cc)

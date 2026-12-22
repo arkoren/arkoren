@@ -52,7 +52,7 @@ published on [pkg.go.dev](https://pkg.go.dev/arkoren.dev/core).
 
 You need:
 
-- Go 1.27 or later.
+- Go 1.28 or later (`go.mod` files pin `go1.28rc1` until 1.28.0 is released).
 - A C compiler, for race tests run by `make check`.
 - Docker with Compose, only for driver integration tests.
 - Node.js 26.13 or later, only for website and guide changes. See the

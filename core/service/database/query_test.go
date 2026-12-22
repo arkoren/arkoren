@@ -117,7 +117,7 @@ func newRecording() (recordingDriver, *string, *[]any) {
 	return recordingDriver{sql: &text, args: &args}, &text, &args
 }
 
-// TestSelectUsesDriverDialect verifies that the builder compiles for the
+// TestSelectUsesDriverDialect verifies that the query compiles for the
 // dialect reported by the driver.
 func TestSelectUsesDriverDialect(t *testing.T) {
 	t.Parallel()
@@ -214,7 +214,7 @@ func TestCursorUsesDriverDialect(t *testing.T) {
 	}
 }
 
-// TestExecReturnsBuildError verifies that invalid builders never reach
+// TestExecReturnsBuildError verifies that invalid queries never reach
 // the driver.
 func TestExecReturnsBuildError(t *testing.T) {
 	t.Parallel()
@@ -268,7 +268,7 @@ func TestWithTransactionKeepsDialect(t *testing.T) {
 	}
 }
 
-// TestSelectReturnsBuildError verifies that invalid builders never reach
+// TestSelectReturnsBuildError verifies that invalid queries never reach
 // the driver.
 func TestSelectReturnsBuildError(t *testing.T) {
 	t.Parallel()
@@ -287,7 +287,7 @@ func TestSelectReturnsBuildError(t *testing.T) {
 	}
 }
 
-// TestFindReturnsBuildError verifies that invalid builders never reach
+// TestFindReturnsBuildError verifies that invalid queries never reach
 // the driver.
 func TestFindReturnsBuildError(t *testing.T) {
 	t.Parallel()
@@ -320,7 +320,7 @@ func TestBuildErrorsAreWrapped(t *testing.T) {
 	}
 }
 
-// TestSelectRejectsNonSelect verifies mutation builders are refused.
+// TestSelectRejectsNonSelect verifies mutation queries are refused.
 func TestSelectRejectsNonSelect(t *testing.T) {
 	t.Parallel()
 
@@ -340,7 +340,7 @@ func TestSelectRejectsNonSelect(t *testing.T) {
 	}
 }
 
-// TestFindRejectsNonSelect verifies mutation builders are refused.
+// TestFindRejectsNonSelect verifies mutation queries are refused.
 func TestFindRejectsNonSelect(t *testing.T) {
 	t.Parallel()
 
@@ -448,7 +448,7 @@ func TestDialectReportsDriverDialect(t *testing.T) {
 	}
 }
 
-// TestSelectAllowsReturning verifies write builders with RETURNING scan rows.
+// TestSelectAllowsReturning verifies write queries with RETURNING scan rows.
 func TestSelectAllowsReturning(t *testing.T) {
 	t.Parallel()
 
@@ -470,7 +470,7 @@ func TestSelectAllowsReturning(t *testing.T) {
 	}
 }
 
-// TestFindAllowsReturning verifies write builders with RETURNING find a row.
+// TestFindAllowsReturning verifies write queries with RETURNING find a row.
 func TestFindAllowsReturning(t *testing.T) {
 	t.Parallel()
 

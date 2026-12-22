@@ -1215,7 +1215,7 @@ func TestRunOptionsOverrideAgent(t *testing.T) {
 	}
 }
 
-// TestRunStreamStructuredOutputRetries ensures callback-based output settings
+// TestRunStreamStructuredOutputRetries ensures function-valued output settings
 // still validate streamed final replies and count a corrected reply as a step.
 func TestRunStreamStructuredOutputRetries(t *testing.T) {
 	t.Parallel()

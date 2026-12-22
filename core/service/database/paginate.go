@@ -28,7 +28,7 @@ var (
 	// ErrPaged reports that the query already has a Limit or Offset.
 	// Pagination sets both itself, so a preset value would be overwritten
 	// or skip rows. Omit them when declaring the query.
-	ErrPaged = errors.New("builder already has limit or offset")
+	ErrPaged = errors.New("query already has limit or offset")
 
 	// ErrInvalidBatchSize reports a batch size below one in [Database.Each].
 	ErrInvalidBatchSize = errors.New("batch size must be positive")

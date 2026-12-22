@@ -222,7 +222,9 @@ func (usage Usage) add(other Usage) Usage {
 // publishes [AgentCompleted] or [AgentFailed] and [ToolInvoked] or
 // [ToolFailed] per call; the turns publish no [ResponseGenerated] events.
 //
-//	result, err := model.Run(ctx, triage, []llm.Message{llm.UserText(ticket)}, llm.MaxSteps(3))
+//	result, err := model.Run(ctx, triage, []llm.Message{llm.UserText(ticket)}, {
+//		MaxSteps: 3,
+//	})
 //	if err != nil {
 //		return err
 //	}

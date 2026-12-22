@@ -655,7 +655,7 @@ func TestSQLitePaginateGroupBy(t *testing.T) {
 	}
 }
 
-// TestSQLitePaginateNoOrder verifies a builder without order is rejected.
+// TestSQLitePaginateNoOrder verifies a query without order is rejected.
 func TestSQLitePaginateNoOrder(t *testing.T) {
 	t.Parallel()
 
@@ -1095,7 +1095,7 @@ func TestSQLiteEachEarlyBreak(t *testing.T) {
 	}
 }
 
-// TestSQLiteEachFreshBuilder verifies Each with a fresh builder yields
+// TestSQLiteEachFreshBuilder verifies Each with a fresh query yields
 // every row without skipping any.
 func TestSQLiteEachFreshBuilder(t *testing.T) {
 	t.Parallel()

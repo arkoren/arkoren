@@ -15,9 +15,9 @@ and most lint rules are enforced by tools (the goimports hook and
 identities and module boundaries explicitly; no repository AST gate enforces
 these conventions.
 
-While `.agents/rework/go1.28.md` exists, code not yet reworked still uses callback
-builders and `BuilderFunc` aliases. Write new and changed code to the rules below
-and follow that document for the task's order of work.
+Every module follows the option-literal rules below. They come from the Go 1.28
+rework recorded in `.agents/rework/go1.28.md`, which is deleted before the rework
+branch merges into `main`; this skill carries everything lasting from it.
 
 ## Package organization
 
@@ -220,6 +220,17 @@ var ExportReport = queue.NewJob[Export]("export-report", reports, {
   literals. Elsewhere share a literal, as above; there is no other `Derive`.
 - Constructors validate after the merge; a definition keeps the first invalid
   input and reports it from `Err()`.
+- Constructor pattern: `func New(required..., layers ...Options) T`. The variadic is
+  named `layers` (`options` would shadow the package). The constructor runs
+  `settings := options.Merge(layers)`, validates `settings`, then defaults zero
+  values with `cmp.Or`, all at construction or at the start of a call that takes its
+  own literal. An empty list or map counts as unset, so it neither replaces nor
+  clears an earlier value; where that would widen a restriction
+  (`migrate.MigrationOptions.Only`), reject a list that is set but empty.
+- `telemetry` merges `StartOptions` and `InstrumentOptions` by hand because
+  `options.Merge` allocates more on those paths.
+- An application hook never replaces the facade's own hook: IAM runs its own first,
+  then the application's. That is composition of behaviour, not merging of literals.
 
 ### 6. Queries are fluent and immutable
 
@@ -331,6 +342,67 @@ and `llm.NewTool` share one shape: name and handler positional, `Description`,
 `Input` (schema), `ReadOnly`, `ClosedWorld` and the other hints as fields. A
 schema of the wrong type is reported by `Err()` naming both types; without
 `Input` the schema is inferred from the Go type.
+
+### 11. Decisions that follow from the rules
+
+- **Driver records** that would end in `Options` are `...Spec`: `workflow.StartSpec`,
+  `StepSpec`, `WorkflowSpec` (field `Spec`; in a raw `StepSpec` zero still means no
+  delay, cap or limit), `storage.ListSpec` and `SignSpec` (TTL always positive,
+  method defaulted), `search.ConditionSpec` (`search.Condition` is the fluent value).
+  `storage.SignURL` and `Sign` take the lifetime as an argument, since it has no
+  default. `iam.ProviderClient` is the interface OAuth clients satisfy;
+  `iam.NewProvider` returns `*iam.Provider`.
+- **Zero and `-1`.** Where a numeric zero was a weaker guarantee, zero becomes the
+  default and `-1` selects the weak one: `totp.Options.Window` (zero is one step,
+  `-1` only the current step), MQTT `QoS` (zero is 1, `-1` is QoS 0),
+  `memorytelemetry` capacities (zero is the default, `-1` keeps nothing), workflow
+  step durations (`-1` is no delay, no cap or no limit; a constant backoff is
+  `Factor: 1`, with no named constant). When converting an explicit `Setting(0)` or
+  `Setting(false)`, check whether zero now means the default and use `-1` or the
+  `DisableX` field. Where "unlimited" removes a protection only exactly `-1`
+  unlimits (`request.BodyOptions.MaxSize`); other negative values keep the limit. A
+  negative cache TTL stays an error and never means "no expiry".
+- **Conscious choices.** A setting that must be a conscious choice and whose zero is
+  its weakest value is an argument, not a field:
+  `gcpcaptcha.Middleware(verifier, extract, minScore, ...)`. A switch whose default
+  depends on another setting is a named mode with an empty default
+  (`openaillm.Options.StrictSchemas`). Timing that makes an entry meaningful is an
+  argument (`schedule.NewEntry(name, when, fn, options)`). Positional identity
+  arguments stay positional (`secret.NewNamespace("aws:tenants", "/")`).
+- **Empty is stricter than omitted** in a few places, which keep the two apart: CORS
+  lists (nil is the default, empty allows nothing) and `link.NewBinding`. Security
+  headers: zero means the recommended header and a `DisableX` field turns one off.
+  Two trust or propagation settings given together narrow each other (a request must
+  satisfy both); with neither set nothing remote is trusted.
+- **One list field.** A list that used to accumulate over several calls (search
+  `Indexes`, crypto `Previous`, MCP `Tools`, queue `Queues`) is one field; callers
+  with several sources join them with `slices.Concat`. An ark exports
+  `[]webhook.Binding` and the application joins them the same way.
+- **Routes.** A route's documentation is a `router.Operation` literal and every
+  `XOperation` is a `router.Operation` variable. A second media type goes in
+  `Alternatives`. AsyncAPI channels, messages, servers and operations are keyed maps.
+- **Queries.** `query.Insert`, `InsertRows` and `Update` take `map[string]any`
+  because Go cannot omit a literal's type on a generic map parameter; convert typed
+  maps at the call. A stored filter is a function returning `query.Condition`.
+  `query.Values(v, {Only, Except})` takes a `ValuesOptions` literal written on several
+  lines; an empty `Only` still keeps every column.
+- **Validation containers** take children as values: `Slice(element)`, or `Slice[E]()`
+  for no element rules; `Map(keys, values)` with `nil` for a side without rules;
+  `Struct[T](nil)` for no field rules. `CountWhere` takes a count schema.
+- **Tools.** `mcp.ToolOptions` and `llm.ToolOptions` share `Description`, `Input` and
+  `Available`. A nil `Available` offers the tool to everyone, so code that builds a
+  policy never returns a nil function. `llm.RunOptions` is the last literal of `Run`
+  and `RunStream`.
+- **Generics.** The compiler does not infer a generic options type from another
+  argument, so `webhook.Handle` and `webhook.Dispatch` return the non-generic
+  `webhook.Binding`, and the functions of `auth.UserDriverOptions` are checked when
+  the driver is built.
+- **IAM parts** take the sub-package's own options (`iam.NewPassword(hasher, {...})`
+  fills `password.Options`); a part that sets `Instance` or `Queue` fails
+  construction because those belong to `iam.Options`. Token scopes and the function
+  that limits who may grant them are one value, `apitoken.NewGrants(grantable,
+  scopes)`. A standalone `federation` resolver signs users up only with its own
+  `SignUp: true`; it does not inherit `Links`.
 
 ### Components, definitions and messages
 
@@ -1116,10 +1188,15 @@ description in the CLI guide under
   expectations make a table test, so split them.
 - External test packages (`package foo_test`) by default.
 - Control time with `testing/synctest`; drivers and fakes take no clock options.
-- Each contract has `<contract>test.Run(t, newDriver, opts...)`, which every
-  driver calls; infrastructure-backed drivers skip it under `testing.Short()`.
-  Suite options express what a vendor cannot do (`ErrUnsupported`), never
-  different semantics; a spec gap is settled in the contract's doc.
+- Each contract has `<contract>test.Run(t, newDriver, layers ...Options)`, which
+  every driver calls; infrastructure-backed drivers skip it under `testing.Short()`.
+  Suite options are an `Options` literal and express what a vendor cannot do
+  (`ErrUnsupported`), never different semantics; a spec gap is settled in the
+  contract's doc. What a vendor cannot do is a `DisableX` field (`llmtest.Options`:
+  `DisableEmbeddings`, `DisableImages`, `DisableDocuments`, `DisableReasoning`,
+  `DisableStructuredOutput`, plus `Model` and `EmbeddingModel`; `authtest.Options`:
+  `Timeout`, `Invalid`, `Identity`, where a nil `Invalid` skips the
+  invalid-credential checks; `telemetrytest.Options.Reader`).
 - Every operation lives in the contract's `Driver`; a vendor that cannot do one
   returns `ErrUnsupported`. No optional capability interfaces and no type
   assertions for extras: wrappers embed or forward the whole `Driver`.

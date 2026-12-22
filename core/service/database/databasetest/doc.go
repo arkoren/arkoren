@@ -9,8 +9,8 @@
 // non-reentrant ownership that survives nested rollback. Use a pool with enough
 // capacity for independent contenders; retained scopes intentionally hold theirs.
 // A schema suite also creates a table with every portable
-// column type from [schema.Create], writes a Go value through the query
-// builder, and requires the same value back. Each subtest gets a fresh driver
+// column type from [schema.Create], writes a Go value through a
+// query, and requires the same value back. Each subtest gets a fresh driver
 // and its own uniquely named table, created and dropped with portable SQL, so
 // the suite runs against any database, including the SQLite driver used for development and tests.
 //

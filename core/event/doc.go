@@ -16,7 +16,7 @@
 //	})
 //
 // The application owns one bus ([arkoren.dev/core/application.Application.Events]).
-// Arkoren components take it with their builder's Events setting.
+// Arkoren components take it with the Events field of their options.
 // They publish topics with [Bus.Emit]
 // and publish nothing without
 // it. Emit logs listener errors and panics to [Options.Logger] instead of

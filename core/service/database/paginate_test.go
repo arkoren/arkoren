@@ -33,7 +33,7 @@ func TestPaginateNoOrder(t *testing.T) {
 	}
 }
 
-// TestPaginateNotSelect verifies Paginate rejects non-select builders.
+// TestPaginateNotSelect verifies Paginate rejects non-select queries.
 func TestPaginateNotSelect(t *testing.T) {
 	t.Parallel()
 
@@ -123,7 +123,7 @@ func TestEachInvalidSize(t *testing.T) {
 	}
 }
 
-// TestPaginateLimitPreset verifies Paginate rejects a builder with a Limit.
+// TestPaginateLimitPreset verifies Paginate rejects a query with a Limit.
 func TestPaginateLimitPreset(t *testing.T) {
 	t.Parallel()
 
@@ -139,7 +139,7 @@ func TestPaginateLimitPreset(t *testing.T) {
 	}
 }
 
-// TestPaginateOffsetPreset verifies Paginate rejects a builder with a Offset.
+// TestPaginateOffsetPreset verifies Paginate rejects a query with a Offset.
 func TestPaginateOffsetPreset(t *testing.T) {
 	t.Parallel()
 
@@ -155,7 +155,7 @@ func TestPaginateOffsetPreset(t *testing.T) {
 	}
 }
 
-// TestCursorPaginateLimitPreset verifies CursorPaginate rejects a builder with a Limit.
+// TestCursorPaginateLimitPreset verifies CursorPaginate rejects a query with a Limit.
 func TestCursorPaginateLimitPreset(t *testing.T) {
 	t.Parallel()
 
@@ -171,7 +171,7 @@ func TestCursorPaginateLimitPreset(t *testing.T) {
 	}
 }
 
-// TestCursorPaginateOffsetPreset verifies CursorPaginate rejects a builder with a Offset.
+// TestCursorPaginateOffsetPreset verifies CursorPaginate rejects a query with a Offset.
 func TestCursorPaginateOffsetPreset(t *testing.T) {
 	t.Parallel()
 
@@ -187,7 +187,7 @@ func TestCursorPaginateOffsetPreset(t *testing.T) {
 	}
 }
 
-// TestEachLimitPreset verifies Each yields ErrPaged for a builder with a Limit.
+// TestEachLimitPreset verifies Each yields ErrPaged for a query with a Limit.
 func TestEachLimitPreset(t *testing.T) {
 	t.Parallel()
 
@@ -211,7 +211,7 @@ func TestEachLimitPreset(t *testing.T) {
 	}
 }
 
-// TestEachOffsetPreset verifies Each yields ErrPaged for a builder with a Offset.
+// TestEachOffsetPreset verifies Each yields ErrPaged for a query with a Offset.
 func TestEachOffsetPreset(t *testing.T) {
 	t.Parallel()
 

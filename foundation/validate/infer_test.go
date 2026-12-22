@@ -100,7 +100,7 @@ func TestInferenceStringifiedNumberMatchesEncoding(t *testing.T) {
 	requireInferredEncoding(t, validate.Infer[form](), form{Count: 7})
 }
 
-// TestInferenceNamedBytesMatchEncoding checks Go 1.27's named-byte dispatch:
+// TestInferenceNamedBytesMatchEncoding checks Go 1.28's named-byte dispatch:
 // a sequence of a defined uint8 type is an array, not base64 byte storage.
 func TestInferenceNamedBytesMatchEncoding(t *testing.T) {
 	t.Parallel()
@@ -111,13 +111,13 @@ func TestInferenceNamedBytesMatchEncoding(t *testing.T) {
 	requireInferredEncoding(t, validate.Infer[[]octet](), []octet{1, 2})
 }
 
-// TestInferenceUnsupportedByteFormatStaysOpaque checks the installed Go 1.27
+// TestInferenceUnsupportedByteFormatStaysOpaque checks the installed Go 1.28
 // encoder's format-tag limitation. Inference must not promise array or base64
 // output for a field whose format is unmodeled and whose encoding fails.
 func TestInferenceUnsupportedByteFormatStaysOpaque(t *testing.T) {
 	t.Parallel()
 
-	// form requests a format unsupported by the Go 1.27 JSON-v2 encoder.
+	// form requests a format unsupported by the Go 1.28 JSON-v2 encoder.
 	type form struct {
 		// Bytes must not inherit the default base64 metadata with this option.
 		Bytes []byte `json:"bytes,format:array"`
@@ -132,7 +132,7 @@ func TestInferenceUnsupportedByteFormatStaysOpaque(t *testing.T) {
 }
 
 // TestInferenceUnsupportedTimeFormatStaysOpaque checks that time format tags
-// do not inherit RFC 3339 metadata. Go 1.27 rejects the requested Unix format;
+// do not inherit RFC 3339 metadata. Go 1.28 rejects the requested Unix format;
 // accepting the inferred schema does not imply that encoding will succeed.
 func TestInferenceUnsupportedTimeFormatStaysOpaque(t *testing.T) {
 	t.Parallel()
@@ -628,7 +628,7 @@ func TestInferredRecursiveEmbeddingMatchesEncoding(t *testing.T) {
 		`{"properties":{"name":{"type":"string"}},"required":["name"],"type":"object"}`)
 }
 
-// TestJSONFieldRejectsMalformedName checks Go 1.27's JSON-v2 tag grammar.
+// TestJSONFieldRejectsMalformedName checks Go 1.28's JSON-v2 tag grammar.
 // Quoted field names are invalid; accepting one would invent diagnostic and
 // schema names for a field that the actual encoder cannot represent.
 func TestJSONFieldRejectsMalformedName(t *testing.T) {
@@ -651,7 +651,7 @@ func TestJSONFieldRejectsMalformedName(t *testing.T) {
 	})
 }
 
-// TestJSONFieldRejectsUnsupportedEmbed checks Go 1.27's explicit flattening
+// TestJSONFieldRejectsUnsupportedEmbed checks Go 1.28's explicit flattening
 // option. The validator cannot treat an embedded fallback map as an ordinary
 // named field: that would publish paths absent from the encoded object.
 func TestJSONFieldRejectsUnsupportedEmbed(t *testing.T) {

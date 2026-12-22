@@ -40,7 +40,7 @@ type Schema[T any] interface {
 	//
 	// Example:
 	//
-	//	schema := validate.String[string]()
+	//	schema := validate.String()
 	//	if err := schema.Validate(context.Background(), "Ada"); err != nil {
 	//		panic(err)
 	//	}

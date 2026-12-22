@@ -143,16 +143,18 @@ func TestOwnUsersThroughAccessUsers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewUserProvider: %v", err)
 	}
-	sys := newSystemWith(t, false, true, func(identity *iam.Builder) {
-		identity.Users(provider, func(accounts *iam.UsersBuilder) {
-			accounts.Lookup(users.lookup)
-			accounts.Create(users.create)
-			accounts.Rotate(users.rotate)
-			accounts.Verification(
-				func(context.Context, string) (bool, error) { return true, nil },
-				func(context.Context, string) (bool, error) { return false, nil },
-			)
-		})
+	sys := newSystemWith(t, false, true, {
+		Users: iam.NewUsers(provider, {
+			Lookup: users.lookup,
+			Create: users.create,
+			Rotate: users.rotate,
+			Verified: func(context.Context, string) (bool, error) {
+				return true, nil
+			},
+			ProveEmail: func(context.Context, string) (bool, error) {
+				return false, nil
+			},
+		}),
 	})
 	for _, definition := range sys.identity.Migrations() {
 		if strings.HasSuffix(definition.Group(), ":account") {
@@ -277,10 +279,10 @@ func TestNativeLoginThenDeviceTokenThenMe(t *testing.T) {
 func TestSilentReloginNotFreshForTOTPUser(t *testing.T) {
 	t.Parallel()
 
-	sys := newSystem(t, func(identity *iam.Builder) {
-		identity.Guard(func(policy *auth.GuardBuilder) {
-			policy.FreshFor(time.Second)
-		})
+	sys := newSystem(t, {
+		Guard: {
+			FreshFor: time.Second,
+		},
 	})
 	register(t, sys, sys.browser)
 	secret, _ := enableTOTP(t, sys.browser)

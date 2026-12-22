@@ -47,7 +47,7 @@ type Agent[Out any] struct {
 	outputSchema []byte
 
 	// maxSteps, maxTokens, toolConcurrency and outputRetries are the
-	// settings documented on their setters; zero means unset.
+	// settings documented on the AgentOptions fields; zero means unset.
 	maxSteps, maxTokens, toolConcurrency, outputRetries int
 
 	// err is the first invalid input.

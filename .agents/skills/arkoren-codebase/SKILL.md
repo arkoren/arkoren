@@ -14,8 +14,9 @@ then read their source/tests or use `go doc` for a public contract. `AGENTS.md`
 defines shared verification commands; no generated package or contract map is
 maintained.
 
-While `.agents/rework/go1.28.md` exists, code not yet reworked still uses callback
-builders and `BuilderFunc` aliases; write new and changed code to the new rules.
+The Go 1.28 rework (`.agents/rework/go1.28.md`, deleted before the rework branch
+merges into `main`) moved every module to option literals; the lasting rules are in
+`arkoren-go`.
 
 Before resuming unpublished Hatchet work, read the archived
 [development and recovery notes](references/hatchet-recovery.md). They are
@@ -238,7 +239,7 @@ security constraints.
 
 **Payments** use one outbound `payment.Driver` for SDK preparation, hosted
 purchases, explicit refunds, and existing-plan subscription controls. Author
-immutable requests through `New*Request` constructors and role-specific drafts;
+immutable requests through `New*Request` constructors and options literals;
 published getters and context-first validation replace mutable request fields.
 `NewMoney(currency, minor)` validates integer units; `ParseMoney` parses exact
 decimals. Observations remain records. `PreparePayment` belongs to the facade
@@ -404,8 +405,8 @@ sessions, pending logins and API tokens; tokens never carry factors. Password re
 In ark/oauth, Client.Name(),
 LoginHandler() and CallbackHandler(guard, auth.Resolver) (with NonceHandler() and
 NativeHandler(guard, auth.Resolver) for Google and Apple ID tokens) match the
-Provider and NativeProvider interfaces that ark/iam declares, so Client
-satisfies them structurally. CallbackHandler passes the verified auth.External to
+ProviderClient and NativeProvider interfaces that ark/iam declares, so Client
+satisfies them structurally; `cmd/arkoren-wiring` asserts it at compile time. CallbackHandler passes the verified auth.External to
 the resolver and the returned subject to Guard.Begin with oauth.MethodFederated
 (the guard stamps the factor time, keeping an earlier provider auth_time, which can only make the factor older; fresh=1 is recorded in the sealed login state; a generic OIDC provider trusts no email_verified unless the OIDC client's `TrustEmail` option, and a multi-audience ID token needs azp equal to the client ID; federated
 is not a step-up method; ChallengeURL on a pending second factor), and
@@ -568,7 +569,7 @@ with the store, service and surface providers, features never import `applicatio
 (`Composer.Supply` only in `_test.go`). `arkoren add ark iam --with ...` (features only; sign-in providers moved to `add ark oauth`) and `arkoren add ark oauth <provider>...` (google, github, microsoft, apple, oidc; inserts `identity.Provider` into an existing `iam.go`, and `add ark iam` wires declared clients) write the
 ark's providers from `templates/add/ark/` (IAM, IAMRouter, IAMJobs, one fragment file per feature, and every missing shared
 provider by name with local defaults), insert `compose.Use` lines (`Migrate`, which applies migrations at server startup through a generated `Migrator`, or `IAM.Migrations` inserted into an existing one; `IAMRouter`, mounted under `/auth`), append safe defaults to `.env` (never secrets or key paths), and fetch the ark with `go get` at the version pinned in
-`internal/layout/ark.go` (`modulePins`; bump a pin with the release plan's proposal in the same change as the template or
+`ModulePins` in `internal/scaffold/versions.go`, the only place that writes versions into generated projects (bump a pin with the release plan's proposal in the same change as the template or
 API it needs). The IAM code in `skills/arkoren-structure/references/examples.md` is compared with the generator's output
 by `TestExamplesMatchAddArkOutput`; regenerate the example when a template changes.
 The go.mod template pins `arkoren.dev/core` to the release that ships with the CLI (the Provider API and

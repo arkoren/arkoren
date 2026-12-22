@@ -118,7 +118,7 @@ func NewFrom(pool *sql.DB, layers ...Options) *Driver {
 //
 // Example:
 //
-//	statement, err := query.Raw("SELECT ?", 7).Compile(driver.Dialect())
+//	statement, err := query.Raw("SELECT ?", 7).BuildFor(driver.Dialect())
 //	if err != nil {
 //		return err
 //	}

@@ -14,7 +14,7 @@ import (
 )
 
 // TestSubmissionEventsSnapshotConstruction proves once-only ordered settings
-// and retained-draft isolation while preserving the accepted driver submission.
+// and isolation from the caller's literal while preserving the accepted driver submission.
 func TestSubmissionEventsSnapshotConstruction(t *testing.T) {
 	t.Parallel()
 

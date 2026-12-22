@@ -41,7 +41,7 @@ func TestMiddlewareReturnsProblemDetails(t *testing.T) {
 	}
 }
 
-// TestCompletedSettingsDefaults verifies defaults, callback order, and list isolation.
+// TestCompletedSettingsDefaults verifies defaults, literal order, and list isolation.
 func TestCompletedSettingsDefaults(t *testing.T) {
 	t.Parallel()
 

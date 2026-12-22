@@ -369,7 +369,7 @@ func TestTLSGetConfigForClientRunsOnlyAtHandshake(t *testing.T) {
 }
 
 // TestTLSNativeConfigurationRemainsShared checks the escape hatch selects HTTPS
-// and the builder preserves the native tls.Config pointer rather than cloning.
+// and the constructor preserves the native tls.Config pointer rather than cloning.
 func TestTLSNativeConfigurationRemainsShared(t *testing.T) {
 	t.Parallel()
 
@@ -395,7 +395,7 @@ func TestTLSNativeConfigurationRemainsShared(t *testing.T) {
 }
 
 // TestTLSNativeEscapeHatchSelectsHTTPS checks setting HTTP().TLSConfig without
-// the builder uses the same startup validation and TLS serving path.
+// Options.TLS uses the same startup validation and TLS serving path.
 func TestTLSNativeEscapeHatchSelectsHTTPS(t *testing.T) {
 	t.Parallel()
 

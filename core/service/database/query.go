@@ -9,9 +9,9 @@ import (
 	"arkoren.dev/foundation/query"
 )
 
-// errNotSelect rejects builders that are not SELECT statements in methods
+// errNotSelect rejects queries that are not SELECT statements in methods
 // that scan rows.
-var errNotSelect = errors.New("builder is not a select statement")
+var errNotSelect = errors.New("query is not a select statement")
 
 // Dialect returns the dialect reported by [Driver.Dialect]. The query-query
 // methods on [Database] compile for it.

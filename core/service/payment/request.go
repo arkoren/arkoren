@@ -15,7 +15,7 @@ import (
 //	request := payment.NewCheckoutRequest(amount, "https://shop.example/paid", "order-1")
 //	if err := request.Err(); err != nil { return err }
 type CheckoutRequest struct {
-	// payload owns scalar wire values, detached from the construction draft.
+	// payload owns scalar wire values, detached from the options literal.
 	payload checkoutPayload
 	// err remembers the first invalid input, even after replacement.
 	err error
@@ -145,7 +145,7 @@ func (checkoutRequest CheckoutRequest) IdempotencyKey() string {
 // Err reports the first invalid construction input or invalid zero value.
 // Unsupported currencies wrap ErrUnsupported; other portable validation failures
 // wrap ErrInvalidRequest. Diagnostics disclose no input values and require no
-// context or I/O. The original error stays sticky after later builder edits.
+// context or I/O. The original error stays sticky after later literals.
 //
 // Example:
 //

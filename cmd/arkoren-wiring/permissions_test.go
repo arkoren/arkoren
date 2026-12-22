@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"arkoren.dev/ark/iam"
-	"arkoren.dev/ark/iam/permission"
 	"arkoren.dev/core/auth/gate"
 )
 
@@ -15,11 +14,18 @@ var (
 	postsRead  = gate.NewPermission("posts:read")
 	postsWrite = gate.NewPermission("posts:write")
 
-	viewer = gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(postsRead)
+	viewer = gate.NewRole("viewer", {
+		Grants: {
+			postsRead,
+		},
 	})
-	editor = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(viewer).Grants(postsWrite)
+	editor = gate.NewRole("editor", {
+		Includes: {
+			viewer,
+		},
+		Grants: {
+			postsWrite,
+		},
 	})
 )
 
@@ -30,10 +36,12 @@ var (
 func TestPasswordLoginThenGrantRoleThenGate(t *testing.T) {
 	t.Parallel()
 
-	sys := newSystem(t, func(identity *iam.Builder) {
-		identity.Permissions(func(policy *permission.Builder) {
-			policy.Roles(editor)
-		})
+	sys := newSystem(t, {
+		Permissions: iam.NewPermissions({
+			Roles: {
+				editor,
+			},
+		}),
 	})
 	register(t, sys, sys.browser)
 	if r := sys.browser.get("/posts/write"); r.status != http.StatusForbidden {

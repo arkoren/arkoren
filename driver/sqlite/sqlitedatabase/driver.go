@@ -71,7 +71,7 @@ var _ database.Driver = (*Driver)(nil)
 // _time_format. Filename text does not select this policy. The default emits
 // SQLite timestamp text rather than Go's [time.Time.String] text. Values
 // written to columns declared DATE, DATETIME, or TIMESTAMP (the types the query
-// builder uses for Date, Timestamp, and TimestampTZ on [query.SQLite]) round-trip
+// package uses for Date, Timestamp, and TimestampTZ on [query.SQLite]) round-trip
 // exactly, offset included, and CURRENT_TIMESTAMP defaults scan too. SQLite has
 // no timestamp type and compares these values as text, so ordering and
 // comparisons are correct only when every value is written in UTC; convert with
@@ -134,7 +134,7 @@ func NewFrom(pool *sql.DB, layers ...Options) *Driver {
 //
 // Example:
 //
-//	statement, err := query.Raw("SELECT ?", 7).Compile(driver.Dialect())
+//	statement, err := query.Raw("SELECT ?", 7).BuildFor(driver.Dialect())
 //	if err != nil {
 //		return err
 //	}

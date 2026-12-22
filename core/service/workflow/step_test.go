@@ -97,7 +97,7 @@ func TestStepDeriveLayersOverStoredPolicy(t *testing.T) {
 }
 
 // TestStepBackoffNormalizesNaNAndKeepsZeroCap preserves normalization at the
-// builder boundary, including the explicit unlimited-cap and zero-delay values.
+// options boundary, including the explicit unlimited-cap and zero-delay values.
 func TestStepBackoffNormalizesNaNAndKeepsZeroCap(t *testing.T) {
 	t.Parallel()
 

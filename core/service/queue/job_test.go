@@ -36,7 +36,7 @@ func TestJobLayersLaterLiteralWins(t *testing.T) {
 	}
 }
 
-// TestJobPolicyReusesAcrossPayloadTypes checks the non-generic draft shares
+// TestJobPolicyReusesAcrossPayloadTypes checks the non-generic job options share
 // policy without coupling independent definitions or their payload types.
 func TestJobPolicyReusesAcrossPayloadTypes(t *testing.T) {
 	t.Parallel()
@@ -112,7 +112,7 @@ func TestJobDefaults(t *testing.T) {
 }
 
 // TestJobSharedEmailPolicy checks the reusable fixture policy still publishes
-// its routing and total attempt limit through the non-generic draft.
+// its routing and total attempt limit through the non-generic job options.
 func TestJobSharedEmailPolicy(t *testing.T) {
 	t.Parallel()
 

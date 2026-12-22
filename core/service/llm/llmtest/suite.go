@@ -121,7 +121,14 @@ var personSchema = []byte(`{"type":"object","properties":{"name":{"type":"string
 //
 //	func TestDriver(t *testing.T) {
 //		llmtest.Run(t, func(t *testing.T) llm.Driver {
-//			return openaillm.New(os.Getenv("OPENAI_API_KEY"))
+//			driver, err := openaillm.New({
+//				APIKey: os.Getenv("OPENAI_API_KEY"),
+//			})
+//			if err != nil {
+//				t.Fatal(err)
+//			}
+//
+//			return driver
 //		}, {
 //			Model:          "gpt-5.2",
 //			EmbeddingModel: "text-embedding-3-small",

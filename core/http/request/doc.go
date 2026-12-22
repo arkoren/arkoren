@@ -71,7 +71,7 @@
 // native error text, submitted values, and Go type names; translate it with a
 // "decode" entry in the validation catalog, not the schema's "type" entry.
 //
-// This Go 1.27 JSON-v2 API does not support format:* field-tag options such as
+// This Go 1.28 JSON-v2 API does not support format:* field-tag options such as
 // format:array. time.Duration has no default JSON representation; use an
 // application decoder or a DTO field with an explicit application conversion.
 // Native XML syntax and scalar conversion errors carry no JSON Pointer and stay

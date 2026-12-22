@@ -20,14 +20,11 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"arkoren.dev/ark/iam"
-	"arkoren.dev/ark/iam/account"
-	"arkoren.dev/ark/iam/password"
 	"arkoren.dev/ark/oauth/oauthauth"
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/auth/gate"
 	"arkoren.dev/core/http/link"
 	"arkoren.dev/core/http/router"
-	"arkoren.dev/core/http/session"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/core/service/cache/memorycache"
 	"arkoren.dev/core/service/crypto"
@@ -308,17 +305,20 @@ func newCipher(t *testing.T) *crypto.Encrypter {
 }
 
 // newSystem composes the facade with the Google provider of the fake provider
-// over in-memory SQLite, runs the migrations and serves the routes.
-func newSystem(t *testing.T, configure ...iam.BuilderFunc) *system {
+// over in-memory SQLite, runs the migrations and serves the routes. Each layer
+// is merged after the harness's own literal, so a later non-zero field replaces
+// the harness's whole: a test that sets Guard or Providers must repeat what it
+// wants to keep.
+func newSystem(t *testing.T, layers ...iam.Options) *system {
 	t.Helper()
 
-	return newSystemWith(t, true, true, configure...)
+	return newSystemWith(t, true, true, layers...)
 }
 
 // newSystemWith is [newSystem] with the built-in users table and its email
 // verification when builtIn is true, and without them for a test that brings its
-// own users. signUp is the Google provider's ProviderBuilder.SignUp setting.
-func newSystemWith(t *testing.T, builtIn, signUp bool, configure ...iam.BuilderFunc) *system {
+// own users. signUp is the Google provider's ProviderOptions.SignUp setting.
+func newSystemWith(t *testing.T, builtIn, signUp bool, layers ...iam.Options) *system {
 	t.Helper()
 
 	driver, err := sqlite.New(":memory:")
@@ -331,18 +331,24 @@ func newSystemWith(t *testing.T, builtIn, signUp bool, configure ...iam.BuilderF
 	t.Cleanup(func() { _ = driver.Stop(context.Background()) })
 	db := database.New(driver)
 	sys := &system{t: t, provider: newFakeProvider(t), mail: mailtest.New(), jobs: queuetest.New()}
-	mailer := mail.New(sys.mail, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: "noreply@app.test"})
+	mailer := mail.New(sys.mail, {
+		From: {
+			Email: "noreply@app.test",
+		},
 	})
 	dispatcher := queue.NewDispatcher(sys.jobs)
 	sys.consumer = queue.NewConsumer(sys.jobs)
 	ctx := oidc.ClientContext(t.Context(), sys.provider.httpClient())
-	google, err := oauthauth.New(oauthauth.Google(), newCipher(t), "cid", func(client *oauthauth.ClientBuilder) {
-		client.ClientSecret("secret")
-		client.RedirectURL("http://app.test/google/callback")
-		client.Audiences("cid")
-		client.NativeAudiences(nativeAudience)
-		client.AllowInsecure(true)
+	google, err := oauthauth.New(oauthauth.Google(), newCipher(t), "cid", {
+		ClientSecret: "secret",
+		RedirectURL:  "http://app.test/google/callback",
+		Audiences: {
+			"cid",
+		},
+		NativeAudiences: {
+			nativeAudience,
+		},
+		AllowInsecure: true,
 	})
 	if err != nil {
 		t.Fatalf("oauthauth.New: %v", err)
@@ -354,21 +360,31 @@ func newSystemWith(t *testing.T, builtIn, signUp bool, configure ...iam.BuilderF
 	if err != nil {
 		t.Fatalf("link.New: %v", err)
 	}
-	sys.identity, err = iam.New(db, cache.New(memorycache.New()), append([]iam.BuilderFunc{func(identity *iam.Builder) {
-		identity.Queue(dispatcher)
-		identity.Password(hash.New(bcrypthash.New(func(driver *bcrypthash.Builder) { driver.Cost(4) })), func(passwords *password.Builder) {
-			passwords.Registration(true).Reset(signer, mailer, "https://app.test/reset-password")
+	base := iam.Options{
+		Queue: dispatcher,
+		Password: iam.NewPassword(hash.New(bcrypthash.New({
+			Cost: 4,
+		})), {
+			Registration: true,
+			Reset:        iam.NewReset(signer, mailer, "https://app.test/reset-password"),
+		}),
+		TwoFactor: iam.NewTwoFactor(totp.New("Example"), newCipher(t)),
+		Tokens:    iam.NewTokens(),
+		Providers: {
+			iam.NewProvider(google, {
+				SignUp: signUp,
+			}),
+		},
+		Session: {
+			AllowInsecure: true,
+		},
+	}
+	if builtIn {
+		base.Directory = iam.NewDirectory({
+			Verification: iam.NewVerification(signer, mailer, "https://app.test/verify-email"),
 		})
-		if builtIn {
-			identity.Directory(func(accounts *account.Builder) {
-				accounts.Verification(signer, mailer, "https://app.test/verify-email")
-			})
-		}
-		identity.TwoFactor(totp.New("Example"), newCipher(t))
-		identity.Tokens()
-		identity.Provider(google, func(login *iam.ProviderBuilder) { login.SignUp(signUp) })
-		identity.Session(func(cookies *session.Builder) { cookies.AllowInsecure(true) })
-	}}, configure...)...)
+	}
+	sys.identity, err = iam.New(db, cache.New(memorycache.New()), append([]iam.Options{base}, layers...)...)
 	if err != nil {
 		t.Fatalf("iam.New: %v", err)
 	}
@@ -404,7 +420,7 @@ func newSystemWith(t *testing.T, builtIn, signUp bool, configure ...iam.BuilderF
 		return err
 	})
 	// /posts/write needs the posts:write permission on the request's identity,
-	// which a session carries when the facade has Builder.Permissions.
+	// which a session carries when the facade has Options.Permissions.
 	web.With(gate.Require(gate.HasPermission(postsWrite))).Get("/posts/write", func(w http.ResponseWriter, _ *http.Request) error {
 		_, err := io.WriteString(w, "allowed")
 

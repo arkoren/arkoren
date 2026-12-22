@@ -295,8 +295,8 @@ func TestMiddlewarePreservesNativeLimitAndRequestOwnership(t *testing.T) {
 	}
 }
 
-// TestMiddlewareNonpositiveLimitsUseDefault verifies zero and negative builder
-// settings select the helper default rather than disabling the ceiling or
+// TestMiddlewareNonpositiveLimitsUseDefault verifies zero and negative option
+// values select the helper default rather than disabling the ceiling or
 // rejecting nonempty input. Both the context and body reader expose that policy.
 func TestMiddlewareNonpositiveLimitsUseDefault(t *testing.T) {
 	t.Parallel()

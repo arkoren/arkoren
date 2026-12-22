@@ -186,7 +186,7 @@
 // The application dispatches [Starting], [Started], [Stopping],
 // [Stopped], and [Failed] on [Application.Events], and the readiness
 // runner dispatches [Ready], [Unready], [CheckFailed], and [CheckRecovered]
-// on each transition. Pass Events() to the Events builder setting of components
+// on each transition. Pass Events() to the Events option of components
 // and to application code instead of the application; only the application
 // dispatches its own topics. Listener errors are logged and
 // never affect the lifecycle. The bus is an [arkoren.dev/core/event.Bus];

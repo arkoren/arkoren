@@ -257,7 +257,7 @@ func (info *Struct) collect(typ reflect.Type, prefix []int, visited map[reflect.
 }
 
 // jsonFieldName resolves a field's explicit JSON name and rejects names that
-// Go 1.27's JSON-v2 encoder cannot represent. An empty name retains the Go name
+// Go 1.28's JSON-v2 encoder cannot represent. An empty name retains the Go name
 // or implicit embedding; a nonempty reason prevents schema registration.
 // Unsupported flattening options are rejected before any path is invented.
 func jsonFieldName(field reflect.StructField) (name, reason string) {

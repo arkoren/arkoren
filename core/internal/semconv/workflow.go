@@ -21,5 +21,9 @@ const WorkflowOperationCount = "arkoren.workflow.operation.count"
 // WorkflowOperationDuration measures observed call/attempt duration in seconds,
 // not durable workflow execution time.
 //
-// Example: meter.Histogram(semconv.WorkflowOperationDuration, telemetry.Unit("s"))
+// Example:
+//
+//	meter.Histogram(semconv.WorkflowOperationDuration, {
+//		Unit: "s",
+//	})
 const WorkflowOperationDuration = "arkoren.workflow.operation.duration"

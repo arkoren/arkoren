@@ -5,7 +5,7 @@
 // both.
 //
 // The compile-time assertions in this file's package say that *oauthauth.Client
-// satisfies iam.Provider and iam.NativeProvider. The end-to-end tests run
+// satisfies iam.ProviderClient and iam.NativeProvider. The end-to-end tests run
 // the facade over HTTP against in-memory SQLite and a fake OpenID Connect
 // provider: password with TOTP, the application's own users, social login then
 // connect, native login then a device token then GET /me, a silent
@@ -20,6 +20,6 @@ import (
 )
 
 var (
-	_ iam.Provider       = (*oauthauth.Client)(nil)
+	_ iam.ProviderClient = (*oauthauth.Client)(nil)
 	_ iam.NativeProvider = (*oauthauth.Client)(nil)
 )

@@ -112,7 +112,7 @@ func TestSQLiteNamedInsertAndQuery(t *testing.T) {
 	}
 }
 
-// TestSQLiteQueryBuilderRoundTrip verifies builder statements compile for
+// TestSQLiteQueryBuilderRoundTrip verifies query statements compile for
 // SQLite and execute through the facade.
 func TestSQLiteQueryBuilderRoundTrip(t *testing.T) {
 	t.Parallel()

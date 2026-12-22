@@ -87,7 +87,7 @@ func (namespace Namespace[T]) Separator() string {
 }
 
 // Fallback returns the exact typed value inherited by every child definition.
-// It is not installed in the provider and cannot be changed by draft callbacks.
+// It is not installed in the provider and cannot be changed by any options literal.
 //
 // Example: fallback := feature.NewNamespace("uploads", int64(25)).Fallback()
 func (namespace Namespace[T]) Fallback() T {

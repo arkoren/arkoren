@@ -112,7 +112,7 @@ func TestNewUserDriverRejectsNilFunctions(t *testing.T) {
 	}
 }
 
-// TestNewUserDriverRejectsMismatchedFunctions verifies that an option function
+// TestNewUserDriverRejectsMismatchedFunctions verifies that an options function
 // whose type does not match the user type is a construction error, since the
 // untyped option fields cannot be checked by the compiler.
 func TestNewUserDriverRejectsMismatchedFunctions(t *testing.T) {

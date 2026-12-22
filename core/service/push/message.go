@@ -23,7 +23,7 @@ type Message struct {
 	// to retains only validated value variants, never a caller-owned pointer.
 	to Recipient
 
-	// title is required and validated before construction callbacks run.
+	// title is required and validated at construction.
 	title string
 
 	// body is optional UTF-8 text, including the empty string.
@@ -137,7 +137,7 @@ func (message Message) Data() map[string]string {
 
 // Err reports the first declaration error, wrapping ErrInvalidMessage.
 // The zero Message is invalid; successful construction makes this check cheap
-// because only the constructor and draft can modify the validated fields.
+// because only the constructor can modify the validated fields.
 //
 // Example:
 //

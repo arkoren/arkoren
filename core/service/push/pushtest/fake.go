@@ -19,7 +19,7 @@ import (
 //		if submission.Config.TTL == 0 { _ = submission.Message.Title() }
 //	}
 type Submission struct {
-	// Message is the accepted immutable declaration, never a live draft.
+	// Message is the accepted immutable declaration, never a live value of the caller.
 	// Its content is sensitive and is not printed by assertion failures.
 	//
 	// Example:

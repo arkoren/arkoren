@@ -44,7 +44,7 @@ const maxEmailLength = 254
 //
 // Example:
 //
-//	_, err := account.NewDirectory(nil)
+//	_, err := account.NewDirectory(nil, nil, nil)
 //	fmt.Println(errors.Is(err, account.ErrInvalidConfig)) // true
 var ErrInvalidConfig = errors.New("account: invalid configuration")
 
