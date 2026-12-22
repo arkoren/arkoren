@@ -44,31 +44,28 @@ func (schema observedSchema) Parse(ctx context.Context, in struct{}) (struct{}, 
 	return schema.Schema.Parse(ctx, in)
 }
 
-// TestToolAvailabilityDefaultsAndSharedCaptures verifies no policy means allow,
-// explicit policies are uncached, and retained drafts cannot edit publication.
+// TestToolAvailabilityDefaultsAndSharedCaptures verifies no policy means allow
+// and explicit policies are uncached.
 func TestToolAvailabilityDefaultsAndSharedCaptures(t *testing.T) {
 	t.Parallel()
 
-	plain := NewTool("plain", "Plain.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) { return "ok", nil })
+	plain := NewTool("plain", func(context.Context, struct{}) (string, error) { return "ok", nil }, {
+		Description: "Plain.",
+		Input:       validate.Infer[struct{}](),
+	})
 
 	if offered, err := plain.Available(t.Context()); !offered || err != nil {
 		t.Fatalf("default = %v, %v", offered, err)
 	}
 
 	allowed, calls := false, 0
-	var retained *ToolBuilder
-	tool := NewTool("guarded", "Guarded.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) { return "ok", nil },
-		func(action *ToolBuilder) {
-			retained = action
-			action.Available(func(context.Context) (bool, error) {
-				calls++
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { return "ok", nil }, {
+		Available: func(context.Context) (bool, error) {
+			calls++
 
-				return allowed, nil
-			})
-		})
-	retained.Available(nil)
+			return allowed, nil
+		},
+	})
 
 	if offered, err := tool.Available(t.Context()); offered || err != nil {
 		t.Fatalf("denied = %v, %v", offered, err)
@@ -85,53 +82,33 @@ func TestToolAvailabilityDefaultsAndSharedCaptures(t *testing.T) {
 	}
 }
 
-// TestToolAvailabilityDeclarationOrdering checks callbacks share one draft,
-// run once in order, and replace policy without evaluating it at construction.
-func TestToolAvailabilityDeclarationOrdering(t *testing.T) {
+// TestToolAvailabilityLaterLayerWins checks that a later literal replaces the
+// policy of an earlier one, and that no policy runs at construction.
+func TestToolAvailabilityLaterLayerWins(t *testing.T) {
 	t.Parallel()
 
-	var order []int
-	var first *ToolBuilder
-	tool := NewTool("guarded", "Guarded.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) { return "ok", nil },
-		func(action *ToolBuilder) {
-			first = action
-			order = append(order, 1)
-			action.Available(func(context.Context) (bool, error) { panic("replaced") })
-		},
-		func(action *ToolBuilder) {
-			if action != first {
-				t.Fatal("different drafts")
-			}
-
-			order = append(order, 2)
-
-			if action.Available(func(context.Context) (bool, error) { return true, nil }) != action {
-				t.Fatal("setting returned another draft")
-			}
-		})
-
-	if !reflect.DeepEqual(order, []int{1, 2}) {
-		t.Fatalf("order = %v", order)
-	}
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { return "ok", nil }, {
+		Available: func(context.Context) (bool, error) { panic("replaced") },
+	}, {
+		Available: func(context.Context) (bool, error) { return true, nil },
+	})
 
 	if offered, err := tool.Available(t.Context()); !offered || err != nil {
 		t.Fatalf("available = %v, %v", offered, err)
 	}
 }
 
-// TestToolAvailabilityInvalidPositionalsStillConfigure preserves positional
-// error precedence while invoking all callbacks on an invalid declaration.
-func TestToolAvailabilityInvalidPositionalsStillConfigure(t *testing.T) {
+// TestToolAvailabilityInvalidNameKeepsFirstError preserves positional error
+// precedence: the name error wins over everything else about the declaration.
+func TestToolAvailabilityInvalidNameKeepsFirstError(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	tool := NewTool[struct{}, string]("INVALID", "Bad.", nil, nil,
-		func(action *ToolBuilder) { calls++; action.Available(nil) },
-		func(action *ToolBuilder) { calls++; action.Available(nil) })
+	tool := NewTool[struct{}, string]("INVALID", nil, {
+		Input: validate.Infer[string](),
+	})
 
-	if calls != 2 || !errors.Is(tool.Err(), ErrInvalidName) {
-		t.Fatalf("callbacks = %d, error = %v", calls, tool.Err())
+	if !errors.Is(tool.Err(), ErrInvalidName) {
+		t.Fatalf("error = %v", tool.Err())
 	}
 
 	if _, err := tool.Available(t.Context()); !errors.Is(err, ErrInvalidName) {
@@ -139,124 +116,44 @@ func TestToolAvailabilityInvalidPositionalsStillConfigure(t *testing.T) {
 	}
 }
 
-// TestToolAvailabilityNilPolicySticky distinguishes invalid explicit nil from
-// an omitted setting; later policies cannot clear the first error.
-func TestToolAvailabilityNilPolicySticky(t *testing.T) {
+// TestToolAvailabilityWrongSchemaTypeNamesBothTypes checks that an input schema
+// of another type is a kept declaration error naming the tool, the field and
+// both types.
+func TestToolAvailabilityWrongSchemaTypeNamesBothTypes(t *testing.T) {
 	t.Parallel()
 
-	tool := NewTool("guarded", "Guarded.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) { return "ok", nil },
-		func(action *ToolBuilder) {
-			action.Available(nil)
-			action.Available(func(context.Context) (bool, error) { panic("invalid") })
-		})
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { return "ok", nil }, {
+		Input: validate.Infer[string](),
+	})
 
-	if _, err := tool.Available(t.Context()); !errors.Is(err, ErrInvalidRequest) {
-		t.Fatalf("error = %v", err)
-	}
-
-	if _, err := tool.call(t.Context(), []byte(`invalid`)); !errors.Is(err, ErrInvalidRequest) {
-		t.Fatalf("direct call error = %v", err)
-	}
-}
-
-// TestToolAvailabilityNilCallbackPanics keeps construction misuse visible even
-// when the required positional arguments already make a declaration invalid.
-func TestToolAvailabilityNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Error("nil callback did not panic")
-		}
-	}()
-	NewTool[struct{}, string]("INVALID", "Bad.", nil, nil, nil)
-}
-
-// TestToolAvailabilityEmptyCallbackSlicesKeepDefaults verifies the matching
-// callback alias accepts ordinary callback slices, with nil and empty expansion
-// both behaving like omission rather than a nil callback entry.
-func TestToolAvailabilityEmptyCallbackSlicesKeepDefaults(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*ToolBuilder)
-	empty := []ToolBuilderFunc{}
-	first := NewTool("first", "First.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			return "ok", nil
-		}, omitted...)
-
-	second := NewTool("second", "Second.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			return "ok", nil
-		}, empty...)
-
-	if offered, err := first.Available(t.Context()); !offered || err != nil {
-		t.Fatalf("nil expansion = %v, %v", offered, err)
-	}
-
-	if offered, err := second.Available(t.Context()); !offered || err != nil {
-		t.Fatalf("empty expansion = %v, %v", offered, err)
-	}
-}
-
-// TestToolAvailabilityConstructionPanicPropagates leaves application panics
-// untouched rather than converting construction misuse into declaration errors.
-func TestToolAvailabilityConstructionPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	cause := "construction panic"
-	defer func() {
-		if recovered := recover(); recovered != cause {
-			t.Errorf("panic = %v", recovered)
-		}
-	}()
-	NewTool[struct{}, string]("INVALID", "Bad.", nil, nil,
-		func(action *ToolBuilder) {
-			panic(cause)
-		})
-}
-
-// TestToolAvailabilityMissingSchemaPrecedesHandler preserves the historical
-// schema-before-handler validation when both positional values are absent.
-func TestToolAvailabilityMissingSchemaPrecedesHandler(t *testing.T) {
-	t.Parallel()
-
-	callbacks := 0
-	tool := NewTool[struct{}, string]("guarded", "Guarded.", nil, nil,
-		func(action *ToolBuilder) {
-			callbacks++
-			action.Available(nil)
-		})
-
-	if !errors.Is(tool.Err(), ErrInvalidRequest) || !strings.Contains(tool.Err().Error(), "needs a schema") {
+	if !errors.Is(tool.Err(), ErrInvalidRequest) {
 		t.Fatalf("error = %v", tool.Err())
 	}
 
-	if callbacks != 1 {
-		t.Fatalf("callbacks = %d", callbacks)
+	for _, part := range []string{`"guarded"`, "Input", "validate.InferSchema[string]", "struct {}"} {
+		if !strings.Contains(tool.Err().Error(), part) {
+			t.Fatalf("%q missing from %v", part, tool.Err())
+		}
 	}
 }
 
-// TestToolAvailabilityMissingHandlerSkipsRendering checks nil handlers retain
-// their positional error without invoking schema rendering or skipping callbacks.
+// TestToolAvailabilityMissingHandlerSkipsRendering checks nil handlers keep
+// their positional error without invoking schema rendering.
 func TestToolAvailabilityMissingHandlerSkipsRendering(t *testing.T) {
 	t.Parallel()
 
-	renders, parses, callbacks := 0, 0, 0
+	renders, parses := 0, 0
 	schema := observedSchema{Schema: validate.Infer[struct{}](), renders: &renders, parses: &parses}
-	tool := NewTool[struct{}, string]("guarded", "Guarded.", schema, nil,
-		func(action *ToolBuilder) {
-			callbacks++
-			action.Available(nil)
-		})
+	tool := NewTool[struct{}, string]("guarded", nil, {
+		Input: schema,
+	})
 
 	if !errors.Is(tool.Err(), ErrInvalidRequest) || !strings.Contains(tool.Err().Error(), "needs a function") {
 		t.Fatalf("error = %v", tool.Err())
 	}
 
-	if renders != 0 || callbacks != 1 {
-		t.Fatalf("renders = %d, callbacks = %d", renders, callbacks)
+	if renders != 0 {
+		t.Fatalf("renders = %d", renders)
 	}
 }
 
@@ -265,11 +162,11 @@ func TestToolAvailabilityMissingHandlerSkipsRendering(t *testing.T) {
 func TestToolAvailabilityCanceledBeforePolicy(t *testing.T) {
 	t.Parallel()
 
-	tool := NewTool("guarded", "Guarded.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) { panic("handler") },
-		func(action *ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) { panic("policy") })
-		})
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { panic("handler") }, {
+		Description: "Guarded.",
+		Input:       validate.Infer[struct{}](),
+		Available:   func(context.Context) (bool, error) { panic("policy") },
+	})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -291,11 +188,11 @@ func TestToolAvailabilityCancellationAfterPolicy(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	tool := NewTool("guarded", "Guarded.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) { panic("handler") },
-		func(action *ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) { cancel(); return true, nil })
-		})
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { panic("handler") }, {
+		Description: "Guarded.",
+		Input:       validate.Infer[struct{}](),
+		Available:   func(context.Context) (bool, error) { cancel(); return true, nil },
+	})
 
 	if _, err := tool.call(ctx, []byte(`invalid`)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("call error = %v", err)
@@ -309,11 +206,11 @@ func TestToolAvailabilityDirectCallDeniesBeforeParse(t *testing.T) {
 
 	renders, parses, policies := 0, 0, 0
 	schema := observedSchema{Schema: validate.Infer[struct{}](), renders: &renders, parses: &parses}
-	tool := NewTool("guarded", "Guarded.", schema,
-		func(context.Context, struct{}) (string, error) { panic("handler") },
-		func(action *ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) { policies++; return false, nil })
-		})
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { panic("handler") }, {
+		Description: "Guarded.",
+		Input:       schema,
+		Available:   func(context.Context) (bool, error) { policies++; return false, nil },
+	})
 
 	if _, err := tool.call(t.Context(), []byte(`invalid`)); !errors.Is(err, ErrToolUnavailable) {
 		t.Fatalf("error = %v", err)
@@ -331,15 +228,15 @@ func TestToolAvailabilityDirectCallParsesOnce(t *testing.T) {
 
 	renders, parses, handlers, policies := 0, 0, 0, 0
 	schema := observedSchema{Schema: validate.Infer[struct{}](), renders: &renders, parses: &parses}
-	tool := NewTool("guarded", "Guarded.", schema,
-		func(context.Context, struct{}) (string, error) { handlers++; return "ok", nil },
-		func(action *ToolBuilder) {
-			if renders != 1 {
-				t.Fatalf("render timing = %d", renders)
-			}
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { handlers++; return "ok", nil }, {
+		Description: "Guarded.",
+		Input:       schema,
+		Available:   func(context.Context) (bool, error) { policies++; return true, nil },
+	})
 
-			action.Available(func(context.Context) (bool, error) { policies++; return true, nil })
-		})
+	if renders != 1 {
+		t.Fatalf("render timing = %d", renders)
+	}
 
 	if text, err := tool.call(t.Context(), nil); text != "ok" || err != nil {
 		t.Fatalf("call = %q, %v", text, err)
@@ -356,11 +253,11 @@ func TestToolAvailabilityFailureIsPrivate(t *testing.T) {
 	t.Parallel()
 
 	cause := fmt.Errorf("private policy: %w", ToolError("secret"))
-	tool := NewTool("guarded", "Guarded.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) { panic("handler") },
-		func(action *ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) { return false, cause })
-		})
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { panic("handler") }, {
+		Description: "Guarded.",
+		Input:       validate.Infer[struct{}](),
+		Available:   func(context.Context) (bool, error) { return false, cause },
+	})
 
 	_, err := tool.call(t.Context(), []byte(`invalid`))
 
@@ -379,36 +276,41 @@ func TestToolAvailabilityFailureIsPrivate(t *testing.T) {
 	}
 }
 
-// TestToolAvailabilitySchemaFailurePrecedesCallbacks preserves rendering errors
-// and still invokes configuration exactly once, without retrying the schema.
-func TestToolAvailabilitySchemaFailurePrecedesCallbacks(t *testing.T) {
+// TestToolSchemaRenderFailureIsKept preserves rendering errors without
+// retrying the schema.
+func TestToolSchemaRenderFailureIsKept(t *testing.T) {
 	t.Parallel()
 
-	renders, parses, callbacks := 0, 0, 0
+	renders, parses := 0, 0
 	cause := errors.New("cannot render")
 	schema := observedSchema{Schema: validate.Infer[struct{}](), renders: &renders, parses: &parses, failure: cause}
-	tool := NewTool("guarded", "Guarded.", schema,
-		func(context.Context, struct{}) (string, error) { return "ok", nil },
-		func(action *ToolBuilder) { callbacks++; action.Available(nil) })
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { return "ok", nil }, {
+		Input: schema,
+	})
 
-	if !errors.Is(tool.Err(), cause) || renders != 1 || callbacks != 1 {
-		t.Fatalf("error = %v, renders = %d, callbacks = %d", tool.Err(), renders, callbacks)
+	if !errors.Is(tool.Err(), cause) || renders != 1 {
+		t.Fatalf("error = %v, renders = %d", tool.Err(), renders)
 	}
 }
 
-// TestToolPublicationOwnsSchemaBeforeCallbacks mutates borrowed rendering both
-// inside tool configuration and before constructing an agent from the tool.
-func TestToolPublicationOwnsSchemaBeforeCallbacks(t *testing.T) {
+// TestToolPublicationOwnsSchema mutates borrowed rendering after construction
+// and before an agent is built from the tool.
+func TestToolPublicationOwnsSchema(t *testing.T) {
 	t.Parallel()
 
 	document := []byte(`{"type":"object"}`)
-	tool := NewTool("guarded", "Guarded.", borrowedSchema[struct{}]{
-		Schema: validate.Infer[struct{}](), document: document,
-	}, func(context.Context, struct{}) (string, error) { return "ok", nil },
-		func(action *ToolBuilder) { document[0] = '!' })
+	tool := NewTool("guarded", func(context.Context, struct{}) (string, error) { return "ok", nil }, {
+		Input: borrowedSchema[struct{}]{
+			Schema: validate.Infer[struct{}](), document: document,
+		},
+	})
 
 	document[1] = '!'
-	agent := NewAgent[string]("agent", func(agent *AgentBuilder[string]) { agent.Tools(tool) })
+	agent := NewAgent[string]("agent", {
+		Tools: []Tool{
+			tool,
+		},
+	})
 
 	if string(agent.tools[0].schema) != `{"type":"object"}` {
 		t.Fatalf("schema = %s", agent.tools[0].schema)

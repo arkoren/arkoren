@@ -44,24 +44,29 @@ func checkAvailabilityFiltering(t *testing.T, run func(context.Context, *llm.Mod
 	t.Helper()
 
 	var allowedChecks, deniedChecks, handlers atomic.Int32
-	allowed := llm.NewTool("allowed", "Allowed.", orderSchema,
-		func(context.Context, orderArgs) (string, error) { handlers.Add(1); return "found", nil },
-		func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) { allowedChecks.Add(1); return true, nil })
-		})
+	allowed := llm.NewTool("allowed", func(context.Context, orderArgs) (string, error) { handlers.Add(1); return "found", nil }, {
+		Description: "Allowed.",
+		Input:       orderSchema,
+		Available:   func(context.Context) (bool, error) { allowedChecks.Add(1); return true, nil },
+	})
 
-	denied := llm.NewTool("denied", "Denied.", orderSchema,
-		func(context.Context, orderArgs) (string, error) { panic("denied handler") },
-		func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) { deniedChecks.Add(1); return false, nil })
-		})
+	denied := llm.NewTool("denied", func(context.Context, orderArgs) (string, error) { panic("denied handler") }, {
+		Description: "Denied.",
+		Input:       orderSchema,
+		Available:   func(context.Context) (bool, error) { deniedChecks.Add(1); return false, nil },
+	})
 
 	fake := llmtest.New()
 	fake.ReplyToolCall("denied", `invalid`)
 	fake.ReplyToolCall("allowed", `{"number":"A-42"}`)
 	fake.Reply("done")
 
-	agent := llm.NewAgent[string]("agent", func(agent *llm.AgentBuilder[string]) { agent.Tools(allowed, denied) })
+	agent := llm.NewAgent[string]("agent", {
+		Tools: []llm.Tool{
+			allowed,
+			denied,
+		},
+	})
 
 	if err := run(t.Context(), llm.New(fake, "model"), agent); err != nil {
 		t.Fatal(err)
@@ -117,16 +122,20 @@ func checkAvailabilityDiscoveryFailure(t *testing.T, run func(context.Context, *
 
 	cause := fmt.Errorf("permissions backend: %w", llm.ToolError("secret"))
 	var checks atomic.Int32
-	tool := llm.NewTool("guarded", "Guarded.", orderSchema,
-		func(context.Context, orderArgs) (string, error) { panic("handler") },
-		func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) { checks.Add(1); return false, cause })
-		})
+	tool := llm.NewTool("guarded", func(context.Context, orderArgs) (string, error) { panic("handler") }, {
+		Description: "Guarded.",
+		Input:       orderSchema,
+		Available:   func(context.Context) (bool, error) { checks.Add(1); return false, cause },
+	})
 
 	fake := llmtest.New()
 	fake.Reply("must not be requested")
 
-	agent := llm.NewAgent[string]("agent", func(agent *llm.AgentBuilder[string]) { agent.Tools(tool) })
+	agent := llm.NewAgent[string]("agent", {
+		Tools: []llm.Tool{
+			tool,
+		},
+	})
 
 	err := run(t.Context(), llm.New(fake, "model"), agent)
 
@@ -163,28 +172,30 @@ func checkAvailabilityExecutionFailure(t *testing.T, run func(context.Context, *
 	started, canceled := make(chan struct{}), make(chan struct{})
 	cause := fmt.Errorf("permissions backend: %w", llm.ToolError("secret"))
 	var checks atomic.Int32
-	slow := llm.NewTool("slow", "Slow.", orderSchema,
-		func(ctx context.Context, _ orderArgs) (string, error) {
-			close(started)
-			<-ctx.Done()
-			close(canceled)
+	slow := llm.NewTool("slow", func(ctx context.Context, _ orderArgs) (string, error) {
+		close(started)
+		<-ctx.Done()
+		close(canceled)
 
-			return "", ctx.Err()
-		})
+		return "", ctx.Err()
+	}, {
+		Description: "Slow.",
+		Input:       orderSchema,
+	})
 
-	fatal := llm.NewTool("fatal", "Fatal.", orderSchema,
-		func(context.Context, orderArgs) (string, error) { panic("handler") },
-		func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) {
-				if checks.Add(1) == 1 {
-					return true, nil
-				}
+	fatal := llm.NewTool("fatal", func(context.Context, orderArgs) (string, error) { panic("handler") }, {
+		Description: "Fatal.",
+		Input:       orderSchema,
+		Available: func(context.Context) (bool, error) {
+			if checks.Add(1) == 1 {
+				return true, nil
+			}
 
-				<-started
+			<-started
 
-				return false, cause
-			})
-		})
+			return false, cause
+		},
+	})
 
 	fake := llmtest.New()
 	fake.ReplyResponse(llm.Response{
@@ -194,7 +205,12 @@ func checkAvailabilityExecutionFailure(t *testing.T, run func(context.Context, *
 	})
 	fake.Reply("must not be requested")
 
-	agent := llm.NewAgent[string]("agent", func(agent *llm.AgentBuilder[string]) { agent.Tools(slow, fatal) })
+	agent := llm.NewAgent[string]("agent", {
+		Tools: []llm.Tool{
+			slow,
+			fatal,
+		},
+	})
 
 	err := run(t.Context(), llm.New(fake, "model"), agent)
 
@@ -236,15 +252,16 @@ func checkAvailabilityRevocation(t *testing.T, run func(context.Context, *llm.Mo
 
 	var revoked atomic.Bool
 	var checks, handlers atomic.Int32
-	tool := llm.NewTool("guarded", "Guarded.", orderSchema,
-		func(context.Context, orderArgs) (string, error) {
-			handlers.Add(1)
-			revoked.Store(true)
+	tool := llm.NewTool("guarded", func(context.Context, orderArgs) (string, error) {
+		handlers.Add(1)
+		revoked.Store(true)
 
-			return "revoked", nil
-		}, func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) { checks.Add(1); return !revoked.Load(), nil })
-		})
+		return "revoked", nil
+	}, {
+		Description: "Guarded.",
+		Input:       orderSchema,
+		Available:   func(context.Context) (bool, error) { checks.Add(1); return !revoked.Load(), nil },
+	})
 
 	fake := llmtest.New()
 	fake.ReplyResponse(llm.Response{
@@ -254,9 +271,11 @@ func checkAvailabilityRevocation(t *testing.T, run func(context.Context, *llm.Mo
 	})
 	fake.Reply("done")
 
-	agent := llm.NewAgent[string]("agent", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(tool)
-		agent.ToolConcurrency(1)
+	agent := llm.NewAgent[string]("agent", {
+		Tools: []llm.Tool{
+			tool,
+		},
+		ToolConcurrency: 1,
 	})
 
 	if err := run(t.Context(), llm.New(fake, "model"), agent); err != nil {
@@ -297,35 +316,35 @@ func checkAvailabilityDefaults(t *testing.T, run func(context.Context, *llm.Mode
 	t.Helper()
 
 	var normalizations, handlers atomic.Int32
-	schema := validate.Struct(func(object *validate.StructBuilder[orderArgs]) {
-		object.Field("Number", func(number *validate.StringBuilder[string]) {
-			number.Normalize(func(value string) string {
-				normalizations.Add(1)
+	schema := validate.Struct[orderArgs]({
+		"Number": validate.String().Normalize(func(value string) string {
+			normalizations.Add(1)
 
-				return value
-			})
-			number.Default("A-42")
-		})
+			return value
+		}).Default("A-42"),
 	})
 
-	tool := llm.NewTool("guarded", "Guarded.", schema,
-		func(_ context.Context, in orderArgs) (string, error) {
-			handlers.Add(1)
+	tool := llm.NewTool("guarded", func(_ context.Context, in orderArgs) (string, error) {
+		handlers.Add(1)
 
-			return in.Number, nil
-		}, func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) {
-				return true, nil
-			})
-		})
+		return in.Number, nil
+	}, {
+		Description: "Guarded.",
+		Input:       schema,
+		Available: func(context.Context) (bool, error) {
+			return true, nil
+		},
+	})
 	normalizations.Store(0)
 
 	fake := llmtest.New()
 	fake.ReplyToolCall("guarded", `{}`)
 	fake.Reply("done")
 
-	agent := llm.NewAgent[string]("agent", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(tool)
+	agent := llm.NewAgent[string]("agent", {
+		Tools: []llm.Tool{
+			tool,
+		},
 	})
 
 	if err := run(t.Context(), llm.New(fake, "model"), agent); err != nil {
@@ -370,24 +389,29 @@ func TestRunAvailabilityConcurrentPrincipalsNeverShareDecisions(t *testing.T) {
 	t.Parallel()
 
 	var checks, handlers atomic.Int32
-	tool := llm.NewTool("guarded", "Guarded.", validate.Infer[struct{}](),
-		func(ctx context.Context, _ struct{}) (string, error) {
-			if ctx.Value(principalKey{}) != "allowed" {
-				panic("wrong principal")
-			}
+	tool := llm.NewTool("guarded", func(ctx context.Context, _ struct{}) (string, error) {
+		if ctx.Value(principalKey{}) != "allowed" {
+			panic("wrong principal")
+		}
 
-			handlers.Add(1)
+		handlers.Add(1)
 
-			return "ok", nil
-		}, func(action *llm.ToolBuilder) {
-			action.Available(func(ctx context.Context) (bool, error) {
-				checks.Add(1)
+		return "ok", nil
+	}, {
+		Description: "Guarded.",
+		Input:       validate.Infer[struct{}](),
+		Available: func(ctx context.Context) (bool, error) {
+			checks.Add(1)
 
-				return ctx.Value(principalKey{}) == "allowed", nil
-			})
-		})
+			return ctx.Value(principalKey{}) == "allowed", nil
+		},
+	})
 
-	agent := llm.NewAgent[string]("agent", func(agent *llm.AgentBuilder[string]) { agent.Tools(tool) })
+	agent := llm.NewAgent[string]("agent", {
+		Tools: []llm.Tool{
+			tool,
+		},
+	})
 
 	var wg sync.WaitGroup
 
@@ -430,22 +454,26 @@ func checkAvailabilityParentCancellation(t *testing.T, run func(context.Context,
 	t.Cleanup(cancel)
 
 	var checks atomic.Int32
-	tool := llm.NewTool("guarded", "Guarded.", orderSchema,
-		func(context.Context, orderArgs) (string, error) { panic("handler") },
-		func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) {
-				if checks.Add(1) == 2 {
-					cancel()
-				}
+	tool := llm.NewTool("guarded", func(context.Context, orderArgs) (string, error) { panic("handler") }, {
+		Description: "Guarded.",
+		Input:       orderSchema,
+		Available: func(context.Context) (bool, error) {
+			if checks.Add(1) == 2 {
+				cancel()
+			}
 
-				return true, nil
-			})
-		})
+			return true, nil
+		},
+	})
 
 	fake := llmtest.New()
 	fake.ReplyToolCall("guarded", `invalid`)
 
-	agent := llm.NewAgent[string]("agent", func(agent *llm.AgentBuilder[string]) { agent.Tools(tool) })
+	agent := llm.NewAgent[string]("agent", {
+		Tools: []llm.Tool{
+			tool,
+		},
+	})
 
 	err := run(ctx, llm.New(fake, "model"), agent)
 
@@ -528,8 +556,8 @@ func TestRunStreamCollectionTakeCancelsWithoutOutcome(t *testing.T) {
 
 	driver := newStub()
 	driver.events = doneEvent(driver)
-	model := llm.New(driver, "m", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(driver, "m", {
+		Events: bus,
 	})
 
 	items, err := model.RunStream(t.Context(), llm.NewAgent[string]("a"), userHistory()).Take(1).Items()
@@ -568,18 +596,22 @@ func TestRunStreamCollectionTakeJoinsAdmittedTools(t *testing.T) {
 
 	entered := make(chan struct{})
 	exited := make(chan struct{})
-	tool := llm.NewTool("wait", "Wait for cancellation.", validate.Infer[struct{}](),
-		func(ctx context.Context, _ struct{}) (string, error) {
-			close(entered)
-			<-ctx.Done()
-			close(exited)
+	tool := llm.NewTool("wait", func(ctx context.Context, _ struct{}) (string, error) {
+		close(entered)
+		<-ctx.Done()
+		close(exited)
 
-			return "", ctx.Err()
-		})
+		return "", ctx.Err()
+	}, {
+		Description: "Wait for cancellation.",
+		Input:       validate.Infer[struct{}](),
+	})
 
-	agent := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(tool)
-		agent.ToolConcurrency(2)
+	agent := llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			tool,
+		},
+		ToolConcurrency: 2,
 	})
 
 	fake := llmtest.New()
@@ -616,11 +648,8 @@ type orderArgs struct {
 }
 
 // orderSchema rejects missing or short order identifiers before tool execution.
-var orderSchema = validate.Struct(func(object *validate.StructBuilder[orderArgs]) {
-	object.Field("Number", func(number *validate.StringBuilder[string]) {
-		number.Required()
-		number.Min(3)
-	})
+var orderSchema = validate.Struct[orderArgs]({
+	"Number": validate.String().Required().Min(3),
 })
 
 // ticket is the structured output of the test agents.
@@ -630,17 +659,17 @@ type ticket struct {
 }
 
 // ticketSchema limits structured replies to the low and high priorities.
-var ticketSchema = validate.Struct(func(object *validate.StructBuilder[ticket]) {
-	object.Field("Priority", func(priority *validate.StringBuilder[string]) {
-		priority.Required()
-		priority.OneOf("low", "high")
-	})
+var ticketSchema = validate.Struct[ticket]({
+	"Priority": validate.String().Required().OneOf("low", "high"),
 })
 
 // echoTool returns a tool that answers with its order number.
 func echoTool(name string) llm.Tool {
-	return llm.NewTool(name, "Find an order.", orderSchema, func(_ context.Context, in orderArgs) (string, error) {
+	return llm.NewTool(name, func(_ context.Context, in orderArgs) (string, error) {
 		return "order " + in.Number, nil
+	}, {
+		Description: "Find an order.",
+		Input:       orderSchema,
 	})
 }
 
@@ -682,9 +711,11 @@ func TestRunLoopsUntilEndTurn(t *testing.T) {
 	fake.ReplyToolCall("lookup", `{"number":"A-42"}`)
 	fake.Reply("It ships today.")
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Instructions("Be brief.")
-		agent.Tools(echoTool("lookup"))
+	agent := llm.NewAgent[string]("support", {
+		Instructions: "Be brief.",
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
 	})
 
 	result, err := llm.New(fake, "gpt-5.2").Run(t.Context(), agent, userHistory())
@@ -762,8 +793,10 @@ func TestRunSumsUsageAcrossSteps(t *testing.T) {
 		},
 	})
 
-	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
+	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
 	}), userHistory())
 
 	if err != nil {
@@ -786,9 +819,11 @@ func TestRunStopsAtStepLimit(t *testing.T) {
 		fake.ReplyToolCall("lookup", `{"number":"A-42"}`)
 	}
 
-	agent := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
-		agent.MaxSteps(2)
+	agent := llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
+		MaxSteps: 2,
 	})
 
 	result, err := llm.New(fake, "m").Run(t.Context(), agent, userHistory())
@@ -819,16 +854,20 @@ func TestRunStepLimitPrecedence(t *testing.T) {
 		fake.ReplyToolCall("lookup", `{"number":"A-42"}`)
 	}
 
-	agent := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
-		agent.MaxSteps(3)
+	agent := llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
+		MaxSteps: 3,
 	})
 
-	model := llm.New(fake, "m", func(model *llm.ModelBuilder) {
-		model.MaxSteps(5)
+	model := llm.New(fake, "m", {
+		MaxSteps: 5,
 	})
 
-	result, err := model.Run(t.Context(), agent, userHistory(), llm.MaxSteps(1))
+	result, err := model.Run(t.Context(), agent, userHistory(), {
+		MaxSteps: 1,
+	})
 
 	if !errors.Is(err, llm.ErrMaxSteps) || result.Steps != 1 {
 		t.Fatalf("run option: steps = %d, error = %v", result.Steps, err)
@@ -840,9 +879,11 @@ func TestRunStepLimitPrecedence(t *testing.T) {
 		t.Fatalf("agent: steps = %d, error = %v", result.Steps, err)
 	}
 
-	modelLimited := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
-		agent.MaxSteps(0)
+	modelLimited := llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
+		MaxSteps: 0,
 	})
 
 	result, err = model.Run(t.Context(), modelLimited, userHistory())
@@ -943,10 +984,13 @@ func TestRunInvalidArgumentsGoBackToModel(t *testing.T) {
 
 	var called atomic.Bool
 
-	tool := llm.NewTool("lookup", "Find.", orderSchema, func(context.Context, orderArgs) (string, error) {
+	tool := llm.NewTool("lookup", func(context.Context, orderArgs) (string, error) {
 		called.Store(true)
 
 		return "", nil
+	}, {
+		Description: "Find.",
+		Input:       orderSchema,
 	})
 
 	fake := llmtest.New()
@@ -954,8 +998,10 @@ func TestRunInvalidArgumentsGoBackToModel(t *testing.T) {
 	fake.ReplyToolCall("lookup", `{"number":`)
 	fake.Reply("sorry")
 
-	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(tool)
+	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			tool,
+		},
 	}), userHistory())
 
 	if err != nil {
@@ -988,8 +1034,10 @@ func TestRunUnknownToolGoesBackToModel(t *testing.T) {
 	fake.ReplyToolCall("missing", `{}`)
 	fake.Reply("recovered")
 
-	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
+	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
 	}), userHistory())
 
 	if err != nil || result.Output != "recovered" {
@@ -1010,8 +1058,8 @@ func TestRunFailureAfterUnknownToolMatchesErrUnknownTool(t *testing.T) {
 	fake.ReplyToolCall("missing", `{}`)
 	fake.Reply("again")
 
-	_, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.MaxSteps(1)
+	_, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", {
+		MaxSteps: 1,
 	}), userHistory())
 
 	if !errors.Is(err, llm.ErrMaxSteps) || !errors.Is(err, llm.ErrUnknownTool) {
@@ -1027,8 +1075,8 @@ func TestRunStructuredOutput(t *testing.T) {
 	fake := llmtest.New()
 	fake.Reply(`{"priority":"high"}`)
 
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
+	agent := llm.NewAgent[ticket]("triage", {
+		Output: ticketSchema,
 	})
 
 	result, err := llm.New(fake, "m").Run(t.Context(), agent, userHistory())
@@ -1055,8 +1103,8 @@ func TestRunStructuredOutputRetriesWithValidationErrors(t *testing.T) {
 	fake.Reply(`{"priority":"urgent"}`)
 	fake.Reply(`{"priority":"low"}`)
 
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
+	agent := llm.NewAgent[ticket]("triage", {
+		Output: ticketSchema,
 	})
 
 	result, err := llm.New(fake, "m").Run(t.Context(), agent, userHistory())
@@ -1085,8 +1133,8 @@ func TestRunStructuredOutputFailsWithErrInvalidOutput(t *testing.T) {
 	fake.Reply(`{"priority":"urgent"}`)
 	fake.Reply(`not json`)
 
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
+	agent := llm.NewAgent[ticket]("triage", {
+		Output: ticketSchema,
 	})
 
 	result, err := llm.New(fake, "m").Run(t.Context(), agent, userHistory())
@@ -1108,9 +1156,9 @@ func TestRunStructuredOutputNegativeRetriesNeverRetries(t *testing.T) {
 	fake := llmtest.New()
 	fake.Reply(`{"priority":"urgent"}`)
 
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
-		agent.OutputRetries(-1)
+	agent := llm.NewAgent[ticket]("triage", {
+		Output:        ticketSchema,
+		OutputRetries: -1,
 	})
 
 	if _, err := llm.New(fake, "m").Run(t.Context(), agent, userHistory()); !errors.Is(err, llm.ErrInvalidOutput) {
@@ -1145,13 +1193,16 @@ func TestRunOptionsOverrideAgent(t *testing.T) {
 	fake := llmtest.New()
 	fake.Reply("hi")
 
-	agent := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Instructions("Base.")
-		agent.MaxTokens(100)
+	agent := llm.NewAgent[string]("a", {
+		Instructions: "Base.",
+		MaxTokens:    100,
 	})
 
-	_, err := llm.New(fake, "gpt-5.2").Run(t.Context(), agent, userHistory(),
-		llm.Instructions("User: Ana"), llm.UseModel("gpt-5.2-mini"), llm.MaxTokens(7))
+	_, err := llm.New(fake, "gpt-5.2").Run(t.Context(), agent, userHistory(), {
+		Instructions: "User: Ana",
+		Model:        "gpt-5.2-mini",
+		MaxTokens:    7,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -1173,9 +1224,9 @@ func TestRunStreamStructuredOutputRetries(t *testing.T) {
 	fake.Reply(`{"priority":"urgent"}`)
 	fake.Reply(`{"priority":"high"}`)
 
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
-		agent.OutputRetries(1)
+	agent := llm.NewAgent[ticket]("triage", {
+		Output:        ticketSchema,
+		OutputRetries: 1,
 	})
 
 	steps := 0
@@ -1206,8 +1257,10 @@ func TestRunStreamEmitsLoopEventsInOrder(t *testing.T) {
 
 	var names []string
 
-	for events, err := range llm.New(fake, "m").RunStream(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
+	for events, err := range llm.New(fake, "m").RunStream(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
 	}), userHistory()) {
 		if err != nil {
 			t.Fatal(err)
@@ -1264,8 +1317,10 @@ func TestRunStreamYieldsFailureAndStopsOnBreak(t *testing.T) {
 	fake.ReplyToolCall("lookup", `{"number":"A-42"}`)
 	fake.Reply("never")
 
-	for range llm.New(fake, "m").RunStream(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
+	for range llm.New(fake, "m").RunStream(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
 	}), userHistory()) {
 		break
 	}
@@ -1284,8 +1339,10 @@ func TestResultMessagesRoundTripAsJSON(t *testing.T) {
 	fake.ReplyToolCall("lookup", `{"number":"A-42"}`)
 	fake.Reply("done")
 
-	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
+	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
 	}), userHistory())
 
 	if err != nil {

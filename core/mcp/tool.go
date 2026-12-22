@@ -106,7 +106,7 @@ func (tool Tool) Name() string {
 }
 
 // Err reports the first declaration defect, or nil for a usable tool.
-// A zero Tool fails with ErrInvalidTool; callbacks still run on invalid drafts.
+// A zero Tool fails with ErrInvalidTool; the first declaration error is kept.
 //
 // Example: if err := tool.Err(); err != nil { return err }
 func (tool Tool) Err() error {

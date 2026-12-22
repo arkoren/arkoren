@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"arkoren.dev/core/internal/semconv"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/llm/internal/genai"
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/foundation/collection"
@@ -23,79 +24,37 @@ const defaultMaxSteps = 10
 // never leaves the package.
 var errStopped = errors.New("llm: run stopped by the consumer")
 
-// RunOption varies one call of [Model.Run] or [Model.RunStream] without
-// changing the [Agent].
-// Options run synchronously in order and apply only to this invocation; nil
-// option callbacks are misuse and panic rather than being ignored.
+// RunOptions varies one call of [Model.Run] or [Model.RunStream] without
+// changing the [Agent]. Every field is optional and applies only to this
+// invocation. Layers are merged in order, later non-zero fields winning (see
+// [options.Merge]).
 //
-//	options := []llm.RunOption{llm.MaxSteps(3), llm.MaxTokens(1024)}
-//	result, err := model.Run(ctx, agent, history, options...)
+//	result, err := model.Run(ctx, agent, history, {
+//		MaxSteps:  3,
+//		MaxTokens: 1024,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = result.Output
-type RunOption func(*runConfig)
+type RunOptions struct {
+	// Instructions are appended to the agent's instructions after a blank
+	// line. Per-run text changes the prompt prefix, which defeats the vendor's
+	// prompt caching, so keep stable text in [AgentOptions.Instructions].
+	Instructions string
 
-// runConfig holds the per-call overrides of a run.
-type runConfig struct {
-	// instructions are appended to the agent's instructions.
-	instructions string
+	// Model is the model ID of this run, replacing the one given to [New].
+	Model string
 
-	// model replaces the facade's model ID.
-	model string
+	// MaxSteps is the step limit of this run, replacing
+	// [AgentOptions.MaxSteps]. Zero or less keeps it. It does not change tool
+	// concurrency or the provider's per-turn token cap.
+	MaxSteps int
 
-	// maxSteps and maxTokens replace the agent's limits when positive.
-	maxSteps, maxTokens int
-}
-
-// Instructions appends text to the agent's instructions for one run, after a
-// blank line. Per-run text changes the prompt prefix, which defeats the
-// vendor's prompt caching, so keep stable text in [AgentBuilder.Instructions].
-//
-//	result, err := model.Run(ctx, triage, history, llm.Instructions("The user is Ana."))
-func Instructions(text string) RunOption {
-	return func(run *runConfig) {
-		run.instructions = text
-	}
-}
-
-// UseModel sets the model ID of one run, replacing the one given to [New].
-//
-//	result, err := model.Run(ctx, triage, history, llm.UseModel("gpt-5.2-mini"))
-func UseModel(id string) RunOption {
-	return func(run *runConfig) {
-		run.model = id
-	}
-}
-
-// MaxSteps sets the step limit of one run, replacing [AgentBuilder.MaxSteps]. Zero
-// or less keeps it.
-// It does not change tool concurrency or the provider's per-turn token cap.
-//
-//	result, err := model.Run(ctx, agent, history, llm.MaxSteps(3))
-//	if err != nil {
-//		return err
-//	}
-//	_ = result.Steps
-func MaxSteps(n int) RunOption {
-	return func(run *runConfig) {
-		run.maxSteps = n
-	}
-}
-
-// MaxTokens sets the per-turn output cap of one run, replacing
-// [AgentBuilder.MaxTokens]. Zero or less keeps it.
-// This is an output cap per model turn, not a total run-token budget.
-//
-//	result, err := model.Run(ctx, agent, history, llm.MaxTokens(1024))
-//	if err != nil {
-//		return err
-//	}
-//	_ = result.Usage
-func MaxTokens(n int) RunOption {
-	return func(run *runConfig) {
-		run.maxTokens = n
-	}
+	// MaxTokens is the per-turn output cap of this run, replacing
+	// [AgentOptions.MaxTokens]. Zero or less keeps it. It is an output cap per
+	// model turn, not a total run-token budget.
+	MaxTokens int
 }
 
 // Result is the outcome of [Model.Run].
@@ -130,7 +89,7 @@ type Result[Out any] struct {
 	Usage Usage
 }
 
-// runPlan is the settings of one run after the agent, the [RunOption] values
+// runPlan is the settings of one run after the agent, the [RunOptions] values
 // and the [Config] have been combined.
 type runPlan struct {
 	// agent is the agent's name.
@@ -221,7 +180,7 @@ func (usage Usage) add(other Usage) Usage {
 // go back to the model as an error [ToolResult], and the model sees only the
 // text of a [ToolError], otherwise "the tool failed". A [Permanent] tool error
 // cancels the sibling calls of that turn and ends the run. Calls of one turn
-// run concurrently, limited by [AgentBuilder.ToolConcurrency], and their results are
+// run concurrently, limited by [AgentOptions.ToolConcurrency], and their results are
 // returned in the order the model made the calls. Panics in tools are not
 // recovered.
 // The first permanent failure or parent cancellation supplies the turn's cause;
@@ -237,9 +196,9 @@ func (usage Usage) add(other Usage) Usage {
 // without exposing text to the model, and cancel sibling calls during execution
 // using ErrPermanent. Discovery policy errors occur before any model I/O.
 //
-// With an [AgentBuilder.Output] schema the final reply is decoded and validated;
+// With an [AgentOptions.Output] schema the final reply is decoded and validated;
 // JSON decoding failures and validation violations go back to the model, up to
-// [AgentBuilder.OutputRetries] times, then Run fails with [ErrInvalidOutput].
+// [AgentOptions.OutputRetries] times, then Run fails with [ErrInvalidOutput].
 // Operational schema errors end the run immediately with their cause preserved;
 // their text never enters Result.Messages or correction requests to the model.
 //
@@ -259,7 +218,7 @@ func (usage Usage) add(other Usage) Usage {
 // returns the [Result] so far together with the error.
 //
 // The run is one "invoke_agent {agent}" span with a "chat {model}" span per
-// turn and an "execute_tool {tool}" span per tool call. With [ModelBuilder.Events] it
+// turn and an "execute_tool {tool}" span per tool call. With [Options.Events] it
 // publishes [AgentCompleted] or [AgentFailed] and [ToolInvoked] or
 // [ToolFailed] per call; the turns publish no [ResponseGenerated] events.
 //
@@ -268,8 +227,8 @@ func (usage Usage) add(other Usage) Usage {
 //		return err
 //	}
 //	fmt.Println(result.Output.Priority)
-func (model *Model) Run[Out any](ctx context.Context, agent Agent[Out], history []Message, opts ...RunOption) (Result[Out], error) {
-	return model.execute(ctx, agent, history, opts,
+func (model *Model) Run[Out any](ctx context.Context, agent Agent[Out], history []Message, layers ...RunOptions) (Result[Out], error) {
+	return model.execute(ctx, agent, history, layers,
 		func(ctx context.Context, request Request) (Response, error) {
 			return model.generate(ctx, request, nil)
 		},
@@ -308,7 +267,7 @@ func (model *Model) Run[Out any](ctx context.Context, agent Agent[Out], history 
 //			fmt.Print(delta.Text)
 //		}
 //	}
-func (model *Model) RunStream[Out any](ctx context.Context, agent Agent[Out], history []Message, opts ...RunOption) collection.TryLazySlice[Event] {
+func (model *Model) RunStream[Out any](ctx context.Context, agent Agent[Out], history []Message, layers ...RunOptions) collection.TryLazySlice[Event] {
 	return func(yield func(Event, error) bool) {
 		emit := func(event Event) bool {
 			return yield(event, nil)
@@ -334,7 +293,7 @@ func (model *Model) RunStream[Out any](ctx context.Context, agent Agent[Out], hi
 			return response, nil
 		}
 
-		if _, err := model.execute(ctx, agent, history, opts, step, emit); err != nil && !errors.Is(err, errStopped) {
+		if _, err := model.execute(ctx, agent, history, layers, step, emit); err != nil && !errors.Is(err, errStopped) {
 			yield(nil, err)
 		}
 	}
@@ -343,7 +302,7 @@ func (model *Model) RunStream[Out any](ctx context.Context, agent Agent[Out], hi
 // execute resolves the settings of a run, wraps the turns in the agent span
 // and publishes the agent event. step performs one model turn and emit hands
 // an event to the stream consumer, returning false when it stopped reading.
-func (model *Model) execute[Out any](ctx context.Context, agent Agent[Out], history []Message, opts []RunOption, step func(context.Context, Request) (Response, error), emit func(Event) bool) (Result[Out], error) {
+func (model *Model) execute[Out any](ctx context.Context, agent Agent[Out], history []Message, layers []RunOptions, step func(context.Context, Request) (Response, error), emit func(Event) bool) (Result[Out], error) {
 	if ctx == nil {
 		return Result[Out]{}, fmt.Errorf("%w: context cannot be nil", ErrInvalidRequest)
 	}
@@ -352,20 +311,16 @@ func (model *Model) execute[Out any](ctx context.Context, agent Agent[Out], hist
 		return Result[Out]{}, err
 	}
 
-	var run runConfig
-
-	for _, opt := range opts {
-		opt(&run)
-	}
+	run := options.Merge(layers)
 
 	plan := runPlan{
 		agent: agent.name,
-		model: cmp.Or(run.model, model.model),
-		instructions: strings.Join(slices.DeleteFunc([]string{agent.instructions, run.instructions}, func(text string) bool {
+		model: cmp.Or(run.Model, model.model),
+		instructions: strings.Join(slices.DeleteFunc([]string{agent.instructions, run.Instructions}, func(text string) bool {
 			return text == ""
 		}), "\n\n"),
-		maxTokens:     firstPositive(run.maxTokens, agent.maxTokens),
-		maxSteps:      firstPositive(run.maxSteps, agent.maxSteps, model.config.MaxSteps, defaultMaxSteps),
+		maxTokens:     firstPositive(run.MaxTokens, agent.maxTokens),
+		maxSteps:      firstPositive(run.MaxSteps, agent.maxSteps, model.config.MaxSteps, defaultMaxSteps),
 		concurrency:   agent.toolConcurrency,
 		outputRetries: cmp.Or(agent.outputRetries, defaultOutputRetries),
 		tools:         make(map[string]Tool, len(agent.tools)),

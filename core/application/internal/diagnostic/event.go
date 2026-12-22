@@ -2,6 +2,7 @@ package diagnostic
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"path"
@@ -44,29 +45,18 @@ type eventsInput struct {
 }
 
 // eventsSchema validates all controls before the handler reads capture state.
-var eventsSchema = validate.Struct(func(object *validate.StructBuilder[eventsInput]) {
-	object.Field("Name", func(name *validate.StringBuilder[string]) {
-		name.Describe("Event name glob, such as billing.*")
-		name.Check(func(_ context.Context, glob string) error {
-			if _, err := path.Match(glob, ""); err != nil {
-				return validate.Fail("string.regex", nil)
-			}
+var eventsSchema = validate.Struct[eventsInput]({
+	"Name": validate.String().Describe("Event name glob, such as billing.*").Check(func(_ context.Context, glob string) error {
+		if _, err := path.Match(glob, ""); err != nil {
+			return validate.Fail("string.regex", nil)
+		}
 
-			return nil
-		})
-	})
-	object.Field("Since", func(since *validate.TextBuilder[validate.Duration]) {
-		since.Use(diagnostic.DurationSchema("Maximum event age, such as 30s"))
-	})
-	object.Field("Limit", func(limit *validate.IntBuilder[int]) {
-		limit.Use(diagnostic.LimitSchema(defaultEventLimit))
-	})
-	object.Field("Cursor", func(cursor *validate.StringBuilder[string]) {
-		cursor.Describe("Opaque continuation cursor; tail anchors without history")
-	})
-	object.Field("Wait", func(wait *validate.TextBuilder[validate.Duration]) {
-		wait.Use(diagnostic.WaitSchema())
-	})
+		return nil
+	}),
+	"Since":  diagnostic.DurationSchema("Maximum event age, such as 30s"),
+	"Limit":  diagnostic.LimitSchema(defaultEventLimit),
+	"Cursor": validate.String().Describe("Opaque continuation cursor; tail anchors without history"),
+	"Wait":   diagnostic.WaitSchema(),
 })
 
 // Ring retains bounded metadata and atomically pairs each snapshot with
@@ -182,9 +172,20 @@ func (ring *Ring) tool(group string) mcp.Tool {
 					return item
 				},
 			})
-	}, func(tool *mcp.ToolBuilder[eventsInput, diagnostic.Page[EventView]]) {
-		tool.CLI(group, "events").Cursor(true).ReadOnly(true).Idempotent(true).OpenWorld(false).Input(eventsSchema)
-		tool.Description("Recent event names, payload types, and trace IDs; never payload values")
-		tool.Positional("name").Example("Billing events", `{"name":"billing.*","since":"1m"}`)
+	}, diagnostic.ReadOnly, {
+		Description: "Recent event names, payload types, and trace IDs; never payload values",
+		Input:       eventsSchema,
+		CLI: {
+			Group:      group,
+			Operation:  "events",
+			Cursor:     true,
+			Positional: []string{"name"},
+			Examples: []mcp.Example{
+				{
+					Description: "Billing events",
+					Input:       jsontext.Value(`{"name":"billing.*","since":"1m"}`),
+				},
+			},
+		},
 	})
 }

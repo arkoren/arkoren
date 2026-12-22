@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -76,27 +75,4 @@ func (tool Tool) Available(ctx context.Context) (bool, error) {
 	}
 
 	return offered, ctx.Err()
-}
-
-// Available replaces the request-time capability policy. Omitting it offers the
-// tool to everyone; explicitly passing nil records a sticky declaration error.
-// The callback must be observational and concurrency-safe. It may run for both
-// listing and calling with the same context, and its captures remain shared.
-// Use it for roles or plans, not argument-dependent resource authorization:
-// handlers must still authorize the resources they access. Panics propagate in
-// core and are recovered by protocol adapters, like handler panics.
-//
-// Example:
-//
-//	action.Available(func(ctx context.Context) (bool, error) {
-//		return plans.CanExport(ctx)
-//	})
-func (action *ToolBuilder[In, Out]) Available(policy func(context.Context) (bool, error)) *ToolBuilder[In, Out] {
-	if policy == nil {
-		action.err = cmp.Or(action.err, errors.New("availability policy is nil"))
-	}
-
-	action.available = policy
-
-	return action
 }

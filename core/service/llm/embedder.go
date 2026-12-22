@@ -8,6 +8,7 @@ import (
 
 	"arkoren.dev/core/internal/semconv"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/llm/internal/genai"
 	"arkoren.dev/core/service/telemetry"
 )
@@ -41,26 +42,28 @@ type Embedder struct {
 // NewEmbedder returns an Embedder that sends requests to driver using the
 // embedding model, such as "text-embedding-3-small". It does no I/O and
 // cannot fail; a nil driver or empty model is reported as [ErrInvalidRequest]
-// by each call. Callbacks run directly once in order on one fresh draft.
-// Nil entries panic; expanded nil/empty slices omit edits. Completed settings
-// are copied independently of retained drafts; services remain shared.
+// by each call.
 //
-//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", func(embedder *llm.EmbedderBuilder) {
-//		embedder.Dimensions(1536)
+// The optional layers are merged in order, later non-zero fields winning (see
+// [EmbedderOptions]). The completed settings are copied; telemetry and event
+// services stay shared.
+//
+//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", {
+//		Dimensions: 1536,
 //	})
-func NewEmbedder(driver Driver, model string, configure ...EmbedderBuilderFunc) *Embedder {
-	draft := &EmbedderBuilder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	draft.config.Purpose = cmp.Or(draft.config.Purpose, PurposeUnspecified)
+func NewEmbedder(driver Driver, model string, layers ...EmbedderOptions) *Embedder {
+	settings := options.Merge(layers)
 
 	return &Embedder{
-		driver:      driver,
-		model:       model,
-		config:      draft.config,
+		driver: driver,
+		model:  model,
+		config: Config{
+			Telemetry:  settings.Telemetry,
+			Events:     settings.Events,
+			Provider:   settings.Provider,
+			Dimensions: settings.Dimensions,
+			Purpose:    cmp.Or(settings.Purpose, PurposeUnspecified),
+		},
 		instruments: newInstruments(),
 	}
 }
@@ -99,7 +102,7 @@ func (embedder *Embedder) Config() Config {
 // Embed returns one vector per text, in order. The driver batches large
 // inputs. A nil ctx, nil driver, empty model or empty texts fails with
 // [ErrInvalidRequest] before any I/O; a driver that returns a different
-// number of vectors than texts is an error too. When [EmbedderBuilder.Events] is set,
+// number of vectors than texts is an error too. When [EmbedderOptions.Events] is set,
 // Embed publishes [EmbeddingsGenerated] or [EmbeddingsFailed]. The usage is
 // recorded in telemetry and in the event.
 //

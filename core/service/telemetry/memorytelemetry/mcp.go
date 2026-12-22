@@ -2,6 +2,7 @@ package memorytelemetry
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"log/slog"
 	"math"
 	"regexp"
@@ -272,11 +273,7 @@ type metricsInput struct {
 // traceIDSchema is the schema of a trace ID or prefix of one: 8 to 32 hex
 // digits.
 func traceIDSchema() validate.StringSchema[string] {
-	return validate.String(func(traceID *validate.StringBuilder[string]) {
-		traceID.Min(8)
-		traceID.Max(32)
-		traceID.Regex(hexPattern)
-	})
+	return validate.String().Min(8).Max(32).Regex(hexPattern)
 }
 
 // MCPTools publishes SDK-independent read-only diagnostics over retained
@@ -309,92 +306,94 @@ func (driver *Driver) MCPTools(prefix string) []mcp.Tool {
 
 	traces := mcp.NewTool(stem+"traces", func(_ context.Context, input tracesInput) (diagnostic.List[traceSummary], error) {
 		return listTraces(driver, input), nil
-	}, func(read *mcp.ToolBuilder[tracesInput, diagnostic.List[traceSummary]]) {
-		read.CLI(group, "traces").Role("traces").ReadOnly(true).Idempotent(true).OpenWorld(false)
-		read.GroupSummary("Traces, logs, and metrics held in memory")
-		read.Description("Recent traces, newest first, filtered by outcome, route, span name, duration, and age")
-		read.Input(validate.Struct(func(object *validate.StructBuilder[tracesInput]) {
-			object.Field("Status", func(status *validate.StringBuilder[string]) {
-				status.OneOf(diagnostic.StatusError, diagnostic.StatusOK)
-				status.Describe("Only traces with this outcome")
-			})
-			object.Field("Route", func(route *validate.StringBuilder[string]) {
-				route.Describe("Only traces whose root has this http.route or span name")
-			})
-			object.Field("Name", func(name *validate.StringBuilder[string]) {
-				name.Describe("Only traces with a span whose name contains this text")
-			})
-			object.Field("MinDuration", func(duration *validate.TextBuilder[validate.Duration]) {
-				duration.Use(diagnostic.DurationSchema("Only traces whose root took at least this long, such as 250ms"))
-			})
-			object.Field("Since", func(since *validate.TextBuilder[validate.Duration]) {
-				since.Use(diagnostic.DurationSchema("Only traces that started within this long ago, such as 5m"))
-			})
-			object.Field("Limit", func(limit *validate.IntBuilder[int]) {
-				limit.Use(diagnostic.LimitSchema(defaultTraceLimit))
-			})
-		}))
-		read.Example("Failed traces from the last 5 minutes", `{"status":"error","since":"5m"}`)
-		read.Example("Slow requests", `{"min_duration":"500ms"}`)
+	}, diagnostic.ReadOnly, {
+		Description: "Recent traces, newest first, filtered by outcome, route, span name, duration, and age",
+		Input: validate.Struct[tracesInput]({
+			"Status":      validate.String().OneOf(diagnostic.StatusError, diagnostic.StatusOK).Describe("Only traces with this outcome"),
+			"Route":       validate.String().Describe("Only traces whose root has this http.route or span name"),
+			"Name":        validate.String().Describe("Only traces with a span whose name contains this text"),
+			"MinDuration": diagnostic.DurationSchema("Only traces whose root took at least this long, such as 250ms"),
+			"Since":       diagnostic.DurationSchema("Only traces that started within this long ago, such as 5m"),
+			"Limit":       diagnostic.LimitSchema(defaultTraceLimit),
+		}),
+		CLI: {
+			Group:     group,
+			Operation: "traces",
+			Summary:   "Traces, logs, and metrics held in memory",
+			Role:      "traces",
+			Examples: []mcp.Example{
+				{
+					Description: "Failed traces from the last 5 minutes",
+					Input:       jsontext.Value(`{"status":"error","since":"5m"}`),
+				},
+				{
+					Description: "Slow requests",
+					Input:       jsontext.Value(`{"min_duration":"500ms"}`),
+				},
+			},
+		},
 	})
 
 	trace := mcp.NewTool(stem+"trace", func(_ context.Context, input traceInput) (traceView, error) {
 		return findTrace(driver, input.ID)
-	}, func(read *mcp.ToolBuilder[traceInput, traceView]) {
-		read.CLI(group, "trace").Role("trace").ReadOnly(true).Idempotent(true).OpenWorld(false)
-		read.Description("One trace as a tree of spans with their logs; the ID may be a unique prefix of 8 or more hex digits")
-		read.Input(validate.Struct(func(object *validate.StructBuilder[traceInput]) {
-			object.Field("ID", func(traceID *validate.StringBuilder[string]) {
-				traceID.Use(traceIDSchema())
-				traceID.Required()
-				traceID.Describe("traceView ID, or a unique prefix of at least 8 hex digits")
-			})
-		}))
-		read.Positional("id")
+	}, diagnostic.ReadOnly, {
+		Description: "One trace as a tree of spans with their logs; the ID may be a unique prefix of 8 or more hex digits",
+		Input: validate.Struct[traceInput]({
+			"ID": traceIDSchema().Required().Describe("traceView ID, or a unique prefix of at least 8 hex digits"),
+		}),
+		CLI: {
+			Group:      group,
+			Operation:  "trace",
+			Role:       "trace",
+			Positional: []string{"id"},
+		},
 	})
 
 	logs := mcp.NewTool(stem+"logs", func(ctx context.Context, input logsInput) (diagnostic.Page[logView], error) {
 		return driver.pollLogs(ctx, stem+"logs", input)
-	}, func(read *mcp.ToolBuilder[logsInput, diagnostic.Page[logView]]) {
-		read.CLI(group, "logs").Role("logs").ReadOnly(true).Idempotent(true).OpenWorld(false).Cursor(true)
-		read.Description("Recent log records, oldest first, with bounded cursor polling")
-		read.Input(validate.Struct(func(object *validate.StructBuilder[logsInput]) {
-			object.Field("Level", func(level *validate.StringBuilder[string]) {
-				level.OneOf("debug", "info", "warn", "error")
-				level.Describe("Only records at or above this level")
-			})
-			object.Field("TraceID", func(traceID *validate.StringBuilder[string]) {
-				traceID.Use(traceIDSchema())
-				traceID.Describe("Only records of this trace, by ID or prefix of at least 8 hex digits")
-			})
-			object.Field("Since", func(since *validate.TextBuilder[validate.Duration]) {
-				since.Use(diagnostic.DurationSchema("Only records written within this long ago, such as 30s"))
-			})
-			object.Field("Limit", func(limit *validate.IntBuilder[int]) {
-				limit.Use(diagnostic.LimitSchema(defaultLogLimit))
-			})
-			object.Field("Cursor", func(cursor *validate.StringBuilder[string]) {
-				cursor.Describe("Opaque continuation cursor; tail anchors without history")
-			})
-			object.Field("Wait", func(wait *validate.TextBuilder[validate.Duration]) {
-				wait.Use(diagnostic.WaitSchema())
-			})
-		}))
-		read.Example("Errors of the last 10 minutes", `{"level":"error","since":"10m"}`)
+	}, diagnostic.ReadOnly, {
+		Description: "Recent log records, oldest first, with bounded cursor polling",
+		Input: validate.Struct[logsInput]({
+			"Level":   validate.String().OneOf("debug", "info", "warn", "error").Describe("Only records at or above this level"),
+			"TraceID": traceIDSchema().Describe("Only records of this trace, by ID or prefix of at least 8 hex digits"),
+			"Since":   diagnostic.DurationSchema("Only records written within this long ago, such as 30s"),
+			"Limit":   diagnostic.LimitSchema(defaultLogLimit),
+			"Cursor":  validate.String().Describe("Opaque continuation cursor; tail anchors without history"),
+			"Wait":    diagnostic.WaitSchema(),
+		}),
+		CLI: {
+			Group:     group,
+			Operation: "logs",
+			Role:      "logs",
+			Cursor:    true,
+			Examples: []mcp.Example{
+				{
+					Description: "Errors of the last 10 minutes",
+					Input:       jsontext.Value(`{"level":"error","since":"10m"}`),
+				},
+			},
+		},
 	})
 
 	metrics := mcp.NewTool(stem+"metrics", func(_ context.Context, input metricsInput) (diagnostic.List[metricView], error) {
 		return listMetrics(driver, input), nil
-	}, func(read *mcp.ToolBuilder[metricsInput, diagnostic.List[metricView]]) {
-		read.CLI(group, "metrics").Role("metrics").ReadOnly(true).Idempotent(true).OpenWorld(false)
-		read.Description("Metric aggregates by instrument")
-		read.Input(validate.Struct(func(object *validate.StructBuilder[metricsInput]) {
-			object.Field("Name", func(name *validate.StringBuilder[string]) {
-				name.Describe("Only instruments whose name starts with this prefix")
-			})
-		}))
-		read.Positional("name")
-		read.Example("HTTP server metrics", `{"name":"http.server"}`)
+	}, diagnostic.ReadOnly, {
+		Description: "Metric aggregates by instrument",
+		Input: validate.Struct[metricsInput]({
+			"Name": validate.String().Describe("Only instruments whose name starts with this prefix"),
+		}),
+		CLI: {
+			Group:      group,
+			Operation:  "metrics",
+			Role:       "metrics",
+			Positional: []string{"name"},
+			Examples: []mcp.Example{
+				{
+					Description: "HTTP server metrics",
+					Input:       jsontext.Value(`{"name":"http.server"}`),
+				},
+			},
+		},
 	})
 
 	return []mcp.Tool{traces, trace, logs, metrics}

@@ -237,7 +237,7 @@ func (form *Form) Values(name string) []string {
 // File returns the first file uploaded under name, or nil when none was.
 // Reading a header cannot fail, so there is no error: absence is the only
 // case, and it is not an error because most upload fields are optional. Use
-// validate.File with a callback that calls FileBuilder.Required to demand one.
+// validate.File().Required() to demand one.
 //
 // Example:
 //

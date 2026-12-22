@@ -25,7 +25,7 @@ func ExampleValidateJSON() {
 	}
 	incoming := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"data":42}`))
 
-	_, err := request.ValidateJSON(incoming, validate.Struct[input]())
+	_, err := request.ValidateJSON(incoming, validate.Struct[input](nil))
 	errs, ok := errors.AsType[validate.Errors](err)
 
 	if !ok {
@@ -51,18 +51,10 @@ type signup struct {
 }
 
 // signupSchema requires an email and defaults the plan to "free".
-var signupSchema = validate.Struct(func(object *validate.StructBuilder[signup]) {
-	object.Field("Email", func(email *validate.StringBuilder[string]) {
-		email.Required()
-		email.Min(5)
-	})
-	object.Field("Age", func(age *validate.IntBuilder[int]) {
-		age.Min(18)
-	})
-	object.Field("Plan", func(plan *validate.StringBuilder[string]) {
-		plan.OneOf("free", "pro")
-		plan.Default("free")
-	})
+var signupSchema = validate.Struct[signup]({
+	"Email": validate.String().Required().Min(5),
+	"Age":   validate.Int().Min(18),
+	"Plan":  validate.String().OneOf("free", "pro").Default("free"),
 })
 
 const (
@@ -397,12 +389,10 @@ func TestValidateJSONCheckError(t *testing.T) {
 	t.Parallel()
 
 	failure := errors.New("database down")
-	schema := validate.Struct(func(object *validate.StructBuilder[signup]) {
-		object.Field("Email", func(email *validate.StringBuilder[string]) {
-			email.Check(func(context.Context, string) error {
-				return failure
-			})
-		})
+	schema := validate.Struct[signup]({
+		"Email": validate.String().Check(func(context.Context, string) error {
+			return failure
+		}),
 	})
 
 	_, err := request.ValidateJSON(newBody(validJSON), schema)

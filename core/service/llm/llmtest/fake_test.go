@@ -559,7 +559,7 @@ func TestFakeEmbedDefaultsAndErrors(t *testing.T) {
 	}
 
 	fake.EmbedWith(func(request llm.EmbedRequest) (llm.Embeddings, error) {
-		return llm.Embeddings{Vectors: [][]float32{{1, 2, 3}}}, nil
+		return llm.Embeddings{Vectors: [][]float32{[]float32{1, 2, 3}}}, nil
 	})
 
 	embeddings, err = fake.Embed(t.Context(), llm.EmbedRequest{Inputs: []string{"a"}})

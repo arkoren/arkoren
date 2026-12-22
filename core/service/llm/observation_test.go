@@ -23,8 +23,8 @@ func TestGeneratePanicClosesObservation(t *testing.T) {
 	})
 
 	observations := telemetrytest.New()
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Telemetry(observations.Telemetry(t))
+	model := llm.New(fake, "model", {
+		Telemetry: observations.Telemetry(t),
 	})
 	defer func() {
 		if recovered := recover(); recovered != cause {
@@ -51,8 +51,8 @@ func TestStreamConsumerPanicClosesObservation(t *testing.T) {
 	fake.Reply("reply")
 
 	observations := telemetrytest.New()
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Telemetry(observations.Telemetry(t))
+	model := llm.New(fake, "model", {
+		Telemetry: observations.Telemetry(t),
 	})
 	defer func() {
 		if recovered := recover(); recovered != cause {
@@ -86,8 +86,8 @@ func TestStreamBreakAtDoneDoesNotPublish(t *testing.T) {
 	fake := llmtest.New()
 	fake.Reply("reply")
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	for event, err := range model.Stream(t.Context(), llm.Request{Messages: []llm.Message{llm.UserText("Help.")}}) {
@@ -117,8 +117,8 @@ func TestEmbedPanicClosesObservation(t *testing.T) {
 	})
 
 	observations := telemetrytest.New()
-	embedder := llm.NewEmbedder(fake, "embedding-model", func(embedder *llm.EmbedderBuilder) {
-		embedder.Telemetry(observations.Telemetry(t))
+	embedder := llm.NewEmbedder(fake, "embedding-model", {
+		Telemetry: observations.Telemetry(t),
 	})
 	defer func() {
 		if recovered := recover(); recovered != cause {
@@ -143,8 +143,8 @@ func TestRunStreamConsumerPanicClosesAgentObservation(t *testing.T) {
 	fake.Reply("reply")
 
 	observations := telemetrytest.New()
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Telemetry(observations.Telemetry(t))
+	model := llm.New(fake, "model", {
+		Telemetry: observations.Telemetry(t),
 	})
 
 	agent := llm.NewAgent[string]("support")

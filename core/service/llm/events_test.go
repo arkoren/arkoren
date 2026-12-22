@@ -77,8 +77,8 @@ func TestGenerateFailureEventExcludesVendorCause(t *testing.T) {
 	fake := llmtest.New()
 	fake.FailNext(errors.Join(llm.ErrRateLimited, cause))
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	_, err := model.Generate(t.Context(), llm.Request{Messages: []llm.Message{llm.UserText("hello")}})
@@ -109,8 +109,8 @@ func TestStreamFailureEventExcludesNativeError(t *testing.T) {
 	fake := llmtest.New()
 	fake.FailNext(cause)
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	var failure error
@@ -141,8 +141,8 @@ func TestEmbedFailureEventExcludesVendorCause(t *testing.T) {
 	fake := llmtest.New()
 	fake.FailNext(errors.Join(llm.ErrUnavailable, cause))
 
-	embedder := llm.NewEmbedder(fake, "embedding-model", func(embedder *llm.EmbedderBuilder) {
-		embedder.Events(bus)
+	embedder := llm.NewEmbedder(fake, "embedding-model", {
+		Events: bus,
 	})
 
 	_, err := embedder.Embed(t.Context(), privateFailureText)
@@ -166,20 +166,24 @@ func TestAgentFailureEventExcludesPermanentToolCause(t *testing.T) {
 	bus := event.New()
 	observed := observeFailure(t, bus, llm.AgentFailed)
 	cause := errors.New(privateFailureText)
-	tool := llm.NewTool("lookup", "Find an order.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			return "", llm.Permanent(cause)
-		})
+	tool := llm.NewTool("lookup", func(context.Context, struct{}) (string, error) {
+		return "", llm.Permanent(cause)
+	}, {
+		Description: "Find an order.",
+		Input:       validate.Infer[struct{}](),
+	})
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(tool)
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			tool,
+		},
 	})
 
 	fake := llmtest.New()
 	fake.ReplyToolCall("lookup", `{}`)
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	result, err := model.Run(t.Context(), agent, []llm.Message{llm.UserText("hello")})
@@ -208,30 +212,33 @@ func TestAgentStreamFailureEventExcludesAvailabilityCause(t *testing.T) {
 	observed := observeFailure(t, bus, llm.AgentFailed)
 	cause := fmt.Errorf("policy credentials: %w", llm.ToolError(privateFailureText))
 	var checks, handlers atomic.Int32
-	tool := llm.NewTool("lookup", "Find an order.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			handlers.Add(1)
+	tool := llm.NewTool("lookup", func(context.Context, struct{}) (string, error) {
+		handlers.Add(1)
 
-			return "unexpected execution", nil
-		}, func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) {
-				if checks.Add(1) == 1 {
-					return true, nil
-				}
+		return "unexpected execution", nil
+	}, {
+		Description: "Find an order.",
+		Input:       validate.Infer[struct{}](),
+		Available: func(context.Context) (bool, error) {
+			if checks.Add(1) == 1 {
+				return true, nil
+			}
 
-				return false, cause
-			})
-		})
+			return false, cause
+		},
+	})
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(tool)
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			tool,
+		},
 	})
 
 	fake := llmtest.New()
 	fake.ReplyToolCall("lookup", `invalid`)
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	err := availabilityStream(t.Context(), model, agent)
@@ -267,8 +274,8 @@ func TestAgentFailureEventExcludesVendorCause(t *testing.T) {
 	fake := llmtest.New()
 	fake.FailNext(errors.Join(llm.ErrContextLength, cause))
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	_, err := model.Run(t.Context(), llm.NewAgent[string]("support"), []llm.Message{llm.UserText("hello")})
@@ -293,21 +300,19 @@ func TestAgentFailureEventExcludesOperationalSchemaCause(t *testing.T) {
 	bus := event.New()
 	observed := observeFailure(t, bus, llm.AgentFailed)
 	cause := errors.New(privateFailureText)
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return cause
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return cause
 	})
 
-	agent := llm.NewAgent[string]("summary", func(agent *llm.AgentBuilder[string]) {
-		agent.Output(schema)
+	agent := llm.NewAgent[string]("summary", {
+		Output: schema,
 	})
 
 	fake := llmtest.New()
 	fake.Reply(`"draft"`)
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	result, err := model.Run(t.Context(), agent, []llm.Message{llm.UserText("hello")})
@@ -338,8 +343,8 @@ func TestFailureEventClassifiesCanceledCause(t *testing.T) {
 	fake := llmtest.New()
 	fake.FailNext(errors.Join(llm.ErrRateLimited, context.Canceled, cause))
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	_, err := model.Generate(t.Context(), llm.Request{Messages: []llm.Message{llm.UserText("hello")}})
@@ -366,8 +371,8 @@ func TestFailureEventClassifiesDeadlineCause(t *testing.T) {
 	fake := llmtest.New()
 	fake.FailNext(errors.Join(llm.ErrUnavailable, context.DeadlineExceeded, cause))
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	_, err := model.Generate(t.Context(), llm.Request{Messages: []llm.Message{llm.UserText("hello")}})

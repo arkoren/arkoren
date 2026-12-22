@@ -19,9 +19,9 @@ func TestGenerateEmitsSpanAndMetricsWithoutContent(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	model := llm.New(newStub(), "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.Telemetry(fake.Telemetry(t))
-		model.Provider("openai")
+	model := llm.New(newStub(), "gpt-5.2", {
+		Telemetry: fake.Telemetry(t),
+		Provider:  "openai",
 	})
 
 	if _, err := model.Generate(t.Context(), userRequest(secretPrompt)); err != nil {
@@ -58,8 +58,8 @@ func TestGenerateFailureClassifiesErrorWithoutText(t *testing.T) {
 	driver := newStub()
 
 	driver.err = errors.Join(llm.ErrRateLimited, errors.New(secretPrompt))
-	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.Telemetry(fake.Telemetry(t))
+	model := llm.New(driver, "gpt-5.2", {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if _, err := model.Generate(t.Context(), userRequest("x")); err == nil {
@@ -85,13 +85,15 @@ func TestRunEmitsSpansWithoutContent(t *testing.T) {
 	fake.Reply("done")
 
 	telemetryFake := telemetrytest.New()
-	model := llm.New(fake, "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.Telemetry(telemetryFake.Telemetry(t))
-		model.Provider("openai")
+	model := llm.New(fake, "gpt-5.2", {
+		Telemetry: telemetryFake.Telemetry(t),
+		Provider:  "openai",
 	})
 
-	if _, err := model.Run(t.Context(), llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
+	if _, err := model.Run(t.Context(), llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
 	}), []llm.Message{llm.UserText(secretPrompt)}); err != nil {
 		t.Fatal(err)
 	}
@@ -169,12 +171,14 @@ func TestRunPublishesAgentAndToolEventsOnly(t *testing.T) {
 	fake.ReplyToolCall("lookup", `{"number":"A-42"}`)
 	fake.Reply("done")
 
-	model := llm.New(fake, "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "gpt-5.2", {
+		Events: bus,
 	})
 
-	if _, err := model.Run(t.Context(), llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("lookup"))
+	if _, err := model.Run(t.Context(), llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			echoTool("lookup"),
+		},
 	}), userHistory()); err != nil {
 		t.Fatal(err)
 	}
@@ -208,8 +212,8 @@ func TestRunPublishesAgentFailed(t *testing.T) {
 	fake := llmtest.New()
 	fake.FailNext(llm.ErrRateLimited)
 
-	if _, err := llm.New(fake, "m", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	if _, err := llm.New(fake, "m", {
+		Events: bus,
 	}).Run(t.Context(), llm.NewAgent[string]("a"), userHistory()); !errors.Is(err, llm.ErrRateLimited) {
 		t.Fatalf("error = %v", err)
 	}

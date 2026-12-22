@@ -2,6 +2,7 @@ package diagnostic
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"time"
 
@@ -65,25 +66,23 @@ type ReadyView struct {
 }
 
 // conditionSchema defines shared wait controls for startup.
-var conditionSchema = validate.Struct(conditionFields[conditionInput])
-
-// healthConditionSchema adds fail-fast without exposing it on startup tools.
-var healthConditionSchema = validate.Struct(func(object *validate.StructBuilder[healthConditionInput]) {
-	conditionFields(object)
-	object.Field("FailFast", func(failFast *validate.BoolBuilder[bool]) {
-		failFast.Describe("Stop on a fresh failed background pass; requires wait")
-	})
+var conditionSchema = validate.Struct[conditionInput]({
+	"Wait":    waitRule,
+	"Timeout": timeoutRule,
 })
 
-// conditionFields registers common fields on both condition input records.
-func conditionFields[In any](object *validate.StructBuilder[In]) {
-	object.Field("Wait", func(wait *validate.BoolBuilder[bool]) {
-		wait.Describe("Wait until the condition holds; never runs checks")
-	})
-	object.Field("Timeout", func(timeout *validate.TextBuilder[validate.Duration]) {
-		timeout.Use(diagnostic.DurationSchema("Wait limit; requires wait; zero selects 30s"))
-	})
-}
+// healthConditionSchema adds fail-fast without exposing it on startup tools.
+var healthConditionSchema = validate.Struct[healthConditionInput]({
+	"Wait":     waitRule,
+	"Timeout":  timeoutRule,
+	"FailFast": validate.Bool().Describe("Stop on a fresh failed background pass; requires wait"),
+})
+
+// waitRule describes the wait switch shared by both condition input records.
+var waitRule = validate.Bool().Describe("Wait until the condition holds; never runs checks")
+
+// timeoutRule bounds the wait for both condition input records.
+var timeoutRule = diagnostic.DurationSchema("Wait limit; requires wait; zero selects 30s")
 
 // conditionTool binds startup observation to its typed MCP input and metadata.
 func conditionTool(owner *Owner, group string, observe func() StartedView) mcp.Tool {
@@ -93,10 +92,19 @@ func conditionTool(owner *Owner, group string, observe func() StartedView) mcp.T
 
 			return result, result.Started, nil
 		})
-	}, func(tool *mcp.ToolBuilder[conditionInput, StartedView]) {
-		tool.CLI(group, "started").ReadOnly(true).Idempotent(true).OpenWorld(false).Input(conditionSchema)
-		tool.Description("Whether startup completed successfully")
-		tool.Example("Wait for startup", `{"wait":true,"timeout":"60s"}`)
+	}, diagnostic.ReadOnly, {
+		Description: "Whether startup completed successfully",
+		Input:       conditionSchema,
+		CLI: {
+			Group:     group,
+			Operation: "started",
+			Examples: []mcp.Example{
+				{
+					Description: "Wait for startup",
+					Input:       jsontext.Value(`{"wait":true,"timeout":"60s"}`),
+				},
+			},
+		},
 	})
 }
 
@@ -108,11 +116,23 @@ func healthConditionTool(owner *Owner, group, operation string, observe func() H
 
 			return result, result.Status == diagnostic.StatusOK
 		})
-	}, func(tool *mcp.ToolBuilder[healthConditionInput, HealthyView]) {
-		tool.CLI(group, operation).ReadOnly(true).Idempotent(true).OpenWorld(false).Input(healthConditionSchema)
-		tool.Description("Whether background health checks passed recently")
-		tool.Example("Wait for recovery", `{"wait":true,"timeout":"60s"}`)
-		tool.Example("Stop on fresh failure", `{"wait":true,"fail_fast":true}`)
+	}, diagnostic.ReadOnly, {
+		Description: "Whether background health checks passed recently",
+		Input:       healthConditionSchema,
+		CLI: {
+			Group:     group,
+			Operation: operation,
+			Examples: []mcp.Example{
+				{
+					Description: "Wait for recovery",
+					Input:       jsontext.Value(`{"wait":true,"timeout":"60s"}`),
+				},
+				{
+					Description: "Stop on fresh failure",
+					Input:       jsontext.Value(`{"wait":true,"fail_fast":true}`),
+				},
+			},
+		},
 	})
 }
 
@@ -124,10 +144,19 @@ func readyConditionTool(owner *Owner, group string) mcp.Tool {
 
 			return result, result.Ready
 		})
-	}, func(tool *mcp.ToolBuilder[healthConditionInput, ReadyView]) {
-		tool.CLI(group, "ready").ReadOnly(true).Idempotent(true).OpenWorld(false).Input(healthConditionSchema)
-		tool.Description("Whether the application can receive traffic")
-		tool.Example("Wait for readiness", `{"wait":true}`)
+	}, diagnostic.ReadOnly, {
+		Description: "Whether the application can receive traffic",
+		Input:       healthConditionSchema,
+		CLI: {
+			Group:     group,
+			Operation: "ready",
+			Examples: []mcp.Example{
+				{
+					Description: "Wait for readiness",
+					Input:       jsontext.Value(`{"wait":true}`),
+				},
+			},
+		},
 	})
 }
 

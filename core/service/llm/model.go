@@ -11,6 +11,7 @@ import (
 
 	"arkoren.dev/core/event"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/llm/internal/genai"
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/foundation/collection"
@@ -46,23 +47,26 @@ type Model struct {
 // "gpt-5.2", when [Request.Model] is empty. It does no I/O and cannot fail; a
 // nil driver or empty model is reported as [ErrInvalidRequest] by each call.
 //
-// Callbacks run directly once in order on one fresh draft. Nil entries panic;
-// expanded nil/empty slices omit edits. Retained drafts cannot change the model.
+// The optional layers are merged in order, later non-zero fields winning (see
+// [Options]). The completed settings are copied; telemetry and event services
+// stay shared.
 //
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.MaxTokens(4096)
+//	model := llm.New(driver, "gpt-5.2", {
+//		MaxTokens: 4096,
 //	})
-func New(driver Driver, model string, configure ...ModelBuilderFunc) *Model {
-	draft := &ModelBuilder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
+func New(driver Driver, model string, layers ...Options) *Model {
+	settings := options.Merge(layers)
 
 	return &Model{
-		driver:      driver,
-		model:       model,
-		config:      draft.config,
+		driver: driver,
+		model:  model,
+		config: Config{
+			Telemetry: settings.Telemetry,
+			Events:    settings.Events,
+			Provider:  settings.Provider,
+			MaxTokens: settings.MaxTokens,
+			MaxSteps:  settings.MaxSteps,
+		},
 		instruments: newInstruments(),
 	}
 }
@@ -178,7 +182,7 @@ func validateToolChoice(choice ToolChoice, tools []ToolSpec) error {
 //
 // A nil ctx, nil driver or malformed request fails with [ErrInvalidRequest]
 // before any I/O. Other errors come from the driver and map onto the package
-// sentinels. When [ModelBuilder.Events] is set, Generate publishes [ResponseGenerated]
+// sentinels. When [Options.Events] is set, Generate publishes [ResponseGenerated]
 // or [ResponseFailed]. A nil ctx publishes and records nothing.
 //
 //	response, err := model.Generate(ctx, llm.Request{

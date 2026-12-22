@@ -42,26 +42,31 @@ func TestAgentDefinitionErrors(t *testing.T) {
 		t.Fatalf("non-string output without schema: %v", err)
 	}
 
-	if err := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
+	if err := llm.NewAgent[ticket]("triage", {
+		Output: ticketSchema,
 	}).Err(); err != nil {
 		t.Fatalf("with schema: %v", err)
 	}
 
-	if err := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("x"), echoTool("x"))
+	if err := llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("x"),
+			echoTool("x"),
+		},
 	}).Err(); !errors.Is(err, llm.ErrInvalidRequest) {
 		t.Fatalf("duplicate tool: %v", err)
 	}
 
-	if err := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("Bad Tool"))
+	if err := llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			echoTool("Bad Tool"),
+		},
 	}).Err(); !errors.Is(err, llm.ErrInvalidName) {
 		t.Fatalf("bad tool name: %v", err)
 	}
 
-	if err := llm.NewTool[orderArgs, string]("x", "x", nil, nil).Err(); !errors.Is(err, llm.ErrInvalidRequest) {
-		t.Fatalf("nil schema: %v", err)
+	if err := llm.NewTool[orderArgs, string]("x", nil).Err(); !errors.Is(err, llm.ErrInvalidRequest) {
+		t.Fatalf("nil function: %v", err)
 	}
 
 	if err := (llm.Tool{}).Err(); err == nil {
@@ -69,25 +74,23 @@ func TestAgentDefinitionErrors(t *testing.T) {
 	}
 }
 
-// TestAgentPublicationDetachesRetainedDraftAndToolInput verifies that input
-// replacement and later draft mutations cannot change published settings/errors.
-func TestAgentPublicationDetachesRetainedDraftAndToolInput(t *testing.T) {
+// TestAgentPublicationDetachesInputs verifies that editing the tool slice or
+// the options literal after construction cannot change the published agent.
+func TestAgentPublicationDetachesInputs(t *testing.T) {
 	t.Parallel()
 
 	tools := []llm.Tool{echoTool("lookup")}
-	var retained *llm.AgentBuilder[string]
-	base := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		retained = agent
-		agent.Instructions("original")
-		agent.MaxTokens(123)
-		agent.Tools(tools...)
+	options := llm.AgentOptions[string]{
+		Instructions: "original",
+		MaxTokens:    123,
+		Tools:        tools,
+	}
+	base := llm.NewAgent[string]("a", options)
 
-		tools[0] = echoTool("replaced-input")
-	})
-	retained.Instructions("changed")
-	retained.Tools(echoTool("changed"))
-	retained.MaxTokens(7)
-	retained.Output(nil)
+	tools[0] = echoTool("replaced-input")
+	options.Instructions = "changed"
+	options.MaxTokens = 7
+	options.Tools = []llm.Tool{echoTool("changed")}
 
 	fake := llmtest.New()
 	fake.Reply("hi")
@@ -107,36 +110,22 @@ func TestAgentPublicationDetachesRetainedDraftAndToolInput(t *testing.T) {
 	}
 }
 
-// TestAgentCallbacksShareDraft verifies ordered synchronous edits and identity
-// returns, including a required output supplied only by the final callback.
-func TestAgentCallbacksShareDraft(t *testing.T) {
+// TestAgentLayersMergeLaterWins verifies that a later literal replaces the
+// non-zero fields of an earlier one, including a required output supplied only
+// by the final layer.
+func TestAgentLayersMergeLaterWins(t *testing.T) {
 	t.Parallel()
 
-	var retained *llm.AgentBuilder[ticket]
-	calls := 0
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		retained = agent
-		calls++
-
-		if agent.Instructions("first") != agent {
-			t.Fatal("Instructions returned another draft")
-		}
-	}, func(agent *llm.AgentBuilder[ticket]) {
-		calls++
-
-		if agent != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		if agent.Tools() != agent || agent.Output(ticketSchema) != agent {
-			t.Fatal("Tools or Output returned another draft")
-		}
-
-		agent.Instructions("last")
+	agent := llm.NewAgent[ticket]("triage", {
+		Instructions: "first",
+		MaxTokens:    50,
+	}, {
+		Instructions: "last",
+		Output:       ticketSchema,
 	})
 
-	if calls != 2 || agent.Err() != nil || agent.Name() != "triage" {
-		t.Fatalf("callbacks = %d, name = %q, error = %v", calls, agent.Name(), agent.Err())
+	if agent.Err() != nil || agent.Name() != "triage" {
+		t.Fatalf("name = %q, error = %v", agent.Name(), agent.Err())
 	}
 
 	fake := llmtest.New()
@@ -146,77 +135,26 @@ func TestAgentCallbacksShareDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if fake.Generated()[0].Instructions != "last" {
-		t.Fatal("later callback did not replace instructions")
+	request := fake.Generated()[0]
+
+	if request.Instructions != "last" || request.MaxTokens != 50 {
+		t.Fatalf("request = %+v, want the later instructions and the earlier cap", request)
 	}
 }
 
-// TestAgentLimitSettingsReturnSameDraft checks fluent draft identity without
-// publishing intermediate agents or changing the existing per-run options.
-func TestAgentLimitSettingsReturnSameDraft(t *testing.T) {
-	t.Parallel()
-
-	llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		if agent.MaxSteps(3) != agent || agent.MaxTokens(100) != agent {
-			t.Fatal("turn limits returned another draft")
-		}
-
-		if agent.ToolConcurrency(1) != agent || agent.OutputRetries(-1) != agent {
-			t.Fatal("execution limits returned another draft")
-		}
-	})
-}
-
-// TestAgentEmptyCallbackSlicesKeepDefaults covers omitted, nil and empty
-// callback lists as equivalent declarations, not nil callback entries.
-func TestAgentEmptyCallbackSlicesKeepDefaults(t *testing.T) {
-	t.Parallel()
-
-	var callbacks []func(*llm.AgentBuilder[string])
-	agents := []llm.Agent[string]{
-		llm.NewAgent[string]("support"),
-		llm.NewAgent[string]("support", callbacks...),
-		llm.NewAgent[string]("support", []func(*llm.AgentBuilder[string]){}...),
-	}
-
-	for _, agent := range agents {
-		fake := llmtest.New()
-		fake.Reply("done")
-
-		if _, err := llm.New(fake, "m").Run(t.Context(), agent, userHistory()); err != nil {
-			t.Fatal(err)
-		}
-
-		request := fake.Generated()[0]
-
-		if request.Instructions != "" || len(request.Tools) != 0 || len(request.Output) != 0 {
-			t.Fatalf("default request = %+v", request)
-		}
-	}
-}
-
-// TestAgentNilCallbackPanics distinguishes an explicit nil callback from an
-// expanded nil slice. Construction does not recover application misuse.
-func TestAgentNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	llm.NewAgent[string]("support", nil)
-}
-
-// TestAgentToolsReplace verifies later callbacks replace complete tool lists
-// instead of appending, including removal with an empty call.
+// TestAgentToolsReplace verifies later literals replace complete tool lists
+// instead of appending.
 func TestAgentToolsReplace(t *testing.T) {
 	t.Parallel()
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("old"))
-	}, func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("new"))
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			echoTool("old"),
+		},
+	}, {
+		Tools: []llm.Tool{
+			echoTool("new"),
+		},
 	})
 
 	fake := llmtest.New()
@@ -233,14 +171,17 @@ func TestAgentToolsReplace(t *testing.T) {
 	}
 }
 
-// TestAgentToolsEmptyRemovesTools checks that empty replacement is a valid
-// declaration rather than a request to keep the previous tool list.
-func TestAgentToolsEmptyRemovesTools(t *testing.T) {
+// TestAgentEmptyToolsKeepEarlierList checks that an empty list is unset, as in
+// every options literal: it neither replaces nor clears an earlier list.
+func TestAgentEmptyToolsKeepEarlierList(t *testing.T) {
 	t.Parallel()
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("old"))
-		agent.Tools()
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			echoTool("old"),
+		},
+	}, {
+		Tools: []llm.Tool{},
 	})
 
 	fake := llmtest.New()
@@ -250,20 +191,21 @@ func TestAgentToolsEmptyRemovesTools(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(fake.Generated()[0].Tools) != 0 {
-		t.Fatal("empty replacement retained tools")
+	if len(fake.Generated()[0].Tools) != 1 {
+		t.Fatal("empty list replaced the earlier tools")
 	}
 }
 
-// TestAgentDuplicateErrorSticksBeforeIO checks that replacing an invalid
-// registration cannot repair the first error, in either execution path.
-func TestAgentDuplicateErrorSticksBeforeIO(t *testing.T) {
+// TestAgentDuplicateErrorBlocksIO checks that an invalid tool registration is
+// reported before any I/O, in either execution path.
+func TestAgentDuplicateErrorBlocksIO(t *testing.T) {
 	t.Parallel()
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("same"), echoTool("same"))
-	}, func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("valid"))
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			echoTool("same"),
+			echoTool("same"),
+		},
 	})
 
 	fake := llmtest.New()
@@ -284,49 +226,42 @@ func TestAgentDuplicateErrorSticksBeforeIO(t *testing.T) {
 	}
 }
 
-// TestAgentNilOutputErrorSticks checks immediate output validation and the
-// first-error rule even when a later callback supplies a valid schema.
-func TestAgentNilOutputErrorSticks(t *testing.T) {
+// TestAgentErrorPrecedence checks that the name error wins over a tool error,
+// and a tool error over an output schema error.
+func TestAgentErrorPrecedence(t *testing.T) {
 	t.Parallel()
 
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(nil)
-	}, func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
-	})
+	badTools := []llm.Tool{
+		echoTool("Bad Tool"),
+	}
+	unrenderable := validate.SliceSchema[string]{}
 
-	if !errors.Is(agent.Err(), llm.ErrInvalidRequest) {
-		t.Fatalf("error = %v", agent.Err())
+	err := llm.NewAgent[[]string]("Bad Name", {
+		Tools:  badTools,
+		Output: unrenderable,
+	}).Err()
+
+	if !errors.Is(err, llm.ErrInvalidName) || errors.Is(err, llm.ErrInvalidRequest) {
+		t.Fatalf("name error = %v", err)
+	}
+
+	err = llm.NewAgent[[]string]("summary", {
+		Tools:  badTools,
+		Output: unrenderable,
+	}).Err()
+
+	if !errors.Is(err, llm.ErrInvalidName) {
+		t.Fatalf("tool error = %v, want the tool's own sentinel", err)
 	}
 }
 
-// TestAgentToolErrorSticks preserves the tool's original sentinel when later
-// valid tools and a separate invalid output setting edit the same draft.
-func TestAgentToolErrorSticks(t *testing.T) {
+// TestAgentOutputRenderError uses an uninitialized slice schema to prove
+// rendering errors are captured during construction, not deferred to a run.
+func TestAgentOutputRenderError(t *testing.T) {
 	t.Parallel()
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(echoTool("Bad Tool"))
-		agent.Tools(echoTool("valid"))
-		agent.Output(nil)
-	})
-
-	if !errors.Is(agent.Err(), llm.ErrInvalidName) {
-		t.Fatalf("error = %v, want first tool error", agent.Err())
-	}
-}
-
-// TestAgentOutputRenderErrorSticks uses an uninitialized slice schema to prove
-// rendering errors are captured during configuration, not deferred to a run.
-func TestAgentOutputRenderErrorSticks(t *testing.T) {
-	t.Parallel()
-
-	agent := llm.NewAgent[[]string]("summary", func(agent *llm.AgentBuilder[[]string]) {
-		agent.Output(validate.SliceSchema[string]{})
-		agent.Output(validate.Slice(func(items *validate.SliceBuilder[string]) {
-			items.Values(func(value *validate.StringBuilder[string]) {
-			})
-		}))
+	agent := llm.NewAgent[[]string]("summary", {
+		Output: validate.SliceSchema[string]{},
 	})
 
 	if !errors.Is(agent.Err(), llm.ErrInvalidRequest) {
@@ -347,20 +282,17 @@ func TestAgentNamedStringRequiresOutput(t *testing.T) {
 }
 
 // TestAgentPublicationDetachesOutput checks both parsing and the advertised
-// JSON Schema after a retained draft selects a different structured schema.
+// JSON Schema stay those of the schema given at construction.
 func TestAgentPublicationDetachesOutput(t *testing.T) {
 	t.Parallel()
 
-	var retained *llm.AgentBuilder[ticket]
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		retained = agent
-		agent.Output(ticketSchema)
+	options := llm.AgentOptions[ticket]{
+		Output: ticketSchema,
+	}
+	agent := llm.NewAgent[ticket]("triage", options)
+	options.Output = validate.Struct[ticket]({
+		"Priority": validate.String().OneOf("changed"),
 	})
-	retained.Output(validate.Struct(func(object *validate.StructBuilder[ticket]) {
-		object.Field("Priority", func(priority *validate.StringBuilder[string]) {
-			priority.OneOf("changed")
-		})
-	}))
 
 	fake := llmtest.New()
 	fake.Reply(`{"priority":"high"}`)
@@ -378,45 +310,33 @@ func TestAgentPublicationDetachesOutput(t *testing.T) {
 	}
 
 	if result.Output.Priority != "high" || string(fake.Generated()[0].Output) != string(want) {
-		t.Fatal("retained draft changed the published output")
+		t.Fatal("editing the literal changed the published output")
 	}
 }
 
-// TestAgentCallbacksUseFreshDrafts checks that a reusable policy gets a new
-// draft per construction rather than sharing previous agents' settings.
-func TestAgentCallbacksUseFreshDrafts(t *testing.T) {
+// TestAgentSharedOptionsServeSeveralAgents checks that one literal can be the
+// shared base of several agents, each with its own name.
+func TestAgentSharedOptionsServeSeveralAgents(t *testing.T) {
 	t.Parallel()
 
-	var drafts []*llm.AgentBuilder[string]
-	policy := func(agent *llm.AgentBuilder[string]) {
-		drafts = append(drafts, agent)
-		agent.Instructions("shared policy")
+	policy := llm.AgentOptions[string]{
+		Instructions: "shared policy",
 	}
-
 	first := llm.NewAgent[string]("first", policy)
 	second := llm.NewAgent[string]("second", policy)
-
-	if drafts[0] == drafts[1] {
-		t.Fatal("constructors reused a draft")
-	}
 
 	if first.Name() != "first" || second.Name() != "second" {
 		t.Fatal("constructors shared an identity")
 	}
-}
 
-// TestAgentInvalidNameStillInvokesCallbacks checks direct callback execution
-// and first-error precedence rather than suppressing application declarations.
-func TestAgentInvalidNameStillInvokesCallbacks(t *testing.T) {
-	t.Parallel()
+	fake := llmtest.New()
+	fake.Reply("done")
 
-	calls := 0
-	agent := llm.NewAgent[string]("Bad Name", func(agent *llm.AgentBuilder[string]) {
-		calls++
-		agent.Output(nil)
-	})
+	if _, err := llm.New(fake, "m").Run(t.Context(), second, userHistory()); err != nil {
+		t.Fatal(err)
+	}
 
-	if calls != 1 || !errors.Is(agent.Err(), llm.ErrInvalidName) {
-		t.Fatalf("callbacks = %d, error = %v", calls, agent.Err())
+	if fake.Generated()[0].Instructions != "shared policy" {
+		t.Fatal("shared options not applied")
 	}
 }

@@ -127,8 +127,8 @@ func TestStreamCollectionTakeCancelsWithoutOutcome(t *testing.T) {
 
 	driver := newStub()
 	driver.events = doneEvent(driver)
-	model := llm.New(driver, "m", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(driver, "m", {
+		Events: bus,
 	})
 
 	items, err := model.Stream(t.Context(), userRequest("x")).Take(1).Items()
@@ -295,7 +295,7 @@ func newStub() *stubDriver {
 				CacheReadTokens: 2,
 			},
 		},
-		vectors: [][]float32{{1, 2}, {3, 4}},
+		vectors: [][]float32{[]float32{1, 2}, []float32{3, 4}},
 	}
 }
 
@@ -315,8 +315,8 @@ func TestGenerateAppliesDefaults(t *testing.T) {
 	t.Parallel()
 
 	driver := newStub()
-	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.MaxTokens(256)
+	model := llm.New(driver, "gpt-5.2", {
+		MaxTokens: 256,
 	})
 
 	if _, err := model.Generate(t.Context(), userRequest("hello")); err != nil {
@@ -334,8 +334,8 @@ func TestGenerateRequestOverridesDefaults(t *testing.T) {
 	t.Parallel()
 
 	driver := newStub()
-	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.MaxTokens(256)
+	model := llm.New(driver, "gpt-5.2", {
+		MaxTokens: 256,
 	})
 
 	request := userRequest("hello")
@@ -378,15 +378,29 @@ func TestGenerateRejectsMalformedRequests(t *testing.T) {
 
 	bad := map[string]llm.Request{
 		"no messages": {},
-		"empty parts": {Messages: []llm.Message{{Role: llm.RoleUser}}},
-		"nil part": {Messages: []llm.Message{{
-			Role:  llm.RoleUser,
-			Parts: []llm.Part{nil},
-		}}},
-		"bad role": {Messages: []llm.Message{{
-			Role:  "system",
-			Parts: []llm.Part{llm.Text{Text: "x"}},
-		}}},
+		"empty parts": {
+			Messages: []llm.Message{
+				{
+					Role: llm.RoleUser,
+				},
+			},
+		},
+		"nil part": {
+			Messages: []llm.Message{
+				{
+					Role:  llm.RoleUser,
+					Parts: []llm.Part{nil},
+				},
+			},
+		},
+		"bad role": {
+			Messages: []llm.Message{
+				{
+					Role:  "system",
+					Parts: []llm.Part{llm.Text{Text: "x"}},
+				},
+			},
+		},
 		"negative max": {
 			Messages:  []llm.Message{llm.UserText("x")},
 			MaxTokens: -1,
@@ -476,8 +490,8 @@ func TestGeneratePublishesGenerated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := llm.New(newStub(), "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	if _, err := llm.New(newStub(), "gpt-5.2", {
+		Events: bus,
 	}).Generate(t.Context(), userRequest(secretPrompt)); err != nil {
 		t.Fatal(err)
 	}
@@ -507,8 +521,8 @@ func TestGeneratePublishesFailed(t *testing.T) {
 
 	driver.err = llm.ErrUnavailable
 
-	if _, err := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	if _, err := llm.New(driver, "gpt-5.2", {
+		Events: bus,
 	}).Generate(t.Context(), userRequest("x")); err == nil {
 		t.Fatal("want an error")
 	}
@@ -537,10 +551,10 @@ func TestStreamYieldsEventsAndPublishesGenerated(t *testing.T) {
 	fake := telemetrytest.New()
 	driver := newStub()
 	driver.events = doneEvent(driver)
-	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-		model.Events(bus)
-		model.Telemetry(fake.Telemetry(t))
-		model.MaxTokens(9)
+	model := llm.New(driver, "gpt-5.2", {
+		Events:    bus,
+		Telemetry: fake.Telemetry(t),
+		MaxTokens: 9,
 	})
 
 	var got []llm.Event
@@ -586,8 +600,8 @@ func TestStreamBreakCancelsDriverContext(t *testing.T) {
 
 	driver := newStub()
 	driver.events = []llm.Event{llm.TextDelta{Text: "a"}, llm.TextDelta{Text: "b"}, llm.Done{}}
-	model := llm.New(driver, "m", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(driver, "m", {
+		Events: bus,
 	})
 
 	for range model.Stream(t.Context(), userRequest("x")) {

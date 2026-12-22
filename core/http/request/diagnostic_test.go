@@ -24,7 +24,7 @@ func TestParseJSONQuotedNumberDoesNotGuessWireKind(t *testing.T) {
 		// Count requires a JSON string even though its Go output is an integer.
 		Count int8 `json:"count,string"`
 	}
-	schema := validate.Struct[input]()
+	schema := validate.Struct[input](nil)
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"count":"42"}`))
 
 	value, err := request.ParseJSON(r, schema)
@@ -76,7 +76,7 @@ func TestValidateJSONQuotedNumberInvalidContentsDoesNotGuessWireKind(t *testing.
 	}
 	var err error
 	handler := router.Handler(func(_ http.ResponseWriter, r *http.Request) error {
-		_, err = request.ValidateJSON(r, validate.Struct[input]())
+		_, err = request.ValidateJSON(r, validate.Struct[input](nil))
 
 		return err
 	})
@@ -122,7 +122,7 @@ func TestValidateJSONDefaultStringRetainsQualifiedHint(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":42}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[input]())
+	_, err := request.ValidateJSON(r, validate.Struct[input](nil))
 	violation := requireErrors(t, err)["/name"][0]
 
 	if violation.Code != "decode" || violation.Params["default_representation"] != "string" {
@@ -139,14 +139,12 @@ func TestValidateJSONDefaultStringRetainsQualifiedHint(t *testing.T) {
 func TestValidateJSONSchemaTypeCodeIsUnchanged(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Any(func(value *validate.AnyBuilder) {
-		value.Check(func(_ context.Context, decoded any) error {
-			if _, ok := decoded.(string); !ok {
-				return validate.Fail("type", map[string]any{"expected": "string"})
-			}
+	schema := validate.Any().Check(func(_ context.Context, decoded any) error {
+		if _, ok := decoded.(string); !ok {
+			return validate.Fail("type", map[string]any{"expected": "string"})
+		}
 
-			return nil
-		})
+		return nil
 	})
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`42`))
@@ -178,7 +176,7 @@ func TestValidateJSONQuotedNumberKeepsEscapedPath(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"n/count~value":42}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[input]())
+	_, err := request.ValidateJSON(r, validate.Struct[input](nil))
 
 	if !errors.Is(err, request.ErrValidationFailed) {
 		t.Fatalf("error = %v, want the stable 422 problem", err)
@@ -221,7 +219,7 @@ func TestParseJSONCustomDecoderFailureStaysPrivate(t *testing.T) {
 
 	var err error
 	handler := router.Handler(func(_ http.ResponseWriter, r *http.Request) error {
-		_, err = request.ParseJSON(r, validate.Struct[privateJSONDecoder]())
+		_, err = request.ParseJSON(r, validate.Struct[privateJSONDecoder](nil))
 
 		return err
 	})
@@ -267,7 +265,7 @@ func TestValidateJSONOpaqueDecoderHasNoInventedRepresentation(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[opaqueJSONDecoder]())
+	_, err := request.ValidateJSON(r, validate.Struct[opaqueJSONDecoder](nil))
 	errs := requireErrors(t, err)
 
 	requireCodes(t, errs, "", "decode")
@@ -316,7 +314,7 @@ func TestValidateJSONDurationHasNoInventedDefault(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"delay":1}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[input]())
+	_, err := request.ValidateJSON(r, validate.Struct[input](nil))
 	errs := requireErrors(t, err)
 
 	requireCodes(t, errs, "/delay", "decode")

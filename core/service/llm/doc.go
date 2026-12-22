@@ -15,8 +15,8 @@
 // travel as parts of a user message. A [Message] encodes to JSON with a "type"
 // tag on every part, so history an application saves round-trips.
 //
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.MaxTokens(4096)
+//	model := llm.New(driver, "gpt-5.2", {
+//		MaxTokens: 4096,
 //	})
 //	response, err := model.Generate(ctx, llm.Request{
 //		Instructions: "Answer in one sentence.",
@@ -53,31 +53,39 @@
 // # Agents and tools
 //
 // A [Tool] ([NewTool]) pairs a function with a [validate.Schema] of its
-// arguments, and an [Agent] ([NewAgent]) bundles instructions, tools and an
-// optional output schema. Both are immutable definitions, normally
+// arguments (inferred from the Go type when omitted), and an [Agent]
+// ([NewAgent]) bundles instructions, tools and an optional output schema. Both are immutable definitions, normally
 // package-level variables, and report the first invalid input from Err.
 // [Model.Run] drives the loop: it calls the model, decodes and validates each
 // tool call, runs the tools (concurrently within a turn, unless
-// [AgentBuilder.ToolConcurrency] says otherwise), sends the results back and repeats
-// until the model ends its turn or the step limit ([ModelBuilder.MaxSteps],
-// [AgentBuilder.MaxSteps], [MaxSteps]) is reached. [Model.RunStream] yields the same
+// [AgentOptions.ToolConcurrency] says otherwise), sends the results back and repeats
+// until the model ends its turn or the step limit ([Options.MaxSteps],
+// [AgentOptions.MaxSteps], [RunOptions.MaxSteps]) is reached. [Model.RunStream] yields the same
 // loop as [Event] values. A tool shows the model only the text of a
 // [ToolError]; any other error becomes "the tool failed", and [Permanent]
 // stops the run.
 //
-//	var lookup = llm.NewTool("lookup-order", "Find an order.", orderArgs, findOrder)
-//	var triage = llm.NewAgent[Ticket]("triage", func(agent *llm.AgentBuilder[Ticket]) {
-//		agent.Tools(lookup)
-//		agent.Output(ticketSchema)
+//	var lookup = llm.NewTool("lookup-order", findOrder, {
+//		Description: "Find an order.",
+//		Input:       orderArgs,
+//	})
+//	var triage = llm.NewAgent[Ticket]("triage", {
+//		Tools: []llm.Tool{
+//			lookup,
+//		},
+//		Output: ticketSchema,
 //	})
 //
-// NewAgent callbacks share one draft and run once in order. Settings return
-// that draft; publication detaches owned containers and rendered schema bytes.
-// A retained draft cannot alter the Agent. Tools replaces earlier tools and
-// the first invalid input stays invalid. Nil callback entries panic; omitted
-// callbacks and expanded nil or empty slices leave the defaults unchanged.
+// NewTool and NewAgent take option literals ([ToolOptions], [AgentOptions]);
+// several layers merge with later non-zero fields winning, and a list such as
+// Tools is replaced whole. Publication detaches owned containers and rendered
+// schema bytes. The first invalid input stays invalid and is reported by Err.
+// A tool shares its handler, schema and policy with an MCP tool: the field
+// names Description, Input and Available are the same in both packages.
 //
-//	result, err := model.Run(ctx, triage, []llm.Message{llm.UserText(text)})
+//	result, err := model.Run(ctx, triage, []llm.Message{llm.UserText(text)}, {
+//		MaxSteps: 3,
+//	})
 //
 // A fatal tool or capability-policy failure cancels sibling calls; its original
 // cancellation cause is preserved even if another handler returns a permanent
@@ -99,7 +107,7 @@
 //
 // # Telemetry
 //
-// With [ModelBuilder.Telemetry], or [telemetry.Default] when it is not set, each
+// With [Options.Telemetry], or [telemetry.Default] when it is not set, each
 // [Model.Generate] and [Model.Stream] emits a client span "chat {model}", and
 // each [Embedder.Embed] a span "embeddings {model}". Both carry the
 // OpenTelemetry generative AI attributes (gen_ai.*), and the
@@ -114,19 +122,18 @@
 // tool call, with the arkoren.llm.agent.steps attribute. Tool arguments and
 // results are never recorded.
 //
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.Telemetry(app.Telemetry())
+//	model := llm.New(driver, "gpt-5.2", {
+//		Telemetry: app.Telemetry(),
 //	})
 //
-// New and NewEmbedder accept ModelBuilder and EmbedderBuilder callbacks with
-// only their applicable defaults. Callbacks run directly once in order on a
-// fresh draft; nil entries panic and nil/empty slice expansion omits edits.
-// Config getters return independent reporting records, not constructor inputs.
-// Published roots detach from retained drafts; drivers and services stay shared.
+// New and NewEmbedder accept [Options] and [EmbedderOptions] literals with
+// only their applicable defaults. Layers merge in order, later non-zero fields
+// winning. Config getters return independent reporting records, not
+// constructor inputs. Drivers and services stay shared.
 //
 // # Events
 //
-// With [ModelBuilder.Events] or [EmbedderBuilder.Events], the facades publish [ResponseGenerated] and
+// With [Options.Events] or [EmbedderOptions.Events], the facades publish [ResponseGenerated] and
 // [ResponseFailed] ("llm.response.generated", "llm.response.failed") for
 // [Model.Generate] and completed [Model.Stream] calls, and
 // [EmbeddingsGenerated] and [EmbeddingsFailed] for [Embedder.Embed]. Payloads
@@ -139,7 +146,7 @@
 // ("llm.tool.invoked") and [ToolFailed] per tool call; the turns inside a
 // run publish no response events.
 //
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.Events(app.Events())
+//	model := llm.New(driver, "gpt-5.2", {
+//		Events: app.Events(),
 //	})
 package llm

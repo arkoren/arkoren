@@ -19,30 +19,33 @@ func TestRunPreservesInitiatingAvailabilityFailure(t *testing.T) {
 	t.Parallel()
 
 	started := make(chan struct{})
-	slow := llm.NewTool("slow", "Wait for cancellation.", validate.Infer[struct{}](),
-		func(ctx context.Context, _ struct{}) (string, error) {
-			close(started)
-			<-ctx.Done()
+	slow := llm.NewTool("slow", func(ctx context.Context, _ struct{}) (string, error) {
+		close(started)
+		<-ctx.Done()
 
-			return "", llm.Permanent(ctx.Err())
-		})
+		return "", llm.Permanent(ctx.Err())
+	}, {
+		Description: "Wait for cancellation.",
+		Input:       validate.Infer[struct{}](),
+	})
 
 	cause := errors.New("availability backend failed")
 	var checks atomic.Int32
-	guarded := llm.NewTool("guarded", "Check capability.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			return "must not run", nil
-		}, func(action *llm.ToolBuilder) {
-			action.Available(func(context.Context) (bool, error) {
-				if checks.Add(1) == 1 {
-					return true, nil
-				}
+	guarded := llm.NewTool("guarded", func(context.Context, struct{}) (string, error) {
+		return "must not run", nil
+	}, {
+		Description: "Check capability.",
+		Input:       validate.Infer[struct{}](),
+		Available: func(context.Context) (bool, error) {
+			if checks.Add(1) == 1 {
+				return true, nil
+			}
 
-				<-started
+			<-started
 
-				return false, cause
-			})
-		})
+			return false, cause
+		},
+	})
 
 	fake := llmtest.New()
 	fake.ReplyParts(
@@ -50,8 +53,11 @@ func TestRunPreservesInitiatingAvailabilityFailure(t *testing.T) {
 		llm.ToolCall{ID: "guarded", Name: "guarded", Arguments: []byte(`{}`)},
 	)
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(slow, guarded)
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			slow,
+			guarded,
+		},
 	})
 
 	_, err := llm.New(fake, "model").Run(t.Context(), agent, []llm.Message{llm.UserText("Help.")})
@@ -71,14 +77,18 @@ func TestRunStreamDoesNotAnnounceUnadmittedTools(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("stop this turn")
-	tool := llm.NewTool("stop", "Stop the turn.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			return "", llm.Permanent(cause)
-		})
+	tool := llm.NewTool("stop", func(context.Context, struct{}) (string, error) {
+		return "", llm.Permanent(cause)
+	}, {
+		Description: "Stop the turn.",
+		Input:       validate.Infer[struct{}](),
+	})
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(tool)
-		agent.ToolConcurrency(1)
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			tool,
+		},
+		ToolConcurrency: 1,
 	})
 
 	fake := llmtest.New()
@@ -115,16 +125,20 @@ func TestRunStreamStopWinsConcurrentFatalFailure(t *testing.T) {
 
 	allowed := make(chan struct{})
 	contexts := make(chan context.Context, 1)
-	tool := llm.NewTool("stop", "Stop this turn.", validate.Infer[struct{}](),
-		func(ctx context.Context, _ struct{}) (string, error) {
-			contexts <- ctx
-			<-allowed
+	tool := llm.NewTool("stop", func(ctx context.Context, _ struct{}) (string, error) {
+		contexts <- ctx
+		<-allowed
 
-			return "", llm.Permanent(errors.New("fatal failure"))
-		})
+		return "", llm.Permanent(errors.New("fatal failure"))
+	}, {
+		Description: "Stop this turn.",
+		Input:       validate.Infer[struct{}](),
+	})
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(tool)
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			tool,
+		},
 	})
 
 	fake := llmtest.New()
@@ -157,25 +171,34 @@ func TestRunPermanentCancelsSiblingsAndFails(t *testing.T) {
 	started := make(chan struct{})
 	canceled := make(chan struct{})
 
-	slow := llm.NewTool("slow", "x", orderSchema, func(ctx context.Context, _ orderArgs) (string, error) {
+	slow := llm.NewTool("slow", func(ctx context.Context, _ orderArgs) (string, error) {
 		close(started)
 		<-ctx.Done()
 		close(canceled)
 
 		return "", ctx.Err()
+	}, {
+		Description: "x",
+		Input:       orderSchema,
 	})
 
-	fatal := llm.NewTool("fatal", "x", orderSchema, func(context.Context, orderArgs) (string, error) {
+	fatal := llm.NewTool("fatal", func(context.Context, orderArgs) (string, error) {
 		<-started
 
 		return "", llm.Permanent(errors.New("revoked"))
+	}, {
+		Description: "x",
+		Input:       orderSchema,
 	})
 
 	fake := llmtest.New()
 	fake.ReplyParts(call("1", "slow", `{"number":"A-42"}`), call("2", "fatal", `{"number":"A-42"}`))
 
-	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(slow, fatal)
+	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			slow,
+			fatal,
+		},
 	}), userHistory())
 
 	if !errors.Is(err, llm.ErrPermanent) || !strings.Contains(err.Error(), "revoked") {
@@ -198,7 +221,7 @@ func TestRunToolsOfOneTurnRunConcurrently(t *testing.T) {
 
 	both := make(chan struct{})
 
-	rendezvous := llm.NewTool("meet", "x", orderSchema, func(_ context.Context, in orderArgs) (string, error) {
+	rendezvous := llm.NewTool("meet", func(_ context.Context, in orderArgs) (string, error) {
 		if arrived.Add(1) == 2 {
 			close(both)
 		}
@@ -206,14 +229,19 @@ func TestRunToolsOfOneTurnRunConcurrently(t *testing.T) {
 		<-both
 
 		return in.Number, nil
+	}, {
+		Description: "x",
+		Input:       orderSchema,
 	})
 
 	fake := llmtest.New()
 	fake.ReplyParts(call("1", "meet", `{"number":"aaa"}`), call("2", "meet", `{"number":"bbb"}`))
 	fake.Reply("done")
 
-	if _, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(rendezvous)
+	if _, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			rendezvous,
+		},
 	}), userHistory()); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +256,7 @@ func TestRunToolConcurrencyOneRunsCallsOneAtATime(t *testing.T) {
 
 	var order []string
 
-	serial := llm.NewTool("serial", "x", orderSchema, func(_ context.Context, in orderArgs) (string, error) {
+	serial := llm.NewTool("serial", func(_ context.Context, in orderArgs) (string, error) {
 		now := inFlight.Add(1)
 		defer inFlight.Add(-1)
 
@@ -237,15 +265,20 @@ func TestRunToolConcurrencyOneRunsCallsOneAtATime(t *testing.T) {
 		order = append(order, in.Number)
 
 		return in.Number, nil
+	}, {
+		Description: "x",
+		Input:       orderSchema,
 	})
 
 	fake := llmtest.New()
 	fake.ReplyParts(call("1", "serial", `{"number":"aaa"}`), call("2", "serial", `{"number":"bbb"}`), call("3", "serial", `{"number":"ccc"}`))
 	fake.Reply("done")
 
-	agent := llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(serial)
-		agent.ToolConcurrency(1)
+	agent := llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			serial,
+		},
+		ToolConcurrency: 1,
 	})
 
 	if _, err := llm.New(fake, "m").Run(t.Context(), agent, userHistory()); err != nil {
@@ -264,24 +297,33 @@ func TestRunResultsKeepCallOrder(t *testing.T) {
 
 	release := make(chan struct{})
 
-	first := llm.NewTool("first", "x", orderSchema, func(context.Context, orderArgs) (string, error) {
+	first := llm.NewTool("first", func(context.Context, orderArgs) (string, error) {
 		<-release
 
 		return "one", nil
+	}, {
+		Description: "x",
+		Input:       orderSchema,
 	})
 
-	second := llm.NewTool("second", "x", orderSchema, func(context.Context, orderArgs) (string, error) {
+	second := llm.NewTool("second", func(context.Context, orderArgs) (string, error) {
 		defer close(release)
 
 		return "two", nil
+	}, {
+		Description: "x",
+		Input:       orderSchema,
 	})
 
 	fake := llmtest.New()
 	fake.ReplyParts(call("1", "first", `{"number":"aaa"}`), call("2", "second", `{"number":"bbb"}`))
 	fake.Reply("done")
 
-	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(first, second)
+	result, err := llm.New(fake, "m").Run(t.Context(), llm.NewAgent[string]("a", {
+		Tools: []llm.Tool{
+			first,
+			second,
+		},
 	}), userHistory())
 
 	if err != nil {

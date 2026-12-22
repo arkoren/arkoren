@@ -219,8 +219,8 @@ func Require[U any](rules ...func(context.Context, U) (bool, error)) router.Midd
 //
 // Example:
 //
-//	tool := mcp.NewTool("report", report, func(action *mcp.ToolBuilder[In, Out]) {
-//		action.Available(gate.Bind(isAnalyst))
+//	tool := mcp.NewTool("report", report, {
+//		Available: gate.Bind(isAnalyst),
 //	})
 func Bind[U any](rules ...func(context.Context, U) (bool, error)) func(context.Context) (bool, error) {
 	if len(rules) == 0 {

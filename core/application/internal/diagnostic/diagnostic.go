@@ -3,6 +3,7 @@ package diagnostic
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"time"
 
 	"arkoren.dev/core/application/internal/health"
@@ -59,17 +60,23 @@ type healthInput struct {
 
 // Tools constructs owner declarations without invoking any transport.
 func (owner *Owner) Tools(group string, info mcp.Tool, events *Ring) []mcp.Tool {
-	health := mcp.NewTool(group+".health", owner.diagnosticHealth,
-		func(tool *mcp.ToolBuilder[healthInput, HealthReport]) {
-			tool.CLI(group, "health").Role("health").ReadOnly(true).Idempotent(true).OpenWorld(false)
-			tool.Description("Health checks: cached readiness state, or an explicit fresh run")
-			tool.Input(validate.Struct(func(object *validate.StructBuilder[healthInput]) {
-				object.Field("Fresh", func(fresh *validate.BoolBuilder[bool]) {
-					fresh.Describe("Run every check now")
-				})
-			}))
-			tool.Example("Run checks now", `{"fresh":true}`)
-		})
+	health := mcp.NewTool(group+".health", owner.diagnosticHealth, diagnostic.ReadOnly, {
+		Description: "Health checks: cached readiness state, or an explicit fresh run",
+		Input: validate.Struct[healthInput]({
+			"Fresh": validate.Bool().Describe("Run every check now"),
+		}),
+		CLI: {
+			Group:     group,
+			Operation: "health",
+			Role:      "health",
+			Examples: []mcp.Example{
+				{
+					Description: "Run checks now",
+					Input:       jsontext.Value(`{"fresh":true}`),
+				},
+			},
+		},
+	})
 
 	tools := []mcp.Tool{info, health,
 		conditionTool(owner, group, owner.Started),

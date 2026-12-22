@@ -1,12 +1,14 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"fmt"
 	"slices"
 
 	"arkoren.dev/core/internal/name"
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/validate"
 )
 
@@ -17,15 +19,15 @@ const defaultOutputRetries = 1
 // Agent is an immutable definition of a model loop: instructions, tools and
 // an optional output type, run with [Model.Run] or [Model.RunStream]. Out is
 // the type of the final result: string for plain text, or the type that the
-// [AgentBuilder.Output] schema decodes the final reply into.
+// [AgentOptions.Output] schema decodes the final reply into.
 //
-// Configure it through [NewAgent] callbacks, normally in a package-level
+// Configure it through [NewAgent] literals, normally in a package-level
 // variable. The first invalid input is kept and reported by [Agent.Err];
 // [Model.Run] returns it before any I/O.
 //
-//	var triage = llm.NewAgent[string]("triage", func(agent *llm.AgentBuilder[string]) {
-//		agent.Instructions("Classify the ticket.")
-//		agent.MaxSteps(5)
+//	var triage = llm.NewAgent[string]("triage", {
+//		Instructions: "Classify the ticket.",
+//		MaxSteps:     5,
 //	})
 type Agent[Out any] struct {
 	// name identifies the agent in telemetry and events.
@@ -52,17 +54,61 @@ type Agent[Out any] struct {
 	err error
 }
 
-// AgentBuilder is the mutable declaration draft supplied by [NewAgent]. Its
-// methods return the same draft. A retained draft cannot change a published
-// Agent; schema implementations and function captures remain shared.
+// AgentOptions configures [NewAgent]. Every field is optional. A later literal
+// replaces the non-zero fields of an earlier one (see [options.Merge]); lists
+// are replaced whole, never joined. The type is generic in the result type, so
+// write the type argument of NewAgent and the literal needs no type name.
 //
-//	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-//		agent.Instructions("Answer briefly.")
+// Example:
+//
+//	var base = llm.AgentOptions[string]{
+//		MaxSteps: 5,
+//	}
+//
+//	var support = llm.NewAgent[string]("support", base, {
+//		Instructions: "Answer briefly.",
 //	})
-//	fmt.Println(agent.Name())
-type AgentBuilder[Out any] struct {
-	// definition holds the draft settings, detached when NewAgent publishes.
-	definition Agent[Out]
+type AgentOptions[Out any] struct {
+	// Instructions are the system instructions. [RunOptions.Instructions] adds
+	// to them for one run. The default is none.
+	Instructions string
+
+	// Tools are the tools the model may call. A tool with an error, or two
+	// tools with the same name, make [Agent.Err] report it. The slice and the
+	// rendered schemas of its tools are copied; schema implementations,
+	// handlers and policies stay shared. The default is no tools.
+	Tools []Tool
+
+	// Output validates and decodes the final reply into Out. During a run the
+	// reply is decoded with json/v2 and checked with [validate.Schema.Parse].
+	// JSON decoding failures and [validate.Errors] violations are sent back as
+	// correction feedback up to OutputRetries times, then the run fails with
+	// [ErrInvalidOutput]. Other schema errors, including operational Check
+	// errors and cancellation, end the run at once with their cause preserved
+	// and no feedback. The schema renders at construction and its bytes are
+	// copied, not the schema itself. A rendering error is kept for [Agent.Err].
+	// Required for every Out other than exactly string; the default is plain
+	// text.
+	Output validate.Schema[Out]
+
+	// MaxSteps allows this many model turns per run. Zero or less uses
+	// [Options.MaxSteps]. [RunOptions.MaxSteps] overrides it for one run.
+	MaxSteps int
+
+	// MaxTokens caps the output of every turn. Zero or less uses
+	// [Options.MaxTokens]. [RunOptions.MaxTokens] overrides it per run.
+	MaxTokens int
+
+	// ToolConcurrency runs at most this many of one turn's tool calls at a
+	// time. Zero or less, the default, runs them all at once; 1 runs them one
+	// after another in the order the model made them.
+	ToolConcurrency int
+
+	// OutputRetries sends an invalid final reply to the model up to this many
+	// times. Zero uses the default, 1; a negative value never retries. Each
+	// retry is another turn and counts toward the step limit. Only JSON
+	// decoding failures and schema violations are correctable.
+	OutputRetries int
 }
 
 // outputFeedback marks a decoding error or schema violation that the model can
@@ -93,39 +139,82 @@ func (feedback *outputFeedback) Unwrap() error {
 	return feedback.cause
 }
 
-// NewAgent publishes an Agent called agentName from optional declaration callbacks.
-// Without callbacks it has no instructions or tools. agentName
-// follows the naming rules of the async packages: 1-64 bytes of lowercase
-// letters, digits and inner hyphens; a bad name is reported by [Agent.Err]
-// wrapped in [ErrInvalidName].
+// NewAgent publishes an Agent called agentName from optional option literals.
+// Without them it has no instructions or tools. agentName follows the naming
+// rules of the async packages: 1-64 bytes of lowercase letters, digits and
+// inner hyphens; a bad name is reported by [Agent.Err] wrapped in
+// [ErrInvalidName].
 //
-// Callbacks run directly once, synchronously in order on one fresh draft.
-// Nil entries panic; expanded nil or empty slices supply no callbacks. Final
-// validation follows all callbacks. Owned tool containers and rendered schema
-// bytes are detached on input and publication, not arbitrary schema values.
+// Write the type argument: it types the literal and the Output schema. The
+// layers are merged in order, later non-zero fields winning (see
+// [AgentOptions]). The first invalid input, in the order name, tools, output
+// schema, is kept for [Agent.Err]. Owned tool containers and rendered schema
+// bytes are detached on input, not arbitrary schema values.
 //
-// A result type other than exact string needs [AgentBuilder.Output]; otherwise
+// A result type other than exact string needs [AgentOptions.Output]; otherwise
 // [Agent.Err] fails with [ErrInvalidRequest].
 //
-//	var summarizer = llm.NewAgent[string]("summarizer", func(agent *llm.AgentBuilder[string]) {
-//		agent.Instructions("Summarize in two sentences.")
+//	var summarizer = llm.NewAgent[string]("summarizer", {
+//		Instructions: "Summarize in two sentences.",
 //	})
-func NewAgent[Out any](agentName string, configure ...AgentBuilderFunc[Out]) Agent[Out] {
-	agent := &AgentBuilder[Out]{
-		definition: Agent[Out]{name: agentName},
+func NewAgent[Out any](agentName string, layers ...AgentOptions[Out]) Agent[Out] {
+	settings := options.Merge(layers)
+	agent := Agent[Out]{
+		name:            agentName,
+		instructions:    settings.Instructions,
+		tools:           cloneAgentTools(settings.Tools),
+		output:          settings.Output,
+		maxSteps:        settings.MaxSteps,
+		maxTokens:       settings.MaxTokens,
+		toolConcurrency: settings.ToolConcurrency,
+		outputRetries:   settings.OutputRetries,
 	}
 
 	if err := name.Identifier(agentName); err != nil {
-		agent.definition.err = fmt.Errorf("%w: agent %q: %w", ErrInvalidName, agentName, err)
+		agent.err = fmt.Errorf("%w: agent %q: %w", ErrInvalidName, agentName, err)
 	}
 
-	for _, configure := range configure {
-		configure(agent)
+	agent.err = cmp.Or(agent.err, agent.checkTools(), agent.renderOutput())
+
+	return agent.publish()
+}
+
+// checkTools returns the first tool error or duplicate tool name.
+func (agent Agent[Out]) checkTools() error {
+	seen := make(map[string]bool, len(agent.tools))
+
+	for _, tool := range agent.tools {
+		if err := tool.Err(); err != nil {
+			return err
+		}
+
+		if seen[tool.name] {
+			return fmt.Errorf("%w: agent %q has two tools named %q", ErrInvalidRequest, agent.name, tool.name)
+		}
+
+		seen[tool.name] = true
 	}
 
-	published := agent.definition.publish()
+	return nil
+}
 
-	return published
+// renderOutput stores the JSON Schema of the output schema, or returns the
+// error that stops it from rendering. No output schema is not an error here:
+// [Agent.Err] decides whether the result type needs one.
+func (agent *Agent[Out]) renderOutput() error {
+	if agent.output == nil {
+		return nil
+	}
+
+	doc, err := agent.output.JSONSchema()
+
+	if err != nil {
+		return fmt.Errorf("%w: agent %q output schema: %w", ErrInvalidRequest, agent.name, err)
+	}
+
+	agent.outputSchema = slices.Clone(doc)
+
+	return nil
 }
 
 // Name returns the identity used in telemetry and events, without validation.
@@ -138,7 +227,7 @@ func (agent Agent[Out]) Name() string {
 // Err returns the first invalid input given to the agent or its tools, or nil:
 // a bad name, a tool with an error or a duplicate tool name, an output schema
 // that cannot render, or a result type other than string without an
-// [AgentBuilder.Output] schema. Named string types also require a schema.
+// [AgentOptions.Output] schema. Named string types also require a schema.
 // The zero Agent is invalid and reports ErrInvalidName before output checks.
 //
 //	if err := llm.NewAgent[string]("support").Err(); err != nil {
@@ -158,148 +247,6 @@ func (agent Agent[Out]) Err() error {
 	}
 
 	return nil
-}
-
-// Instructions sets text as the system instructions and returns the same draft.
-// [Instructions] adds to them for one run.
-//
-//	llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-//		agent.Instructions("Answer briefly.")
-//	})
-func (agent *AgentBuilder[Out]) Instructions(text string) *AgentBuilder[Out] {
-	agent.definition.instructions = text
-
-	return agent
-}
-
-// Tools replaces the allowed tools and returns the same draft. Empty removes
-// all tools. It copies the container and rendered schemas on input. A
-// tool with an error, or two tools with the same name, make [Agent.Err]
-// report it.
-// Earlier errors remain even when a later replacement has valid tools.
-//
-//	llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-//		agent.Tools()
-//	})
-func (agent *AgentBuilder[Out]) Tools(tools ...Tool) *AgentBuilder[Out] {
-	agent.definition.tools = cloneAgentTools(tools)
-
-	if agent.definition.err != nil {
-		return agent
-	}
-
-	seen := make(map[string]bool, len(tools))
-
-	for _, tool := range tools {
-		if err := tool.Err(); err != nil {
-			agent.definition.err = err
-
-			return agent
-		}
-
-		if seen[tool.name] {
-			agent.definition.err = fmt.Errorf("%w: agent %q has two tools named %q", ErrInvalidRequest, agent.definition.name, tool.name)
-
-			return agent
-		}
-
-		seen[tool.name] = true
-	}
-
-	return agent
-}
-
-// Output configures JSON output matching schema and returns the same draft.
-// During a run, the final reply is decoded into Out with json/v2 and
-// checked with [validate.Schema.Parse]. JSON decoding failures and
-// [validate.Errors] violations are sent back as correction feedback, up to
-// [AgentBuilder.OutputRetries] times, before the run fails with [ErrInvalidOutput].
-// Other schema errors, including operational Check errors and cancellation,
-// end the run immediately with their cause preserved and no correction feedback.
-// The schema renders immediately; its bytes are copied, not the schema itself.
-// Nil schemas and rendering errors are sticky configuration errors.
-//
-//	llm.NewAgent[string]("summary", func(agent *llm.AgentBuilder[string]) {
-//		agent.Output(validate.String(func(summary *validate.StringBuilder[string]) {
-//			summary.Required()
-//		}))
-//	})
-func (agent *AgentBuilder[Out]) Output(schema validate.Schema[Out]) *AgentBuilder[Out] {
-	agent.definition.output = schema
-
-	if agent.definition.err != nil {
-		return agent
-	}
-
-	if schema == nil {
-		agent.definition.err = fmt.Errorf("%w: agent %q output schema cannot be nil", ErrInvalidRequest, agent.definition.name)
-
-		return agent
-	}
-
-	doc, err := schema.JSONSchema()
-
-	if err != nil {
-		agent.definition.err = fmt.Errorf("%w: agent %q output schema: %w", ErrInvalidRequest, agent.definition.name, err)
-
-		return agent
-	}
-
-	agent.definition.outputSchema = slices.Clone(doc)
-
-	return agent
-}
-
-// MaxSteps allows n model turns per run and returns the same draft. Zero or less
-// uses [Config.MaxSteps]. [MaxSteps] overrides it for one run.
-//
-//	llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-//		agent.MaxSteps(5)
-//	})
-func (agent *AgentBuilder[Out]) MaxSteps(n int) *AgentBuilder[Out] {
-	agent.definition.maxSteps = n
-
-	return agent
-}
-
-// MaxTokens caps the output of every turn at n tokens and returns the same
-// draft. Zero or less uses [Config.MaxTokens]. [MaxTokens] overrides it per run.
-//
-//	llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-//		agent.MaxTokens(2048)
-//	})
-func (agent *AgentBuilder[Out]) MaxTokens(n int) *AgentBuilder[Out] {
-	agent.definition.maxTokens = n
-
-	return agent
-}
-
-// ToolConcurrency returns the same draft and runs at most n of one turn's tool
-// calls at a time. Zero or less, the default, runs them all at once; 1 runs
-// them one after another in the order the model made them.
-//
-//	llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-//		agent.ToolConcurrency(1)
-//	})
-func (agent *AgentBuilder[Out]) ToolConcurrency(n int) *AgentBuilder[Out] {
-	agent.definition.toolConcurrency = n
-
-	return agent
-}
-
-// OutputRetries returns the same draft and sends an invalid final reply to the
-// model up to n times. Zero uses the default, 1; a negative n never retries.
-// Each retry is another turn and counts toward the step limit.
-// Only JSON decoding failures and schema violations are correctable; operational
-// schema errors end the run without consuming a retry or adding feedback.
-//
-//	llm.NewAgent[string]("summary", func(agent *llm.AgentBuilder[string]) {
-//		agent.OutputRetries(-1)
-//	})
-func (agent *AgentBuilder[Out]) OutputRetries(n int) *AgentBuilder[Out] {
-	agent.definition.outputRetries = n
-
-	return agent
 }
 
 // parse returns the decoded reply or its failure. Only JSON decoding errors and
@@ -327,16 +274,3 @@ func (agent Agent[Out]) parse(ctx context.Context, text string) (Out, error) {
 
 	return out, err
 }
-
-// AgentBuilderFunc edits one fresh typed agent declaration draft.
-// Callbacks run once in order before final validation; nil entries panic.
-// Publication detaches owned containers, not functions or schema implementations.
-//
-//	var policy llm.AgentBuilderFunc[string] = func(agent *llm.AgentBuilder[string]) {
-//		agent.Instructions("Answer briefly.")
-//	}
-//	agent := llm.NewAgent[string]("support", policy)
-//	if err := agent.Err(); err != nil {
-//		return err
-//	}
-type AgentBuilderFunc[Out any] = func(*AgentBuilder[Out])

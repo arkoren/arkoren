@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"arkoren.dev/core/http/server"
-	"arkoren.dev/core/mcp"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -312,9 +311,7 @@ func TestBuilderFunctionAliasesPreserveFunctionAndSliceIdentity(t *testing.T) {
 
 	toolCallbacks := builderFunctionIdentity[[]MCPToolsBuilderFunc]([]func(*MCPToolsBuilder){})
 
-	readCallbacks := builderFunctionIdentity[[]mcp.ToolBuilderFunc[string, int]]([]func(*mcp.ToolBuilder[string, int]){})
-
-	if len(serverCallbacks)+len(toolCallbacks)+len(readCallbacks) != 0 {
+	if len(serverCallbacks)+len(toolCallbacks) != 0 {
 		t.Fatal("empty callback slices must remain empty")
 	}
 }

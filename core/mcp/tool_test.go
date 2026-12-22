@@ -68,8 +68,10 @@ func ExampleNewTool() {
 	}
 	tool := mcp.NewTool("documents.echo", func(_ context.Context, input Document) (Document, error) {
 		return input, nil
-	}, func(action *mcp.ToolBuilder[Document, Document]) {
-		action.Description("Echo a document identifier").ReadOnly(true).OpenWorld(false)
+	}, {
+		Description: "Echo a document identifier",
+		ReadOnly:    true,
+		ClosedWorld: true,
 	})
 
 	result, err := tool.Call(context.Background(), jsontext.Value(`{"id":"doc-42"}`))
@@ -82,18 +84,19 @@ func ExampleNewTool() {
 	// Output: {"id":"doc-42"}
 }
 
-// ExampleToolBuilderFunc uses the public callback alias directly at publication.
-// The resulting tool owns the captured settings, not the construction draft.
-func ExampleToolBuilderFunc() {
-	policy := mcp.ToolBuilderFunc[mcp.NoInput, mcp.NoInput](
-		func(action *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-			action.ReadOnly(true)
-		},
-	)
+// ExampleToolOptions_layers shares one literal between tools and lets a later
+// literal refine it: the later non-zero fields win.
+func ExampleToolOptions_layers() {
+	policy := mcp.ToolOptions{
+		ReadOnly:    true,
+		Description: "shared",
+	}
 
 	tool := mcp.NewTool("status", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, policy)
+	}, policy, {
+		Description: "status",
+	})
 
 	if err := tool.Err(); err != nil {
 		fmt.Println(err)
@@ -101,8 +104,8 @@ func ExampleToolBuilderFunc() {
 		return
 	}
 
-	fmt.Println(tool.Name(), tool.Describe().Annotations.ReadOnly)
-	// Output: status true
+	fmt.Println(tool.Name(), tool.Describe().Annotations.ReadOnly, tool.Describe().Description)
+	// Output: status true status
 }
 
 // request is a typed input/output object shared by the decoding scenarios.
@@ -144,26 +147,18 @@ func TestToolInfersObjectSchemas(t *testing.T) {
 	}
 }
 
-func TestToolCallbacksPublishDetachedState(t *testing.T) {
+func TestToolLayersMergeAndReportsAreDetached(t *testing.T) {
 	t.Parallel()
 
-	var retained *mcp.ToolBuilder[request, request]
-	order := ""
-	tool := mcp.NewTool("echo", echo,
-		func(action *mcp.ToolBuilder[request, request]) {
-			retained = action
-			order += "a"
-			action.Description("first").ReadOnly(true).Destructive(false)
-		},
-		func(action *mcp.ToolBuilder[request, request]) {
-			order += "b"
-			action.Description("second").Idempotent(true).OpenWorld(false)
-		})
-	retained.Description("changed").ReadOnly(false).Input(nil).Output(nil)
-
-	if order != "ab" {
-		t.Fatal(order)
-	}
+	tool := mcp.NewTool("echo", echo, {
+		Description:    "first",
+		ReadOnly:       true,
+		NonDestructive: true,
+	}, {
+		Description: "second",
+		Idempotent:  true,
+		ClosedWorld: true,
+	})
 
 	info := tool.Describe()
 
@@ -219,30 +214,16 @@ func TestZeroToolInvalid(t *testing.T) {
 	}
 }
 
-func TestToolNilHandlerStillRunsCallbacks(t *testing.T) {
+func TestToolNilHandlerIsDeclarationError(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	tool := mcp.NewTool("echo", (func(context.Context, request) (request, error))(nil),
-		func(action *mcp.ToolBuilder[request, request]) {
-			calls++
-			action.Description("configured")
-		})
+	tool := mcp.NewTool("echo", (func(context.Context, request) (request, error))(nil), {
+		Description: "configured",
+	})
 
-	if calls != 1 || !errors.Is(tool.Err(), mcp.ErrInvalidTool) {
-		t.Fatalf("callbacks %d, error %v", calls, tool.Err())
+	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) {
+		t.Fatalf("error %v", tool.Err())
 	}
-}
-
-func TestToolNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	mcp.NewTool("echo", echo, nil)
 }
 
 func TestToolRejectsScalarInputSchema(t *testing.T) {
@@ -272,12 +253,53 @@ func TestToolRejectsScalarOutputSchema(t *testing.T) {
 func TestToolKeepsFirstSchemaError(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Input(nil).Input(validate.Infer[request]()).Output(nil)
+	tool := mcp.NewTool("echo", echo, {
+		Input:  validate.String(),
+		Output: validate.Int(),
 	})
 
-	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) || !strings.Contains(tool.Err().Error(), "input schema") {
+	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) || !strings.Contains(tool.Err().Error(), "Input") {
 		t.Fatal(tool.Err())
+	}
+}
+
+// TestToolReportsSchemaOfWrongType checks that the error names the tool, the
+// field and both the schema type and the handler type.
+func TestToolReportsSchemaOfWrongType(t *testing.T) {
+	t.Parallel()
+
+	tool := mcp.NewTool("orders.get", echo, {
+		Output: validate.Struct[mcp.NoInput](nil),
+	})
+	err := tool.Err()
+
+	if !errors.Is(err, mcp.ErrInvalidTool) {
+		t.Fatal(err)
+	}
+
+	for _, part := range []string{`"orders.get"`, "Output", "validate.StructSchema[arkoren.dev/core/mcp.NoInput]", "mcp_test.request"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Fatalf("%q missing from %v", part, err)
+		}
+	}
+}
+
+// TestToolDefaultAnnotationsAreOpenWorldDestructive pins the hints sent for a
+// tool with default settings and for the two switches that withdraw them.
+func TestToolDefaultAnnotationsAreOpenWorldDestructive(t *testing.T) {
+	t.Parallel()
+
+	if got := mcp.NewTool("echo", echo).Describe().Annotations; got != (mcp.Annotations{Destructive: true, OpenWorld: true}) {
+		t.Fatalf("defaults = %+v", got)
+	}
+
+	closed := mcp.NewTool("echo", echo, {
+		NonDestructive: true,
+		ClosedWorld:    true,
+	})
+
+	if got := closed.Describe().Annotations; got != (mcp.Annotations{}) {
+		t.Fatalf("withdrawn = %+v", got)
 	}
 }
 
@@ -285,8 +307,8 @@ func TestToolRejectsTypedNilSchema(t *testing.T) {
 	t.Parallel()
 
 	var schema *validate.StructSchema[request]
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Input(schema)
+	tool := mcp.NewTool("echo", echo, {
+		Input: schema,
 	})
 
 	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) {
@@ -337,37 +359,34 @@ func TestToolParsesInputOnceAndDoesNotParseOutput(t *testing.T) {
 	t.Parallel()
 
 	inputCalls, outputCalls, handlerCalls, policyCalls := 0, 0, 0, 0
-	input := validate.Struct[request](func(object *validate.StructBuilder[request]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Normalize(func(value string) string {
-				inputCalls++
+	input := validate.Struct[request]({
+		"Name": validate.String().Normalize(func(value string) string {
+			inputCalls++
 
-				return value + "!"
-			})
-		})
+			return value + "!"
+		}),
 	})
 
-	output := validate.Struct[request](func(object *validate.StructBuilder[request]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Normalize(func(value string) string {
-				outputCalls++
+	output := validate.Struct[request]({
+		"Name": validate.String().Normalize(func(value string) string {
+			outputCalls++
 
-				return "changed"
-			})
-		})
+			return "changed"
+		}),
 	})
 
 	tool := mcp.NewTool("echo", func(_ context.Context, input request) (request, error) {
 		handlerCalls++
 
 		return input, nil
-	}, func(action *mcp.ToolBuilder[request, request]) {
-		action.Input(input).Output(output)
-		action.Available(func(context.Context) (bool, error) {
+	}, {
+		Input:  input,
+		Output: output,
+		Available: func(context.Context) (bool, error) {
 			policyCalls++
 
 			return true, nil
-		})
+		},
 	})
 
 	if inputCalls+outputCalls+handlerCalls+policyCalls != 0 {
@@ -392,12 +411,10 @@ func TestToolParsesInputOnceAndDoesNotParseOutput(t *testing.T) {
 func TestToolInputValidationPreservesCause(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Input(validate.Struct[request](func(object *validate.StructBuilder[request]) {
-			object.Field("Name", func(name *validate.StringBuilder[string]) {
-				name.Min(3)
-			})
-		}))
+	tool := mcp.NewTool("echo", echo, {
+		Input: validate.Struct[request]({
+			"Name": validate.String().Min(3),
+		}),
 	})
 
 	_, err := tool.Call(t.Context(), jsontext.Value(`{"name":"x"}`))
@@ -414,12 +431,10 @@ func TestToolInputSchemaOperationalFailurePreservesCause(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("private schema dependency failed")
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Input(validate.Struct(func(object *validate.StructBuilder[request]) {
-			object.Check(func(context.Context, request) error {
-				return cause
-			})
-		}))
+	tool := mcp.NewTool("echo", echo, {
+		Input: validate.Struct[request](nil).Check(func(context.Context, request) error {
+			return cause
+		}),
 	})
 
 	_, err := tool.Call(t.Context(), jsontext.Value(`{"name":"valid"}`))
@@ -520,14 +535,12 @@ func TestToolCancellationDuringParsePreventsHandler(t *testing.T) {
 		t.Fatal("handler executed")
 
 		return input, nil
-	}, func(action *mcp.ToolBuilder[request, request]) {
-		action.Input(validate.Struct[request](func(object *validate.StructBuilder[request]) {
-			object.Check(func(_ context.Context, _ request) error {
-				cancel()
+	}, {
+		Input: validate.Struct[request](nil).Check(func(_ context.Context, _ request) error {
+			cancel()
 
-				return nil
-			})
-		}))
+			return nil
+		}),
 	})
 
 	if _, err := tool.Call(ctx, jsontext.Value(`{"name":"active"}`)); !errors.Is(err, context.Canceled) {

@@ -2,8 +2,10 @@ package router
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"strings"
 
+	"arkoren.dev/core/internal/diagnostic"
 	"arkoren.dev/core/mcp"
 	"arkoren.dev/foundation/validate"
 )
@@ -87,20 +89,25 @@ func (router *Router) MCPTools(prefix string) []mcp.Tool {
 		return routesView{
 			Items: items,
 		}, nil
-	}, func(read *mcp.ToolBuilder[routesInput, routesView]) {
-		read.Description("Registered HTTP routes with their handlers and source locations")
-		read.CLI(group, "routes").GroupSummary("HTTP routes").Role("routes")
-		read.ReadOnly(true).Idempotent(true).OpenWorld(false)
-		read.Input(validate.Struct(func(object *validate.StructBuilder[routesInput]) {
-			object.Field("Method", func(method *validate.StringBuilder[string]) {
-				method.Describe("Only this HTTP method, such as GET")
-			})
-			object.Field("Path", func(path *validate.StringBuilder[string]) {
-				path.Describe("Only patterns starting with this prefix")
-			})
-		}))
-		read.Positional("path")
-		read.Example("Everything under /api", `{"path":"/api"}`)
+	}, diagnostic.ReadOnly, {
+		Description: "Registered HTTP routes with their handlers and source locations",
+		Input: validate.Struct[routesInput]({
+			"Method": validate.String().Describe("Only this HTTP method, such as GET"),
+			"Path":   validate.String().Describe("Only patterns starting with this prefix"),
+		}),
+		CLI: {
+			Group:      group,
+			Operation:  "routes",
+			Summary:    "HTTP routes",
+			Role:       "routes",
+			Positional: []string{"path"},
+			Examples: []mcp.Example{
+				{
+					Description: "Everything under /api",
+					Input:       jsontext.Value(`{"path":"/api"}`),
+				},
+			},
+		},
 	})
 
 	return []mcp.Tool{routes}

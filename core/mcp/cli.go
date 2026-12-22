@@ -115,95 +115,12 @@ func cloneCLI(info *CLIInfo) *CLIInfo {
 	return &report
 }
 
-// cli allocates optional presentation only when a CLI setting is supplied.
-// Construction owns this draft until publication detaches it.
-func (action *ToolBuilder[In, Out]) cli() *CLIInfo {
-	if action.info.CLI == nil {
-		action.info.CLI = &CLIInfo{}
-	}
-
-	return action.info.CLI
-}
-
-// CLI sets the command namespace and operation without changing Tool.Name.
-// Both must be nonempty protocol-style identifiers; final checks run after all
-// callbacks, so settings can be declared in any order.
-//
-// Example: action.CLI("telemetry", "traces")
-func (action *ToolBuilder[In, Out]) CLI(group, operation string) *ToolBuilder[In, Out] {
-	action.cli().Group, action.cli().Operation = group, operation
-
-	return action
-}
-
-// GroupSummary replaces optional group help text. Empty removes the summary;
-// it is presentation only and does not affect the tool description.
-//
-// Example: action.GroupSummary("Captured telemetry")
-func (action *ToolBuilder[In, Out]) GroupSummary(summary string) *ToolBuilder[In, Out] {
-	action.cli().Summary = summary
-
-	return action
-}
-
-// Role labels optional diagnostic meaning for clients. Accepted values are
-// identity, health, routes, traces, trace, logs, metrics, or empty to omit it.
-// It does not rename the command, register a shortcut, authorize a call, or
-// certify that the handler is read-only; those remain separate responsibilities.
-//
-// Example: action.Role("health")
-func (action *ToolBuilder[In, Out]) Role(role string) *ToolBuilder[In, Out] {
-	action.cli().Role = role
-
-	return action
-}
-
-// Cursor advertises follow by repeated bounded calls using ordinary arguments.
-// It installs no handler, goroutine, or transport and defaults to false.
-//
-// Example: action.Cursor(true)
-func (action *ToolBuilder[In, Out]) Cursor(cursor bool) *ToolBuilder[In, Out] {
-	action.cli().Cursor = cursor
-
-	return action
-}
-
-// Positional replaces the ordered input property names and copies the slice.
-// Names must be unique properties of the final input schema; empty clears them.
-//
-// Example: action.Positional("id")
-func (action *ToolBuilder[In, Out]) Positional(names ...string) *ToolBuilder[In, Out] {
-	action.cli().Positional = slices.Clone(names)
-
-	return action
-}
-
-// Example appends a documented JSON argument object, retaining its own bytes.
-// Final validation checks strict typed decoding only, never contextual schema
-// rules or handlers. Examples are illustrative, not authorization guarantees.
-// Custom JSON unmarshaling methods can run during NewTool publication, so they
-// must be safe at construction time. Their errors become declaration errors.
-// Availability guards calls, not these publication-time hooks. Custom methods
-// remain responsible for their own decoding semantics and side effects.
-//
-// Example: action.Example("Recent traces", `{"limit":10}`)
-func (action *ToolBuilder[In, Out]) Example(description, input string) *ToolBuilder[In, Out] {
-	action.cli().Examples = append(action.cli().Examples, Example{
-		Description: description, Input: jsontext.Value(input),
-	})
-
-	return action
-}
-
-// validateCLI checks structural presentation against the completed schemas.
+// validateCLI checks structural presentation of a non-nil CLI report against
+// the tool's completed input schema.
 // It never calls schema Parse, availability policies, or handlers, but typed
 // example decoding may run application JSON methods and retain their failures.
-func (action *ToolBuilder[In, Out]) validateCLI() error {
-	info := action.info.CLI
-
-	if info == nil {
-		return nil
-	}
+func validateCLI[In any](tool ToolInfo) error {
+	info := tool.CLI
 
 	if !toolName.MatchString(info.Group) || !toolName.MatchString(info.Operation) {
 		return errors.New("CLI group and operation must be nonempty identifiers")
@@ -213,7 +130,7 @@ func (action *ToolBuilder[In, Out]) validateCLI() error {
 		return fmt.Errorf("unsupported CLI role %q", info.Role)
 	}
 
-	if err := validatePositional(action.info.InputSchema, info.Positional); err != nil {
+	if err := validatePositional(tool.InputSchema, info.Positional); err != nil {
 		return err
 	}
 

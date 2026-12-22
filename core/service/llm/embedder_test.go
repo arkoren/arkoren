@@ -39,11 +39,11 @@ func TestEmbedAppliesConfigAndEmitsTelemetryAndEvent(t *testing.T) {
 	}
 
 	driver := newStub()
-	embedder := llm.NewEmbedder(driver, "embed-1", func(embedder *llm.EmbedderBuilder) {
-		embedder.Dimensions(2)
-		embedder.Purpose(llm.PurposeQuery)
-		embedder.Telemetry(fake.Telemetry(t))
-		embedder.Events(bus)
+	embedder := llm.NewEmbedder(driver, "embed-1", {
+		Dimensions: 2,
+		Purpose:    llm.PurposeQuery,
+		Telemetry:  fake.Telemetry(t),
+		Events:     bus,
 	})
 
 	vectors, err := embedder.Embed(t.Context(), secretPrompt, "b")
@@ -110,8 +110,8 @@ func TestEmbedFailsOnVectorCountMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := llm.NewEmbedder(driver, "m", func(embedder *llm.EmbedderBuilder) {
-		embedder.Events(bus)
+	if _, err := llm.NewEmbedder(driver, "m", {
+		Events: bus,
 	}).Embed(t.Context(), "a", "b"); err == nil || !failed {
 		t.Fatalf("error = %v, failed event = %v, want both", err, failed)
 	}

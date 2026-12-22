@@ -12,7 +12,7 @@
 // CLI roles describe diagnostic meaning, not command shortcuts or policy.
 // ToolFailure explicitly approves structured diagnostics;
 // ToolError approves text only. Adapters must keep policy failures private.
-// Schemas are captured as owned JSON bytes; retained drafts and Describe reports
+// Schemas are captured as owned JSON bytes; the options literal and Describe reports
 // cannot change them. Input schema violations wrap ErrInvalidInput, while
 // operational Check errors preserve their cause under ErrInputSchema. Neither
 // schema execution nor output encoding causes approve client-facing diagnostics,

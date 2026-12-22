@@ -22,14 +22,12 @@ func TestOutputFeedbackStopsOnOperationalCheckError(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("private validation database credentials")
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return fmt.Errorf("check internal catalog: %w", cause)
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return fmt.Errorf("check internal catalog: %w", cause)
 	})
 
-	agent := llm.NewAgent[string]("summary", func(agent *llm.AgentBuilder[string]) {
-		agent.Output(schema)
+	agent := llm.NewAgent[string]("summary", {
+		Output: schema,
 	})
 
 	fake := llmtest.New()
@@ -62,16 +60,18 @@ func TestOutputFeedbackStopsOnWrappedViolationCheckError(t *testing.T) {
 	t.Parallel()
 
 	cause := fmt.Errorf("private catalog lookup: %w", validate.Errors{
-		"": {{Code: "required"}},
+		"": {
+			{
+				Code: "required",
+			},
+		},
 	})
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return cause
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return cause
 	})
 
-	agent := llm.NewAgent[string]("summary", func(agent *llm.AgentBuilder[string]) {
-		agent.Output(schema)
+	agent := llm.NewAgent[string]("summary", {
+		Output: schema,
 	})
 
 	fake := llmtest.New()
@@ -99,14 +99,12 @@ func TestOutputFeedbackStopsOnWrappedViolationCheckError(t *testing.T) {
 func TestOutputFeedbackStopsOnCanceledCheck(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Any(func(value *validate.AnyBuilder) {
-		value.Check(func(ctx context.Context, _ any) error {
-			return ctx.Err()
-		})
+	schema := validate.Any().Check(func(ctx context.Context, _ any) error {
+		return ctx.Err()
 	})
 
-	agent := llm.NewAgent[any]("summary", func(agent *llm.AgentBuilder[any]) {
-		agent.Output(schema)
+	agent := llm.NewAgent[any]("summary", {
+		Output: schema,
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -144,14 +142,12 @@ func TestOutputFeedbackStreamStopsOnOperationalCheckError(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("private validation service credentials")
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return cause
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return cause
 	})
 
-	agent := llm.NewAgent[string]("summary", func(agent *llm.AgentBuilder[string]) {
-		agent.Output(schema)
+	agent := llm.NewAgent[string]("summary", {
+		Output: schema,
 	})
 
 	fake := llmtest.New()
@@ -185,18 +181,16 @@ func TestOutputFeedbackStreamStopsOnOperationalCheckError(t *testing.T) {
 func TestOutputFeedbackRetriesCheckViolation(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(_ context.Context, value string) error {
-			if value == "reserved" {
-				return validate.Fail("reserved", nil)
-			}
+	schema := validate.String().Check(func(_ context.Context, value string) error {
+		if value == "reserved" {
+			return validate.Fail("reserved", nil)
+		}
 
-			return nil
-		})
+		return nil
 	})
 
-	agent := llm.NewAgent[string]("summary", func(agent *llm.AgentBuilder[string]) {
-		agent.Output(schema)
+	agent := llm.NewAgent[string]("summary", {
+		Output: schema,
 	})
 
 	fake := llmtest.New()
@@ -232,8 +226,8 @@ func TestOutputFeedbackRetriesCheckViolation(t *testing.T) {
 func TestOutputFeedbackRetriesInvalidJSON(t *testing.T) {
 	t.Parallel()
 
-	agent := llm.NewAgent[string]("summary", func(agent *llm.AgentBuilder[string]) {
-		agent.Output(validate.String[string]())
+	agent := llm.NewAgent[string]("summary", {
+		Output: validate.String(),
 	})
 
 	fake := llmtest.New()
@@ -261,16 +255,20 @@ func TestRunCharacterizesFinalToolTurn(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
-	lookup := llm.NewTool("lookup", "Find an order.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			calls.Add(1)
+	lookup := llm.NewTool("lookup", func(context.Context, struct{}) (string, error) {
+		calls.Add(1)
 
-			return "found", nil
-		})
+		return "found", nil
+	}, {
+		Description: "Find an order.",
+		Input:       validate.Infer[struct{}](),
+	})
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(lookup)
-		agent.MaxSteps(2)
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			lookup,
+		},
+		MaxSteps: 2,
 	})
 
 	fake := llmtest.New()
@@ -348,8 +346,8 @@ func TestRunCharacterizesTruncatedCalls(t *testing.T) {
 		Usage: llm.Usage{InputTokens: 4, OutputTokens: 2},
 	})
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.MaxSteps(1)
+	agent := llm.NewAgent[string]("support", {
+		MaxSteps: 1,
 	})
 
 	result, err := llm.New(fake, "model").Run(t.Context(), agent, []llm.Message{llm.UserText("Find it.")})
@@ -377,13 +375,17 @@ func TestRunCharacterizesTruncatedCalls(t *testing.T) {
 func TestRunCharacterizesUnknownToolBeforeRefusal(t *testing.T) {
 	t.Parallel()
 
-	lookup := llm.NewTool("lookup", "Find an order.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			return "found", nil
-		})
+	lookup := llm.NewTool("lookup", func(context.Context, struct{}) (string, error) {
+		return "found", nil
+	}, {
+		Description: "Find an order.",
+		Input:       validate.Infer[struct{}](),
+	})
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(lookup)
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			lookup,
+		},
 	})
 
 	fake := llmtest.New()
@@ -422,10 +424,10 @@ func TestRunCharacterizesCorrectionAtTurnLimit(t *testing.T) {
 	fake.Reply(`{"priority":"invalid"}`)
 	fake.Reply(`not json`)
 
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
-		agent.OutputRetries(2)
-		agent.MaxSteps(2)
+	agent := llm.NewAgent[ticket]("triage", {
+		Output:        ticketSchema,
+		OutputRetries: 2,
+		MaxSteps:      2,
 	})
 
 	result, err := llm.New(fake, "model").Run(t.Context(), agent, []llm.Message{llm.UserText("Classify it.")})
@@ -459,16 +461,20 @@ func TestRunStreamCharacterizesFinalToolTurn(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
-	lookup := llm.NewTool("lookup", "Find an order.", validate.Infer[struct{}](),
-		func(context.Context, struct{}) (string, error) {
-			calls.Add(1)
+	lookup := llm.NewTool("lookup", func(context.Context, struct{}) (string, error) {
+		calls.Add(1)
 
-			return "found", nil
-		})
+		return "found", nil
+	}, {
+		Description: "Find an order.",
+		Input:       validate.Infer[struct{}](),
+	})
 
-	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-		agent.Tools(lookup)
-		agent.MaxSteps(2)
+	agent := llm.NewAgent[string]("support", {
+		Tools: []llm.Tool{
+			lookup,
+		},
+		MaxSteps: 2,
 	})
 
 	fake := llmtest.New()
@@ -532,12 +538,12 @@ func TestRunStreamCharacterizesCorrectionStop(t *testing.T) {
 	fake.Reply(`{"priority":"invalid"}`)
 	fake.Reply(`{"priority":"high"}`)
 
-	agent := llm.NewAgent[ticket]("triage", func(agent *llm.AgentBuilder[ticket]) {
-		agent.Output(ticketSchema)
+	agent := llm.NewAgent[ticket]("triage", {
+		Output: ticketSchema,
 	})
 
-	model := llm.New(fake, "model", func(model *llm.ModelBuilder) {
-		model.Events(bus)
+	model := llm.New(fake, "model", {
+		Events: bus,
 	})
 
 	for item, err := range model.RunStream(t.Context(), agent, []llm.Message{llm.UserText("Classify it.")}) {

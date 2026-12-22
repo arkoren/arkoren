@@ -7,6 +7,7 @@ import (
 	"runtime"
 
 	appdiagnostic "arkoren.dev/core/application/internal/diagnostic"
+	"arkoren.dev/core/internal/diagnostic"
 	"arkoren.dev/core/mcp"
 	"arkoren.dev/core/service/telemetry/memorytelemetry"
 )
@@ -221,10 +222,14 @@ func (application *Application) diagnosticInfo(context.Context, mcp.NoInput) (in
 
 // diagnosticTools binds explicit application observations to private declarations.
 func (application *Application) diagnosticTools(group string, events *appdiagnostic.Ring) []mcp.Tool {
-	info := mcp.NewTool(group+".info", application.diagnosticInfo, func(tool *mcp.ToolBuilder[mcp.NoInput, infoView]) {
-		tool.CLI(group, "info").Role("identity").ReadOnly(true).Idempotent(true).OpenWorld(false)
-		tool.GroupSummary("The application: identity, health, events, traces, logs, and metrics")
-		tool.Description("Application identity, build, lifecycle state, and Go runtime")
+	info := mcp.NewTool(group+".info", application.diagnosticInfo, diagnostic.ReadOnly, {
+		Description: "Application identity, build, lifecycle state, and Go runtime",
+		CLI: {
+			Group:     group,
+			Operation: "info",
+			Summary:   "The application: identity, health, events, traces, logs, and metrics",
+			Role:      "identity",
+		},
 	})
 
 	owner := &appdiagnostic.Owner{

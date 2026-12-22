@@ -18,12 +18,12 @@ func TestWithAvailabilityCannotBypassExistingPolicy(t *testing.T) {
 		t.Fatal("handler invoked")
 
 		return mcp.NoInput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-		action.Available(func(context.Context) (bool, error) {
+	}, {
+		Available: func(context.Context) (bool, error) {
 			calls++
 
 			return false, nil
-		})
+		},
 	})
 
 	guarded := tool.WithAvailability(func(context.Context) (bool, error) {
@@ -61,25 +61,18 @@ func TestAvailabilityDefaultsAndInvalidDefinitions(t *testing.T) {
 	}
 }
 
-func TestAvailabilityPublicationAndSharedCaptures(t *testing.T) {
+func TestAvailabilitySharesCaptures(t *testing.T) {
 	t.Parallel()
 
 	offered := false
-	var retained *mcp.ToolBuilder[request, request]
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		retained = action
-		action.Available(func(context.Context) (bool, error) {
-			return true, nil
-		}).Available(func(context.Context) (bool, error) {
+	tool := mcp.NewTool("echo", echo, {
+		Available: func(context.Context) (bool, error) {
 			return offered, nil
-		})
-	})
-	retained.Available(func(context.Context) (bool, error) {
-		return true, nil
+		},
 	})
 
 	if allowed, err := tool.Available(t.Context()); allowed || err != nil {
-		t.Fatalf("retained draft changed publication: %v, %v", allowed, err)
+		t.Fatalf("policy = %v, %v", allowed, err)
 	}
 
 	offered = true
@@ -89,45 +82,26 @@ func TestAvailabilityPublicationAndSharedCaptures(t *testing.T) {
 	}
 }
 
-func TestAvailabilityNilPolicyErrorSticks(t *testing.T) {
-	t.Parallel()
-
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Available(nil).Available(func(context.Context) (bool, error) {
-			return true, nil
-		})
-	})
-
-	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) {
-		t.Fatal(tool.Err())
-	}
-
-	if _, err := tool.Available(t.Context()); !errors.Is(err, mcp.ErrInvalidTool) {
-		t.Fatal(err)
-	}
-}
-
 func TestUnavailableCallSkipsDecodeParseAndHandler(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[request](func(object *validate.StructBuilder[request]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Normalize(func(string) string {
-				t.Fatal("unavailable input normalized")
+	schema := validate.Struct[request]({
+		"Name": validate.String().Normalize(func(string) string {
+			t.Fatal("unavailable input normalized")
 
-				return ""
-			})
-		})
+			return ""
+		}),
 	})
 
 	tool := mcp.NewTool("echo", func(context.Context, request) (request, error) {
 		t.Fatal("unavailable handler called")
 
 		return request{}, nil
-	}, func(action *mcp.ToolBuilder[request, request]) {
-		action.Input(schema).Available(func(context.Context) (bool, error) {
+	}, {
+		Input: schema,
+		Available: func(context.Context) (bool, error) {
 			return false, nil
-		})
+		},
 	})
 
 	for _, arguments := range []jsontext.Value{jsontext.Value(`null`), jsontext.Value(`{"name":"x"}`)} {
@@ -141,10 +115,10 @@ func TestAvailabilityErrorRetainsCauseWithoutDenial(t *testing.T) {
 	t.Parallel()
 
 	cause := mcp.ToolError("internal policy diagnostic")
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Available(func(context.Context) (bool, error) {
+	tool := mcp.NewTool("echo", echo, {
+		Available: func(context.Context) (bool, error) {
 			return true, cause
-		})
+		},
 	})
 
 	_, err := tool.Call(t.Context(), nil)
@@ -161,12 +135,12 @@ func TestAvailabilityErrorRetainsCauseWithoutDenial(t *testing.T) {
 func TestAvailabilityPreCanceledSkipsPolicy(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Available(func(context.Context) (bool, error) {
+	tool := mcp.NewTool("echo", echo, {
+		Available: func(context.Context) (bool, error) {
 			t.Fatal("canceled policy called")
 
 			return true, nil
-		})
+		},
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -184,10 +158,10 @@ func TestAvailabilityPreCanceledSkipsPolicy(t *testing.T) {
 func TestAvailabilityPanicPropagates(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Available(func(context.Context) (bool, error) {
+	tool := mcp.NewTool("echo", echo, {
+		Available: func(context.Context) (bool, error) {
 			panic("policy panic")
-		})
+		},
 	})
 	defer func() {
 		if recover() != "policy panic" {
@@ -203,12 +177,12 @@ func TestAvailabilityCancellationBeforeDecode(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	tool := mcp.NewTool("echo", echo, func(action *mcp.ToolBuilder[request, request]) {
-		action.Available(func(context.Context) (bool, error) {
+	tool := mcp.NewTool("echo", echo, {
+		Available: func(context.Context) (bool, error) {
 			cancel()
 
 			return true, nil
-		})
+		},
 	})
 
 	if _, err := tool.Call(ctx, jsontext.Value(`null`)); !errors.Is(err, context.Canceled) {

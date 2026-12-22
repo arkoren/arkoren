@@ -68,7 +68,7 @@ func TestValidateJSONDuplicateNamesRemainMalformed(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"first","name":"second"}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[protocolInput]())
+	_, err := request.ValidateJSON(r, validate.Struct[protocolInput](nil))
 
 	if !errors.Is(err, request.ErrInvalidJSON) || errors.Is(err, request.ErrValidationFailed) {
 		t.Fatalf("error = %v, want malformed JSON rather than schema feedback", err)
@@ -96,7 +96,7 @@ func TestValidateJSONIntegerOverflowIsInputFeedback(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"count":128}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[protocolInput]())
+	_, err := request.ValidateJSON(r, validate.Struct[protocolInput](nil))
 
 	if !errors.Is(err, request.ErrValidationFailed) {
 		t.Fatalf("error = %v, want typed numeric validation feedback", err)
@@ -128,7 +128,7 @@ func TestValidateJSONStrictNameIsUnknown(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"Name":"unexpected case"}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[protocolInput](), request.Strict())
+	_, err := request.ValidateJSON(r, validate.Struct[protocolInput](nil), request.Strict())
 
 	if !errors.Is(err, request.ErrValidationFailed) {
 		t.Fatalf("error = %v, want strict unknown-name feedback", err)
@@ -144,7 +144,7 @@ func TestValidateJSONNativeTimeFormatIsInputFeedback(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"at":"not a timestamp"}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[protocolInput]())
+	_, err := request.ValidateJSON(r, validate.Struct[protocolInput](nil))
 
 	if !errors.Is(err, request.ErrValidationFailed) {
 		t.Fatalf("error = %v, want native timestamp input feedback", err)
@@ -164,7 +164,7 @@ func TestValidateJSONBinaryTypeReportsString(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"data":42}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[input]())
+	_, err := request.ValidateJSON(r, validate.Struct[input](nil))
 	errs := requireErrors(t, err)
 
 	requireCodes(t, errs, "/data", "decode")
@@ -185,7 +185,7 @@ func TestValidateJSONBinaryArrayTypeReportsString(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"data":42}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[input]())
+	_, err := request.ValidateJSON(r, validate.Struct[input](nil))
 	errs := requireErrors(t, err)
 
 	requireCodes(t, errs, "/data", "decode")
@@ -206,7 +206,7 @@ func TestValidateJSONTextTypeReportsString(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"address":42}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[input]())
+	_, err := request.ValidateJSON(r, validate.Struct[input](nil))
 	errs := requireErrors(t, err)
 
 	requireCodes(t, errs, "/address", "decode")
@@ -227,7 +227,7 @@ func TestValidateJSONUintptrTypeReportsInteger(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"value":"bad"}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[input]())
+	_, err := request.ValidateJSON(r, validate.Struct[input](nil))
 	errs := requireErrors(t, err)
 
 	requireCodes(t, errs, "/value", "decode")
@@ -264,10 +264,8 @@ func TestValidateJSONUsesEscapedSchemaFieldPath(t *testing.T) {
 		// Name has punctuation that must be escaped in the response's JSON Pointer.
 		Name string `json:"a/b~name"`
 	}
-	schema := validate.Struct(func(object *validate.StructBuilder[input]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Min(3)
-		})
+	schema := validate.Struct[input]({
+		"Name": validate.String().Min(3),
 	})
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"a/b~name":"ab"}`))
@@ -288,7 +286,7 @@ func TestValidateJSONUsesEscapedDecodeFieldPath(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"a/b~name":42}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[input]())
+	_, err := request.ValidateJSON(r, validate.Struct[input](nil))
 
 	requireCodes(t, requireErrors(t, err), "/a~1b~0name", "decode")
 }
@@ -300,7 +298,7 @@ func TestParseJSONUnmarshalerFailureRemainsServerError(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`))
 
-	_, err := request.ParseJSON(r, validate.Struct[unavailableJSON]())
+	_, err := request.ParseJSON(r, validate.Struct[unavailableJSON](nil))
 
 	if !errors.Is(err, io.ErrClosedPipe) || errors.Is(err, request.ErrValidationFailed) {
 		t.Fatalf("error = %v, want retained operational cause without validation feedback", err)

@@ -58,166 +58,69 @@ type Config struct {
 	Purpose Purpose
 }
 
-// ModelBuilder edits one model's construction draft. New copies its completed
-// settings, so retaining the draft cannot reconfigure the published model.
+// Options configures [New]. Every field is optional. A later literal replaces
+// the non-zero fields of an earlier one (see [options.Merge]).
 //
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.MaxTokens(4096)
+// Example:
+//
+//	model := llm.New(driver, "gpt-5.2", {
+//		MaxTokens: 4096,
+//		Provider:  "openai",
 //	})
-type ModelBuilder struct {
-	// config stores scalar settings and shared services until publication.
-	config Config
+type Options struct {
+	// Telemetry receives the spans and metrics of every call. Nil, the default,
+	// follows [telemetry.Default] on each operation, including after
+	// construction.
+	Telemetry *telemetry.Telemetry
+
+	// Events receives the model and agent outcome events. Nil, the default,
+	// publishes nothing; it never disables execution.
+	Events *event.Bus
+
+	// Provider labels model telemetry, not routing. Empty, the default,
+	// reports "_OTHER".
+	Provider string
+
+	// MaxTokens is the fallback output cap for requests that set none. Zero,
+	// the default, leaves the vendor default; a negative cap fails request
+	// validation at use. Request, run and agent caps win.
+	MaxTokens int
+
+	// MaxSteps is the fallback turn limit of an agent run. Zero or less uses
+	// ten; agent and per-run positive limits take precedence.
+	MaxSteps int
 }
 
-// EmbedderBuilder edits embedding-only defaults and shared instrumentation.
-// NewEmbedder copies its completed settings; services remain shared.
+// EmbedderOptions configures [NewEmbedder]. Every field is optional. A later
+// literal replaces the non-zero fields of an earlier one (see
+// [options.Merge]).
 //
-//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", func(embedder *llm.EmbedderBuilder) {
-//		embedder.Dimensions(1536)
+// Example:
+//
+//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", {
+//		Dimensions: 1536,
+//		Purpose:    llm.PurposeQuery,
 //	})
-type EmbedderBuilder struct {
-	// config stores scalar settings and shared services until publication.
-	config Config
+type EmbedderOptions struct {
+	// Telemetry receives the spans and metrics of every call. Nil, the default,
+	// follows [telemetry.Default] on each operation, including after
+	// construction.
+	Telemetry *telemetry.Telemetry
+
+	// Events receives the embedding outcome events. Nil, the default, publishes
+	// nothing.
+	Events *event.Bus
+
+	// Provider labels embedding telemetry, not routing. Empty, the default,
+	// reports "_OTHER".
+	Provider string
+
+	// Dimensions is the requested vector size. Zero, the default, uses the
+	// vendor default; negative values fail at Embed, before driver I/O.
+	Dimensions int
+
+	// Purpose is the embedding use case. Empty, the default, selects
+	// [PurposeUnspecified], which delegates the choice to the vendor; other
+	// values are passed to the driver unchanged.
+	Purpose Purpose
 }
-
-// Telemetry selects model instrumentation. Nil follows telemetry.Default on
-// each operation, including after construction. It returns the same draft.
-//
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.Telemetry(app.Telemetry())
-//	})
-func (model *ModelBuilder) Telemetry(value *telemetry.Telemetry) *ModelBuilder {
-	model.config.Telemetry = value
-
-	return model
-}
-
-// Events selects the shared bus for model and agent outcomes. Nil disables
-// publication, not execution. It returns the same draft.
-//
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.Events(app.Events())
-//	})
-func (model *ModelBuilder) Events(value *event.Bus) *ModelBuilder {
-	model.config.Events = value
-
-	return model
-}
-
-// Provider labels model telemetry, not routing. Empty reports _OTHER.
-// It replaces the previous label and returns the same draft.
-//
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.Provider("openai")
-//	})
-func (model *ModelBuilder) Provider(value string) *ModelBuilder {
-	model.config.Provider = value
-
-	return model
-}
-
-// MaxTokens sets the fallback output cap. Zero leaves the vendor default;
-// negative caps fail request validation at use. Request and run caps win.
-//
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.MaxTokens(4096)
-//	})
-func (model *ModelBuilder) MaxTokens(value int) *ModelBuilder {
-	model.config.MaxTokens = value
-
-	return model
-}
-
-// MaxSteps sets the agent fallback turn limit. Zero or less uses ten;
-// agent and per-run positive limits take precedence. It returns the draft.
-//
-//	model := llm.New(driver, "gpt-5.2", func(model *llm.ModelBuilder) {
-//		model.MaxSteps(5)
-//	})
-func (model *ModelBuilder) MaxSteps(value int) *ModelBuilder {
-	model.config.MaxSteps = value
-
-	return model
-}
-
-// Telemetry selects embedding instrumentation. Nil follows telemetry.Default
-// per operation; it does not capture the current default at construction.
-//
-//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", func(embedder *llm.EmbedderBuilder) {
-//		embedder.Telemetry(app.Telemetry())
-//	})
-func (embedder *EmbedderBuilder) Telemetry(value *telemetry.Telemetry) *EmbedderBuilder {
-	embedder.config.Telemetry = value
-
-	return embedder
-}
-
-// Events selects the shared bus for embedding outcomes. Nil publishes nothing.
-// Repeated settings replace the previous bus and return the same draft.
-//
-//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", func(embedder *llm.EmbedderBuilder) {
-//		embedder.Events(app.Events())
-//	})
-func (embedder *EmbedderBuilder) Events(value *event.Bus) *EmbedderBuilder {
-	embedder.config.Events = value
-
-	return embedder
-}
-
-// Provider labels embedding telemetry, not routing. Empty reports _OTHER.
-// It replaces the previous label and returns the same draft.
-//
-//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", func(embedder *llm.EmbedderBuilder) {
-//		embedder.Provider("openai")
-//	})
-func (embedder *EmbedderBuilder) Provider(value string) *EmbedderBuilder {
-	embedder.config.Provider = value
-
-	return embedder
-}
-
-// Dimensions sets the requested vector size. Zero uses the vendor default;
-// negative values fail at Embed, before driver I/O. It returns the draft.
-//
-//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", func(embedder *llm.EmbedderBuilder) {
-//		embedder.Dimensions(1536)
-//	})
-func (embedder *EmbedderBuilder) Dimensions(value int) *EmbedderBuilder {
-	embedder.config.Dimensions = value
-
-	return embedder
-}
-
-// Purpose sets the embedding use case. PurposeUnspecified delegates to the
-// vendor; other values are passed to the driver unchanged. It returns the draft.
-//
-//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", func(embedder *llm.EmbedderBuilder) {
-//		embedder.Purpose(llm.PurposeQuery)
-//	})
-func (embedder *EmbedderBuilder) Purpose(value Purpose) *EmbedderBuilder {
-	embedder.config.Purpose = value
-
-	return embedder
-}
-
-// ModelBuilderFunc edits the fresh model construction draft synchronously.
-// Callbacks run once in order; nil entries panic. Services remain shared,
-// while later edits to a retained draft cannot reconfigure the model.
-//
-//	var policy llm.ModelBuilderFunc = func(model *llm.ModelBuilder) {
-//		model.MaxTokens(4096)
-//	}
-//	model := llm.New(driver, "gpt-5.2", policy)
-//	_ = model.Config().MaxTokens
-type ModelBuilderFunc = func(*ModelBuilder)
-
-// EmbedderBuilderFunc edits one fresh embedding construction draft.
-// Ordered callbacks run once without performing I/O; nil entries panic and
-// the completed scalar settings are copied before publication.
-//
-//	var policy llm.EmbedderBuilderFunc = func(embedder *llm.EmbedderBuilder) {
-//		embedder.Dimensions(1536)
-//	}
-//	embedder := llm.NewEmbedder(driver, "text-embedding-3-small", policy)
-//	_ = embedder.Config().Dimensions
-type EmbedderBuilderFunc = func(*EmbedderBuilder)

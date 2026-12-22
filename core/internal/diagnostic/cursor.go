@@ -113,16 +113,14 @@ func NewInstance() string {
 // The owner may omit this property for an immediate diagnostic snapshot.
 // Example: schema := diagnostic.WaitSchema()
 func WaitSchema() validate.TextSchema[validate.Duration] {
-	return validate.Text(func(wait *validate.TextBuilder[validate.Duration]) {
-		wait.Use(DurationSchema("Wait for matching records, at most 25s; requires a continuation cursor"))
-		wait.Check(func(_ context.Context, value validate.Duration) error {
+	return DurationSchema("Wait for matching records, at most 25s; requires a continuation cursor").
+		Check(func(_ context.Context, value validate.Duration) error {
 			if value.Std() > 25*time.Second {
 				return validate.Fail("duration.maximum", nil)
 			}
 
 			return nil
 		})
-	})
 }
 
 // Poll returns a history snapshot, immediate tail anchor, or bounded

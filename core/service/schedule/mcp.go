@@ -110,23 +110,26 @@ func (scheduler *Scheduler) MCPTools(prefix string) []mcp.Tool {
 		return entriesView{
 			Items: items,
 		}, nil
-	}, func(read *mcp.ToolBuilder[mcp.NoInput, entriesView]) {
-		read.Description("Scheduled entries with their next run")
-		read.CLI(group, "entries").GroupSummary("Scheduled entries")
-		read.ReadOnly(true).Idempotent(true).OpenWorld(false)
+	}, diagnostic.ReadOnly, {
+		Description: "Scheduled entries with their next run",
+		CLI: {
+			Group:     group,
+			Operation: "entries",
+			Summary:   "Scheduled entries",
+		},
 	})
 
-	run := mcp.NewTool(stem+"run", scheduler.runTool, func(action *mcp.ToolBuilder[runInput, runView]) {
-		action.Description("Run a scheduled entry once and wait for completion; do not automatically retry")
-		action.CLI(group, "run").GroupSummary("Scheduled entries")
-		action.ReadOnly(false).Idempotent(false)
-		action.Input(validate.Struct(func(object *validate.StructBuilder[runInput]) {
-			object.Field("Name", func(name *validate.StringBuilder[string]) {
-				name.Required()
-				name.Describe("Name of the schedule entry")
-			})
-		}))
-		action.Positional("name")
+	run := mcp.NewTool(stem+"run", scheduler.runTool, {
+		Description: "Run a scheduled entry once and wait for completion; do not automatically retry",
+		Input: validate.Struct[runInput]({
+			"Name": validate.String().Required().Describe("Name of the schedule entry"),
+		}),
+		CLI: {
+			Group:      group,
+			Operation:  "run",
+			Summary:    "Scheduled entries",
+			Positional: []string{"name"},
+		},
 	})
 
 	return []mcp.Tool{entries, run}

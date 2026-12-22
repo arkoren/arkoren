@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 
 	"arkoren.dev/core/internal/name"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/llm/internal/engine"
 	"arkoren.dev/foundation/validate"
 )
@@ -26,12 +28,16 @@ const genericToolFailure = "the tool failed"
 //
 // Example:
 //
-//	lookup := llm.NewTool("lookup-order", "Find an order.", orderArgs, findOrder)
+//	lookup := llm.NewTool("lookup-order", findOrder, {
+//		Description: "Find an order.",
+//	})
 //	if err := lookup.Err(); err != nil {
 //		return err
 //	}
-//	agent := llm.NewAgent[string]("support", func(agent *llm.AgentBuilder[string]) {
-//		agent.Tools(lookup)
+//	agent := llm.NewAgent[string]("support", {
+//		Tools: []llm.Tool{
+//			lookup,
+//		},
 //	})
 type Tool struct {
 	// name identifies the tool in [ToolCall] parts.
@@ -55,16 +61,53 @@ type Tool struct {
 	err error
 }
 
-// NewTool returns a Tool called toolName. description tells the model when to
-// use it. schema describes and validates the arguments: its JSON Schema is
-// sent to the model, and every call is decoded with json/v2 into In and
-// checked with [validate.Schema.Parse] before fn runs, so fn sees defaults
-// applied and never sees invalid input.
+// ToolOptions configures [NewTool]. Every field is optional. A later literal
+// replaces the non-zero fields of an earlier one (see [options.Merge]). The
+// field names and meanings match the sibling mcp.ToolOptions, so one handler,
+// input schema and availability policy can back both an MCP tool and an LLM
+// tool. The type is not generic: Input is a validate.Rule that [NewTool]
+// checks against the handler's input type.
+//
+// Example:
+//
+//	var lookup = llm.NewTool("lookup-order", findOrder, {
+//		Description: "Find an order by number.",
+//		Input:       orderArgs,
+//		Available:   canLookupOrders,
+//	})
+type ToolOptions struct {
+	// Description tells the model when to use the tool. It is prompt content,
+	// not an authorization rule. The default is empty.
+	Description string
+
+	// Input describes and validates the arguments: its JSON Schema is sent to
+	// the model, and every call is decoded with json/v2 into the handler's input
+	// type and checked with [validate.Schema.Parse] before the handler runs, so
+	// the handler sees defaults applied and never sees invalid input. It must be
+	// a validate.Schema of that type; any other schema makes [Tool.Err] report
+	// the tool name, the field and both types. The default is the schema
+	// inferred from the Go input type.
+	Input validate.Rule
+
+	// Available is the capability policy of the tool. It runs when a run
+	// advertises tools and again before execution, after the run's concurrency
+	// slot is acquired, and must support concurrent use with request-specific
+	// contexts. False is a safe denial; an error aborts the run without
+	// showing its text to the model. Resource authorization still belongs in
+	// the typed handler. Nil, the default, always offers the tool.
+	Available func(context.Context) (bool, error)
+}
+
+// NewTool returns a Tool called toolName that runs fn. In and Out are inferred
+// from fn. The optional layers are merged in order, later non-zero fields
+// winning (see [ToolOptions]); they supply the description the model sees, the
+// schema of the arguments and the availability policy.
 //
 // toolName follows the naming rules of the async packages: 1-64 bytes of
-// lowercase letters, digits and inner hyphens. The first invalid input (the
-// name, a nil schema or fn, or a schema that cannot render) is kept and
-// reported by [Tool.Err] wrapped in [ErrInvalidName] or [ErrInvalidRequest].
+// lowercase letters, digits and inner hyphens. The first invalid input, in the
+// order name, nil fn, input schema of the wrong type or a nil schema pointer,
+// schema that cannot render, is kept and reported by [Tool.Err] wrapped in [ErrInvalidName] or
+// [ErrInvalidRequest]. Nothing panics.
 //
 // fn's result is sent to the model as is when it is a string and as JSON
 // otherwise. Return an error wrapping [ToolError] to tell the model what went
@@ -76,38 +119,34 @@ type Tool struct {
 // Availability is checked before decoding; denial returns ErrToolUnavailable,
 // while a policy error stops the run without exposing its message to the model.
 // This capability check does not replace resource authorization inside fn.
+// Rendered schema bytes are detached, but schemas, handlers, policies and their
+// captures remain shared. There is no output schema.
 //
-// Construction callbacks run once, synchronously in order, even for invalid
-// positional inputs. Nil entries and callback panics propagate. Positional
-// validation and schema rendering precede callbacks; the first error wins.
-// Rendered schema bytes and draft settings are detached, but schemas, handlers,
-// policies and their captures remain shared. There is no output schema.
-//
-//	lookupOrder := llm.NewTool("lookup-order", "Find an order by number.", orderArgs,
+//	lookupOrder := llm.NewTool("lookup-order",
 //		func(ctx context.Context, in OrderArgs) (Order, error) {
 //			return orders.Find(ctx, in.Number)
+//		}, {
+//			Description: "Find an order by number.",
 //		})
 //	if err := lookupOrder.Err(); err != nil {
 //		return err
 //	}
 func NewTool[In, Out any](
-	toolName, description string,
-	schema validate.Schema[In],
+	toolName string,
 	fn func(context.Context, In) (Out, error),
-	configure ...ToolBuilderFunc,
+	layers ...ToolOptions,
 ) Tool {
-	tool := newTool(toolName, description, schema, fn)
-	action := ToolBuilder{err: tool.err}
-
-	for _, configure := range configure {
-		configure(&action)
+	settings := options.Merge(layers)
+	tool := Tool{
+		name:        toolName,
+		description: settings.Description,
+		available:   settings.Available,
 	}
 
-	tool.err = action.err
-	tool.available = action.available
+	tool.err = build(&tool, settings.Input, fn)
 
-	// Capture the published value, not the mutable construction draft. The
-	// underlying executor remains private behind the availability guard.
+	// Capture the published value. The underlying executor remains private
+	// behind the availability guard.
 	execute := tool.call
 	tool.call = func(ctx context.Context, arguments []byte) (string, error) {
 		offered, err := tool.Available(ctx)
@@ -130,54 +169,49 @@ func NewTool[In, Out any](
 	return tool
 }
 
-// newTool validates positional inputs and renders their schema before any
-// construction callbacks. Invalid names, missing schemas, missing handlers and
-// rendering failures retain their historical precedence and timing.
-func newTool[In, Out any](
-	toolName, description string,
-	schema validate.Schema[In],
-	fn func(context.Context, In) (Out, error),
-) Tool {
-	tool := Tool{
-		name:        toolName,
-		description: description,
+// build validates the name, the handler and the input schema, renders the
+// schema and installs the executor on tool. It returns the first problem, and
+// installs nothing when there is one. A nil input selects the schema inferred
+// from In.
+func build[In, Out any](tool *Tool, input validate.Rule, fn func(context.Context, In) (Out, error)) error {
+	if err := name.Identifier(tool.name); err != nil {
+		return fmt.Errorf("%w: tool %q: %w", ErrInvalidName, tool.name, err)
 	}
 
-	if err := name.Identifier(toolName); err != nil {
-		tool.err = fmt.Errorf("%w: tool %q: %w", ErrInvalidName, toolName, err)
-
-		return tool
+	if fn == nil {
+		return fmt.Errorf("%w: tool %q needs a function", ErrInvalidRequest, tool.name)
 	}
 
-	switch {
-	case schema == nil:
-		tool.err = fmt.Errorf("%w: tool %q needs a schema", ErrInvalidRequest, toolName)
+	schema, ok := input.(validate.Schema[In])
 
-		return tool
-	case fn == nil:
-		tool.err = fmt.Errorf("%w: tool %q needs a function", ErrInvalidRequest, toolName)
+	if input == nil {
+		schema, ok = validate.Infer[In](), true
+	}
 
-		return tool
+	if !ok {
+		return fmt.Errorf("%w: tool %q: Input is %T, which does not validate %s", ErrInvalidRequest, tool.name, input, reflect.TypeFor[In]())
+	}
+
+	if value := reflect.ValueOf(schema); value.Kind() == reflect.Pointer && value.IsNil() {
+		return fmt.Errorf("%w: tool %q: Input is a nil schema", ErrInvalidRequest, tool.name)
 	}
 
 	doc, err := schema.JSONSchema()
 
 	if err != nil {
-		tool.err = fmt.Errorf("%w: tool %q: %w", ErrInvalidRequest, toolName, err)
-
-		return tool
+		return fmt.Errorf("%w: tool %q: %w", ErrInvalidRequest, tool.name, err)
 	}
 
 	tool.schema = slices.Clone(doc)
-	tool.call = engine.Executor(toolName, schema, fn, ToolError)
+	tool.call = engine.Executor(tool.name, schema, fn, ToolError)
 
-	return tool
+	return nil
 }
 
 // Name returns the tool's name.
 // This stable identity is shared by agent lookup, advertised specs, and telemetry.
 //
-//	lookup := llm.NewTool("lookup-order", "Find an order.", orderArgs, findOrder)
+//	lookup := llm.NewTool("lookup-order", findOrder)
 //	fmt.Println(lookup.Name()) // lookup-order
 func (tool Tool) Name() string {
 	return tool.name
@@ -186,7 +220,7 @@ func (tool Tool) Name() string {
 // Description returns the text that tells the model when to use the tool.
 // It is explanatory prompt content, not an authorization rule.
 //
-//	lookup := llm.NewTool("lookup-order", "Find an order.", orderArgs, findOrder)
+//	lookup := llm.NewTool("lookup-order", findOrder)
 //	fmt.Println(lookup.Description())
 func (tool Tool) Description() string {
 	return tool.description
@@ -196,7 +230,7 @@ func (tool Tool) Description() string {
 // The zero Tool is invalid. Available and agent construction reject invalid
 // definitions before evaluating policy, decoding arguments, or invoking handlers.
 //
-//	lookup := llm.NewTool("lookup-order", "Find an order.", orderArgs, findOrder)
+//	lookup := llm.NewTool("lookup-order", findOrder)
 //	if err := lookup.Err(); err != nil {
 //		return err
 //	}
@@ -303,72 +337,3 @@ func (failure permanentError) Is(target error) bool {
 func Permanent(err error) error {
 	return permanentError{cause: err}
 }
-
-// ToolBuilder configures capability policy during NewTool construction.
-// It is a mutable draft, not an executable tool. Retaining it cannot change a
-// published Tool; function captures themselves remain shared.
-//
-// Example:
-//
-//	tool := llm.NewTool("lookup-order", "Find an order.", orderArgs, lookup,
-//		func(action *llm.ToolBuilder) {
-//			action.Available(func(ctx context.Context) (bool, error) {
-//				return permissions.CanLookupOrders(ctx)
-//			})
-//		})
-//	if err := tool.Err(); err != nil {
-//		return err
-//	}
-type ToolBuilder struct {
-	// available is the most recently supplied policy, shared without caching.
-	available func(context.Context) (bool, error)
-
-	// err retains the first positional or policy declaration error.
-	err error
-}
-
-// Available replaces the capability policy and returns the same draft.
-// An explicit nil policy records sticky ErrInvalidRequest; a later replacement
-// does not clear it. Omission allows calls by default. Policies run at discovery
-// and again before execution, after acquiring the run's concurrency slot, and
-// must support concurrent use with request-specific contexts. A false result is
-// safe denial; an error aborts the run without reporting its text to the model.
-// Resource authorization still belongs in the typed handler.
-//
-// Example:
-//
-//	tool := llm.NewTool("lookup-order", "Find an order.", orderArgs, lookup,
-//		func(action *llm.ToolBuilder) {
-//			action.Available(func(ctx context.Context) (bool, error) {
-//				return permissions.CanLookupOrders(ctx)
-//			})
-//		})
-//	if err := tool.Err(); err != nil {
-//		return err
-//	}
-func (action *ToolBuilder) Available(policy func(context.Context) (bool, error)) *ToolBuilder {
-	action.available = policy
-
-	if policy == nil && action.err == nil {
-		action.err = fmt.Errorf("%w: tool availability policy cannot be nil", ErrInvalidRequest)
-	}
-
-	return action
-}
-
-// ToolBuilderFunc configures one fresh ToolBuilder during NewTool construction.
-// Callbacks run synchronously in order, including on invalid declarations; nil
-// entries panic. An expanded nil or empty slice omits configuration.
-//
-// Example:
-//
-//	var configure llm.ToolBuilderFunc = func(action *llm.ToolBuilder) {
-//		action.Available(func(context.Context) (bool, error) {
-//			return true, nil
-//		})
-//	}
-//	tool := llm.NewTool("lookup-order", "Find an order.", orderArgs, lookup, configure)
-//	if err := tool.Err(); err != nil {
-//		return err
-//	}
-type ToolBuilderFunc = func(*ToolBuilder)

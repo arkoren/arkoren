@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"arkoren.dev/core/mcp"
 	"arkoren.dev/foundation/validate"
 )
 
@@ -44,6 +45,22 @@ const (
 	StatusUnset = "unset"
 )
 
+// ReadOnly is the shared [mcp.ToolOptions] layer of diagnostic tools: they only
+// observe, repeat safely and touch nothing outside the process. Pass it before
+// a tool's own literal, which can then add description, schema and CLI
+// metadata.
+//
+// Example:
+//
+//	tool := mcp.NewTool("app.state", state, diagnostic.ReadOnly, {
+//		Description: "Current state",
+//	})
+var ReadOnly = mcp.ToolOptions{
+	ReadOnly:    true,
+	Idempotent:  true,
+	ClosedWorld: true,
+}
+
 // Millis returns fractional milliseconds for machine-readable duration fields.
 // Example: milliseconds := diagnostic.Millis(250 * time.Millisecond)
 func Millis(duration time.Duration) float64 {
@@ -54,24 +71,24 @@ func Millis(duration time.Duration) float64 {
 // owner imposes no age or duration restriction.
 // Example: schema := diagnostic.DurationSchema("Maximum age, such as 30s")
 func DurationSchema(description string) validate.TextSchema[validate.Duration] {
-	return validate.Text(func(duration *validate.TextBuilder[validate.Duration]) {
-		duration.Describe(description)
-		duration.Check(func(_ context.Context, value validate.Duration) error {
+	return validate.Text[validate.Duration]().
+		Describe(description).
+		Check(func(_ context.Context, value validate.Duration) error {
 			if value < 0 {
 				return validate.Fail("number.non_negative", nil)
 			}
 
 			return nil
 		})
-	})
 }
 
 // LimitSchema bounds diagnostic pages to 1000 items and supplies fallback when
 // the caller omits the property or supplies zero, matching typed defaults.
 // Example: schema := diagnostic.LimitSchema(100)
 func LimitSchema(fallback int) validate.IntSchema[int] {
-	return validate.Int(func(limit *validate.IntBuilder[int]) {
-		limit.Min(1).Max(1000).Default(fallback)
-		limit.Describe(fmt.Sprintf("Most items to return (default %d, at most 1000)", fallback))
-	})
+	return validate.Int().
+		Min(1).
+		Max(1000).
+		Default(fallback).
+		Describe(fmt.Sprintf("Most items to return (default %d, at most 1000)", fallback))
 }

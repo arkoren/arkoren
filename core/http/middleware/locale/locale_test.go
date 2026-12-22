@@ -163,14 +163,12 @@ func TestMiddlewareCookie(t *testing.T) {
 func TestMiddlewareSetsValidateContext(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct(func(object *validate.StructBuilder[struct {
+	schema := validate.Struct[struct {
 		// Name is intentionally empty so the required-field rule produces a
 		// translatable violation.
 		Name string
-	}]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Required()
-		})
+	}]({
+		"Name": validate.String().Required(),
 	})
 
 	var err error
@@ -268,14 +266,12 @@ func TestMiddlewareSetsHeadersOnProblem(t *testing.T) {
 func TestMiddlewareLocalizesValidationProblem(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct(func(object *validate.StructBuilder[struct {
+	schema := validate.Struct[struct {
 		// Name is intentionally empty so the required-field rule produces a
 		// translatable violation.
 		Name string
-	}]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Required()
-		})
+	}]({
+		"Name": validate.String().Required(),
 	})
 
 	handler := locale.Middleware(func(localePolicy *locale.Builder) {

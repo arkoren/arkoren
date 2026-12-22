@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -12,16 +13,20 @@ import (
 	"arkoren.dev/foundation/validate"
 )
 
-// ExampleToolBuilder_Role publishes diagnostic meaning without adding a command
+// ExampleToolOptions publishes diagnostic meaning without adding a command
 // alias or granting access. The independent availability policy still denies use.
-func ExampleToolBuilder_Role() {
+func ExampleToolOptions() {
 	tool := mcp.NewTool("service.health", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-		action.CLI("service", "observe").Role("health")
-		action.Available(func(context.Context) (bool, error) {
+	}, {
+		CLI: {
+			Group:     "service",
+			Operation: "observe",
+			Role:      "health",
+		},
+		Available: func(context.Context) (bool, error) {
 			return false, nil
-		})
+		},
 	})
 
 	if err := tool.Err(); err != nil {
@@ -62,14 +67,25 @@ func (hookedcliinput *hookedCLIInput) UnmarshalJSON([]byte) error {
 func TestCLIMetadataDetached(t *testing.T) {
 	t.Parallel()
 
-	var retained *mcp.ToolBuilder[cliInput, cliInput]
 	names := []string{"id"}
+	examples := []mcp.Example{
+		{
+			Description: "One",
+			Input:       jsontext.Value(`{"id":"one"}`),
+		},
+	}
 	tool := mcp.NewTool("exact.name", func(_ context.Context, input cliInput) (cliInput, error) {
 		return input, nil
-	}, func(action *mcp.ToolBuilder[cliInput, cliInput]) {
-		retained = action
-		action.CLI("resources", "show").GroupSummary("Resources").Role("trace")
-		action.Positional(names...).Example("One", `{"id":"one"}`).Cursor(true)
+	}, {
+		CLI: {
+			Group:      "resources",
+			Operation:  "show",
+			Summary:    "Resources",
+			Role:       "trace",
+			Cursor:     true,
+			Positional: names,
+			Examples:   examples,
+		},
 	})
 
 	if err := tool.Err(); err != nil {
@@ -77,7 +93,7 @@ func TestCLIMetadataDetached(t *testing.T) {
 	}
 
 	names[0] = "wrong"
-	retained.CLI("changed", "changed").Positional("wrong").Example("Two", `{}`)
+	examples[0].Input[0] = '['
 
 	info := tool.Describe()
 	info.CLI.Positional[0] = "changed"
@@ -99,8 +115,12 @@ func TestCLIRejectsUnknownPositional(t *testing.T) {
 
 	tool := mcp.NewTool("sample", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-		action.CLI("test", "sample").Positional("missing")
+	}, {
+		CLI: {
+			Group:      "test",
+			Operation:  "sample",
+			Positional: []string{"missing"},
+		},
 	})
 
 	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) {
@@ -117,8 +137,10 @@ func TestCLIRejectsEmptyGroup(t *testing.T) {
 		t.Fatal("invalid declaration invoked handler")
 
 		return mcp.NoInput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-		action.CLI("", "show")
+	}, {
+		CLI: {
+			Operation: "show",
+		},
 	})
 
 	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) {
@@ -135,8 +157,17 @@ func TestCLIRejectsNonobjectExample(t *testing.T) {
 		t.Fatal("invalid example invoked handler")
 
 		return mcp.NoInput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-		action.CLI("sample", "show").Example("Array", `[]`)
+	}, {
+		CLI: {
+			Group:     "sample",
+			Operation: "show",
+			Examples: []mcp.Example{
+				{
+					Description: "Array",
+					Input:       jsontext.Value(`[]`),
+				},
+			},
+		},
 	})
 
 	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) {
@@ -149,8 +180,17 @@ func TestCLIRejectsWrongExampleType(t *testing.T) {
 
 	tool := mcp.NewTool("sample", func(_ context.Context, input cliInput) (cliInput, error) {
 		return input, nil
-	}, func(action *mcp.ToolBuilder[cliInput, cliInput]) {
-		action.CLI("test", "sample").Example("Wrong", `{"id":42}`)
+	}, {
+		CLI: {
+			Group:     "test",
+			Operation: "sample",
+			Examples: []mcp.Example{
+				{
+					Description: "Wrong",
+					Input:       jsontext.Value(`{"id":42}`),
+				},
+			},
+		},
 	})
 
 	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) {
@@ -165,15 +205,22 @@ func TestCLIExamplesNeverExecuteContextualRules(t *testing.T) {
 		t.Fatal("example invoked handler")
 
 		return input, nil
-	}, func(action *mcp.ToolBuilder[cliInput, cliInput]) {
-		action.CLI("test", "sample").Example("One", `{"id":"one"}`)
-		action.Input(validate.Struct(func(object *validate.StructBuilder[cliInput]) {
-			object.Check(func(context.Context, cliInput) error {
-				t.Fatal("example executed contextual rule")
+	}, {
+		CLI: {
+			Group:     "test",
+			Operation: "sample",
+			Examples: []mcp.Example{
+				{
+					Description: "One",
+					Input:       jsontext.Value(`{"id":"one"}`),
+				},
+			},
+		},
+		Input: validate.Struct[cliInput](nil).Check(func(context.Context, cliInput) error {
+			t.Fatal("example executed contextual rule")
 
-				return nil
-			})
-		}))
+			return nil
+		}),
 	})
 
 	if err := tool.Err(); err != nil {
@@ -191,14 +238,23 @@ func TestCLIExampleInvokesJSONHookButNotPolicyOrHandler(t *testing.T) {
 		handlerCalls++
 
 		return mcp.NoInput{}, nil
-	}, func(action *mcp.ToolBuilder[hookedCLIInput, mcp.NoInput]) {
-		action.Input(validate.Struct[hookedCLIInput]())
-		action.CLI("sample", "decode").Example("Empty arguments", `{}`)
-		action.Available(func(context.Context) (bool, error) {
+	}, {
+		Input: validate.Struct[hookedCLIInput](nil),
+		CLI: {
+			Group:     "sample",
+			Operation: "decode",
+			Examples: []mcp.Example{
+				{
+					Description: "Empty arguments",
+					Input:       jsontext.Value(`{}`),
+				},
+			},
+		},
+		Available: func(context.Context) (bool, error) {
 			policyCalls++
 
 			return true, nil
-		})
+		},
 	})
 
 	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) || !errors.Is(tool.Err(), errExampleDecoding) {
@@ -218,8 +274,11 @@ func TestCLIInfoJSONOmitsUnsetMembers(t *testing.T) {
 
 	tool := mcp.NewTool("service.health", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-		action.CLI("service", "observe")
+	}, {
+		CLI: {
+			Group:     "service",
+			Operation: "observe",
+		},
 	})
 	if err := tool.Err(); err != nil {
 		t.Fatal(err)

@@ -11,7 +11,7 @@ import (
 
 // ResponseGeneratedEvent is the payload of [ResponseGenerated].
 // It carries bounded operation metadata, not response text or conversation
-// history. Configure ModelBuilder.Events to publish standalone turn outcomes.
+// history. Configure Options.Events to publish standalone turn outcomes.
 //
 //	unsubscribe, err := bus.Listen(llm.ResponseGenerated, func(_ context.Context, notice llm.ResponseGeneratedEvent) error {
 //		fmt.Println(notice.Model, notice.Usage.OutputTokens)

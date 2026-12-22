@@ -303,15 +303,8 @@ func TestCursorCollectionInferSchema(t *testing.T) {
 func TestPageCollectionExplicitConstraints(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct(func(object *validate.StructBuilder[pagination.Page[int]]) {
-		object.Field("Items", func(items *validate.NamedBuilder[collection.Slice[int]]) {
-			items.Use(validate.Slice(func(values *validate.SliceBuilder[int]) {
-				values.Min(1)
-				values.Values(func(value *validate.IntBuilder[int]) {
-					value.Min(1)
-				})
-			}))
-		})
+	schema := validate.Struct[pagination.Page[int]]({
+		"Items": validate.Named[collection.Slice[int]](validate.Slice(validate.Int().Min(1)).Min(1)),
 	})
 
 	encoded, err := schema.JSONSchema()
