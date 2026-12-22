@@ -72,94 +72,50 @@ type fieldSet struct {
 	byColumn map[string]int
 }
 
-// ValuesOption filters columns for one Values call. Obtain options from Only
-// and Except; reusable options retain copied names, not struct field values.
-// A supplied nil option panics when Values invokes it.
+// ValuesOptions selects the columns of one [Values] call. When several literals
+// are passed, a later non-empty list replaces the earlier one. The literals are
+// only read during the call.
 //
-// Example:
-//
-//	options := []query.ValuesOption{query.Only("name"), query.Except("id")}
-//	values := query.Values(struct{ Name string }{Name: "Ada"}, options...)
-//	_ = values["name"]
-type ValuesOption func(*valuesConfig)
+//	values := query.Values(user, {
+//		Except: {
+//			"id",
+//		},
+//	})
+type ValuesOptions struct {
+	// Only lists the columns to keep. Names that are not columns of the struct
+	// are ignored. Empty, the default, keeps every column, so reject an empty
+	// list before the call when it comes from outside the program.
+	Only []string
 
-// valuesConfig holds the column filters of one [Values] call.
-type valuesConfig struct {
-	// only lists the columns to keep; empty keeps every column.
-	only map[string]bool
-
-	// except lists the columns to drop.
-	except map[string]bool
+	// Except lists the columns to drop, after Only. Names that are not columns
+	// of the struct are ignored. Empty, the default, drops none.
+	Except []string
 }
 
-// Only keeps just the named columns. Names that are not columns of the struct
-// are ignored. Several Only options add up.
-//
-// With no columns, including an expanded nil or empty slice, Only adds no
-// restriction: by itself it keeps every column and does not clear other Only
-// options. [Except] still applies after Only.
-//
-// Only copies the column-name slice when the option is created. Later changes
-// to the caller's slice do not affect the option, which can be reused.
-//
-// Example:
-//
-//	user := struct {
-//		ID   int
-//		Name string
-//	}{ID: 7, Name: "Ada"}
-//	values := query.Values(user, query.Only("name"))
-//	_ = values["name"] // "Ada"; "id" is absent.
-func Only(columns ...string) ValuesOption {
-	columns = slices.Clone(columns)
+// mergeValuesOptions returns the last non-empty list of each kind.
+func mergeValuesOptions(layers []ValuesOptions) ValuesOptions {
+	var settings ValuesOptions
 
-	return func(config *valuesConfig) {
-		if config.only == nil {
-			config.only = make(map[string]bool, len(columns))
+	for _, layer := range layers {
+		if len(layer.Only) > 0 {
+			settings.Only = layer.Only
 		}
 
-		for _, column := range columns {
-			config.only[column] = true
+		if len(layer.Except) > 0 {
+			settings.Except = layer.Except
 		}
 	}
-}
 
-// Except drops the named columns. Names that are not columns of the struct
-// are ignored. Several Except options add up, and Except applies after Only.
-// With no columns, including an expanded nil or empty slice, it drops nothing.
-//
-// Except copies the column-name slice when the option is created. Later changes
-// to the caller's slice do not affect the option, which can be reused.
-//
-// Example:
-//
-//	user := struct {
-//		ID   int
-//		Name string
-//	}{ID: 7, Name: "Ada"}
-//	values := query.Values(user, query.Except("id"))
-//	_ = values["name"] // "Ada"; "id" is absent.
-func Except(columns ...string) ValuesOption {
-	columns = slices.Clone(columns)
-
-	return func(config *valuesConfig) {
-		if config.except == nil {
-			config.except = make(map[string]bool, len(columns))
-		}
-
-		for _, column := range columns {
-			config.except[column] = true
-		}
-	}
+	return settings
 }
 
 // keeps reports whether column belongs in the result.
-func (config valuesConfig) keeps(column string) bool {
-	if len(config.only) > 0 && !config.only[column] {
+func (settings ValuesOptions) keeps(column string) bool {
+	if len(settings.Only) > 0 && !slices.Contains(settings.Only, column) {
 		return false
 	}
 
-	return !config.except[column]
+	return !slices.Contains(settings.Except, column)
 }
 
 // Values returns the column values of a struct as a map from column name to
@@ -195,13 +151,17 @@ func (config valuesConfig) keeps(column string) bool {
 //		ID   int
 //		Name string
 //	}{ID: 7, Name: "Ada"}
-//	values := query.Values(user, query.Except("id"))
+//	values := query.Values(user, {
+//		Except: {
+//			"id",
+//		},
+//	})
 //	statement, err := query.Table("users").Where("id", user.ID).Update(values).Build()
 //	if err != nil {
 //		return err
 //	}
 //	_ = statement.SQL()
-func Values(v any, opts ...ValuesOption) map[string]any {
+func Values(v any, layers ...ValuesOptions) map[string]any {
 	root := reflect.ValueOf(v)
 
 	if root.Kind() == reflect.Pointer && !root.IsNil() {
@@ -212,17 +172,12 @@ func Values(v any, opts ...ValuesOption) map[string]any {
 		panic(fmt.Sprintf("query: Values needs a struct or a non-nil pointer to a struct, got %T", v))
 	}
 
-	var config valuesConfig
-
-	for _, opt := range opts {
-		opt(&config)
-	}
-
+	settings := mergeValuesOptions(layers)
 	set := fieldsOf(root.Type())
 	values := make(map[string]any, len(set.fields))
 
 	for _, field := range set.fields {
-		if config.keeps(field.column) {
+		if settings.keeps(field.column) {
 			values[field.column] = field.read(root)
 		}
 	}

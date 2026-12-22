@@ -70,110 +70,58 @@ func ExampleTargets() {
 	// 7 Ada
 }
 
-// TestOnlyCapturesColumns verifies an option snapshots an expanded input slice
-// before its first Values call and keeps that selection when reused.
-func TestOnlyCapturesColumns(t *testing.T) {
+// TestValuesEmptyOnlyKeepsEveryColumn verifies that nil and empty lists add no
+// restriction and do not clear the list of an earlier literal.
+func TestValuesEmptyOnlyKeepsEveryColumn(t *testing.T) {
 	t.Parallel()
 
-	value := struct {
-		// ID is the column selected when the option is created.
-		ID int `db:"id"`
-
-		// Name detects a changed selection after the caller mutates its slice.
-		Name string `db:"name"`
-	}{ID: 7, Name: "Ada"}
-	columns := []string{"id"}
-	option := query.Only(columns...)
-
-	columns[0] = "name"
-
-	want := map[string]any{"id": 7}
-
-	if got := query.Values(value, option); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Values after input mutation = %#v, want %#v", got, want)
+	value := account{
+		ID:    1,
+		Name:  "n",
+		Email: "e",
 	}
+	every := query.Values(value)
 
-	columns[0] = "missing"
+	for _, columns := range [][]string{nil, {}} {
+		if got := query.Values(value, {
+			Only: columns,
+		}); !reflect.DeepEqual(got, every) {
+			t.Fatalf("Values with Only %#v = %#v, want %#v", columns, got, every)
+		}
 
-	if got := query.Values(value, option); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Values with reused option = %#v, want %#v", got, want)
+		got := query.Values(value, {
+			Only: {
+				"id",
+			},
+		}, {
+			Only: columns,
+		})
+
+		if want := map[string]any{"id": 1}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("Values with later Only %#v = %#v, want %#v", columns, got, want)
+		}
 	}
 }
 
-// TestExceptCapturesColumns verifies an option snapshots an expanded input slice
-// before its first Values call and keeps that exclusion when reused.
-func TestExceptCapturesColumns(t *testing.T) {
+// TestValuesLaterListReplaces verifies that lists are replaced, not joined.
+func TestValuesLaterListReplaces(t *testing.T) {
 	t.Parallel()
 
-	value := struct {
-		// ID is the column excluded when the option is created.
-		ID int `db:"id"`
+	got := query.Values(account{
+		ID:   1,
+		Name: "n",
+	}, {
+		Only: {
+			"id",
+		},
+	}, {
+		Only: {
+			"name",
+		},
+	})
 
-		// Name detects a changed exclusion after the caller mutates its slice.
-		Name string `db:"name"`
-	}{ID: 7, Name: "Ada"}
-	columns := []string{"id"}
-	option := query.Except(columns...)
-
-	columns[0] = "name"
-
-	want := map[string]any{"name": "Ada"}
-
-	if got := query.Values(value, option); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Values after input mutation = %#v, want %#v", got, want)
-	}
-
-	columns[0] = "missing"
-
-	if got := query.Values(value, option); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Values with reused option = %#v, want %#v", got, want)
-	}
-}
-
-// TestOnlyEmptyKeepsEveryColumn preserves the unrestricted behavior of an empty
-// option, including options constructed from expanded nil and empty slices.
-func TestOnlyEmptyKeepsEveryColumn(t *testing.T) {
-	t.Parallel()
-
-	value := struct {
-		// ID is retained because empty Only options add no restriction.
-		ID int `db:"id"`
-	}{ID: 7}
-	var omitted []string
-	empty := []string{}
-
-	want := map[string]any{"id": 7}
-
-	if got := query.Values(value, query.Only()); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Values with Only() = %#v, want %#v", got, want)
-	}
-
-	if got := query.Values(value, query.Only(omitted...)); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Values with expanded nil columns = %#v, want %#v", got, want)
-	}
-
-	if got := query.Values(value, query.Only(empty...)); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Values with expanded empty columns = %#v, want %#v", got, want)
-	}
-}
-
-// TestOnlyEmptyPreservesEarlierSelection verifies an empty option adds no names
-// without clearing the restriction established by an earlier Only option.
-func TestOnlyEmptyPreservesEarlierSelection(t *testing.T) {
-	t.Parallel()
-
-	value := struct {
-		// ID is selected by the nonempty option.
-		ID int `db:"id"`
-
-		// Name stays excluded after the empty option is applied.
-		Name string `db:"name"`
-	}{ID: 7, Name: "Ada"}
-
-	want := map[string]any{"id": 7}
-
-	if got := query.Values(value, query.Only("id"), query.Only()); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Values with Only(id), Only() = %#v, want %#v", got, want)
+	if want := map[string]any{"name": "n"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Values() = %#v, want %#v", got, want)
 	}
 }
 
@@ -420,7 +368,16 @@ func TestValuesOnlyAndExcept(t *testing.T) {
 		Email: "e",
 	}
 
-	got := query.Values(value, query.Only("id", "name", "missing"), query.Except("name"))
+	got := query.Values(value, {
+		Only: {
+			"id",
+			"name",
+			"missing",
+		},
+		Except: {
+			"name",
+		},
+	})
 
 	if want := map[string]any{"id": 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Values() = %#v, want %#v", got, want)

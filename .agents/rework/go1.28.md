@@ -292,6 +292,9 @@ package's `ErrInvalidConfig`.
   `auth.UserDriverOptions` functions are checked when the driver is built. An ark
   exports `[]webhook.Binding`; the application joins them with `slices.Concat`.
 
+- `query.Values(v, {Only, Except})` takes a `ValuesOptions` literal, written on
+  several lines. An empty `Only` still keeps every column.
+
 ### Contract changes for drivers
 
 Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,

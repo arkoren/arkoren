@@ -275,20 +275,19 @@ rules. `RawNamed` is `Raw` with `:name` placeholders, bound from a map such as
 the one `Values` returns:
 
 ```go
-query.Table("posts").Insert(query.Values(post, query.Except("id"))).Returning("id")
+query.Table("posts").Insert(query.Values(post, {
+	Except: {
+		"id",
+	},
+})).Returning("id")
 query.RawNamed("UPDATE posts SET title = :title WHERE id = :id", query.Values(post))
 ```
 
-`Only` and `Except` copy their column-name slices when you create the options,
-so later changes to an expanded input slice do not affect a saved option.
-The copy covers the column names, not the struct's field values; `Values`
-returns those values as is.
+An empty `Only` keeps every column, so check a list that comes from outside the
+program before you pass it. `Values` returns field values as they are.
 
-Several `Only` options combine their names, as do several `Except` options;
-exclusions apply after selection. `Only()` adds no restriction: by itself it
-keeps every column, and it does not clear an earlier selection. `Except()`
-drops nothing. Expanded nil and empty column slices have the same behavior
-as supplying no columns.
+`Except` applies after `Only`, and empty lists add no restriction. When you pass
+several literals, a later non-empty list replaces the earlier one.
 
 `Values` panics on anything but a struct or a non-nil pointer to one.
 It returns field values as declared. If only `*T` implements `driver.Valuer`,

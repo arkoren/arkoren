@@ -87,7 +87,9 @@ func newKeyset[T any](statement query.Query) (*keyset, error) {
 	}
 
 	// The zero value is only a sample of the field types.
-	sample := query.Values(reflect.New(root).Interface(), query.Only(keys.columns...))
+	sample := query.Values(reflect.New(root).Interface(), {
+		Only: keys.columns,
+	})
 
 	for _, column := range keys.columns {
 		value, ok := sample[column]
@@ -140,7 +142,9 @@ func (keys *keyset) values(item any) ([]any, error) {
 		return nil, fmt.Errorf("row is nil: %w", ErrCursorValue)
 	}
 
-	columns := query.Values(item, query.Only(keys.columns...))
+	columns := query.Values(item, {
+		Only: keys.columns,
+	})
 	values := make([]any, 0, len(keys.columns))
 
 	for _, column := range keys.columns {
