@@ -226,6 +226,18 @@ package's `ErrInvalidConfig`.
   values become `router.Operation` variables. Joining lists with a shipped operation
   is the caller's job, for example with `slices.Concat`.
 
+- A list that used to accumulate over several builder calls (search `Indexes`, crypto
+  `Previous`, MCP `Tools`, queue `Queues`) is one list field. Callers with several
+  sources join them with `slices.Concat`.
+- `problem.Details.Derive` cannot clear a cause or remove a single header; derive from
+  a base without them. Headers and extensions are replaced whole.
+- An application hook never replaces the facade's own hook: IAM runs its own first,
+  then the application's. That is composition of behaviour, not merging of literals.
+- Security headers: zero means the recommended header, and a `DisableX` field turns
+  one off.
+- Positional identity arguments stay positional, such as the separator in
+  `secret.NewNamespace("aws:tenants", "/")`.
+
 Add a decision here when a task needs one that this document does not cover. Raise it
 with the coordinator first if it changes a public API.
 
@@ -277,7 +289,7 @@ can restore it.
 | ID | Task | Needs | Status |
 |---|---|---|---|
 | infra | Go 1.28rc1 in all manifests, CI, `make act`, `make style`, lint fallback | | todo |
-| skills | `arkoren-go`, `arkoren-codebase`, `developer-documentation`, `AGENTS.md` | | todo |
+| skills | `arkoren-go`, `arkoren-codebase`, `developer-documentation`, `AGENTS.md` | | done |
 | query | `foundation/query`: rules 6 and 8 (`Statements` on every step) | infra | todo |
 | validate | `foundation/validate`: rule 9 | infra | todo |
 | problem | `foundation/problem`, `certificate`, `totp` | infra | todo |
@@ -296,4 +308,4 @@ can restore it.
 | cli | `cmd/arkoren`: code, templates, `check` rules, generated-project test | ark-iam, ark-oauth-mcp | todo |
 | guides-core | Guides for application, HTTP, validation, database, migrations and queries | cli | todo |
 | guides-services | Remaining guides, driver pages, consumer `SKILL.md`, website examples | cli | todo |
-| final | `cmd/arkoren-wiring`, leftover sweep, restore tool checks, full CI | everything | todo |
+| final | `cmd/arkoren-wiring`, leftover sweep, restore tool checks, remove mentions of this document, full CI | everything | todo |
