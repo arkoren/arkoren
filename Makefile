@@ -11,10 +11,10 @@ RUN ?=
 shellquote = '$(subst ','"'"',$(1))'
 run_flags = $(if $(value RUN),-run $(call shellquote,$(value RUN)))
 
-.PHONY: help module-root module compiler test lint check race integration services cleanup docs generate workflow-check maintenance-check vet
+.PHONY: help module-root module compiler test lint style act check race integration services cleanup docs generate workflow-check maintenance-check vet
 help:
 	@printf '%s\n' 'make maintenance-check                        real Git/cliff/SSH and GitHub boundary fixtures'
-	@printf '%s\n' 'make test MODULE=core [PKG=./...] [RUN=regexp]  cached short tests with default vet' 'make check MODULE=core                       lint and cached short race tests' 'make integration MODULE=driver/redis          unique project, fresh race tests, cleanup' 'make services MODULE=driver/redis             start arkoren-manual-driver-redis' 'make cleanup MODULE=driver/redis              remove manual project and volumes' 'make docs                                     Astro check, build, and website tests' 'make generate                                 update guide index (website Node dependencies required)' 'make workflow-check                           shell fixtures and actionlint' 'make vet MODULE=core                          standalone toolchain vet backstop' 'Integrations use -count=1; ordinary module tests retain caching.' 'COMPOSE_PROJECT_NAME overrides integration and manual project defaults.'
+	@printf '%s\n' 'make test MODULE=core [PKG=./...] [RUN=regexp]  cached short tests with default vet' 'make check MODULE=core                       lint and cached short race tests' 'make style MODULE=core [PKG=./...]          Go 1.28 literal layout rule (fails only for modules in .github/style-modules.txt)' 'make act MODULE=core                         run the CI job of the committed tree with act (MODULE=workflows: tooling job)' 'make integration MODULE=driver/redis          unique project, fresh race tests, cleanup' 'make services MODULE=driver/redis             start arkoren-manual-driver-redis' 'make cleanup MODULE=driver/redis              remove manual project and volumes' 'make docs                                     Astro check, build, and website tests' 'make generate                                 update guide index (website Node dependencies required)' 'make workflow-check                           shell fixtures and actionlint' 'make vet MODULE=core                          standalone toolchain vet backstop' 'Integrations use -count=1; ordinary module tests retain caching.' 'COMPOSE_PROJECT_NAME overrides integration and manual project defaults.'
 
 # module-root rejects aliases, traversal, package paths and missing manifests
 # without loading Go packages. Cleanup uses it even if the toolchain is broken.
@@ -36,8 +36,26 @@ compiler:
 test: module
 	@cd '$(MODULE)' && go test -short $(run_flags) '$(PKG)'
 
+# go1.28 branch only (see .agents/rework/go1.28.md, "Tool support"): no released
+# golangci-lint can load Go 1.28rc1 export data, so lint is gofmt from the
+# module's own toolchain (the Go 1.27 gofmt cannot parse the new syntax), go vet
+# and the literal layout check. To restore the original recipe, replace the body
+# below with:
+#   @cd '$(MODULE)' && golangci-lint run --allow-parallel-runners '$(PKG)'
 lint: module
-	@cd '$(MODULE)' && golangci-lint run --allow-parallel-runners '$(PKG)'
+	@cd '$(MODULE)' && unformatted=$$("$$(go env GOROOT)/bin/gofmt" -l .) && { test -z "$$unformatted" || { printf 'gofmt needed:\n%s\n' "$$unformatted" >&2; exit 1; }; }
+	@cd '$(MODULE)' && go vet '$(PKG)'
+	@$(MAKE) --no-print-directory style MODULE='$(MODULE)' PKG='$(PKG)'
+
+# Literal layout rule of the Go 1.28 rework. Fails only for modules listed in
+# .github/style-modules.txt; others print their violation count.
+style: module-root
+	@GOWORK=off go -C cmd/arkoren-ci run . style --repo "$(CURDIR)" --module '$(MODULE)' --pkg '$(PKG)'
+
+# Validate the committed tree of this checkout with nektos act; MODULE may also
+# be "workflows" for the tooling job. See scripts/act.sh.
+act:
+	@bash scripts/act.sh '$(MODULE)'
 
 check: lint race
 
@@ -77,6 +95,7 @@ workflow-check:
 	bash scripts/audit_test.sh
 	bash scripts/release-notes_test.sh
 	bash scripts/make_test.sh
+	bash scripts/act_test.sh
 	actionlint .github/workflows/*.yml
 
 # Requires checksum-pinned git-cliff on PATH (or an explicit GIT_CLIFF path).

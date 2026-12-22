@@ -1,0 +1,4 @@
+# Modules that enforce the Go 1.28 literal layout rule (rule 3 of
+# .agents/rework/go1.28.md). One module root per line, such as core or
+# foundation/query. `make style MODULE=...` fails for a listed module and only
+# prints a count for the others. Each rework task adds its module here.
