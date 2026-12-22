@@ -37,9 +37,7 @@ func ExampleRawStatement() {
 func TestStatementArgsReturnsCopy(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 1)
-	}).Build()
+	statement, err := query.Table("users").Where("id", 1).Build()
 
 	if err != nil {
 		t.Fatal(err)

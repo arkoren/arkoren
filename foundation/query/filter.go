@@ -1,512 +1,159 @@
 package query
 
-// PredicateBuilderFunc edits only predicates in a group or scope. Group
-// callbacks share one restricted draft; each Scope callback has its own.
-// The alias preserves identity with func(*PredicateBuilder), including slices.
-//
-// Example:
-//
-//	policies := []query.PredicateBuilderFunc{
-//		func(predicate *query.PredicateBuilder) {
-//			predicate.Where("active", true)
-//		},
-//	}
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.Scope(policies...)
-//	})
-//	_ = users
-type PredicateBuilderFunc = func(*PredicateBuilder)
+// The package functions in this file start a [Condition] with one predicate,
+// so a filter can be written, stored, and passed around before any query
+// exists. Each equals calling the method of the same name on an empty
+// Condition; continue a condition with the Where and OrWhere methods.
 
-// PredicateBuilder declares only filters inside scopes and predicate groups.
-// It has no source, selection, mutation, ordering, or compilation methods.
-// Methods return this draft; publication detaches retained nested declarations.
+// Where starts a condition with an AND value comparison. Pass (column, value)
+// for equality or (column, operator, value) for an explicit supported
+// operator. Equality and inequality with a typed or untyped nil become IS NULL
+// and IS NOT NULL. Invalid arguments record a sticky error.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.Where("active", true)
-//			predicate.OrWhere("role", "admin")
-//		})
-//	})
-//	_ = users
-type PredicateBuilder struct {
-	// draft stores predicate state without exposing root-only methods.
-	draft Builder
+//	active := query.Where("age", ">", 18)
+//	_ = active
+func Where(column string, args ...any) Condition {
+	return Condition{}.Where(column, args...)
 }
 
-// WhereRaw adds the predicate described by [Builder.WhereRaw].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereNull starts a condition with an AND IS NULL comparison.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereRaw("lower(email) = ?", "ada@example.test")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereRaw(expression string, args ...any) *PredicateBuilder {
-	predicate.draft.addRaw(booleanAnd, expression, args)
-
-	return predicate
+//	active := query.WhereNull("deleted_at")
+//	_ = active
+func WhereNull(column string) Condition {
+	return Condition{}.WhereNull(column)
 }
 
-// OrWhereRaw adds the predicate described by [Builder.OrWhereRaw].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereNotNull starts a condition with an AND IS NOT NULL comparison.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereRaw("lower(email) = ?", "ada@example.test")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereRaw(expression string, args ...any) *PredicateBuilder {
-	predicate.draft.addRaw(booleanOr, expression, args)
-
-	return predicate
+//	active := query.WhereNotNull("verified_at")
+//	_ = active
+func WhereNotNull(column string) Condition {
+	return Condition{}.WhereNotNull(column)
 }
 
-// Where adds the predicate described by [Builder.Where].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereIn starts a condition with an AND membership comparison. An empty value
+// list, including an expanded nil slice, is always false and binds no
+// arguments. Use an explicit type argument when no values infer T.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.Where("active", true)
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) Where(column string, args ...any) *PredicateBuilder {
-	predicate.draft.addComparison(booleanAnd, column, args...)
-
-	return predicate
+//	active := query.WhereIn("id", 1, 2, 3)
+//	_ = active
+func WhereIn[T any](column string, values ...T) Condition {
+	return Condition{}.WhereIn(column, values...)
 }
 
-// OrWhere adds the predicate described by [Builder.OrWhere].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereNotIn starts a condition with an AND negative membership comparison. An
+// empty value list, including an expanded nil slice, is always true and binds
+// no arguments; it does not restrict an UPDATE or DELETE to fewer rows. Use an
+// explicit type argument when no values infer T.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhere("role", "admin")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhere(column string, args ...any) *PredicateBuilder {
-	predicate.draft.addComparison(booleanOr, column, args...)
-
-	return predicate
+//	active := query.WhereNotIn("id", 1, 2, 3)
+//	_ = active
+func WhereNotIn[T any](column string, values ...T) Condition {
+	return Condition{}.WhereNotIn(column, values...)
 }
 
-// WhereNull adds the predicate described by [Builder.WhereNull].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereBetween starts a condition with an AND inclusive range comparison.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereNull("deleted_at")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereNull(column string) *PredicateBuilder {
-	predicate.draft.addNull(booleanAnd, column, false)
-
-	return predicate
+//	active := query.WhereBetween("age", 18, 65)
+//	_ = active
+func WhereBetween(column string, minimum, maximum any) Condition {
+	return Condition{}.WhereBetween(column, minimum, maximum)
 }
 
-// OrWhereNull adds the predicate described by [Builder.OrWhereNull].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereNotBetween starts a condition with an AND negative range comparison.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereNull("deleted_at")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereNull(column string) *PredicateBuilder {
-	predicate.draft.addNull(booleanOr, column, false)
-
-	return predicate
+//	active := query.WhereNotBetween("age", 18, 65)
+//	_ = active
+func WhereNotBetween(column string, minimum, maximum any) Condition {
+	return Condition{}.WhereNotBetween(column, minimum, maximum)
 }
 
-// WhereNotNull adds the predicate described by [Builder.WhereNotNull].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereColumn starts a condition with an AND comparison between columns. Pass
+// (first, second) for equality or (first, operator, second) for an explicit
+// supported operator.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereNotNull("email")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereNotNull(column string) *PredicateBuilder {
-	predicate.draft.addNull(booleanAnd, column, true)
-
-	return predicate
+//	active := query.WhereColumn("updated_at", ">", "created_at")
+//	_ = active
+func WhereColumn(first string, args ...string) Condition {
+	return Condition{}.WhereColumn(first, args...)
 }
 
-// OrWhereNotNull adds the predicate described by [Builder.OrWhereNotNull].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereRaw starts a condition with an AND filter rendered verbatim, such as
+// "lower(email) = ?", with args bound to its placeholders. The placeholder
+// rules of Query.HavingRaw apply: the number of ? placeholders must equal
+// len(args), and ?? writes a literal question mark. Never pass user input as
+// expression: it is not escaped.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereNotNull("email")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereNotNull(column string) *PredicateBuilder {
-	predicate.draft.addNull(booleanOr, column, true)
-
-	return predicate
+//	active := query.WhereRaw("lower(email) = ?", "ada@example.test")
+//	_ = active
+func WhereRaw(expression string, args ...any) Condition {
+	return Condition{}.WhereRaw(expression, args...)
 }
 
-// WhereIn adds the predicate described by [Builder.WhereIn].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereExists starts a condition with an AND EXISTS (sub) filter. The subquery
+// must be a SELECT; correlate it with WhereColumn. MySQL rejects an UPDATE or
+// DELETE whose subquery reads the target table (error 1093). The subquery's
+// own error is kept.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereIn("role", "admin", "editor")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereIn[T any](column string, values ...T) *PredicateBuilder {
-	predicate.draft.addIn(booleanAnd, column, anyValues(values), false)
-
-	return predicate
+//	members := query.Table("members").WhereColumn("members.group_id", "posts.group_id")
+//	visible := query.WhereExists(members)
+//	_ = visible
+func WhereExists(sub Query) Condition {
+	return Condition{}.WhereExists(sub)
 }
 
-// OrWhereIn adds the predicate described by [Builder.OrWhereIn].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereNotExists starts a condition with an AND NOT EXISTS (sub) filter. See
+// WhereExists for the subquery rules.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereIn("role", "admin", "editor")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereIn[T any](column string, values ...T) *PredicateBuilder {
-	predicate.draft.addIn(booleanOr, column, anyValues(values), false)
-
-	return predicate
+//	members := query.Table("members").WhereColumn("members.group_id", "posts.group_id")
+//	visible := query.WhereNotExists(members)
+//	_ = visible
+func WhereNotExists(sub Query) Condition {
+	return Condition{}.WhereNotExists(sub)
 }
 
-// WhereNotIn adds the predicate described by [Builder.WhereNotIn].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereGroup starts a condition with a parenthesized AND group of the nested
+// condition. The group must contain predicates: an empty condition, or one
+// that recorded an error, is kept as a sticky error.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereNotIn("role", "guest")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereNotIn[T any](column string, values ...T) *PredicateBuilder {
-	predicate.draft.addIn(booleanAnd, column, anyValues(values), true)
-
-	return predicate
+//	active := query.WhereGroup(query.Where("paid", true).OrWhere("total", 0))
+//	_ = active
+func WhereGroup(nested Condition) Condition {
+	return Condition{}.WhereGroup(nested)
 }
 
-// OrWhereNotIn adds the predicate described by [Builder.OrWhereNotIn].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
+// WhereNotGroup starts a condition with a negated, parenthesized AND group of
+// the nested condition. The group must contain predicates, as for WhereGroup.
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereNotIn("role", "guest")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereNotIn[T any](column string, values ...T) *PredicateBuilder {
-	predicate.draft.addIn(booleanOr, column, anyValues(values), true)
-
-	return predicate
-}
-
-// WhereBetween adds the predicate described by [Builder.WhereBetween].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereBetween("score", 1, 10)
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereBetween(column string, minimum, maximum any) *PredicateBuilder {
-	predicate.draft.addBetween(booleanAnd, column, minimum, maximum, false)
-
-	return predicate
-}
-
-// OrWhereBetween adds the predicate described by [Builder.OrWhereBetween].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereBetween("score", 1, 10)
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereBetween(column string, minimum, maximum any) *PredicateBuilder {
-	predicate.draft.addBetween(booleanOr, column, minimum, maximum, false)
-
-	return predicate
-}
-
-// WhereNotBetween adds the predicate described by [Builder.WhereNotBetween].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereNotBetween("score", 1, 10)
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereNotBetween(column string, minimum, maximum any) *PredicateBuilder {
-	predicate.draft.addBetween(booleanAnd, column, minimum, maximum, true)
-
-	return predicate
-}
-
-// OrWhereNotBetween adds the predicate described by [Builder.OrWhereNotBetween].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereNotBetween("score", 1, 10)
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereNotBetween(column string, minimum, maximum any) *PredicateBuilder {
-	predicate.draft.addBetween(booleanOr, column, minimum, maximum, true)
-
-	return predicate
-}
-
-// WhereColumn adds the predicate described by [Builder.WhereColumn].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereColumn("created_at", "<", "updated_at")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereColumn(first string, args ...string) *PredicateBuilder {
-	predicate.draft.addColumn(booleanAnd, first, args...)
-
-	return predicate
-}
-
-// OrWhereColumn adds the predicate described by [Builder.OrWhereColumn].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereColumn("created_at", "<", "updated_at")
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereColumn(first string, args ...string) *PredicateBuilder {
-	predicate.draft.addColumn(booleanOr, first, args...)
-
-	return predicate
-}
-
-// WhereGroup adds the predicate described by [Builder.WhereGroup].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereGroup(func(predicate *query.PredicateBuilder) {
-//				predicate.Where("active", true)
-//			})
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereGroup(configure ...PredicateBuilderFunc) *PredicateBuilder {
-	predicate.draft.addGroup(booleanAnd, false, configure...)
-
-	return predicate
-}
-
-// OrWhereGroup adds the predicate described by [Builder.OrWhereGroup].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereGroup(func(predicate *query.PredicateBuilder) {
-//				predicate.Where("active", true)
-//			})
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereGroup(configure ...PredicateBuilderFunc) *PredicateBuilder {
-	predicate.draft.addGroup(booleanOr, false, configure...)
-
-	return predicate
-}
-
-// WhereNotGroup adds the predicate described by [Builder.WhereNotGroup].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereNotGroup(func(predicate *query.PredicateBuilder) {
-//				predicate.Where("active", true)
-//			})
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereNotGroup(configure ...PredicateBuilderFunc) *PredicateBuilder {
-	predicate.draft.addGroup(booleanAnd, true, configure...)
-
-	return predicate
-}
-
-// OrWhereNotGroup adds the predicate described by [Builder.OrWhereNotGroup].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereNotGroup(func(predicate *query.PredicateBuilder) {
-//				predicate.Where("active", true)
-//			})
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereNotGroup(configure ...PredicateBuilderFunc) *PredicateBuilder {
-	predicate.draft.addGroup(booleanOr, true, configure...)
-
-	return predicate
-}
-
-// WhereExists adds the predicate described by [Builder.WhereExists].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereExists(query.Table("members"))
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereExists(sub Query) *PredicateBuilder {
-	predicate.draft.addExists(booleanAnd, sub, false)
-
-	return predicate
-}
-
-// WhereNotExists adds the predicate described by [Builder.WhereNotExists].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.WhereNotExists(query.Table("bans"))
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) WhereNotExists(sub Query) *PredicateBuilder {
-	predicate.draft.addExists(booleanAnd, sub, true)
-
-	return predicate
-}
-
-// OrWhereExists adds the predicate described by [Builder.OrWhereExists].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereExists(query.Table("members"))
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereExists(sub Query) *PredicateBuilder {
-	predicate.draft.addExists(booleanOr, sub, false)
-
-	return predicate
-}
-
-// OrWhereNotExists adds the predicate described by [Builder.OrWhereNotExists].
-// It changes this restricted draft and returns the same receiver; validation
-// errors remain sticky until the containing query is compiled.
-//
-// Example:
-//
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-//			predicate.OrWhereNotExists(query.Table("bans"))
-//		})
-//	})
-//	_ = users
-func (predicate *PredicateBuilder) OrWhereNotExists(sub Query) *PredicateBuilder {
-	predicate.draft.addExists(booleanOr, sub, true)
-
-	return predicate
+//	active := query.WhereNotGroup(query.Where("banned", true).OrWhere("spam", true))
+//	_ = active
+func WhereNotGroup(nested Condition) Condition {
+	return Condition{}.WhereNotGroup(nested)
 }

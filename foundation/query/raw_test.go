@@ -23,9 +23,7 @@ func FuzzWriteRaw(f *testing.F) {
 	f.Fuzz(func(t *testing.T, expression string, count uint8) {
 		args := make([]any, int(count)%8)
 
-		statement, err := query.Table("t", func(statement *query.Builder) {
-			statement.HavingRaw(expression, args...)
-		}).BuildFor(query.Postgres)
+		statement, err := query.Table("t").HavingRaw(expression, args...).BuildFor(query.Postgres)
 
 		if err != nil {
 			if !errors.Is(err, query.ErrInvalidQuery) {
@@ -109,9 +107,7 @@ func TestRawNamedSourcePostgresSkipsNestedComments(t *testing.T) {
 
 	source := query.RawNamed("SELECT :id /* outer /* inner */ :ignored */", map[string]any{"id": 7})
 
-	statement, err := query.FromRaw(source, func(statement *query.Builder) {
-		statement.Where("active", true)
-	}).BuildFor(query.Postgres)
+	statement, err := query.FromRaw(source).Where("active", true).BuildFor(query.Postgres)
 
 	if err != nil {
 		t.Fatal(err)
@@ -237,10 +233,7 @@ func TestRawNamedKeepsDoubledQuotesAndCasts(t *testing.T) {
 func TestSelectRawKeepsLiteralQuestionMark(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.SelectRaw("data ? 'name' AS present")
-		statement.Where("id", 7)
-	}).BuildFor(query.Postgres)
+	statement, err := query.Table("users").SelectRaw("data ? 'name' AS present").Where("id", 7).BuildFor(query.Postgres)
 
 	if err != nil {
 		t.Fatal(err)

@@ -163,7 +163,7 @@ func (config valuesConfig) keeps(column string) bool {
 }
 
 // Values returns the column values of a struct as a map from column name to
-// value, ready for [Builder.Insert], [Builder.Update], or [RawNamed]. v is a
+// value, ready for [Query.Insert], [Query.Update], or [RawNamed]. v is a
 // struct or a non-nil pointer to one; Values panics on anything else, which is
 // a programming error.
 //
@@ -196,10 +196,7 @@ func (config valuesConfig) keeps(column string) bool {
 //		Name string
 //	}{ID: 7, Name: "Ada"}
 //	values := query.Values(user, query.Except("id"))
-//	statement, err := query.Table("users", func(statement *query.Builder) {
-//		statement.Where("id", user.ID)
-//		statement.Update(values)
-//	}).Build()
+//	statement, err := query.Table("users").Where("id", user.ID).Update(values).Build()
 //	if err != nil {
 //		return err
 //	}

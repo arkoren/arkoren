@@ -14,21 +14,21 @@ import (
 // MySQL, and SQLite, in that order. Bounded string, char, and decimal types
 // are parameterized and rendered by [sqlType] instead; kindRaw has no entry.
 var typeNames = [kindRaw + 1][4]string{
-	kindString:       {"", "", "", "TEXT"},
-	kindText:         {"text", "text", "text", "TEXT"},
-	kindInteger:      {"integer", "integer", "int", "INTEGER"},
-	kindBigInteger:   {"bigint", "bigint", "bigint", "INTEGER"},
-	kindBoolean:      {"boolean", "boolean", "boolean", "INTEGER"},
-	kindFloat:        {"double precision", "double precision", "double", "REAL"},
-	kindDecimal:      {"", "", "", "NUMERIC"},
-	kindBinary:       {"blob", "bytea", "blob", "BLOB"},
-	kindUUID:         {"char(36)", "uuid", "char(36)", "TEXT"},
-	kindJSON:         {"json", "jsonb", "json", "TEXT"},
-	kindDate:         {"date", "date", "date", "DATE"},
-	kindTimestamp:    {"timestamp(6)", "timestamp(6)", "datetime(6)", "DATETIME"},
-	kindTimestampTZ:  {"timestamp with time zone", "timestamptz", "datetime(6)", "TIMESTAMP"},
-	kindSmallInteger: {"smallint", "smallint", "smallint", "INTEGER"},
-	kindChar:         {"", "", "", "TEXT"},
+	kindString:       [4]string{"", "", "", "TEXT"},
+	kindText:         [4]string{"text", "text", "text", "TEXT"},
+	kindInteger:      [4]string{"integer", "integer", "int", "INTEGER"},
+	kindBigInteger:   [4]string{"bigint", "bigint", "bigint", "INTEGER"},
+	kindBoolean:      [4]string{"boolean", "boolean", "boolean", "INTEGER"},
+	kindFloat:        [4]string{"double precision", "double precision", "double", "REAL"},
+	kindDecimal:      [4]string{"", "", "", "NUMERIC"},
+	kindBinary:       [4]string{"blob", "bytea", "blob", "BLOB"},
+	kindUUID:         [4]string{"char(36)", "uuid", "char(36)", "TEXT"},
+	kindJSON:         [4]string{"json", "jsonb", "json", "TEXT"},
+	kindDate:         [4]string{"date", "date", "date", "DATE"},
+	kindTimestamp:    [4]string{"timestamp(6)", "timestamp(6)", "datetime(6)", "DATETIME"},
+	kindTimestampTZ:  [4]string{"timestamp with time zone", "timestamptz", "datetime(6)", "TIMESTAMP"},
+	kindSmallInteger: [4]string{"smallint", "smallint", "smallint", "INTEGER"},
+	kindChar:         [4]string{"", "", "", "TEXT"},
 }
 
 // sqlType checks the captured kind and renders any type parameters before

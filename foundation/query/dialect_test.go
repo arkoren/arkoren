@@ -14,31 +14,14 @@ func TestPostgresRejectsNonRowPreservingLocks(t *testing.T) {
 	t.Parallel()
 
 	queries := []query.Query{
-		query.Table("users", func(statement *query.Builder) {
-			statement.Distinct()
-		}),
-		query.Table("users", func(statement *query.Builder) {
-			statement.Select("role")
-			statement.GroupBy("role")
-		}),
-		query.Table("users", func(statement *query.Builder) {
-			statement.SelectRaw("COUNT(*)")
-			statement.HavingRaw("COUNT(*) > ?", 1)
-		}),
-	}
-	locks := []query.BuilderFunc{
-		func(statement *query.Builder) {
-			statement.ForUpdate()
-		},
-		func(statement *query.Builder) {
-			statement.ForShare()
-		},
+		query.Table("users").Distinct(),
+		query.Table("users").Select("role").GroupBy("role"),
+		query.Table("users").SelectRaw("COUNT(*)").HavingRaw("COUNT(*) > ?", 1),
 	}
 
 	for _, definition := range queries {
-		for _, configure := range locks {
-			requireUnsupported(t, definition.Derive(configure), query.Postgres)
-		}
+		requireUnsupported(t, definition.ForUpdate(), query.Postgres)
+		requireUnsupported(t, definition.ForShare(), query.Postgres)
 	}
 }
 
@@ -47,14 +30,11 @@ func TestPostgresRejectsNonRowPreservingLocks(t *testing.T) {
 func TestPostgresLockFailureLeavesDefinitionReusable(t *testing.T) {
 	t.Parallel()
 
-	base := query.Table("users", func(statement *query.Builder) {
-		statement.Select("id")
-		statement.Distinct()
-		statement.Where("active", true)
-	})
-	locked := base.Derive(func(statement *query.Builder) {
-		statement.ForUpdate()
-	})
+	base := query.Table("users").
+		Select("id").
+		Distinct().
+		Where("active", true)
+	locked := base.ForUpdate()
 
 	_, err := locked.BuildFor(query.Postgres)
 
@@ -87,9 +67,7 @@ func TestMySQLRejectsDistinctComparisons(t *testing.T) {
 	t.Parallel()
 
 	for _, operator := range []string{"IS DISTINCT FROM", "IS NOT DISTINCT FROM"} {
-		requireUnsupported(t, query.Table("users", func(statement *query.Builder) {
-			statement.Where("name", operator, "Ada")
-		}), query.MySQL)
+		requireUnsupported(t, query.Table("users").Where("name", operator, "Ada"), query.MySQL)
 	}
 }
 
@@ -99,29 +77,20 @@ func TestSQLiteRejectsQualifiedMutationColumns(t *testing.T) {
 	t.Parallel()
 
 	queries := []query.Query{
-		query.Table("users", func(statement *query.Builder) {
-			statement.Insert(map[string]any{"users.name": "Ada"})
+		query.Table("users").Insert({
+			"users.name": "Ada",
 		}),
-		query.Table("users", func(statement *query.Builder) {
-			statement.Update(map[string]any{"users.name": "Ada"})
-			statement.Where("id", 7)
-		}),
-		query.Table("users", func(statement *query.Builder) {
-			statement.Increment("users.visits", 1)
-			statement.Where("id", 7)
-		}),
-		query.Table("users", func(statement *query.Builder) {
-			statement.SetRaw("users.name", "upper(?)", "Ada")
-			statement.Where("id", 7)
-		}),
-		query.Table("users", func(statement *query.Builder) {
-			statement.Insert(map[string]any{"name": "Ada"})
-			statement.OnConflict("users.name").DoNothing()
-		}),
-		query.Table("users", func(statement *query.Builder) {
-			statement.Insert(map[string]any{"name": "Ada"})
-			statement.OnConflict("name").DoUpdate("users.name")
-		}),
+		query.Table("users").Update({
+			"users.name": "Ada",
+		}).Where("id", 7),
+		query.Table("users").Increment("users.visits", 1).Where("id", 7),
+		query.Table("users").SetRaw("users.name", "upper(?)", "Ada").Where("id", 7),
+		query.Table("users").
+			Insert(map[string]any{"name": "Ada"}).
+			OnConflict("users.name").DoNothing(),
+		query.Table("users").
+			Insert(map[string]any{"name": "Ada"}).
+			OnConflict("name").DoUpdate("users.name"),
 	}
 
 	for _, definition := range queries {
@@ -134,10 +103,7 @@ func TestSQLiteRejectsQualifiedMutationColumns(t *testing.T) {
 func TestSQLiteKeepsQualifiedReadColumns(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("main.users", func(statement *query.Builder) {
-		statement.Select("users.name")
-		statement.Where("users.id", 7)
-	}).BuildFor(query.SQLite)
+	statement, err := query.Table("main.users").Select("users.name").Where("users.id", 7).BuildFor(query.SQLite)
 
 	if err != nil {
 		t.Fatal(err)
@@ -159,10 +125,7 @@ func TestQualifiedMutationFailureLeavesOtherDialectsReusable(t *testing.T) {
 	t.Parallel()
 
 	values := map[string]any{"address.city": "Paris"}
-	definition := query.Table("users", func(statement *query.Builder) {
-		statement.Update(values)
-		statement.Where("id", 7)
-	})
+	definition := query.Table("users").Update(values).Where("id", 7)
 
 	values["address.city"] = "Lyon"
 
@@ -189,12 +152,8 @@ func TestMySQLRejectsDistinctColumnComparisons(t *testing.T) {
 	t.Parallel()
 
 	for _, operator := range []string{"IS DISTINCT FROM", "IS NOT DISTINCT FROM"} {
-		requireUnsupported(t, query.Table("users", func(statement *query.Builder) {
-			statement.WhereColumn("name", operator, "previous_name")
-		}), query.MySQL)
-		requireUnsupported(t, query.Table("users", func(statement *query.Builder) {
-			statement.Join("profiles", "users.name", operator, "profiles.name")
-		}), query.MySQL)
+		requireUnsupported(t, query.Table("users").WhereColumn("name", operator, "previous_name"), query.MySQL)
+		requireUnsupported(t, query.Table("users").Join("profiles", "users.name", operator, "profiles.name"), query.MySQL)
 	}
 }
 
@@ -203,11 +162,10 @@ func TestMySQLRejectsDistinctColumnComparisons(t *testing.T) {
 func TestBuildForPostgresNumbersPlaceholders(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.Where("active", true)
-		statement.WhereIn("role", "admin", "editor")
-		statement.WhereBetween("age", 18, 65)
-	}).BuildFor(query.Postgres)
+	statement, err := query.Table("users").
+		Where("active", true).
+		WhereIn("role", "admin", "editor").
+		WhereBetween("age", 18, 65).BuildFor(query.Postgres)
 
 	if err != nil {
 		t.Fatal(err)
@@ -229,9 +187,8 @@ func TestBuildForPostgresNumbersPlaceholders(t *testing.T) {
 func TestBuildForPostgresInsert(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.InsertRows(map[string]any{"name": "Ada"}, map[string]any{"name": "Grace"})
-	}).BuildFor(query.Postgres)
+	statement, err := query.Table("users").
+		InsertRows(map[string]any{"name": "Ada"}, map[string]any{"name": "Grace"}).BuildFor(query.Postgres)
 
 	if err != nil {
 		t.Fatal(err)
@@ -249,9 +206,8 @@ func TestBuildForPostgresInsert(t *testing.T) {
 func TestBuildForPostgresUpdate(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-		statement.Update(map[string]any{"name": "Ada"})
+	statement, err := query.Table("users").Where("id", 7).Update({
+		"name": "Ada",
 	}).BuildFor(query.Postgres)
 
 	if err != nil {
@@ -274,12 +230,11 @@ func TestBuildForPostgresUpdate(t *testing.T) {
 func TestBuildForPostgresRenumbersRawPlaceholders(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("orders", func(statement *query.Builder) {
-		statement.Select("customer_id")
-		statement.Where("status", "paid")
-		statement.GroupBy("customer_id")
-		statement.HavingRaw("COUNT(*) > ? AND MAX(note) <> '?'", 5)
-	}).BuildFor(query.Postgres)
+	statement, err := query.Table("orders").
+		Select("customer_id").
+		Where("status", "paid").
+		GroupBy("customer_id").
+		HavingRaw("COUNT(*) > ? AND MAX(note) <> '?'", 5).BuildFor(query.Postgres)
 
 	if err != nil {
 		t.Fatal(err)
@@ -301,10 +256,7 @@ func TestBuildForPostgresRenumbersRawPlaceholders(t *testing.T) {
 func TestBuildForMySQLUsesBackticks(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.Select("users.id")
-		statement.Where("active", true)
-	}).BuildFor(query.MySQL)
+	statement, err := query.Table("users").Select("users.id").Where("active", true).BuildFor(query.MySQL)
 
 	if err != nil {
 		t.Fatal(err)
@@ -321,9 +273,7 @@ func TestBuildForMySQLUsesBackticks(t *testing.T) {
 func TestBuildForZeroDialectIsANSI(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-	}).BuildFor(query.Dialect{})
+	statement, err := query.Table("users").Where("id", 7).BuildFor(query.Dialect{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -342,10 +292,7 @@ func TestBuildForZeroDialectIsANSI(t *testing.T) {
 func TestBuildForMySQLEscapesBackticks(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.SelectRaw("1")
-		statement.Where("id", 7)
-	}).BuildFor(query.MySQL)
+	statement, err := query.Table("users").SelectRaw("1").Where("id", 7).BuildFor(query.MySQL)
 
 	if err != nil {
 		t.Fatal(err)
@@ -371,17 +318,15 @@ func TestDialectString(t *testing.T) {
 func TestBuildMatchesANSI(t *testing.T) {
 	t.Parallel()
 
-	builder := query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-	})
+	definition := query.Table("users").Where("id", 7)
 
-	built, err := builder.Build()
+	built, err := definition.Build()
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ansi, err := builder.BuildFor(query.ANSI)
+	ansi, err := definition.BuildFor(query.ANSI)
 
 	if err != nil {
 		t.Fatal(err)
@@ -392,11 +337,11 @@ func TestBuildMatchesANSI(t *testing.T) {
 	}
 }
 
-// requireUnsupported fails unless builder reports ErrInvalidQuery and ErrUnsupported.
-func requireUnsupported(t *testing.T, builder query.Statementer, dialect query.Dialect) {
+// requireUnsupported fails unless definition reports ErrInvalidQuery and ErrUnsupported.
+func requireUnsupported(t *testing.T, definition query.Statementer, dialect query.Dialect) {
 	t.Helper()
 
-	_, err := builder.BuildFor(dialect)
+	_, err := definition.BuildFor(dialect)
 
 	if !errors.Is(err, query.ErrInvalidQuery) {
 		t.Fatalf("got %v, want ErrInvalidQuery", err)

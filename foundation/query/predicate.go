@@ -278,3 +278,70 @@ func columnArguments(args []string) (string, string, error) {
 
 	return operator, args[1], err
 }
+
+// rawPredicate creates a verbatim predicate with bound args.
+func rawPredicate(boolean booleanOperator, expression string, args []any) (predicate, error) {
+	raw, err := rawIdentifier(expression)
+
+	if err != nil {
+		return predicate{}, err
+	}
+
+	return predicate{
+		kind:    predicateRaw,
+		boolean: boolean,
+		column:  raw,
+		values:  slices.Clone(args),
+	}, nil
+}
+
+// groupPredicate wraps nested as one parenthesized predicate joined by
+// boolean. It fails with the nested condition's first error, or with
+// errEmptyPredicateGroup when it holds no predicates. The group shares the
+// condition's predicate slice, which nothing writes after construction.
+func groupPredicate(boolean booleanOperator, negated bool, nested Condition) (predicate, error) {
+	if nested.err != nil {
+		return predicate{}, nested.err
+	}
+
+	if len(nested.predicates) == 0 {
+		return predicate{}, errEmptyPredicateGroup
+	}
+
+	return predicate{
+		kind:       predicateGroup,
+		boolean:    boolean,
+		predicates: nested.predicates,
+		negated:    negated,
+	}, nil
+}
+
+// existsPredicate wraps a SELECT subquery as an EXISTS predicate joined by
+// boolean. It fails with the subquery's own error, or when it is not a SELECT.
+func existsPredicate(boolean booleanOperator, sub Query, negated bool) (predicate, error) {
+	if sub.err != nil {
+		return predicate{}, sub.err
+	}
+
+	if sub.kind != KindSelect {
+		return predicate{}, errors.New("exists subquery must be a select")
+	}
+
+	return predicate{
+		kind:     predicateExists,
+		boolean:  boolean,
+		subquery: &sub,
+		negated:  negated,
+	}, nil
+}
+
+// anyValues converts a typed slice to positional arguments.
+func anyValues[S ~[]T, T any](values S) []any {
+	converted := make([]any, len(values))
+
+	for index, value := range values {
+		converted[index] = value
+	}
+
+	return converted
+}

@@ -11,12 +11,9 @@ import (
 func TestWhereGroupBuildsNestedPredicates(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.Where("name", "John")
-		statement.WhereGroup(func(predicate *query.PredicateBuilder) {
-			predicate.Where("votes", ">", 100).OrWhere("title", "Admin")
-		})
-	}).Build()
+	statement, err := query.Table("users").
+		Where("name", "John").
+		WhereGroup(query.Where("votes", ">", 100).OrWhere("title", "Admin")).Build()
 
 	if err != nil {
 		t.Fatal(err)
@@ -37,11 +34,8 @@ func TestWhereGroupBuildsNestedPredicates(t *testing.T) {
 func TestWhereNotGroupBuildsNegatedPredicates(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("products", func(statement *query.Builder) {
-		statement.WhereNotGroup(func(predicate *query.PredicateBuilder) {
-			predicate.Where("clearance", true).OrWhere("price", "<", 10)
-		})
-	}).Build()
+	statement, err := query.Table("products").
+		WhereNotGroup(query.Where("clearance", true).OrWhere("price", "<", 10)).Build()
 
 	if err != nil {
 		t.Fatal(err)
@@ -58,10 +52,7 @@ func TestWhereNotGroupBuildsNegatedPredicates(t *testing.T) {
 func TestWhereNullNormalizesNilEquality(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.Where("deleted_at", nil)
-		statement.OrWhere("verified_at", "!=", nil)
-	}).Build()
+	statement, err := query.Table("users").Where("deleted_at", nil).OrWhere("verified_at", "!=", nil).Build()
 
 	if err != nil {
 		t.Fatal(err)
@@ -82,9 +73,7 @@ func TestWhereNullNormalizesNilEquality(t *testing.T) {
 func TestWhereInAcceptsTypedValues(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.WhereIn("id", 1, 2, 3)
-	}).Build()
+	statement, err := query.Table("users").WhereIn("id", 1, 2, 3).Build()
 
 	if err != nil {
 		t.Fatal(err)
@@ -106,9 +95,7 @@ func TestWhereInAcceptsTypedValues(t *testing.T) {
 func TestWhereInEmptyValuesBuildsFalsePredicate(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.WhereIn[int]("id")
-	}).Build()
+	statement, err := query.Table("users").WhereIn[int]("id").Build()
 
 	if err != nil {
 		t.Fatal(err)
@@ -124,9 +111,7 @@ func TestWhereInEmptyValuesBuildsFalsePredicate(t *testing.T) {
 func TestWhereNotInEmptyValuesBuildsTruePredicate(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.WhereNotIn[int]("id")
-	}).Build()
+	statement, err := query.Table("users").WhereNotIn[int]("id").Build()
 
 	if err != nil {
 		t.Fatal(err)
@@ -142,10 +127,9 @@ func TestWhereNotInEmptyValuesBuildsTruePredicate(t *testing.T) {
 func TestWhereBetweenAndColumnBuildPredicates(t *testing.T) {
 	t.Parallel()
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.WhereBetween("votes", 1, 100)
-		statement.WhereColumn("updated_at", ">", "created_at")
-	}).Build()
+	statement, err := query.Table("users").
+		WhereBetween("votes", 1, 100).
+		WhereColumn("updated_at", ">", "created_at").Build()
 
 	if err != nil {
 		t.Fatal(err)

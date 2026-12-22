@@ -12,44 +12,69 @@
 // HavingRaw for aggregates and other expressions the structured API cannot
 // express.
 //
-// Table and FromRaw publish immutable [Query] values from ordered callbacks on
-// one mutable [Builder]. Settings return the same draft. [Query.Derive] starts
-// an independent draft from a base; no callbacks preserves its sticky errors.
-// Supplied nil callbacks panic, while expanded nil or empty slices omit edits.
-// Publication detaches owned containers and retained root and predicate drafts,
-// not arbitrary SQL argument objects. Only published values compile or execute.
-// Values become positional bindings; identifiers are validated and quoted.
+// A [Query] is an immutable value. [Table] and [FromRaw] start one, and every
+// method returns a new Query and leaves its receiver unchanged, so a stored
+// query is a safe base for variants, including from several goroutines. The
+// first invalid input is kept and reported by Build wrapped in
+// [ErrInvalidQuery]; later calls cannot repair it. Containers passed in, such
+// as column lists and row maps, are copied; argument objects are not. Values
+// become positional bindings; identifiers are validated and quoted.
 //
 // Example:
 //
 //	import "arkoren.dev/foundation/query"
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.Where("active", true)
-//	})
-//	statement, err := users.BuildFor(query.Postgres)
+//
+//	orders := query.Table("orders").
+//		Select("id", "total").
+//		Where("tenant_id", tenant).
+//		When(status != "", query.Where("status", status)).
+//		WhereGroup(query.Where("paid", true).OrWhere("total", 0)).
+//		OrderBy("id").
+//		Limit(20)
+//
+//	statement, err := orders.BuildFor(query.Postgres)
 //	if err != nil {
 //		return err
 //	}
 //	_ = statement.SQL()
 //
+//	rename := query.Table("users").Where("id", 7).Update({
+//		"name": "Ada",
+//	})
+//	_ = rename
+//
+// # Conditions
+//
+// A [Condition] is an immutable list of filters. The package functions
+// [Where], [WhereNull], [WhereIn], [WhereBetween], [WhereColumn],
+// [WhereExists], [WhereRaw], [WhereGroup] and their NOT forms start one; its
+// methods have the same Where and OrWhere names a Query has, plus When.
+// [Query.WhereGroup], [Query.When] and [Query.Scope] take conditions, never
+// callbacks. [Query.When] adds its condition as its own group, so an OR inside
+// it cannot widen the query. An application scope is a function that returns a
+// Condition. An empty condition given to a group or an enabled When is an
+// error that stays on the query.
+//
 // # Raw sources, statements, and conditions
 //
 // [FromRaw] starts a SELECT from a subquery, rendered as FROM (sql) AS alias
-// with the alias set by [Builder.As] ("t" by default). Its arguments bind
+// with the alias set by [Query.As] ("t" by default). Its arguments bind
 // before the outer query's. WhereRaw and OrWhereRaw add verbatim conditions
 // like HavingRaw. [Raw] wraps a whole statement for Exec, Select, and Find
-// calls the builder cannot express; it satisfies [Statementer] but is opaque.
+// calls the structured API cannot express; it satisfies [Statementer] but is opaque.
+// Both [Query] and [RawStatement] have a Statements method returning themselves,
+// the shape a migration step needs.
 //
 // # Mutation features
 //
-// [Builder.Returning] appends RETURNING on [Postgres] and [SQLite] and fails
-// with [ErrUnsupported] elsewhere. [Builder.OnConflict] followed by DoUpdate
+// [Query.Returning] appends RETURNING on [Postgres] and [SQLite] and fails
+// with [ErrUnsupported] elsewhere. [Query.OnConflict] followed by DoUpdate
 // or DoNothing builds an upsert: ON CONFLICT on Postgres and SQLite, ON
 // DUPLICATE KEY UPDATE with VALUES() or INSERT IGNORE on MySQL, and
-// [ErrUnsupported] on [ANSI]. [Builder.Increment], [Builder.Decrement], and
-// [Builder.SetRaw] add computed assignments that compose with
-// [Builder.Update]. [Builder.ForUpdate], [Builder.ForShare],
-// [Builder.SkipLocked], and [Builder.NoWait] lock selected rows on [Postgres]
+// [ErrUnsupported] on [ANSI]. [Query.Increment], [Query.Decrement], and
+// [Query.SetRaw] add computed assignments that compose with
+// [Query.Update]. [Query.ForUpdate], [Query.ForShare],
+// [Query.SkipLocked], and [Query.NoWait] lock selected rows on [Postgres]
 // and [MySQL] 8; SQLite and ANSI fail with [ErrUnsupported].
 // PostgreSQL row locks also reject DISTINCT, GROUP BY, and HAVING. SQLite
 // rejects qualified written column names in INSERT, UPDATE, and conflict
@@ -69,22 +94,20 @@
 //
 // # Scopes and exists
 //
-// [Builder.Scope] groups the entire nonempty user filter chain, then ANDs
-// each scope as its own group. Neither a later OrWhere nor a disjunction in
-// [Builder.WhereRaw] can bypass a scope. Scopes also apply to UPDATE, DELETE,
-// and [Query.Count], and satisfy the [Builder.Unfiltered] guard. Each scope
-// receives its own [PredicateBuilder]; an empty scope is a no-op, nil panics.
-// Ordinary predicate groups share one restricted draft across their callbacks;
-// validate the combined result, which must not be empty. Raw text
-// must remain trusted, constant SQL with bound values: grouping does not
-// validate arbitrary SQL. Without scopes, raw precedence is unchanged.
-// [Builder.WhereExists] and its NOT and OR variants take a published SELECT query,
-// correlated with [Builder.WhereColumn]. MySQL fails with error 1093 when an
+// [Query.Scope] groups the entire nonempty user filter chain, then ANDs
+// each condition as its own group. Neither a later OrWhere nor a disjunction in
+// [Query.WhereRaw] can bypass a scope. Scopes also apply to UPDATE, DELETE,
+// and [Query.Count], and satisfy the [Query.Unfiltered] guard. An empty
+// scope is a no-op. Raw text must remain trusted, constant SQL with bound
+// values: grouping does not validate arbitrary SQL. Without scopes, raw
+// precedence is unchanged.
+// [Query.WhereExists] and its NOT and OR variants take a SELECT query,
+// correlated with [Query.WhereColumn]. MySQL fails with error 1093 when an
 // UPDATE or DELETE subquery reads the target table.
 //
 // UPDATE and DELETE statements without a WHERE clause are rejected unless
-// [Builder.Unfiltered] is called, which explicitly allows them to affect every
-// row. INSERT, UPDATE, and DELETE builders that carry clauses they cannot
+// [Query.Unfiltered] is called, which explicitly allows them to affect every
+// row. INSERT, UPDATE, and DELETE queries that carry clauses they cannot
 // render, such as joins, grouping, ordering, limits, or DISTINCT, fail at
 // Build instead of silently dropping them.
 // An empty WhereIn list is false; an empty WhereNotIn list is true. Neither
@@ -121,7 +144,8 @@
 //
 // # Structs and named parameters
 //
-// [Values] turns a struct into a column-to-value map for Insert and Update, and
+// [Values] turns a struct into a column-to-value map for [Query.Insert] and
+// [Query.Update], and
 // [Targets] returns the scan destinations of a result row for a struct, with
 // one set of field rules (see [Values]). [RawNamed] writes caller SQL with
 // :name placeholders instead of ?, so a map from [Values] can bind it.

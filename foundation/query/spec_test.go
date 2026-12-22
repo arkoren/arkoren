@@ -11,10 +11,7 @@ import (
 // ExampleSpec inspects paging and ordering without compiling SQL, then shows
 // that changing the snapshot's pointer does not change the published query.
 func ExampleSpec() {
-	users := query.Table("users", func(statement *query.Builder) {
-		statement.OrderByDesc("users.id")
-		statement.Limit(20)
-	})
+	users := query.Table("users").OrderByDesc("users.id").Limit(20)
 
 	spec := users.Inspect()
 
@@ -32,15 +29,14 @@ func ExampleSpec() {
 func TestInspectSelect(t *testing.T) {
 	t.Parallel()
 
-	spec := query.Table("public.users", func(statement *query.Builder) {
-		statement.Distinct()
-		statement.GroupBy("role")
-		statement.HavingRaw("COUNT(*) > ?", 1)
-		statement.OrderBy("name")
-		statement.OrderByDesc("users.id")
-		statement.Limit(10)
-		statement.Offset(20)
-	}).Inspect()
+	spec := query.Table("public.users").
+		Distinct().
+		GroupBy("role").
+		HavingRaw("COUNT(*) > ?", 1).
+		OrderBy("name").
+		OrderByDesc("users.id").
+		Limit(10).
+		Offset(20).Inspect()
 
 	want := query.Spec{
 		Kind:  query.KindSelect,
@@ -82,21 +78,19 @@ func TestInspectEmpty(t *testing.T) {
 func TestInspectKinds(t *testing.T) {
 	t.Parallel()
 
-	if kind := query.Table("t", func(statement *query.Builder) {
-		statement.Insert(map[string]int{"a": 1})
+	if kind := query.Table("t").Insert({
+		"a": 1,
 	}).Inspect().Kind; kind != query.KindInsert {
 		t.Fatalf("got %s, want INSERT", kind)
 	}
 
-	if kind := query.Table("t", func(statement *query.Builder) {
-		statement.Update(map[string]int{"a": 1})
+	if kind := query.Table("t").Update({
+		"a": 1,
 	}).Inspect().Kind; kind != query.KindUpdate {
 		t.Fatalf("got %s, want UPDATE", kind)
 	}
 
-	if kind := query.Table("t", func(statement *query.Builder) {
-		statement.Delete()
-	}).Inspect().Kind; kind != query.KindDelete {
+	if kind := query.Table("t").Delete().Inspect().Kind; kind != query.KindDelete {
 		t.Fatalf("got %s, want DELETE", kind)
 	}
 
@@ -116,24 +110,23 @@ func TestInspectRawSource(t *testing.T) {
 	}
 }
 
-// TestInspectReturnsCopies verifies mutating a Spec leaves the builder intact.
+// TestInspectReturnsCopies verifies mutating a Spec leaves the definition intact.
 func TestInspectReturnsCopies(t *testing.T) {
 	t.Parallel()
 
-	builder := query.Table("users", func(statement *query.Builder) {
-		statement.OrderBy("name")
-		statement.Limit(5)
-		statement.Offset(1)
-	})
+	definition := query.Table("users").
+		OrderBy("name").
+		Limit(5).
+		Offset(1)
 
-	spec := builder.Inspect()
+	spec := definition.Inspect()
 
 	spec.Orders[0].Column = "other"
 	spec.Orders[0].Desc = true
 	*spec.Limit = 99
 	*spec.Offset = 98
 
-	again := builder.Inspect()
+	again := definition.Inspect()
 
 	if again.Orders[0].Column != "name" || again.Orders[0].Desc {
 		t.Fatalf("orders changed: %+v", again.Orders)
@@ -158,17 +151,16 @@ func TestKindString(t *testing.T) {
 func TestInspectReturning(t *testing.T) {
 	t.Parallel()
 
-	spec := query.Table("t", func(statement *query.Builder) {
-		statement.Insert(map[string]int{"a": 1})
-		statement.Returning("id")
-	}).Inspect()
+	spec := query.Table("t").Insert({
+		"a": 1,
+	}).Returning("id").Inspect()
 
 	if !spec.Returning {
 		t.Fatalf("got %+v, want Returning", spec)
 	}
 
-	spec = query.Table("t", func(statement *query.Builder) {
-		statement.Insert(map[string]int{"a": 1})
+	spec = query.Table("t").Insert({
+		"a": 1,
 	}).Inspect()
 
 	if spec.Returning {

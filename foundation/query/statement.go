@@ -11,8 +11,9 @@ import (
 // Statementer is implemented by everything that compiles to exactly one
 // [Statement]: the DML [Query], [RawStatement], and each statement of a
 // schema operation ([arkoren.dev/foundation/query/schema.Operation]).
-// Mutable declaration drafts do not implement it; execution boundaries accept
-// completed definitions and compile them for the database's actual dialect.
+// Execution boundaries accept completed definitions and compile them for the
+// database's actual dialect. A condition does not implement it: it is only a
+// part of a query.
 //
 // Example:
 //
@@ -119,7 +120,7 @@ type RawStatement struct {
 }
 
 // Raw creates a [RawStatement] from sql and its arguments. Placeholders follow
-// the raw expression rules of [Builder.HavingRaw]: ? outside quotes and
+// the raw expression rules of [Query.HavingRaw]: ? outside quotes and
 // comments becomes the dialect placeholder, and ?? writes a literal ?. The
 // argument slice is copied; argument objects themselves remain shared.
 //
@@ -157,6 +158,22 @@ func RawNamed(sql string, args map[string]any) RawStatement {
 		named:   maps.Clone(args),
 		isNamed: true,
 	}
+}
+
+// Statements returns the raw statement itself as the single statement it
+// compiles to. It lets a RawStatement be a step of a migration, which accepts
+// anything with a Statements method.
+//
+// Example:
+//
+//	statements := query.Raw("CREATE INDEX users_email ON users (email)").Statements()
+//	statement, err := statements[0].BuildFor(query.Postgres)
+//	if err != nil {
+//		return err
+//	}
+//	_ = statement.SQL()
+func (statement RawStatement) Statements() []Statementer {
+	return []Statementer{statement}
 }
 
 // Build compiles the statement for the [ANSI] dialect.

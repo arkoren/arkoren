@@ -12,9 +12,7 @@ import (
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.ForUpdate()
-//	})
+//	users := query.Table("users").ForUpdate()
 //	_, err := users.BuildFor(query.SQLite)
 //	_ = errors.Is(err, query.ErrUnsupported)
 var ErrUnsupported = errors.New("unsupported by dialect")
@@ -85,9 +83,7 @@ var (
 	//
 	// Example:
 	//
-	//	statement, err := query.Table("users", func(statement *query.Builder) {
-	//		statement.Where("id", 7)
-	//	}).BuildFor(query.Postgres)
+	//	statement, err := query.Table("users").Where("id", 7).BuildFor(query.Postgres)
 	//	if err != nil {
 	//		return err
 	//	}

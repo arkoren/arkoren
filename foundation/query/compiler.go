@@ -13,7 +13,7 @@ import (
 var errEmptyPredicateGroup = errors.New("predicate group cannot be empty")
 
 // errUnfiltered rejects UPDATE and DELETE statements that would affect every
-// row without an explicit [Builder.Unfiltered] call.
+// row without an explicit [Query.Unfiltered] call.
 var errUnfiltered = errors.New("update or delete without where; call Unfiltered to affect every row")
 
 // compiler renders structured query state into SQL and bindings.
@@ -149,7 +149,7 @@ func (compiler *compiler) compileSelect(query queryState) error {
 	return compiler.writeLock(query)
 }
 
-// defaultAlias names a derived table when [Builder.As] was not called.
+// defaultAlias names a derived table when [Query.As] was not called.
 const defaultAlias = "t"
 
 // writeSource renders the table, or the parenthesized derived table with its

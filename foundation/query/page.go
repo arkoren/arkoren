@@ -83,9 +83,7 @@ func (query Query) Count() Query {
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.OrderBy("id")
-//	})
+//	users := query.Table("users").OrderBy("id")
 //	next := users.Seek([]any{7}, false)
 //	_ = next
 func (query Query) Seek(values []any, backward bool) Query {

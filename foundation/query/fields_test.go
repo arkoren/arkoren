@@ -28,9 +28,7 @@ func TestInsertValuesKeepsEmbeddedDatabaseScalars(t *testing.T) {
 		Name string
 	}{Time: createdAt, NullString: nickname, Name: "Ada"}
 
-	statement, err := query.Table("users", func(statement *query.Builder) {
-		statement.Insert(query.Values(row))
-	}).BuildFor(query.Postgres)
+	statement, err := query.Table("users").Insert(query.Values(row)).BuildFor(query.Postgres)
 
 	if err != nil {
 		t.Fatal(err)

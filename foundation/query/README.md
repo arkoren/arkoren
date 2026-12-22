@@ -3,31 +3,23 @@
 [![Go Reference](https://pkg.go.dev/badge/arkoren.dev/foundation/query.svg)](https://pkg.go.dev/arkoren.dev/foundation/query)
 
 When filters and query variants grow, keep SQL conditions and their bound values
-together instead of assembling strings. `query` publishes immutable,
-parameterized SQL definitions from mutable builder callbacks. It does not
-execute queries or scan results. Keep the normal package name and use
-`statement` for the mutable draft, so package types stay available:
+together instead of assembling strings. `query` describes parameterized SQL
+as immutable values: every method returns a new `Query` and leaves the
+receiver unchanged, so a stored query is a safe base for variants, including
+from several goroutines. It does not execute queries or scan results.
 
 ```go
 import "arkoren.dev/foundation/query"
 ```
 
-`Table(name, configure...)` and `FromRaw(source, configure...)` return `Query`.
-Their callbacks use `BuilderFunc = func(*Builder)`; predicate groups use
-`PredicateBuilderFunc = func(*PredicateBuilder)`. These aliases also work in
-callback slices and return types without conversion.
-Callbacks run directly once, synchronously in order on one `*Builder`; each
-setting returns that draft. Supplied nil callbacks panic, while expanded nil
-or empty slices omit edits. Use `base.Derive(configure...)` for variants; no
-callbacks preserves the base and its first error. Publication detaches owned
-containers and retained root, predicate, and conflict drafts, not arbitrary SQL
-argument objects. Only published queries and raw statements compile or execute.
+`Table(name)` and `FromRaw(source)` start a `Query`, and chained methods
+describe it. The first invalid input is kept and reported by `Build` wrapped in
+`ErrInvalidQuery`; later calls cannot repair it. Column lists, row maps and
+value slices you pass are copied, but argument objects are not: do not mutate
+them while the query compiles or executes.
 
 ```go
-statement, err := query.Table("users", func(statement *query.Builder) {
-	statement.Select("id", "name")
-	statement.Where("active", true)
-}).Build()
+statement, err := query.Table("users").Select("id", "name").Where("active", true).Build()
 ```
 
 `statement.SQL()` returns ANSI SQL with `?` placeholders, and
@@ -42,9 +34,7 @@ double-quote syntax, and paging uses `OFFSET n ROWS` and
 `BuildFor` compiles for a specific database:
 
 ```go
-users := query.Table("users", func(statement *query.Builder) {
-	statement.Where("id", 7)
-})
+users := query.Table("users").Where("id", 7)
 
 statement, err := users.BuildFor(query.Postgres) // SELECT * FROM "users" WHERE "id" = $1
 statement, err = users.BuildFor(query.MySQL)     // SELECT * FROM `users` WHERE `id` = ?
@@ -90,18 +80,19 @@ there, not `??`. Do not put bind parameters in a `SelectRaw` expression.
 
 `WhereRaw` and `OrWhereRaw` use the argument-binding scanner described above.
 `query.Raw(sql, args...)` uses that scanner too and
-wraps a whole statement for Exec, Select, and Find calls the builder cannot
+wraps a whole statement for Exec, Select, and Find calls the structured API cannot
 express; it implements `Statementer` with `Build`/`BuildFor` but is opaque.
+Both `Query` and `RawStatement` have a `Statements()` method returning themselves,
+the shape a migration step needs; `schema.Operation` has the same method.
 
 ### Subquery source
 
-To filter the result of SQL the builder cannot express, wrap it with `FromRaw`:
+To filter the result of SQL the structured API cannot express, wrap it with `FromRaw`:
 
 ```go
-query.FromRaw(query.Raw("SELECT id, n FROM events WHERE kind = ?", "click"), func(statement *query.Builder) {
-	statement.As("e")
-	statement.Where("n", ">", 3)
-})
+query.FromRaw(query.Raw("SELECT id, n FROM events WHERE kind = ?", "click")).
+	As("e").
+	Where("n", ">", 3)
 // SELECT * FROM (
 // SELECT id, n FROM events WHERE kind = ?
 // ) AS "e" WHERE "n" > ?
@@ -114,7 +105,7 @@ INSERT, UPDATE, and DELETE reject a raw source.
 
 `UPDATE` and `DELETE` without a `WHERE` fail unless `Unfiltered()` is called,
 which allows them to affect every row. `INSERT`, `UPDATE`, and `DELETE` also
-fail when the builder carries joins, grouping, having, ordering, limit, offset,
+fail when the query carries joins, grouping, having, ordering, limit, offset,
 or `DISTINCT` (and `INSERT` rejects `WHERE`).
 
 SQLite also rejects qualified column names in INSERT maps, UPDATE assignments,
@@ -130,32 +121,51 @@ limit which rows a mutation affects, even though it supplies a WHERE clause.
 `Limit(0)` explicitly requests no rows. `Offset(0)` explicitly skips no rows
 and remains present in `Inspect`, unlike an omitted offset.
 
+### Conditions
+
+A `Condition` is an immutable list of filters that exists before any query.
+Package functions start one (`Where`, `WhereNull`, `WhereIn`, `WhereBetween`,
+`WhereColumn`, `WhereExists`, `WhereRaw`, `WhereGroup` and their `Not` forms),
+and its methods have the same `Where` and `OrWhere` names as `Query`, plus
+`When`. A group takes one condition:
+
+```go
+orders := query.Table("orders").
+	Where("tenant_id", tenant).
+	When(status != "", query.Where("status", status)).
+	WhereGroup(query.Where("paid", true).OrWhere("total", 0))
+// WHERE "tenant_id" = ? AND ("status" = ?) AND ("paid" = ? OR "total" = ?)
+```
+
+`When(ok, condition)` adds the condition as its own AND group when `ok` is
+true and records nothing otherwise, so an `OrWhere` inside it cannot widen the
+query. A group or an enabled `When` given an empty condition is an error that
+stays on the query, as an empty group always was.
+
 ### Scopes
 
 Tenant or access filters must apply even when a caller adds an OR condition.
 Use a scope to keep that mandatory filter outside the caller's disjunction.
 
-`Scope(fn...)` groups the entire nonempty user filter chain, then ANDs each
-scope as its own group when the statement compiles. This keeps both structured
+`Scope(conditions...)` groups the entire nonempty user filter chain, then ANDs
+each condition as its own group when the statement compiles. This keeps both structured
 ORs and disjunctions in `WhereRaw` inside every scope, including predicates
 added after `Scope`. Raw fragments still require trusted, constant SQL text
 and separately bound values; grouping does not validate arbitrary SQL.
 Without scopes, raw fragments retain their verbatim operator precedence.
 They apply to `SELECT`, `UPDATE`, `DELETE`, `Count()`, and `Seek`, and count
-as a filter for the `Unfiltered()` guard. An empty scope is a no-op; a supplied nil callback panics. Each scope has
-its own `*PredicateBuilder`, which exposes only predicates and nested groups;
-`INSERT` rejects scopes. Ordinary groups accept variadic callbacks on one draft
-and validate their combined result: an empty ordinary group is invalid.
+as a filter for the `Unfiltered()` guard. An empty scope is a no-op, and `INSERT` rejects scopes. An application scope
+is a function that returns a `Condition`.
 
 ```go
-active := func(predicate *query.PredicateBuilder) {
-	predicate.Where("active", true)
+func active() query.Condition {
+	return query.Where("active", true)
 }
-query.Table("users", func(statement *query.Builder) {
-	statement.Where("role", "admin")
-	statement.OrWhere("role", "owner")
-	statement.Scope(active)
-})
+
+query.Table("users").
+	Where("role", "admin").
+	OrWhere("role", "owner").
+	Scope(active())
 // WHERE ("role" = ? OR "role" = ?) AND ("active" = ?)
 ```
 
@@ -166,13 +176,10 @@ published `SELECT` query, correlated with `WhereColumn`. Placeholders continue a
 subquery.
 
 ```go
-members := query.Table("members", func(statement *query.Builder) {
-	statement.WhereColumn("members.group_id", "posts.group_id")
-	statement.Where("members.user_id", 7)
-})
-query.Table("posts", func(statement *query.Builder) {
-	statement.WhereExists(members)
-})
+members := query.Table("members").
+	WhereColumn("members.group_id", "posts.group_id").
+	Where("members.user_id", 7)
+query.Table("posts").WhereExists(members)
 ```
 
 MySQL fails with error 1093 when an `UPDATE` or `DELETE` subquery reads the
@@ -183,38 +190,28 @@ target table.
 Given your `row` column map, request the inserted ID on Postgres or SQLite:
 
 ```go
-query.Table("users", func(statement *query.Builder) {
-	statement.Insert(row)
-	statement.Returning("id")
-})
+query.Table("users").Insert(row).Returning("id")
 ```
 
 On Postgres or SQLite, update the name when a unique `email` constraint conflicts:
 
 ```go
-query.Table("users", func(statement *query.Builder) {
-	statement.Insert(row)
-	statement.OnConflict("email").DoUpdate("name")
-})
+query.Table("users").Insert(row).OnConflict("email").DoUpdate("name")
 ```
 
 To leave an existing row unchanged instead, choose `DoNothing`:
 
 ```go
-query.Table("users", func(statement *query.Builder) {
-	statement.Insert(row)
-	statement.OnConflict("email").DoNothing()
-})
+query.Table("users").Insert(row).OnConflict("email").DoNothing()
 ```
 
 For a view counter, compute the new count and timestamp in the database:
 
 ```go
-query.Table("posts", func(statement *query.Builder) {
-	statement.Where("id", 7)
-	statement.Increment("views", 1)
-	statement.SetRaw("seen_at", "CURRENT_TIMESTAMP")
-})
+query.Table("posts").
+	Where("id", 7).
+	Increment("views", 1).
+	SetRaw("seen_at", "CURRENT_TIMESTAMP")
 ```
 
 | Feature | Postgres, SQLite | MySQL | ANSI |
@@ -223,13 +220,14 @@ query.Table("posts", func(statement *query.Builder) {
 | `DoUpdate` | `ON CONFLICT (cols) DO UPDATE SET c = EXCLUDED.c` | `ON DUPLICATE KEY UPDATE c = VALUES(c)` | `ErrUnsupported` |
 | `DoNothing` | `ON CONFLICT (cols) DO NOTHING` | `INSERT IGNORE` | `ErrUnsupported` |
 
-Design: `OnConflict(cols...)` returns a parent-attached `*Conflict` draft so the target
-and the action read in order. MySQL has no conflict target and ignores the
+Design: `OnConflict(cols...)` returns an immutable `Conflict` so the target
+and the action read in order; `DoUpdate` and `DoNothing` each return a `Query`,
+and one `Conflict` can finish both ways. MySQL has no conflict target and ignores the
 columns, including an omitted target; `DoUpdate` needs them on Postgres and
 SQLite. Its update list must be nonempty and contain no duplicate assignments.
 `INSERT IGNORE` also downgrades unrelated errors to warnings, and `VALUES()` is
 deprecated since MySQL 8.0.20 but works everywhere. `Increment`, `Decrement`, and
-`SetRaw` turn the builder into an UPDATE and compose with `Update(map)`; map
+`SetRaw` turn the query into an UPDATE and compose with `Update`; map
 columns render first, sorted, then expressions in call order. Assigning a column
 twice fails.
 
@@ -255,10 +253,7 @@ having, and raw-sourced queries are wrapped as
 filter from the published query's orders, leaving the base unchanged:
 
 ```go
-query.Table("posts", func(statement *query.Builder) {
-	statement.OrderByDesc("created_at")
-	statement.OrderBy("id")
-}).Seek([]any{ts, 42}, false)
+query.Table("posts").OrderByDesc("created_at").OrderBy("id").Seek([]any{ts, 42}, false)
 // WHERE ("created_at" < ? OR ("created_at" = ? AND "id" > ?))
 // ORDER BY "created_at" DESC, "id" ASC
 ```
@@ -273,17 +268,14 @@ barriers and slow deep pages.
 
 ### Structs and named parameters
 
-`Values` turns a struct into the column map that `Insert`, `InsertRows`, and
+`Values` turns a struct into the `map[string]any` that `Insert`, `InsertRows`, and
 `Update` take, using `db` tags; `Only` and `Except` pick columns. `Targets`
 returns the scan destinations of a result row for a struct with the same
 rules. `RawNamed` is `Raw` with `:name` placeholders, bound from a map such as
 the one `Values` returns:
 
 ```go
-query.Table("posts", func(statement *query.Builder) {
-	statement.Insert(query.Values(post, query.Except("id")))
-	statement.Returning("id")
-})
+query.Table("posts").Insert(query.Values(post, query.Except("id"))).Returning("id")
 query.RawNamed("UPDATE posts SET title = :title WHERE id = :id", query.Values(post))
 ```
 
@@ -335,7 +327,7 @@ or supplying an empty declaration does not infer a schema: `Create` still needs
 columns and `Alter` needs actions, reported through `Operation.Err()`. Published
 operations retain independent table, action, and child-declaration snapshots;
 later changes to retained builders cannot change their SQL or statement count.
-Builders are not safe for concurrent mutation. Arbitrary values passed to
+Arbitrary values passed to
 `Default` are not recursively copied.
 
 `Dialect.TransactionalDDL` reports whether schema changes roll back: true for
@@ -364,7 +356,7 @@ go get arkoren.dev/foundation/query
 
 ## Requirements
 
-Go 1.27 or later. Start with the
+Go 1.28 or later. Start with the
 [query guide](../../cmd/arkoren/skills/arkoren/references/guides/queries/query-builder.md)
 or use the [API reference](https://pkg.go.dev/arkoren.dev/foundation/query)
 for exact declarations.

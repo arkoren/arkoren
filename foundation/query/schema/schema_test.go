@@ -1356,3 +1356,25 @@ func TestInvalidTableNamePreventsCallbacks(t *testing.T) {
 	requireInvalid(t, schema.CreateIfNotExists("bad name", nil))
 	requireInvalid(t, schema.Alter("bad name", nil))
 }
+
+// TestOperationListsStatementsLikeQueries verifies schema operations, queries
+// and raw statements share the migration step shape: a Statements method.
+func TestOperationListsStatementsLikeQueries(t *testing.T) {
+	t.Parallel()
+
+	type step interface {
+		Statements() []query.Statementer
+	}
+
+	steps := []step{
+		schema.Drop("users"),
+		query.Table("users").Delete().Unfiltered(),
+		query.Raw("SELECT 1"),
+	}
+
+	for index, step := range steps {
+		if len(step.Statements()) == 0 {
+			t.Fatalf("step %d lists no statements", index)
+		}
+	}
+}

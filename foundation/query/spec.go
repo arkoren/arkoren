@@ -8,9 +8,7 @@ import "strings"
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.OrderByDesc("users.id")
-//	})
+//	users := query.Table("users").OrderByDesc("users.id")
 //	ordering := users.Inspect().Orders[0]
 //	_ = ordering.Column // "users.id"
 //	_ = ordering.Desc   // true
@@ -19,9 +17,7 @@ type Order struct {
 	//
 	// Example:
 	//
-	//	users := query.Table("users", func(statement *query.Builder) {
-	//		statement.OrderBy("users.id")
-	//	})
+	//	users := query.Table("users").OrderBy("users.id")
 	//	_ = users.Inspect().Orders[0].Column // "users.id"
 	Column string
 
@@ -29,9 +25,7 @@ type Order struct {
 	//
 	// Example:
 	//
-	//	users := query.Table("users", func(statement *query.Builder) {
-	//		statement.OrderByDesc("id")
-	//	})
+	//	users := query.Table("users").OrderByDesc("id")
 	//	_ = users.Inspect().Orders[0].Desc // true
 	Desc bool
 }
@@ -44,10 +38,7 @@ type Order struct {
 //
 // Example:
 //
-//	spec := query.Table("users", func(statement *query.Builder) {
-//		statement.OrderBy("id")
-//		statement.Limit(20)
-//	}).Inspect()
+//	spec := query.Table("users").OrderBy("id").Limit(20).Inspect()
 //	_ = spec.Table
 //	_ = spec.Orders
 type Spec struct {
@@ -70,9 +61,7 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	users := query.Table("users", func(statement *query.Builder) {
-	//		statement.OrderBy("id")
-	//	})
+	//	users := query.Table("users").OrderBy("id")
 	//	_ = users.Inspect().Orders[0].Column
 	Orders []Order
 
@@ -81,9 +70,7 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	spec := query.Table("users", func(statement *query.Builder) {
-	//		statement.Limit(20)
-	//	}).Inspect()
+	//	spec := query.Table("users").Limit(20).Inspect()
 	//	if spec.Limit != nil {
 	//		_ = *spec.Limit // 20
 	//	}
@@ -94,9 +81,7 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	spec := query.Table("users", func(statement *query.Builder) {
-	//		statement.Offset(0)
-	//	}).Inspect()
+	//	spec := query.Table("users").Offset(0).Inspect()
 	//	if spec.Offset != nil {
 	//		_ = *spec.Offset // 0
 	//	}
@@ -106,9 +91,7 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	users := query.Table("users", func(statement *query.Builder) {
-	//		statement.Distinct()
-	//	})
+	//	users := query.Table("users").Distinct()
 	//	_ = users.Inspect().Distinct // true
 	Distinct bool
 
@@ -116,10 +99,7 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	users := query.Table("users", func(statement *query.Builder) {
-	//		statement.Select("role")
-	//		statement.GroupBy("role")
-	//	})
+	//	users := query.Table("users").Select("role").GroupBy("role")
 	//	_ = users.Inspect().Grouped // true
 	Grouped bool
 
@@ -127,10 +107,7 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	users := query.Table("users", func(statement *query.Builder) {
-	//		statement.SelectRaw("COUNT(*)")
-	//		statement.HavingRaw("COUNT(*) > ?", 5)
-	//	})
+	//	users := query.Table("users").SelectRaw("COUNT(*)").HavingRaw("COUNT(*) > ?", 5)
 	//	_ = users.Inspect().Having // true
 	Having bool
 
@@ -148,10 +125,9 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	users := query.Table("users", func(statement *query.Builder) {
-	//		statement.Insert(map[string]any{"name": "Ada"})
-	//		statement.Returning("id")
-	//	})
+	//	users := query.Table("users").Insert({
+	//		"name": "Ada",
+	//	}).Returning("id")
 	//	_ = users.Inspect().Returning // true; compile for PostgreSQL or SQLite.
 	Returning bool
 }
