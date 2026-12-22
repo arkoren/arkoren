@@ -1,6 +1,8 @@
 module arkoren.dev/cmd/arkoren
 
-go 1.27
+go 1.28
+
+toolchain go1.28rc1
 
 require (
 	arkoren.dev/core v0.23.0

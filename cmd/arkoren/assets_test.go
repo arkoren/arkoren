@@ -1090,7 +1090,7 @@ func TestNewContainerUsesCachedStaticBuild(t *testing.T) {
 	source := renderedNewSource(t, "Dockerfile")
 
 	contains(t, source,
-		"FROM --platform=$BUILDPLATFORM golang:1.27 AS build",
+		"FROM --platform=$BUILDPLATFORM golang:1.28rc1 AS build",
 		"ARG TARGETOS", "ARG TARGETARCH", "ENV CGO_ENABLED=0 GOWORK=off",
 		"--mount=type=bind,target=.", "--mount=type=cache,target=/go/pkg/mod",
 		"--mount=type=cache,target=/root/.cache/go-build",

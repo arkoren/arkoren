@@ -1,3 +1,5 @@
 module arkoren.dev/foundation/certificate
 
-go 1.27
+go 1.28
+
+toolchain go1.28rc1
