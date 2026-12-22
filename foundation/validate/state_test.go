@@ -14,10 +14,8 @@ import (
 func TestAtOutsideStructReportsInvalidSchema(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return validate.At("Name", "app.name", nil)
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return validate.At("Name", "app.name", nil)
 	})
 
 	_, err := schema.Parse(context.Background(), "Ada")

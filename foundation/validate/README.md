@@ -5,12 +5,12 @@
 An API, an import job, and an admin tool can accept the same data. To keep their
 input rules consistent, `validate` checks typed Go values with reusable schemas.
 It has no dependencies.
-Construct schemas with typed builder callbacks; published schemas expose
-`Validate`, `Parse`, and `JSONSchema`, not configuration setters.
+A schema is an immutable value: every method returns a changed copy, so you
+build one by chaining methods, then call `Validate`, `Parse`, or `JSONSchema`.
 
 ## Installation
 
-From your application's module directory, with Go 1.27 or later:
+From your application's module directory, with Go 1.28 or later:
 
 ```sh
 go get arkoren.dev/foundation/validate
@@ -21,11 +21,7 @@ go get arkoren.dev/foundation/validate
 Import `arkoren.dev/foundation/validate`. To require an email address:
 
 ```go
-email := validate.String(func(address *validate.StringBuilder[string]) {
-	address.Trim()
-	address.Required()
-	address.Email()
-})
+email := validate.String().Trim().Required().Email()
 parsed, err := email.Parse(ctx, " ada@example.com ")
 ```
 
@@ -36,7 +32,7 @@ before using a parsed result.
 
 ## Check a struct
 
-Register Go field names with concrete child-builder callbacks:
+Map Go field names to schemas with `Fields`:
 
 ```go
 type Signup struct {
@@ -44,44 +40,41 @@ type Signup struct {
 	Plan  string `json:"plan"`
 }
 
-var signup = validate.Struct(func(object *validate.StructBuilder[Signup]) {
-	object.Field("Email", func(address *validate.StringBuilder[string]) {
-		address.Required()
-		address.Email()
-	})
-	object.Field("Plan", func(plan *validate.StringBuilder[string]) {
-		plan.OneOf("free", "pro")
-		plan.Default("free")
-	})
+var signup = validate.Struct[Signup]({
+	"Email": validate.String().Required().Email(),
+	"Plan":  validate.String().OneOf("free", "pro").Default("free"),
 })
 ```
 
 Email is required; parsing an omitted plan supplies `"free"`. Errors use JSON
 names, such as `/email`. Only registered fields are checked. Unknown fields,
-wrong callback types, duplicate registrations, and invalid conditions are
-construction errors: `Struct` panics with an error wrapping `ErrInvalidSchema`.
-`Struct[Signup]()` registers no fields; it does not infer rules.
+wrong rule types, and invalid conditions are construction errors: `Struct`
+panics once, listing every problem, with an error wrapping `ErrInvalidSchema`.
+A field of a named string type needs `StringOf[Plan]()` instead of `String()`;
+the error says so. `Struct[Signup](nil)` registers no fields; it does not infer
+rules.
 Unlike that constructed definition, a zero `StructSchema[Signup]` is invalid,
 including when wrapped with `Ptr`.
 
 ## Reuse schemas
 
-Child builders reuse a published schema with `Use`:
+Containers take their children as schemas, and any schema can be a base for
+others, because every method copies:
 
 ```go
-recipients := validate.Slice(func(items *validate.SliceBuilder[string]) {
-	items.Required()
-	items.Min(1)
-	items.Values(func(address *validate.StringBuilder[string]) {
-		address.Use(email)
-	})
-})
+recipients := validate.Slice(email).Required().Min(1)
 ```
 
 Every address uses the earlier email schema. Nil and allocated empty slices
-both fail here, for different reasons. Map `Keys` and `Values`, struct `Field`,
-and pointer `Value` callbacks use the same typed-child pattern. `Ptr(inner, ...)`
-adapts an existing `Schema[T]` to `*T`.
+both fail here, for different reasons. `Map(keys, values)` and `Ptr(inner)`
+take their children the same way; pass `nil` for a map side that needs no
+rules, or write `Slice[string]()` for a slice without element rules. Extending
+a stored schema never changes it:
+
+```go
+shortName := validate.String().Trim().Min(1)
+username := shortName.Max(20)
+```
 
 ## Presence and assertions
 
@@ -94,8 +87,10 @@ as supplied. Thus an optional integer with `Min(1)` accepts zero; use
 Collection `Contains`, `Every`, `Unique`, `UniqueBy`, and `CountWhere` assert
 facts without rewriting input. Map `Has`, `HasAny`, and `HasAll` check keys,
 independent of their values. `Filter`, `Sort`, and `Dedupe` instead transform
-the parsed copy. Conditions use a `ConditionBuilder` callback and can walk
-dot-separated Go field paths through structs and pointers.
+the parsed copy. Conditions are values built with `validate.Eq`, `In`, `Present`, `And`, `Or`, `Not`
+and the other condition functions, then passed to `RequiredIf`, `When`, and
+similar methods; they can walk dot-separated Go field paths through structs and
+pointers.
 
 ## Errors and schema documents
 
@@ -140,8 +135,8 @@ exported metadata. `validate.Duration` uses the custom `go-duration` format,
 enforced with `time.ParseDuration` on application import. Standard `duration`
 instead uses RFC 3339 Appendix A; the payload strings themselves are unchanged.
 
-For runtime rules on a named container, use `Named[YourType](sourceSchema)` or
-a `NamedBuilder[YourType]` child callback with `Use(sourceSchema)`. The source
+For runtime rules on a named container, use `Named[YourType](sourceSchema)` put
+the result directly in `Fields`. The source
 and target must have identical underlying slice/map types. Parsing preserves
 the named result and the source's normalization, defaults, and input ownership.
 See [named containers](../../cmd/arkoren/skills/arkoren/references/guides/validation/collections.md#named-containers)
@@ -150,7 +145,7 @@ for field registration and the distinction between runtime rules and wire metada
 Invalid explicit definitions return nil document bytes and an error wrapping
 `ErrInvalidSchema` from `JSONSchema`; standalone `Parse` and `Validate` instead
 panic when compilation finds such errors. Export does not run validation
-callbacks, replay construction callbacks, or verify or normalize default
+functions or verify or normalize default
 annotations. JSON encoding failures preserve the encoder's cause. A successful
 export is not a promise of numeric, default, or runtime-rule equivalence with a
 JSON Schema consumer; check that consumer's errors separately.
@@ -188,23 +183,22 @@ for the supported profile, complete resource bounds, and safe error handling.
 
 ## Construction and ownership
 
-Configurable constructors and child declarations take variadic callbacks. They run once,
-synchronously, in order on one fresh draft per declaration. An expanded empty
-or nil callback slice supplies no edits; a supplied nil function panics.
-Every role has a matching `BuilderFunc` alias, including generic roles such
-as `StringBuilderFunc[S]` and `StructBuilderFunc[T]`.
+Chain methods run as you call them. Methods that take a list, such as `OneOf`
+and `URL`, and the `Fields` map copy their input, so changing it afterwards does
+not change the schema.
 
-Recorded construction problems are sticky: later settings, `Use`, and publication
-do not erase them. `Struct` aggregates them after declaration callbacks finish.
+Recorded construction problems are sticky: later methods and copies do not erase
+them. `Struct` aggregates them when it is built.
 String length bounds must be nonnegative; floating constraint bounds and factors
 must be finite, and `MultipleOf` factors must be positive. Negative string
 lengths, negative factors, and non-finite floating bounds or factors are recorded
 for that report, or for standalone execution/export to reject. `MultipleOf(0)`
-retains its immediate construction panic; not every invalid setter is deferred.
+retains its immediate construction panic; not every invalid method is deferred.
 
-Type arguments are inferred from callback parameter types. Without callbacks,
-write `String[string]()`, `Int[int]()`, or another explicit type. There are
-no separate `Of` or enum constructors; use `String` with `OneOf` for enums.
+`String`, `Int`, `Uint`, `Float`, and `Bool` validate `string`, `int`, `uint`,
+`float64`, and `bool`. For another width or a named type, write `StringOf[Role]()`,
+`IntOf[int64]()`, `UintOf`, `FloatOf`, or `BoolOf`. There are no enum
+constructors; use `String` with `OneOf` for enums.
 
 Published schemas detach owned state and are safe to share. Arbitrary defaults
 and function captures are not recursively cloned; custom checks and predicates

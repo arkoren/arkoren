@@ -13,7 +13,7 @@ import (
 //
 // The schema checks no format by itself, because the type has already
 // parsed its text; add rules with Check. It exists so that such fields can
-// be registered with [StructBuilder.Field] and render as a string in JSON Schema.
+// be used in [Fields] and render as a string in JSON Schema.
 //
 // Example:
 //
@@ -47,17 +47,15 @@ type jsonSchemaFormatter interface {
 //
 // The JSON Schema is {"type":"string"}, plus "format" when T or *T has a
 // JSONSchemaFormat() string method. That method is called once, on a zero
-// value, so it must return a constant.
+// value, so it must return a constant. Every method returns a changed copy.
 //
 // Example:
 //
 //	type Job struct {
 //		Timeout validate.Duration
 //	}
-//	var job = validate.Struct[Job](func(object *validate.StructBuilder[Job]) {
-//		object.Field("Timeout", func(timeout *validate.TextBuilder[validate.Duration]) {
-//			timeout.Describe("Per attempt")
-//		})
+//	var job = validate.Struct[Job]({
+//		"Timeout": validate.Text[validate.Duration]().Describe("Per attempt"),
 //	})
 //	err := job.Validate(context.Background(), Job{
 //		Timeout: validate.Duration(time.Second),
@@ -69,14 +67,10 @@ func Text[T any, PT interface {
 	*T
 	encoding.TextMarshaler
 	encoding.TextUnmarshaler
-}](configure ...TextBuilderFunc[T]) TextSchema[T] {
-	draft := &TextBuilder[T]{}
-
-	for _, callback := range configure {
-		callback(draft)
+}]() TextSchema[T] {
+	return TextSchema[T]{
+		format: textFormat(reflect.TypeFor[T]()),
 	}
-
-	return draft.snapshot()
 }
 
 // textFormat returns the JSON Schema format that typ declares through a

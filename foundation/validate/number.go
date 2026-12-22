@@ -87,7 +87,7 @@ func numberSign[N number](code string, holds func(v N) bool) func(context.Contex
 }
 
 // IntSchema validates signed integers, including named types. Construct it
-// with Int and configure its IntBuilder; the published value is immutable.
+// with [Int] or [IntOf]; every method returns a changed copy.
 //
 // WARNING: zero counts as absent and skips every rule except Required, so
 // an optional schema configured with Min(1) accepts 0. Use Required or Ptr when
@@ -95,9 +95,7 @@ func numberSign[N number](code string, holds func(v N) bool) func(context.Contex
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Min(1)
-//	})
+//	schema := validate.Int().Min(1)
 //	if err := schema.Validate(context.Background(), 3); err != nil {
 //		panic(err)
 //	}
@@ -106,25 +104,36 @@ type IntSchema[N signed] struct {
 	base[N]
 }
 
-// Int publishes a schema for signed N, inferred from typed callbacks. Each
-// callback edits one fresh draft once in order; publication detaches its rules.
+// Int returns a schema for int. Every method returns a changed copy of the
+// schema, so a schema stored in a variable can be extended in several places
+// without affecting the original. Use [IntOf] for another signed width or a
+// named integer type.
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int64]) {
-//		number.Positive()
-//	})
+//	schema := validate.Int().Positive()
 //	if err := schema.Validate(context.Background(), 12); err != nil {
 //		panic(err)
 //	}
-func Int[N signed](configure ...IntBuilderFunc[N]) IntSchema[N] {
-	draft := &IntBuilder[N]{}
+func Int() IntSchema[int] {
+	return IntSchema[int]{}
+}
 
-	for _, callback := range configure {
-		callback(draft)
-	}
-
-	return draft.snapshot()
+// IntOf returns a schema for the signed integer type N, such as int64 or a
+// named type declared as type Level int. Registering a rule on a struct field
+// requires the field's exact type, so a field of type Level takes
+// IntOf[Level](), never Int(); construction reports the mismatch and names this
+// constructor.
+//
+// Example:
+//
+//	type Level int
+//	schema := validate.IntOf[Level]().Positive()
+//	if err := schema.Validate(context.Background(), Level(12)); err != nil {
+//		panic(err)
+//	}
+func IntOf[N signed]() IntSchema[N] {
+	return IntSchema[N]{}
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -156,13 +165,11 @@ func (schema IntSchema[N]) compile(e *env, rep *report, where string) *node {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Abs()
-//	})
+//	schema := validate.Int().Abs()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Abs() *IntBuilder[N] {
+func (number IntSchema[N]) Abs() IntSchema[N] {
 	number.base = number.normalize(func(v N) N {
 		if v < 0 && -v > 0 {
 			return -v
@@ -180,13 +187,11 @@ func (number *IntBuilder[N]) Abs() *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Clamp(0, 100)
-//	})
+//	schema := validate.Int().Clamp(0, 100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Clamp(low, high N) *IntBuilder[N] {
+func (number IntSchema[N]) Clamp(low, high N) IntSchema[N] {
 	if low > high {
 		invalidf("Clamp(%v, %v): minimum is greater than maximum", low, high)
 	}
@@ -204,7 +209,7 @@ func (number *IntBuilder[N]) Clamp(low, high N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int[int]()
+//	schema := validate.Int()
 //	if err := schema.Validate(context.Background(), 3); err != nil {
 //		panic(err)
 //	}
@@ -220,7 +225,7 @@ func (schema IntSchema[N]) Validate(ctx context.Context, v N) error {
 //
 // Example:
 //
-//	schema := validate.Int[int]()
+//	schema := validate.Int()
 //	value, err := schema.Parse(context.Background(), 3)
 //	if err != nil {
 //		panic(err)
@@ -234,13 +239,11 @@ func (schema IntSchema[N]) Parse(ctx context.Context, v N) (N, error) {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.OneOf(1, 2, 3)
-//	})
+//	schema := validate.Int().OneOf(1, 2, 3)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) OneOf(values ...N) *IntBuilder[N] {
+func (number IntSchema[N]) OneOf(values ...N) IntSchema[N] {
 	number.base = number.addRule(oneOfRule(values, true)).annotate("enum", slices.Clone(values))
 
 	return number
@@ -250,13 +253,11 @@ func (number *IntBuilder[N]) OneOf(values ...N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.NotOneOf(13)
-//	})
+//	schema := validate.Int().NotOneOf(13)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) NotOneOf(values ...N) *IntBuilder[N] {
+func (number IntSchema[N]) NotOneOf(values ...N) IntSchema[N] {
 	number.base = number.addRule(oneOfRule(values, false))
 
 	return number
@@ -266,13 +267,11 @@ func (number *IntBuilder[N]) NotOneOf(values ...N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Min(1)
-//	})
+//	schema := validate.Int().Min(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Min(limit N) *IntBuilder[N] {
+func (number IntSchema[N]) Min(limit N) IntSchema[N] {
 	number.base = number.addRule(numberMin(limit, int64(limit))).annotate("minimum", int64(limit))
 
 	return number
@@ -282,13 +281,11 @@ func (number *IntBuilder[N]) Min(limit N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Max(100)
-//	})
+//	schema := validate.Int().Max(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Max(limit N) *IntBuilder[N] {
+func (number IntSchema[N]) Max(limit N) IntSchema[N] {
 	number.base = number.addRule(numberMax(limit, int64(limit))).annotate("maximum", int64(limit))
 
 	return number
@@ -298,13 +295,11 @@ func (number *IntBuilder[N]) Max(limit N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Between(1, 100)
-//	})
+//	schema := validate.Int().Between(1, 100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Between(low, high N) *IntBuilder[N] {
+func (number IntSchema[N]) Between(low, high N) IntSchema[N] {
 	number.base = number.addRule(numberBetween(low, high, int64(low), int64(high))).
 		annotate("minimum", int64(low)).annotate("maximum", int64(high))
 
@@ -315,13 +310,11 @@ func (number *IntBuilder[N]) Between(low, high N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Gt(1)
-//	})
+//	schema := validate.Int().Gt(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Gt(limit N) *IntBuilder[N] {
+func (number IntSchema[N]) Gt(limit N) IntSchema[N] {
 	number.base = number.addRule(numberCompare("number.gt", limit, int64(limit), func(v, l N) bool {
 		return v > l
 	})).annotate("exclusiveMinimum", int64(limit))
@@ -333,13 +326,11 @@ func (number *IntBuilder[N]) Gt(limit N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Gte(1)
-//	})
+//	schema := validate.Int().Gte(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Gte(limit N) *IntBuilder[N] {
+func (number IntSchema[N]) Gte(limit N) IntSchema[N] {
 	number.base = number.addRule(numberCompare("number.gte", limit, int64(limit), func(v, l N) bool {
 		return v >= l
 	})).annotate("minimum", int64(limit))
@@ -351,13 +342,11 @@ func (number *IntBuilder[N]) Gte(limit N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Lt(100)
-//	})
+//	schema := validate.Int().Lt(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Lt(limit N) *IntBuilder[N] {
+func (number IntSchema[N]) Lt(limit N) IntSchema[N] {
 	number.base = number.addRule(numberCompare("number.lt", limit, int64(limit), func(v, l N) bool {
 		return v < l
 	})).annotate("exclusiveMaximum", int64(limit))
@@ -369,13 +358,11 @@ func (number *IntBuilder[N]) Lt(limit N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Lte(100)
-//	})
+//	schema := validate.Int().Lte(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Lte(limit N) *IntBuilder[N] {
+func (number IntSchema[N]) Lte(limit N) IntSchema[N] {
 	number.base = number.addRule(numberCompare("number.lte", limit, int64(limit), func(v, l N) bool {
 		return v <= l
 	})).annotate("maximum", int64(limit))
@@ -387,13 +374,11 @@ func (number *IntBuilder[N]) Lte(limit N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Positive()
-//	})
+//	schema := validate.Int().Positive()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) Positive() *IntBuilder[N] {
+func (number IntSchema[N]) Positive() IntSchema[N] {
 	number.base = number.addRule(numberSign("number.positive", func(v N) bool {
 		return v > 0
 	})).annotate("exclusiveMinimum", 0)
@@ -405,13 +390,11 @@ func (number *IntBuilder[N]) Positive() *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.NonNegative()
-//	})
+//	schema := validate.Int().NonNegative()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) NonNegative() *IntBuilder[N] {
+func (number IntSchema[N]) NonNegative() IntSchema[N] {
 	number.base = number.addRule(numberSign("number.non_negative", func(v N) bool {
 		return v >= 0
 	})).annotate("minimum", 0)
@@ -423,17 +406,15 @@ func (number *IntBuilder[N]) NonNegative() *IntBuilder[N] {
 // values may be negative. Zero retains its immediate ErrInvalidSchema panic.
 // A negative factor records a sticky construction diagnostic: Struct aggregates
 // it with field errors, standalone execution panics with ErrInvalidSchema, and
-// JSONSchema returns an error wrapping that sentinel. Callbacks still finish.
+// JSONSchema returns an error wrapping that sentinel. The chain still completes.
 //
 // Example:
 //
-//	schema := validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.MultipleOf(5)
-//	})
+//	schema := validate.Int().MultipleOf(5)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) MultipleOf(factor N) *IntBuilder[N] {
+func (number IntSchema[N]) MultipleOf(factor N) IntSchema[N] {
 	if factor == 0 {
 		invalidf("MultipleOf(0) is not defined")
 	}
@@ -456,7 +437,7 @@ func (number *IntBuilder[N]) MultipleOf(factor N) *IntBuilder[N] {
 }
 
 // UintSchema validates unsigned integers, including named types. Construct it
-// with Uint and configure its UintBuilder; the published value is immutable.
+// with [Uint] or [UintOf]; every method returns a changed copy.
 //
 // WARNING: zero counts as absent and skips every rule except Required, so
 // an optional schema configured with Min(1) accepts 0. Use Required or Ptr when
@@ -464,9 +445,7 @@ func (number *IntBuilder[N]) MultipleOf(factor N) *IntBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Max(9)
-//	})
+//	schema := validate.Uint().Max(9)
 //	if err := schema.Validate(context.Background(), 3); err != nil {
 //		panic(err)
 //	}
@@ -475,25 +454,36 @@ type UintSchema[N unsigned] struct {
 	base[N]
 }
 
-// Uint publishes a schema for unsigned N, inferred from typed callbacks.
-// Callbacks share one fresh draft and run once in argument order.
+// Uint returns a schema for uint. Every method returns a changed copy of the
+// schema, so a schema stored in a variable can be extended in several places
+// without affecting the original. Use [UintOf] for another unsigned width or a
+// named unsigned type.
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint64]) {
-//		number.Min(1)
-//	})
+//	schema := validate.Uint().Max(9)
 //	if err := schema.Validate(context.Background(), 3); err != nil {
 //		panic(err)
 //	}
-func Uint[N unsigned](configure ...UintBuilderFunc[N]) UintSchema[N] {
-	draft := &UintBuilder[N]{}
+func Uint() UintSchema[uint] {
+	return UintSchema[uint]{}
+}
 
-	for _, callback := range configure {
-		callback(draft)
-	}
-
-	return draft.snapshot()
+// UintOf returns a schema for the unsigned integer type N, such as uint64 or a
+// named type declared as type Port uint16. Registering a rule on a struct field
+// requires the field's exact type, so a field of type Port takes
+// UintOf[Port](), never Uint(); construction reports the mismatch and names
+// this constructor.
+//
+// Example:
+//
+//	type Port uint16
+//	schema := validate.UintOf[Port]().Min(1)
+//	if err := schema.Validate(context.Background(), Port(80)); err != nil {
+//		panic(err)
+//	}
+func UintOf[N unsigned]() UintSchema[N] {
+	return UintSchema[N]{}
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -524,13 +514,11 @@ func (schema UintSchema[N]) compile(e *env, rep *report, where string) *node {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Clamp(0, 100)
-//	})
+//	schema := validate.Uint().Clamp(0, 100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Clamp(low, high N) *UintBuilder[N] {
+func (number UintSchema[N]) Clamp(low, high N) UintSchema[N] {
 	if low > high {
 		invalidf("Clamp(%v, %v): minimum is greater than maximum", low, high)
 	}
@@ -548,7 +536,7 @@ func (number *UintBuilder[N]) Clamp(low, high N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint[uint]()
+//	schema := validate.Uint()
 //	if err := schema.Validate(context.Background(), 3); err != nil {
 //		panic(err)
 //	}
@@ -564,7 +552,7 @@ func (schema UintSchema[N]) Validate(ctx context.Context, v N) error {
 //
 // Example:
 //
-//	schema := validate.Uint[uint]()
+//	schema := validate.Uint()
 //	value, err := schema.Parse(context.Background(), 3)
 //	if err != nil {
 //		panic(err)
@@ -578,13 +566,11 @@ func (schema UintSchema[N]) Parse(ctx context.Context, v N) (N, error) {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.OneOf(1, 2, 3)
-//	})
+//	schema := validate.Uint().OneOf(1, 2, 3)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) OneOf(values ...N) *UintBuilder[N] {
+func (number UintSchema[N]) OneOf(values ...N) UintSchema[N] {
 	number.base = number.addRule(oneOfRule(values, true)).annotate("enum", slices.Clone(values))
 
 	return number
@@ -594,13 +580,11 @@ func (number *UintBuilder[N]) OneOf(values ...N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.NotOneOf(13)
-//	})
+//	schema := validate.Uint().NotOneOf(13)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) NotOneOf(values ...N) *UintBuilder[N] {
+func (number UintSchema[N]) NotOneOf(values ...N) UintSchema[N] {
 	number.base = number.addRule(oneOfRule(values, false))
 
 	return number
@@ -610,13 +594,11 @@ func (number *UintBuilder[N]) NotOneOf(values ...N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Min(1)
-//	})
+//	schema := validate.Uint().Min(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Min(limit N) *UintBuilder[N] {
+func (number UintSchema[N]) Min(limit N) UintSchema[N] {
 	number.base = number.addRule(numberMin(limit, uint64(limit))).annotate("minimum", uint64(limit))
 
 	return number
@@ -626,13 +608,11 @@ func (number *UintBuilder[N]) Min(limit N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Max(100)
-//	})
+//	schema := validate.Uint().Max(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Max(limit N) *UintBuilder[N] {
+func (number UintSchema[N]) Max(limit N) UintSchema[N] {
 	number.base = number.addRule(numberMax(limit, uint64(limit))).annotate("maximum", uint64(limit))
 
 	return number
@@ -642,13 +622,11 @@ func (number *UintBuilder[N]) Max(limit N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Between(1, 100)
-//	})
+//	schema := validate.Uint().Between(1, 100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Between(low, high N) *UintBuilder[N] {
+func (number UintSchema[N]) Between(low, high N) UintSchema[N] {
 	number.base = number.addRule(numberBetween(low, high, uint64(low), uint64(high))).
 		annotate("minimum", uint64(low)).annotate("maximum", uint64(high))
 
@@ -659,13 +637,11 @@ func (number *UintBuilder[N]) Between(low, high N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Gt(1)
-//	})
+//	schema := validate.Uint().Gt(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Gt(limit N) *UintBuilder[N] {
+func (number UintSchema[N]) Gt(limit N) UintSchema[N] {
 	number.base = number.addRule(numberCompare("number.gt", limit, uint64(limit), func(v, l N) bool {
 		return v > l
 	})).annotate("exclusiveMinimum", uint64(limit))
@@ -677,13 +653,11 @@ func (number *UintBuilder[N]) Gt(limit N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Gte(1)
-//	})
+//	schema := validate.Uint().Gte(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Gte(limit N) *UintBuilder[N] {
+func (number UintSchema[N]) Gte(limit N) UintSchema[N] {
 	number.base = number.addRule(numberCompare("number.gte", limit, uint64(limit), func(v, l N) bool {
 		return v >= l
 	})).annotate("minimum", uint64(limit))
@@ -695,13 +669,11 @@ func (number *UintBuilder[N]) Gte(limit N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Lt(100)
-//	})
+//	schema := validate.Uint().Lt(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Lt(limit N) *UintBuilder[N] {
+func (number UintSchema[N]) Lt(limit N) UintSchema[N] {
 	number.base = number.addRule(numberCompare("number.lt", limit, uint64(limit), func(v, l N) bool {
 		return v < l
 	})).annotate("exclusiveMaximum", uint64(limit))
@@ -713,13 +685,11 @@ func (number *UintBuilder[N]) Lt(limit N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Lte(100)
-//	})
+//	schema := validate.Uint().Lte(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Lte(limit N) *UintBuilder[N] {
+func (number UintSchema[N]) Lte(limit N) UintSchema[N] {
 	number.base = number.addRule(numberCompare("number.lte", limit, uint64(limit), func(v, l N) bool {
 		return v <= l
 	})).annotate("maximum", uint64(limit))
@@ -731,13 +701,11 @@ func (number *UintBuilder[N]) Lte(limit N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.Positive()
-//	})
+//	schema := validate.Uint().Positive()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) Positive() *UintBuilder[N] {
+func (number UintSchema[N]) Positive() UintSchema[N] {
 	number.base = number.addRule(numberSign("number.positive", func(v N) bool {
 		return v > 0
 	})).annotate("exclusiveMinimum", 0)
@@ -750,13 +718,11 @@ func (number *UintBuilder[N]) Positive() *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.NonNegative()
-//	})
+//	schema := validate.Uint().NonNegative()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) NonNegative() *UintBuilder[N] {
+func (number UintSchema[N]) NonNegative() UintSchema[N] {
 	return number
 }
 
@@ -764,13 +730,11 @@ func (number *UintBuilder[N]) NonNegative() *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Uint(func(number *validate.UintBuilder[uint]) {
-//		number.MultipleOf(5)
-//	})
+//	schema := validate.Uint().MultipleOf(5)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) MultipleOf(factor N) *UintBuilder[N] {
+func (number UintSchema[N]) MultipleOf(factor N) UintSchema[N] {
 	if factor == 0 {
 		invalidf("MultipleOf(0) is not defined")
 	}
@@ -787,7 +751,7 @@ func (number *UintBuilder[N]) MultipleOf(factor N) *UintBuilder[N] {
 }
 
 // FloatSchema validates floating point numbers, including named types. Construct
-// it with Float and configure its FloatBuilder; the published value is immutable.
+// it with [Float] or [FloatOf]; every method returns a changed copy.
 //
 // WARNING: zero counts as absent and skips every rule except Required, so
 // an optional schema configured with Min(1) accepts 0. Use Required or Ptr when
@@ -802,9 +766,7 @@ func (number *UintBuilder[N]) MultipleOf(factor N) *UintBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Min(0)
-//	})
+//	schema := validate.Float().Min(0)
 //	if err := schema.Validate(context.Background(), 1.5); err != nil {
 //		panic(err)
 //	}
@@ -813,25 +775,36 @@ type FloatSchema[N floating] struct {
 	base[N]
 }
 
-// Float publishes a schema for floating N, inferred from typed callbacks.
-// Callbacks run once in order; retained drafts cannot change published rules.
+// Float returns a schema for float64. Every method returns a changed copy of the
+// schema, so a schema stored in a variable can be extended in several places
+// without affecting the original. Use [FloatOf] for float32 or a named
+// floating-point type.
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float32]) {
-//		number.Max(10)
-//	})
+//	schema := validate.Float().Min(0)
 //	if err := schema.Validate(context.Background(), 1.5); err != nil {
 //		panic(err)
 //	}
-func Float[N floating](configure ...FloatBuilderFunc[N]) FloatSchema[N] {
-	draft := &FloatBuilder[N]{}
+func Float() FloatSchema[float64] {
+	return FloatSchema[float64]{}
+}
 
-	for _, callback := range configure {
-		callback(draft)
-	}
-
-	return draft.snapshot()
+// FloatOf returns a schema for the floating-point type N, such as float32 or a
+// named type declared as type Ratio float64. Registering a rule on a struct
+// field requires the field's exact type, so a field of type Ratio takes
+// FloatOf[Ratio](), never Float(); construction reports the mismatch and names
+// this constructor.
+//
+// Example:
+//
+//	type Ratio float64
+//	schema := validate.FloatOf[Ratio]().Max(10)
+//	if err := schema.Validate(context.Background(), Ratio(1.5)); err != nil {
+//		panic(err)
+//	}
+func FloatOf[N floating]() FloatSchema[N] {
+	return FloatSchema[N]{}
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -861,13 +834,11 @@ func (schema FloatSchema[N]) compile(e *env, rep *report, where string) *node {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Abs()
-//	})
+//	schema := validate.Float().Abs()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Abs() *FloatBuilder[N] {
+func (number FloatSchema[N]) Abs() FloatSchema[N] {
 	number.base = number.normalize(func(v N) N {
 		return N(math.Abs(float64(v)))
 	})
@@ -882,13 +853,11 @@ func (number *FloatBuilder[N]) Abs() *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Round(2)
-//	})
+//	schema := validate.Float().Round(2)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Round(places int) *FloatBuilder[N] {
+func (number FloatSchema[N]) Round(places int) FloatSchema[N] {
 	if places < 0 {
 		invalidf("Round(%d): places is negative", places)
 	}
@@ -914,13 +883,11 @@ func (number *FloatBuilder[N]) Round(places int) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Clamp(0, 100)
-//	})
+//	schema := validate.Float().Clamp(0, 100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Clamp(low, high N) *FloatBuilder[N] {
+func (number FloatSchema[N]) Clamp(low, high N) FloatSchema[N] {
 	if low > high {
 		invalidf("Clamp(%v, %v): minimum is greater than maximum", low, high)
 	}
@@ -938,7 +905,7 @@ func (number *FloatBuilder[N]) Clamp(low, high N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float[float64]()
+//	schema := validate.Float()
 //	if err := schema.Validate(context.Background(), 3.5); err != nil {
 //		panic(err)
 //	}
@@ -954,7 +921,7 @@ func (schema FloatSchema[N]) Validate(ctx context.Context, v N) error {
 //
 // Example:
 //
-//	schema := validate.Float[float64]()
+//	schema := validate.Float()
 //	value, err := schema.Parse(context.Background(), 3.5)
 //	if err != nil {
 //		panic(err)
@@ -968,13 +935,11 @@ func (schema FloatSchema[N]) Parse(ctx context.Context, v N) (N, error) {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.OneOf(1, 2.5)
-//	})
+//	schema := validate.Float().OneOf(1, 2.5)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) OneOf(values ...N) *FloatBuilder[N] {
+func (number FloatSchema[N]) OneOf(values ...N) FloatSchema[N] {
 	number.base = number.addRule(oneOfRule(values, true)).annotate("enum", slices.Clone(values))
 
 	return number
@@ -984,47 +949,41 @@ func (number *FloatBuilder[N]) OneOf(values ...N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.NotOneOf(13)
-//	})
+//	schema := validate.Float().NotOneOf(13)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) NotOneOf(values ...N) *FloatBuilder[N] {
+func (number FloatSchema[N]) NotOneOf(values ...N) FloatSchema[N] {
 	number.base = number.addRule(oneOfRule(values, false))
 
 	return number
 }
 
 // Min requires at least limit. The bound must be finite; FloatSchema documents
-// how invalid bounds are recorded and reported without stopping callbacks.
+// how invalid bounds are recorded and reported without stopping the chain.
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Min(0.5)
-//	})
+//	schema := validate.Float().Min(0.5)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Min(limit N) *FloatBuilder[N] {
+func (number FloatSchema[N]) Min(limit N) FloatSchema[N] {
 	number.base = number.addRule(numberMin(limit, float64(limit))).annotate("minimum", limit)
 
 	return number
 }
 
 // Max allows at most limit. The bound must be finite; FloatSchema documents
-// how invalid bounds are recorded and reported without stopping callbacks.
+// how invalid bounds are recorded and reported without stopping the chain.
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Max(100)
-//	})
+//	schema := validate.Float().Max(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Max(limit N) *FloatBuilder[N] {
+func (number FloatSchema[N]) Max(limit N) FloatSchema[N] {
 	number.base = number.addRule(numberMax(limit, float64(limit))).annotate("maximum", limit)
 
 	return number
@@ -1036,13 +995,11 @@ func (number *FloatBuilder[N]) Max(limit N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Between(0.5, 100)
-//	})
+//	schema := validate.Float().Between(0.5, 100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Between(low, high N) *FloatBuilder[N] {
+func (number FloatSchema[N]) Between(low, high N) FloatSchema[N] {
 	number.base = number.addRule(numberBetween(low, high, float64(low), float64(high))).
 		annotate("minimum", low).annotate("maximum", high)
 
@@ -1054,13 +1011,11 @@ func (number *FloatBuilder[N]) Between(low, high N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Gt(1)
-//	})
+//	schema := validate.Float().Gt(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Gt(limit N) *FloatBuilder[N] {
+func (number FloatSchema[N]) Gt(limit N) FloatSchema[N] {
 	number.base = number.addRule(numberCompare("number.gt", limit, float64(limit), func(v, l N) bool {
 		return v > l
 	})).annotate("exclusiveMinimum", limit)
@@ -1073,13 +1028,11 @@ func (number *FloatBuilder[N]) Gt(limit N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Gte(1)
-//	})
+//	schema := validate.Float().Gte(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Gte(limit N) *FloatBuilder[N] {
+func (number FloatSchema[N]) Gte(limit N) FloatSchema[N] {
 	number.base = number.addRule(numberCompare("number.gte", limit, float64(limit), func(v, l N) bool {
 		return v >= l
 	})).annotate("minimum", limit)
@@ -1092,13 +1045,11 @@ func (number *FloatBuilder[N]) Gte(limit N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Lt(100)
-//	})
+//	schema := validate.Float().Lt(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Lt(limit N) *FloatBuilder[N] {
+func (number FloatSchema[N]) Lt(limit N) FloatSchema[N] {
 	number.base = number.addRule(numberCompare("number.lt", limit, float64(limit), func(v, l N) bool {
 		return v < l
 	})).annotate("exclusiveMaximum", limit)
@@ -1111,13 +1062,11 @@ func (number *FloatBuilder[N]) Lt(limit N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Lte(100)
-//	})
+//	schema := validate.Float().Lte(100)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Lte(limit N) *FloatBuilder[N] {
+func (number FloatSchema[N]) Lte(limit N) FloatSchema[N] {
 	number.base = number.addRule(numberCompare("number.lte", limit, float64(limit), func(v, l N) bool {
 		return v <= l
 	})).annotate("maximum", limit)
@@ -1129,13 +1078,11 @@ func (number *FloatBuilder[N]) Lte(limit N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.Positive()
-//	})
+//	schema := validate.Float().Positive()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) Positive() *FloatBuilder[N] {
+func (number FloatSchema[N]) Positive() FloatSchema[N] {
 	number.base = number.addRule(numberSign("number.positive", func(v N) bool {
 		return v > 0
 	})).annotate("exclusiveMinimum", 0)
@@ -1147,13 +1094,11 @@ func (number *FloatBuilder[N]) Positive() *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.NonNegative()
-//	})
+//	schema := validate.Float().NonNegative()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) NonNegative() *FloatBuilder[N] {
+func (number FloatSchema[N]) NonNegative() FloatSchema[N] {
 	number.base = number.addRule(numberSign("number.non_negative", func(v N) bool {
 		return v >= 0
 	})).annotate("minimum", 0)
@@ -1165,7 +1110,7 @@ func (number *FloatBuilder[N]) NonNegative() *FloatBuilder[N] {
 // validated values may be negative. Zero retains its immediate ErrInvalidSchema
 // panic. Negative and non-finite factors record sticky construction diagnostics:
 // Struct aggregates them, standalone execution panics with ErrInvalidSchema,
-// and JSONSchema returns an error wrapping that sentinel. Callbacks still finish.
+// and JSONSchema returns an error wrapping that sentinel. The chain still completes.
 // The check divides the shortest decimal JSON encodings of value and factor
 // exactly and requires an integer quotient, as JSON Schema does. No epsilon is
 // applied: a nearby decimal nonmultiple is rejected. Float32 retains its own
@@ -1173,13 +1118,11 @@ func (number *FloatBuilder[N]) NonNegative() *FloatBuilder[N] {
 //
 // Example:
 //
-//	schema := validate.Float(func(number *validate.FloatBuilder[float64]) {
-//		number.MultipleOf(0.5)
-//	})
+//	schema := validate.Float().MultipleOf(0.5)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) MultipleOf(factor N) *FloatBuilder[N] {
+func (number FloatSchema[N]) MultipleOf(factor N) FloatSchema[N] {
 	if factor == 0 {
 		invalidf("MultipleOf(0) is not defined")
 	}

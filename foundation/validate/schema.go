@@ -12,24 +12,22 @@ import (
 // fail, or any other error returned by a Check function. Parse runs the
 // same checks and also returns a copy of v with defaults applied; the
 // input is never modified. Both agree on pass or fail.
-// Cancellation stops between normalization, rule and child callbacks and
+// Cancellation stops between normalization, rule and child steps and
 // returns the context error unless an earlier operational error already aborted
 // execution. Parse discards partial results in either case.
-// For explicit builder-backed schemas, standalone compilation panics with an
+// For explicit schemas, standalone compilation panics with an
 // error wrapping [ErrInvalidSchema] if the definition is invalid; this is not
 // a user-input violation. [InferSchema] instead returns its inference error.
 //
 // Schemas expose execution and inspection only and are safe to share between
-// concurrent calls. Settings belong to typed construction drafts, not schemas.
-// Drafts do not implement Schema. External schema implementations are prohibited.
+// concurrent calls. Every method on a schema returns a changed copy and never
+// modifies the receiver. External schema implementations are prohibited.
 // Schema-owned state is immutable; arbitrary defaults, native objects and
 // function captures are not recursively copied and must be safe for shared use.
 //
 // Example:
 //
-//	var schema validate.Schema[string] = validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Trim().Required()
-//	})
+//	var schema validate.Schema[string] = validate.String().Trim().Required()
 //	value, err := schema.Parse(context.Background(), " Ada ")
 //	if err != nil {
 //		panic(err)
@@ -54,9 +52,7 @@ type Schema[T any] interface {
 	//
 	// Example:
 	//
-	//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-	//		text.Trim()
-	//	})
+	//	schema := validate.String().Trim()
 	//	value, err := schema.Parse(context.Background(), " Ada ")
 	//	if err != nil {
 	//		panic(err)
@@ -73,15 +69,15 @@ type Schema[T any] interface {
 	//
 	// The output is deterministic: object keys are sorted. Invalid definitions
 	// return nil bytes and an error wrapping [ErrInvalidSchema], including
-	// recorded Use errors, invalid rule arguments, unbound field references,
+	// recorded construction errors, invalid rule arguments, unbound field references,
 	// and unconstructed composite schemas. A zero [StructSchema] is invalid
-	// even through [Ptr]; use Struct[T]() for a valid empty registration.
+	// even through [Ptr]; use Struct[T](nil) for a valid empty registration.
 	// Constructed slice and map schemas may omit child rules deliberately.
 	// Values JSON cannot encode, such as a non-JSON default, instead return
 	// nil bytes and an error preserving the JSON encoder's cause.
 	//
 	// Export checks definitions without running Check, Normalize, condition,
-	// or collection-predicate callbacks, and never replays construction callbacks.
+	// or collection-predicate functions.
 	// It does not verify defaults against their rules or normalize default
 	// annotations. Repeated annotations use the last value while runtime rules
 	// accumulate. Go absence semantics and numeric representation also limit
@@ -92,10 +88,8 @@ type Schema[T any] interface {
 	//	type Signup struct {
 	//		Email string
 	//	}
-	//	schema := validate.Struct(func(object *validate.StructBuilder[Signup]) {
-	//		object.Field("Email", func(email *validate.StringBuilder[string]) {
-	//			email.Email()
-	//		})
+	//	schema := validate.Struct[Signup]({
+	//		"Email": validate.String().Email(),
 	//	})
 	//	document, err := schema.JSONSchema()
 	//	if err != nil {

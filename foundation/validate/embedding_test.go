@@ -69,13 +69,9 @@ func TestEmbeddedBuilderNestedPointersDetachOnce(t *testing.T) {
 		*EmbeddedMiddle
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Trim()
-		})
-		object.Field("Role", func(role *validate.StringBuilder[string]) {
-			role.Default("guest")
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().Trim(),
+		"Role": validate.String().Default("guest"),
 	})
 
 	input := form{
@@ -110,18 +106,10 @@ func TestEmbeddedBuilderNestedPointersDetachOnce(t *testing.T) {
 func TestEmbeddedBuilderPreparationDetachesSharedPointer(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct(func(object *validate.StructBuilder[embeddedMutableForm]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Trim()
-		})
-		object.Field("Role", func(role *validate.StringBuilder[string]) {
-			role.Default("guest")
-		})
-		object.Field("Note", func(note *validate.StringBuilder[string]) {
-			note.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Eq("Hide", true)
-			})
-		})
+	schema := validate.Struct[embeddedMutableForm]({
+		"Name": validate.String().Trim(),
+		"Role": validate.String().Default("guest"),
+		"Note": validate.String().ExcludeIf(validate.Eq("Hide", true)),
 	})
 
 	input := embeddedMutableForm{
@@ -156,13 +144,9 @@ func TestEmbeddedBuilderPreparationDetachesSharedPointer(t *testing.T) {
 func TestEmbeddedBuilderConcurrentSharedInput(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct(func(object *validate.StructBuilder[embeddedMutableForm]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Trim()
-		})
-		object.Field("Role", func(role *validate.StringBuilder[string]) {
-			role.Default("guest")
-		})
+	schema := validate.Struct[embeddedMutableForm]({
+		"Name": validate.String().Trim(),
+		"Role": validate.String().Default("guest"),
 	})
 
 	input := embeddedMutableForm{
@@ -194,10 +178,8 @@ func TestEmbeddedBuilderConcurrentSharedInput(t *testing.T) {
 func TestEmbeddedBuilderNilPointerRemainsNil(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct(func(object *validate.StructBuilder[embeddedMutableForm]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Trim().Default("guest")
-		})
+	schema := validate.Struct[embeddedMutableForm]({
+		"Name": validate.String().Trim().Default("guest"),
 	})
 
 	value, err := schema.Parse(context.Background(), embeddedMutableForm{})

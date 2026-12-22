@@ -12,13 +12,11 @@ import (
 // [Map]. A nil map is absent; an empty non-nil map is present. Keys and
 // values are always present.
 // A zero MapSchema is uninitialized. Use Map even when only collection-level
-// rules are needed, and configure settings on its temporary MapBuilder.
+// rules are needed; pass nil for a side that needs no validation.
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Has("age")
-//	})
+//	schema := validate.Map[string, int](nil, nil).Has("age")
 //	if err := schema.Validate(context.Background(), map[string]int{"age": 0}); err != nil {
 //		panic(err)
 //	}
@@ -34,38 +32,51 @@ type MapSchema[K comparable, V any] struct {
 	constructed bool
 }
 
-// Map publishes a schema for map[K]V. Callbacks run once in order; Keys and
-// Values optionally add exact-type child validation. Retained drafts cannot
-// change the result. Entry violations extend the collection pointer by key,
-// with entries visited in sorted diagnostic-name order. JSON-compatible keys
-// use their JSON-v2 object name, including custom JSON and text marshaling.
-// Other Go keys retain fmt.Sprint names; validation does not require JSON
-// encodability. Different keys with the same name share a diagnostic path and
-// retain every violation, but their relative order is unspecified. Key
-// marshalers must be deterministic, concurrency-safe and must not mutate keys.
+// Map returns a schema for map[K]V whose keys are checked by keys and whose
+// values are checked by values. A nil keys or values schema leaves that side
+// unchecked, so a map with only collection-level rules is written
+// Map[string, int](nil, nil); the type arguments are then explicit because
+// nothing else determines them. Entry violations extend the collection pointer
+// by key, with entries visited in sorted diagnostic-name order. JSON-compatible
+// keys use their JSON-v2 object name, including custom JSON and text
+// marshaling. Other Go keys retain fmt.Sprint names; validation does not
+// require JSON encodability. Different keys with the same name share a
+// diagnostic path and retain every violation, but their relative order is
+// unspecified. Key marshalers must be deterministic, concurrency-safe and must
+// not mutate keys. Key schemas cannot normalize or default, because that would
+// change the key's identity. Typed nil schema pointers panic with an error
+// wrapping [ErrInvalidSchema].
+//
+// Every method returns a changed copy, so a stored schema can be extended in
+// several places without affecting the original.
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Keys(func(key *validate.StringBuilder[string]) {
-//			key.Min(1)
-//		})
-//		entries.Values(func(number *validate.IntBuilder[int]) {
-//			number.Min(0)
-//		})
-//	})
-//
+//	schema := validate.Map(validate.String().Min(1), validate.Int().Min(0))
 //	if err := schema.Validate(context.Background(), map[string]int{"age": 0}); err != nil {
 //		panic(err)
 //	}
-func Map[K comparable, V any](configure ...MapBuilderFunc[K, V]) MapSchema[K, V] {
-	draft := &MapBuilder[K, V]{}
-
-	for _, callback := range configure {
-		callback(draft)
+//
+// A map without key or value rules needs no child:
+//
+//	untyped := validate.Map[string, int](nil, nil).Has("age")
+//	if err := untyped.Validate(context.Background(), map[string]int{"age": 0}); err != nil {
+//		panic(err)
+//	}
+func Map[K comparable, V any](keys Schema[K], values Schema[V]) MapSchema[K, V] {
+	schema := MapSchema[K, V]{
+		constructed: true,
 	}
 
-	return draft.snapshot()
+	if keys != nil {
+		schema.key = schemaValue(keys)
+	}
+
+	if values != nil {
+		schema.val = schemaValue(values)
+	}
+
+	return schema
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -218,7 +229,7 @@ func mapKeyName(key reflect.Value) string {
 //
 // Example:
 //
-//	schema := validate.Map[string, int]()
+//	schema := validate.Map[string, int](nil, nil)
 //	if err := schema.Validate(context.Background(), map[string]int{"age": 3}); err != nil {
 //		panic(err)
 //	}
@@ -234,7 +245,7 @@ func (schema MapSchema[K, V]) Validate(ctx context.Context, v map[K]V) error {
 //
 // Example:
 //
-//	schema := validate.Map[string, int]()
+//	schema := validate.Map[string, int](nil, nil)
 //	value, err := schema.Parse(context.Background(), map[string]int{"age": 3})
 //	if err != nil {
 //		panic(err)
@@ -249,13 +260,11 @@ func (schema MapSchema[K, V]) Parse(ctx context.Context, v map[K]V) (map[K]V, er
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Default(map[string]int{"age": 0})
-//	})
+//	schema := validate.Map[string, int](nil, nil).Default(map[string]int{"age": 0})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (entries *MapBuilder[K, V]) Default(value map[K]V) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) Default(value map[K]V) MapSchema[K, V] {
 	value = cloneMap(value)
 
 	entries.base = entries.setDefault(func() map[K]V {
@@ -284,13 +293,11 @@ func cloneMap[K comparable, V any](source map[K]V) map[K]V {
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Min(1)
-//	})
+//	schema := validate.Map[string, int](nil, nil).Min(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (entries *MapBuilder[K, V]) Min(n int) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) Min(n int) MapSchema[K, V] {
 	entries.base = entries.addRule(func(_ context.Context, v map[K]V) error {
 		if len(v) >= n {
 			return nil
@@ -306,13 +313,11 @@ func (entries *MapBuilder[K, V]) Min(n int) *MapBuilder[K, V] {
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Max(10)
-//	})
+//	schema := validate.Map[string, int](nil, nil).Max(10)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (entries *MapBuilder[K, V]) Max(n int) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) Max(n int) MapSchema[K, V] {
 	entries.base = entries.addRule(func(_ context.Context, v map[K]V) error {
 		if len(v) <= n {
 			return nil

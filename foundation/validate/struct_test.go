@@ -31,44 +31,17 @@ type tenFields struct {
 
 // tenSchema is the immutable schema shared by the ten-field benchmarks. Reuse
 // excludes schema construction from timed execution.
-var tenSchema = validate.Struct[tenFields](func(object *validate.StructBuilder[tenFields]) {
-	object.Field("A", func(value *validate.StringBuilder[string]) {
-		value.Required()
-		value.Min(2)
-	})
-	object.Field("B", func(value *validate.StringBuilder[string]) {
-		value.Min(2)
-		value.Max(10)
-	})
-	object.Field("C", func(value *validate.StringBuilder[string]) {
-		value.Email()
-	})
-	object.Field("D", func(value *validate.StringBuilder[string]) {
-		value.Default("d")
-	})
-	object.Field("E", func(value *validate.StringBuilder[string]) {
-		value.NotBlank()
-	})
-	object.Field("F", func(number *validate.IntBuilder[int]) {
-		number.Min(1)
-	})
-	object.Field("G", func(number *validate.IntBuilder[int]) {
-		number.Max(100)
-	})
-	object.Field("H", func(number *validate.IntBuilder[int]) {
-		number.Default(7)
-	})
-	object.Field("I", func(items *validate.SliceBuilder[string]) {
-		items.Values(func(value *validate.StringBuilder[string]) {
-			value.Min(1)
-		})
-		items.Min(1)
-	})
-	object.Field("J", func(pointer *validate.PtrBuilder[int]) {
-		pointer.Value(func(number *validate.IntBuilder[int]) {
-			number.Min(0)
-		})
-	})
+var tenSchema = validate.Struct[tenFields]({
+	"A": validate.String().Required().Min(2),
+	"B": validate.String().Min(2).Max(10),
+	"C": validate.String().Email(),
+	"D": validate.String().Default("d"),
+	"E": validate.String().NotBlank(),
+	"F": validate.Int().Min(1),
+	"G": validate.Int().Max(100),
+	"H": validate.Int().Default(7),
+	"I": validate.Slice(validate.String().Min(1)).Min(1),
+	"J": validate.Ptr(validate.Int().Min(0)),
 })
 
 // BenchmarkStructTenFields measures a valid ten field struct.
@@ -150,19 +123,11 @@ type cart struct {
 
 // cartSchema is the immutable nested schema shared by cart benchmarks. Its
 // child registrations are constructed before timing begins.
-var cartSchema = validate.Struct[cart](func(object *validate.StructBuilder[cart]) {
-	object.Field("Lines", func(items *validate.SliceBuilder[[]line]) {
-		items.Values(func(items *validate.SliceBuilder[line]) {
-			items.Values(func(object *validate.StructBuilder[line]) {
-				object.Field("SKU", func(value *validate.StringBuilder[string]) {
-					value.Required()
-				})
-				object.Field("Qty", func(number *validate.IntBuilder[int]) {
-					number.Min(1)
-				})
-			})
-		})
-	})
+var cartSchema = validate.Struct[cart]({
+	"Lines": validate.Slice(validate.Slice(validate.Struct[line]({
+		"SKU": validate.String().Required(),
+		"Qty": validate.Int().Min(1),
+	}))),
 })
 
 // BenchmarkNestedSlices measures a 10x10 nested slice of objects.
@@ -195,28 +160,12 @@ func BenchmarkNestedSlices(b *testing.B) {
 
 // sharedSchema is reused by concurrent validation calls. The concurrency test
 // checks that execution state never leaks between calls.
-var sharedSchema = validate.Struct[settings](func(object *validate.StructBuilder[settings]) {
-	object.Field("Name", func(value *validate.StringBuilder[string]) {
-		value.Required()
-		value.Min(3)
-	})
-	object.Field("Role", func(value *validate.StringBuilder[string]) {
-		value.Default("member")
-	})
-	object.Field("Retries", func(number *validate.IntBuilder[int]) {
-		number.Default(3)
-	})
-	object.Field("Tags", func(items *validate.SliceBuilder[string]) {
-		items.Values(func(value *validate.StringBuilder[string]) {
-			value.Min(2)
-		})
-	})
-	object.Field("Limit", func(pointer *validate.PtrBuilder[int]) {
-		pointer.Value(func(number *validate.IntBuilder[int]) {
-			number.Min(1)
-		})
-		pointer.Default(5)
-	})
+var sharedSchema = validate.Struct[settings]({
+	"Name":    validate.String().Required().Min(3),
+	"Role":    validate.String().Default("member"),
+	"Retries": validate.Int().Default(3),
+	"Tags":    validate.Slice(validate.String().Min(2)),
+	"Limit":   validate.Ptr(validate.Int().Min(1)).Default(5),
 })
 
 // TestSharedSchemaConcurrentUse verifies one schema serves many goroutines
@@ -275,25 +224,12 @@ type signup struct {
 }
 
 // registration validates signups and defaults the membership plan.
-var registration = validate.Struct(func(object *validate.StructBuilder[signup]) {
-	object.Field("Email", func(value *validate.StringBuilder[string]) {
-		value.Required()
-		value.Email()
-	})
-	object.Field("Password", func(value *validate.StringBuilder[string]) {
-		value.Required()
-		value.Min(12)
-	})
-	object.Field("Confirm", func(value *validate.StringBuilder[string]) {
-		value.EqField("Password")
-	})
-	object.Field("Plan", func(value *validate.StringBuilder[string]) {
-		value.OneOf("free", "pro")
-		value.Default("free")
-	})
-	object.Field("Terms", func(value *validate.BoolBuilder[bool]) {
-		value.Accepted()
-	})
+var registration = validate.Struct[signup]({
+	"Email":    validate.String().Required().Email(),
+	"Password": validate.String().Required().Min(12),
+	"Confirm":  validate.String().EqField("Password"),
+	"Plan":     validate.String().OneOf("free", "pro").Default("free"),
+	"Terms":    validate.Bool().Accepted(),
 })
 
 // ExampleStruct validates a struct and prints the violations by JSON
@@ -339,21 +275,12 @@ func ExampleStruct_nested() {
 		Billing *Address `json:"billing"`
 	}
 
-	address := validate.Struct(func(object *validate.StructBuilder[Address]) {
-		object.Field("City", func(value *validate.StringBuilder[string]) {
-			value.Trim()
-			value.Required()
-		})
+	address := validate.Struct[Address]({
+		"City": validate.String().Trim().Required(),
 	})
-	user := validate.Struct(func(object *validate.StructBuilder[User]) {
-		object.Field("Address", func(object *validate.StructBuilder[Address]) {
-			object.Use(address)
-		})
-		object.Field("Billing", func(pointer *validate.PtrBuilder[Address]) {
-			pointer.Value(func(object *validate.StructBuilder[Address]) {
-				object.Use(address)
-			})
-		})
+	user := validate.Struct[User]({
+		"Address": address,
+		"Billing": validate.Ptr(address),
 	})
 
 	err := user.Validate(context.Background(), User{})
@@ -403,9 +330,9 @@ func ExampleStructSchema_Parse() {
 	// Output: <nil> free true
 }
 
-// ExampleStructBuilder_Check reports a cross-field failure at a sibling
+// ExampleStructSchema_Check reports a cross-field failure at a sibling
 // field.
-func ExampleStructBuilder_Check() {
+func ExampleStructSchema_Check() {
 	type booking struct {
 		// Start is the first time slot.
 		Start int
@@ -413,14 +340,12 @@ func ExampleStructBuilder_Check() {
 		End int
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[booking]) {
-		object.Check(func(_ context.Context, value booking) error {
-			if value.End < value.Start {
-				return validate.At("End", "booking.order", nil)
-			}
+	schema := validate.Struct[booking](nil).Check(func(_ context.Context, value booking) error {
+		if value.End < value.Start {
+			return validate.At("End", "booking.order", nil)
+		}
 
-			return nil
-		})
+		return nil
 	})
 
 	err := schema.Validate(context.Background(), booking{
@@ -453,15 +378,9 @@ func ExampleStruct_conditions() {
 		VAT string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[contact]) {
-		object.Field("Kind", func(value *validate.StringBuilder[string]) {
-			value.OneOf("person", "company")
-		})
-		object.Field("VAT", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Kind", "company")
-			})
-		})
+	schema := validate.Struct[contact]({
+		"Kind": validate.String().OneOf("person", "company"),
+		"VAT":  validate.String().RequiredIf(validate.Eq("Kind", "company")),
 	})
 
 	fmt.Println(schema.Validate(context.Background(), contact{
@@ -476,22 +395,19 @@ func ExampleStruct_conditions() {
 func TestNilEmbeddedPointerRequired(t *testing.T) {
 	t.Parallel()
 
-	required := validate.Struct[embedOuter](func(object *validate.StructBuilder[embedOuter]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Tags", func(items *validate.SliceBuilder[string]) {
-			items.Values(func(value *validate.StringBuilder[string]) {
-				value.Min(1)
-			})
-			items.Required()
-		})
+	required := validate.Struct[embedOuter]({
+		"Name": validate.String().Required(),
+		"Tags": validate.Slice(validate.String().Min(1)).Required(),
 	})
 
 	input := embedOuter{}
 
 	requireCodes(t, required.Validate(context.Background(), input),
-		map[string][]string{"/Name": {"required"}, "/Tags": {"required"}})
+		map[string][]string{"/Name": {
+			"required",
+		}, "/Tags": {
+			"required",
+		}})
 
 	parsed, err := required.Parse(context.Background(), input)
 
@@ -510,21 +426,9 @@ func TestNilEmbeddedPointerRequired(t *testing.T) {
 func TestNilEmbeddedPointerNoDefaults(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[embedOuter](func(object *validate.StructBuilder[embedOuter]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Default("anon")
-			value.Trim()
-			value.ToUpper()
-			value.Min(2)
-		})
-		object.Field("Tags", func(items *validate.SliceBuilder[string]) {
-			items.Values(func(value *validate.StringBuilder[string]) {
-				value.Min(1)
-			})
-			items.Sort(strings.Compare)
-			items.Dedupe()
-			items.Min(1)
-		})
+	schema := validate.Struct[embedOuter]({
+		"Name": validate.String().Default("anon").Trim().ToUpper().Min(2),
+		"Tags": validate.Slice(validate.String().Min(1)).Sort(strings.Compare).Dedupe().Min(1),
 	})
 
 	parsed, err := schema.Parse(context.Background(), embedOuter{})
@@ -541,27 +445,18 @@ func TestNilEmbeddedPointerNoDefaults(t *testing.T) {
 func TestNilEmbeddedPointerConditions(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[embedOuter](func(object *validate.StructBuilder[embedOuter]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("X", 1)
-			})
-		})
-		object.Field("Tags", func(items *validate.SliceBuilder[string]) {
-			items.Values(func(value *validate.StringBuilder[string]) {
-			})
-			items.ProhibitedIf(func(condition *validate.ConditionBuilder) {
-				condition.Present("X")
-			})
-		})
-		object.Field("X", func(number *validate.IntBuilder[int]) {
-		})
+	schema := validate.Struct[embedOuter]({
+		"Name": validate.String().RequiredIf(validate.Eq("X", 1)),
+		"Tags": validate.Slice(validate.String()).ProhibitedIf(validate.Present("X")),
+		"X":    validate.Int(),
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), embedOuter{
 		X: 1,
 	}),
-		map[string][]string{"/Name": {"required_if"}})
+		map[string][]string{"/Name": {
+			"required_if",
+		}})
 	requireCodes(t, schema.Validate(context.Background(), embedOuter{}), nil)
 }
 
@@ -569,28 +464,26 @@ func TestNilEmbeddedPointerConditions(t *testing.T) {
 func TestNilEmbeddedPointerNested(t *testing.T) {
 	t.Parallel()
 
-	inner := validate.Struct[embedOuter](func(object *validate.StructBuilder[embedOuter]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	inner := validate.Struct[embedOuter]({
+		"Name": validate.String().Required(),
 	})
-	schema := validate.Struct[nestedEmbed](func(object *validate.StructBuilder[nestedEmbed]) {
-		object.Field("Inner", func(object *validate.StructBuilder[embedOuter]) {
-			object.Use(inner)
-		})
-		object.Field("Opt", func(pointer *validate.PtrBuilder[embedOuter]) {
-			pointer.Value(func(object *validate.StructBuilder[embedOuter]) {
-				object.Use(inner)
-			})
-		})
+	schema := validate.Struct[nestedEmbed]({
+		"Inner": inner,
+		"Opt":   validate.Ptr(inner),
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), nestedEmbed{}),
-		map[string][]string{"/inner/Name": {"required"}})
+		map[string][]string{"/inner/Name": {
+			"required",
+		}})
 	requireCodes(t, schema.Validate(context.Background(), nestedEmbed{
 		Opt: &embedOuter{},
 	}),
-		map[string][]string{"/inner/Name": {"required"}, "/Opt/Name": {"required"}})
+		map[string][]string{"/inner/Name": {
+			"required",
+		}, "/Opt/Name": {
+			"required",
+		}})
 }
 
 // TestNormalizeNestedAndInput checks nested normalization on detached results
@@ -604,29 +497,11 @@ func TestNormalizeNestedAndInput(t *testing.T) {
 
 	ctx := context.Background()
 
-	schema := validate.Struct[normForm](func(object *validate.StructBuilder[normForm]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.ToLower()
-			value.Required()
-		})
-		object.Field("Ptr", func(pointer *validate.PtrBuilder[string]) {
-			pointer.Value(func(value *validate.StringBuilder[string]) {
-				value.ToUpper()
-			})
-		})
-		object.Field("Tags", func(items *validate.SliceBuilder[string]) {
-			items.Values(func(value *validate.StringBuilder[string]) {
-				value.ToLower()
-			})
-			items.Dedupe()
-			items.RejectZero()
-		})
-		object.Field("Nums", func(items *validate.SliceBuilder[int]) {
-			items.Values(func(number *validate.IntBuilder[int]) {
-				number.Abs()
-			})
-			items.Sort(cmp.Compare[int])
-		})
+	schema := validate.Struct[normForm]({
+		"Name": validate.String().ToLower().Required(),
+		"Ptr":  validate.Ptr(validate.String().ToUpper()),
+		"Tags": validate.Slice(validate.String().ToLower()).Dedupe().RejectZero(),
+		"Nums": validate.Slice(validate.Int().Abs()).Sort(cmp.Compare[int]),
 	})
 
 	pointer := "p"
@@ -684,26 +559,19 @@ func TestPreparedStructChildNormalizersRunOnce(t *testing.T) {
 
 	structCalls, childCalls := 0, 0
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Label", func(label *validate.StringBuilder[string]) {
-			label.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-				predicate.Eq("Profile.Score", 2)
-			})
-		})
-		object.Field("Profile", func(details *validate.StructBuilder[profile]) {
-			details.Normalize(func(value profile) profile {
-				structCalls++
+	schema := validate.Struct[form]({
+		"Label": validate.String().RequiredUnless(validate.Eq("Profile.Score", 2)),
+		"Profile": validate.Struct[profile]({
+			"Score": validate.Int().Normalize(func(value int) int {
+				childCalls++
 
-				return value
-			})
-			details.Field("Score", func(score *validate.IntBuilder[int]) {
-				score.Normalize(func(value int) int {
-					childCalls++
+				return value + 1
+			}),
+		}).Normalize(func(value profile) profile {
+			structCalls++
 
-					return value + 1
-				})
-			})
-		})
+			return value
+		}),
 	})
 
 	input := form{Profile: profile{Score: 1}}
@@ -723,28 +591,18 @@ func TestPreparedStructChildNormalizersRunOnce(t *testing.T) {
 	}
 }
 
-// TestRedesignFieldCallbacksShareDraft ensures child callbacks accumulate on
-// one draft rather than replacing or independently publishing the child.
-func TestRedesignFieldCallbacksShareDraft(t *testing.T) {
+// TestFieldChainAccumulatesNormalizers ensures the methods of one chain
+// accumulate on one rule, running normalizers in the order written.
+func TestFieldChainAccumulatesNormalizers(t *testing.T) {
 	t.Parallel()
 
 	type form struct {
 		// Name holds the name observed by string rules or sibling conditions.
 		Name string
 	}
-	var first *validate.StringBuilder[string]
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			first = name
-			name.Trim()
-		}, func(name *validate.StringBuilder[string]) {
-			if name != first {
-				t.Fatal("field callbacks received different drafts")
-			}
-
-			name.ToUpper()
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().Trim().ToUpper(),
 	})
 
 	got, err := schema.Parse(context.Background(), form{
@@ -779,27 +637,12 @@ func TestRedesignNestedCallbacksNormalizeCopies(t *testing.T) {
 		Scores map[string]int
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Address", func(location *validate.PtrBuilder[address]) {
-			location.Value(func(details *validate.StructBuilder[address]) {
-				details.Field("City", func(city *validate.StringBuilder[string]) {
-					city.Trim()
-				})
-			})
-		})
-		object.Field("Tags", func(tags *validate.SliceBuilder[string]) {
-			tags.Values(func(tag *validate.StringBuilder[string]) {
-				tag.Trim()
-			})
-		})
-		object.Field("Scores", func(scores *validate.MapBuilder[string, int]) {
-			scores.Keys(func(key *validate.StringBuilder[string]) {
-				key.Min(1)
-			})
-			scores.Values(func(score *validate.IntBuilder[int]) {
-				score.Abs()
-			})
-		})
+	schema := validate.Struct[form]({
+		"Address": validate.Ptr(validate.Struct[address]({
+			"City": validate.String().Trim(),
+		})),
+		"Tags":   validate.Slice(validate.String().Trim()),
+		"Scores": validate.Map(validate.String().Min(1), validate.Int().Abs()),
 	})
 
 	input := form{
@@ -849,17 +692,11 @@ func TestRedesignNestedDefaultPrecedesOuterCondition(t *testing.T) {
 		Profile profile
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Eq("Profile.Role", "admin")
-			})
-		})
-		object.Field("Profile", func(details *validate.StructBuilder[profile]) {
-			details.Field("Role", func(role *validate.StringBuilder[string]) {
-				role.Default("admin")
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Eq("Profile.Role", "admin")),
+		"Profile": validate.Struct[profile]({
+			"Role": validate.String().Default("admin"),
+		}),
 	})
 
 	if err := schema.Validate(context.Background(), form{}); err == nil {
@@ -867,64 +704,52 @@ func TestRedesignNestedDefaultPrecedesOuterCondition(t *testing.T) {
 	}
 }
 
-// TestReuseBuilderPointerStructPreservesFields covers pointer schemas passed to
-// a mutable struct draft rather than directly to a validation consumer.
-func TestReuseBuilderPointerStructPreservesFields(t *testing.T) {
+// TestStructPointerRuleValidatesFields covers a schema pointer registered as a
+// field rule: it is captured as a value and keeps its nested field checks.
+func TestStructPointerRuleValidatesFields(t *testing.T) {
 	t.Parallel()
 
 	type form struct {
 		// Name holds the name observed by string rules or sibling conditions.
 		Name string
 	}
+	type wrapper struct {
+		// Inner holds the nested form.
+		Inner form
+	}
 
-	shared := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Required()
-		})
+	shared := validate.Struct[form]({
+		"Name": validate.String().Required(),
 	})
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Use(&shared)
+	schema := validate.Struct[wrapper]({
+		"Inner": &shared,
 	})
 
-	if err := schema.Validate(context.Background(), form{}); err == nil {
-		t.Fatal("pointer reuse dropped field validation")
+	if err := schema.Validate(context.Background(), wrapper{}); err == nil {
+		t.Fatal("pointer rule dropped field validation")
 	}
 }
 
-// TestReuseBuilderRejectsStructIntoText prevents a same-T text draft from
-// inheriting object-wide rules while silently dropping registered field checks.
-func TestReuseBuilderRejectsStructIntoText(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Struct(func(object *validate.StructBuilder[reuseTextValue]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.Required()
-		})
-	})
-
-	requireInvalidReuse(t, func() {
-		validate.Text[reuseTextValue](func(text *validate.TextBuilder[reuseTextValue]) {
-			text.Use(shared)
-		})
-	})
-}
-
-// TestReuseBuilderTypedNilStructPointerIsDomainError covers the manually written
-// struct Use implementation as well as the generated scalar/composite family.
-func TestReuseBuilderTypedNilStructPointerIsDomainError(t *testing.T) {
+// TestStructTypedNilPointerRuleIsDomainError covers a nil schema pointer: it is
+// reported with the other construction problems instead of panicking on use.
+func TestStructTypedNilPointerRuleIsDomainError(t *testing.T) {
 	t.Parallel()
 
 	type form struct {
 		// Name holds the name observed by string rules or sibling conditions.
 		Name string
 	}
-	var shared *validate.StructSchema[form]
+	var shared *validate.StringSchema[string]
 
-	requireInvalidReuse(t, func() {
-		validate.Struct(func(object *validate.StructBuilder[form]) {
-			object.Use(shared)
+	message := requirePanic(t, func() {
+		validate.Struct[form]({
+			"Name": shared,
 		})
 	})
+
+	if !strings.Contains(message, "Name: the schema is nil") {
+		t.Fatalf("message = %s", message)
+	}
 }
 
 // TestConditionsSeeDefaultsOfLaterFields verifies defaults are applied
@@ -939,18 +764,14 @@ func TestConditionsSeeDefaultsOfLaterFields(t *testing.T) {
 		Z string
 	}
 
-	schema := validate.Struct[form](func(object *validate.StructBuilder[form]) {
-		object.Field("A", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Z", "on")
-			})
-		})
-		object.Field("Z", func(value *validate.StringBuilder[string]) {
-			value.Default("on")
-		})
+	schema := validate.Struct[form]({
+		"A": validate.String().RequiredIf(validate.Eq("Z", "on")),
+		"Z": validate.String().Default("on"),
 	})
 
-	requireCodes(t, schema.Validate(context.Background(), form{}), map[string][]string{"/A": {"required_if"}})
+	requireCodes(t, schema.Validate(context.Background(), form{}), map[string][]string{"/A": {
+		"required_if",
+	}})
 }
 
 // address is a nested object fixture with a renamed JSON field. Registrations
@@ -962,9 +783,9 @@ type address struct {
 	City string `json:"city"`
 }
 
-// TestStructCallbackReusableAcrossTypes verifies a shared field policy binds
-// independently to each struct while preserving typed parsing and JSON names.
-func TestStructCallbackReusableAcrossTypes(t *testing.T) {
+// TestStructRuleReusableAcrossTypes verifies a shared rule binds independently
+// to each struct while preserving typed parsing and JSON names.
+func TestStructRuleReusableAcrossTypes(t *testing.T) {
 	t.Parallel()
 
 	type first struct {
@@ -976,19 +797,14 @@ func TestStructCallbackReusableAcrossTypes(t *testing.T) {
 		Name string `json:"second_name"`
 	}
 
-	namePolicy := func(name *validate.StringBuilder[string]) {
-		name.Trim()
-		name.Required()
-	}
-	firstCallbacks := []validate.StructBuilderFunc[first]{func(object *validate.StructBuilder[first]) {
-		object.Field("Name", namePolicy)
-	}}
-	secondCallbacks := []validate.StructBuilderFunc[second]{func(object *validate.StructBuilder[second]) {
-		object.Field("Name", namePolicy)
-	}}
+	namePolicy := validate.String().Trim().Required()
 
-	var firstSchema validate.Schema[first] = validate.Struct[first](firstCallbacks...)
-	var secondSchema validate.Schema[second] = validate.Struct[second](secondCallbacks...)
+	var firstSchema validate.Schema[first] = validate.Struct[first]({
+		"Name": namePolicy,
+	})
+	var secondSchema validate.Schema[second] = validate.Struct[second]({
+		"Name": namePolicy,
+	})
 
 	requireParse(t, firstSchema, first{
 		Name: " Ada ",
@@ -1001,10 +817,14 @@ func TestStructCallbackReusableAcrossTypes(t *testing.T) {
 		Name: "Grace",
 	})
 	requireCodes(t, firstSchema.Validate(context.Background(), first{}), map[string][]string{
-		"/first_name": {"required"},
+		"/first_name": {
+			"required",
+		},
 	})
 	requireCodes(t, secondSchema.Validate(context.Background(), second{}), map[string][]string{
-		"/second_name": {"required"},
+		"/second_name": {
+			"required",
+		},
 	})
 
 	firstDoc, err := firstSchema.JSONSchema()
@@ -1028,9 +848,9 @@ func TestStructCallbackReusableAcrossTypes(t *testing.T) {
 	}
 }
 
-// TestStructSharedCallbackRejectsIncompatibleType verifies reused field policies
-// still report a builder that does not match the target struct field.
-func TestStructSharedCallbackRejectsIncompatibleType(t *testing.T) {
+// TestStructSharedRuleRejectsIncompatibleType verifies a reused rule still
+// reports a mismatch with the target struct field.
+func TestStructSharedRuleRejectsIncompatibleType(t *testing.T) {
 	t.Parallel()
 
 	type named struct {
@@ -1042,12 +862,10 @@ func TestStructSharedCallbackRejectsIncompatibleType(t *testing.T) {
 		Name int
 	}
 
-	namePolicy := func(name *validate.StringBuilder[string]) {
-		name.Required()
-	}
+	namePolicy := validate.String().Required()
 
-	requireParse(t, validate.Struct[named](func(object *validate.StructBuilder[named]) {
-		object.Field("Name", namePolicy)
+	requireParse(t, validate.Struct[named]({
+		"Name": namePolicy,
 	}), named{
 		Name: "Ada",
 	}, named{
@@ -1055,8 +873,8 @@ func TestStructSharedCallbackRejectsIncompatibleType(t *testing.T) {
 	})
 
 	message := requirePanic(t, func() {
-		validate.Struct[numbered](func(object *validate.StructBuilder[numbered]) {
-			object.Field("Name", namePolicy)
+		validate.Struct[numbered]({
+			"Name": namePolicy,
 		})
 	})
 
@@ -1065,12 +883,43 @@ func TestStructSharedCallbackRejectsIncompatibleType(t *testing.T) {
 	}
 }
 
-// TestStructOmittedCallbacksPreserveEmptyRegistration verifies omission does
-// not infer field validators, defaults, or required properties.
-func TestStructOmittedCallbacksPreserveEmptyRegistration(t *testing.T) {
+// TestStructNamedStringFieldSuggestsStringOf verifies the exact-type rule stays
+// and the message names the constructor that fits a named string field.
+func TestStructNamedStringFieldSuggestsStringOf(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[address]()
+	type delivery string
+	type form struct {
+		// Delivery is a named string type.
+		Delivery delivery
+	}
+
+	message := requirePanic(t, func() {
+		validate.Struct[form]({
+			"Delivery": validate.String(),
+		})
+	})
+
+	if !strings.Contains(message, "Delivery: the schema validates string but the field has type validate_test.delivery") ||
+		!strings.Contains(message, "use validate.StringOf[validate_test.delivery]()") {
+		t.Fatalf("message = %s", message)
+	}
+
+	requireParse(t, validate.Struct[form]({
+		"Delivery": validate.StringOf[delivery]().Required(),
+	}), form{
+		Delivery: "pickup",
+	}, form{
+		Delivery: "pickup",
+	})
+}
+
+// TestStructOmittedFieldsPreserveEmptyRegistration verifies omission does not
+// infer field validators, defaults, or required properties.
+func TestStructOmittedFieldsPreserveEmptyRegistration(t *testing.T) {
+	t.Parallel()
+
+	schema := validate.Struct[address](nil)
 
 	requireParse(t, schema, address{}, address{})
 
@@ -1085,17 +934,16 @@ func TestStructOmittedCallbacksPreserveEmptyRegistration(t *testing.T) {
 	}
 }
 
-// TestStructEmptyCallbackMatchesOmission verifies an empty callback publishes
-// the same validation and JSON Schema behavior as zero callbacks.
-func TestStructEmptyCallbackMatchesOmission(t *testing.T) {
+// TestStructEmptyFieldsMatchOmission verifies an empty literal publishes the
+// same validation and JSON Schema behavior as nil fields.
+func TestStructEmptyFieldsMatchOmission(t *testing.T) {
 	t.Parallel()
 
-	empty := validate.Struct[address](func(*validate.StructBuilder[address]) {
-	})
+	empty := validate.Struct[address]({})
 
 	requireParse(t, empty, address{}, address{})
 
-	want, err := validate.Struct[address]().JSONSchema()
+	want, err := validate.Struct[address](nil).JSONSchema()
 
 	if err != nil {
 		t.Fatal(err)
@@ -1108,57 +956,24 @@ func TestStructEmptyCallbackMatchesOmission(t *testing.T) {
 	}
 
 	if string(got) != string(want) {
-		t.Fatalf("empty callback = %s, omission = %s", got, want)
+		t.Fatalf("empty fields = %s, omission = %s", got, want)
 	}
 }
 
-// TestStructNilAndEmptyCallbackSlicesMatchOmission checks both zero-argument
-// expansions. Neither represents a supplied nil callback.
-func TestStructNilAndEmptyCallbackSlicesMatchOmission(t *testing.T) {
+// TestStructFieldsSeeEachOthersDefaults verifies defaults of one field are
+// visible to the conditions of another, whatever the literal's order.
+func TestStructFieldsSeeEachOthersDefaults(t *testing.T) {
 	t.Parallel()
 
-	var callbacks []validate.StructBuilderFunc[address]
-
-	requireParse(t, validate.Struct[address](callbacks...), address{}, address{})
-
-	callbacks = []validate.StructBuilderFunc[address]{}
-
-	requireParse(t, validate.Struct[address](callbacks...), address{}, address{})
-}
-
-// TestStructCallbacksShareOneRegistrationDraft verifies synchronous order,
-// exactly-once invocation, and visibility of registrations across callbacks.
-func TestStructCallbacksShareOneRegistrationDraft(t *testing.T) {
-	t.Parallel()
-
-	var first *validate.StructBuilder[address]
-	var calls []int
-
-	schema := validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		first = object
-		calls = append(calls, 1)
-		object.Field("City", func(value *validate.StringBuilder[string]) {
-			value.Default("Paris")
-		})
-	}, func(object *validate.StructBuilder[address]) {
-		if object != first {
-			t.Fatal("callbacks received different builders")
-		}
-
-		calls = append(calls, 2)
-		object.Field("Street", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("City", "Paris")
-			})
-		})
+	schema := validate.Struct[address]({
+		"Street": validate.String().RequiredIf(validate.Eq("City", "Paris")),
+		"City":   validate.String().Default("Paris"),
 	})
 
-	if !slices.Equal(calls, []int{1, 2}) {
-		t.Fatalf("callback order = %v", calls)
-	}
-
 	requireCodes(t, schema.Validate(context.Background(), address{}), map[string][]string{
-		"/Street": {"required_if"},
+		"/Street": {
+			"required_if",
+		},
 	})
 	requireParse(t, schema, address{
 		Street: "Main",
@@ -1168,74 +983,65 @@ func TestStructCallbacksShareOneRegistrationDraft(t *testing.T) {
 	})
 }
 
-// TestStructDuplicateFieldsAcrossCallbacks verifies duplicate registrations
-// are aggregated, with names sorted and same-name diagnostics in input order.
-func TestStructDuplicateFieldsAcrossCallbacks(t *testing.T) {
+// TestStructDiagnosticsAggregateSortedByName verifies every registration
+// problem is reported together, sorted by Go field name whatever the order of
+// the literal, so the report is deterministic.
+func TestStructDiagnosticsAggregateSortedByName(t *testing.T) {
 	t.Parallel()
 
-	message := requirePanic(t, func() {
-		validate.Struct[address](func(object *validate.StructBuilder[address]) {
-			object.Field("Street", func(number *validate.IntBuilder[int]) {
-			})
-			object.Field("City", func(value *validate.StringBuilder[string]) {
-				value.Default("x")
-				value.Min(2)
-			})
-		}, func(object *validate.StructBuilder[address]) {
-			object.Field("Street", func(value *validate.StringBuilder[string]) {
-				value.Use(nil)
-			})
-			object.Field("City", func(number *validate.IntBuilder[int]) {
-			})
-		})
-	})
-
-	want := []string{
-		"City: default x fails its own schema",
-		"City: duplicate field registration",
-		"City: the schema validates int but the field has type string",
-		"Street: the schema validates int but the field has type string",
-		"Street: duplicate field registration",
-		"Street: the schema is nil",
+	type triple struct {
+		// A receives a default that fails its own rule.
+		A string
+		// B receives a rule of the wrong type.
+		B string
+		// C receives a nil rule.
+		C string
 	}
 
-	previous := -1
+	for range 20 {
+		message := requirePanic(t, func() {
+			validate.Struct[triple]({
+				"C": nil,
+				"B": validate.Int(),
+				"A": validate.String().Default("x").Min(2),
+			})
+		})
 
-	for _, diagnostic := range want {
-		index := strings.Index(message, diagnostic)
-
-		if index <= previous {
-			t.Fatalf("missing or out-of-order %q: %s", diagnostic, message)
+		want := []string{
+			"A: default x fails its own schema",
+			"B: the schema validates int but the field has type string",
+			"C: the schema is nil",
 		}
 
-		previous = index
+		previous := -1
+
+		for _, diagnostic := range want {
+			index := strings.Index(message, diagnostic)
+
+			if index <= previous {
+				t.Fatalf("missing or out-of-order %q: %s", diagnostic, message)
+			}
+
+			previous = index
+		}
 	}
 }
 
-// TestStructCompilesCompletedRegistrationsOnce verifies field defaults are
-// checked only after the last callback, through a single field compilation.
-// Standalone sealing must reuse the already compiled field nodes.
-func TestStructCompilesCompletedRegistrationsOnce(t *testing.T) {
+// TestStructCompilesRegistrationsOnce verifies field defaults are checked
+// through a single field compilation. Standalone sealing must reuse the
+// already compiled field nodes.
+func TestStructCompilesRegistrationsOnce(t *testing.T) {
 	t.Parallel()
 
 	checks := 0
 
-	validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		object.Field("Street", func(value *validate.StringBuilder[string]) {
-			value.Default("Main")
-			value.Check(func(context.Context, string) error {
-				checks++
+	validate.Struct[address]({
+		"Street": validate.String().Default("Main").Check(func(context.Context, string) error {
+			checks++
 
-				return nil
-			})
-		})
-	}, func(object *validate.StructBuilder[address]) {
-		if checks != 0 {
-			t.Fatal("field compiled before callbacks completed")
-		}
-
-		object.Field("City", func(value *validate.StringBuilder[string]) {
-		})
+			return nil
+		}),
+		"City": validate.String(),
 	})
 
 	if checks != 1 {
@@ -1243,95 +1049,15 @@ func TestStructCompilesCompletedRegistrationsOnce(t *testing.T) {
 	}
 }
 
-// TestStructSuppliedNilCallbackPanics verifies nil callbacks are invoked
-// directly, stopping later callbacks rather than silently skipping nil.
-func TestStructSuppliedNilCallbackPanics(t *testing.T) {
+// TestStructFieldsMapIsCopiedOnInput verifies that changing the caller's map
+// after construction cannot change the published schema.
+func TestStructFieldsMapIsCopiedOnInput(t *testing.T) {
 	t.Parallel()
 
-	later := false
-
-	defer func() {
-		if recover() == nil {
-			t.Error("nil callback did not panic")
-		}
-
-		if later {
-			t.Error("callback ran after the panic")
-		}
-	}()
-
-	validate.Struct[address](nil, func(*validate.StructBuilder[address]) {
-		later = true
-	})
-}
-
-// TestStructCallbackPanicPropagates verifies application panics keep their
-// exact identity and prevent subsequent callbacks from running.
-func TestStructCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	want := "application callback panic"
-
-	later := false
-
-	defer func() {
-		if got := recover(); got != want {
-			t.Errorf("panic = %v, want %v", got, want)
-		}
-
-		if later {
-			t.Error("callback ran after the panic")
-		}
-	}()
-
-	validate.Struct[address](func(*validate.StructBuilder[address]) {
-		panic(want)
-	},
-		func(*validate.StructBuilder[address]) {
-			later = true
-		})
-}
-
-// TestStructFieldReturnsReceiver verifies ignored returns and short chains
-// share the same draft, including registrations that later fail compilation.
-func TestStructFieldReturnsReceiver(t *testing.T) {
-	t.Parallel()
-
-	schema := validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		if object.Field("Street", func(value *validate.StringBuilder[string]) {
-		}).Field("City", func(value *validate.StringBuilder[string]) {
-		}) != object {
-			t.Fatal("Field did not return its receiver")
-		}
-	})
-
-	requireParse(t, schema, address{}, address{})
-	requirePanic(t, func() {
-		validate.Struct[address](func(object *validate.StructBuilder[address]) {
-			if object.Field("Missing", func(value *validate.StringBuilder[string]) {
-				value.Use(nil)
-			}) != object {
-				t.Fatal("invalid Field did not return its receiver")
-			}
-		})
-	})
-}
-
-// TestStructRetainedBuilderCannotChangeSchema verifies publication detaches
-// registrations even if a caller replaces the entire retained builder value.
-// Validation and schema rendering must both continue using the original fields.
-func TestStructRetainedBuilderCannotChangeSchema(t *testing.T) {
-	t.Parallel()
-
-	var retained *validate.StructBuilder[address]
-
-	schema := validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		retained = object
-		object.Field("Street", func(value *validate.StringBuilder[string]) {
-			value.Trim()
-			value.Required()
-		})
-	})
+	rules := validate.Fields{
+		"Street": validate.String().Trim().Required(),
+	}
+	schema := validate.Struct[address](rules)
 
 	want, err := schema.JSONSchema()
 
@@ -1339,13 +1065,8 @@ func TestStructRetainedBuilderCannotChangeSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	*retained = validate.StructBuilder[address]{}
-	retained.Field("City", func(value *validate.StringBuilder[string]) {
-		value.Required()
-	})
-	retained.Field("Street", func(value *validate.StringBuilder[string]) {
-		value.Default("Other")
-	})
+	delete(rules, "Street")
+	rules["City"] = validate.String().Required()
 
 	requireParse(t, schema, address{
 		Street: " Main ",
@@ -1353,7 +1074,9 @@ func TestStructRetainedBuilderCannotChangeSchema(t *testing.T) {
 		Street: "Main",
 	})
 	requireCodes(t, schema.Validate(context.Background(), address{}), map[string][]string{
-		"/Street": {"required"},
+		"/Street": {
+			"required",
+		},
 	})
 
 	got, err := schema.JSONSchema()
@@ -1363,7 +1086,7 @@ func TestStructRetainedBuilderCannotChangeSchema(t *testing.T) {
 	}
 
 	if string(got) != string(want) {
-		t.Fatalf("retained builder changed JSON Schema: %s != %s", got, want)
+		t.Fatalf("changed map changed JSON Schema: %s != %s", got, want)
 	}
 }
 
@@ -1374,22 +1097,17 @@ func TestStructExecutesFieldsInStructOrder(t *testing.T) {
 
 	var calls []string
 
-	schema := validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		object.Field("City", func(value *validate.StringBuilder[string]) {
-			value.Check(func(context.Context, string) error {
-				calls = append(calls, "City")
+	schema := validate.Struct[address]({
+		"City": validate.String().Check(func(context.Context, string) error {
+			calls = append(calls, "City")
 
-				return nil
-			})
-		})
-	}, func(object *validate.StructBuilder[address]) {
-		object.Field("Street", func(value *validate.StringBuilder[string]) {
-			value.Check(func(context.Context, string) error {
-				calls = append(calls, "Street")
+			return nil
+		}),
+		"Street": validate.String().Check(func(context.Context, string) error {
+			calls = append(calls, "Street")
 
-				return nil
-			})
-		})
+			return nil
+		}),
 	})
 
 	if len(calls) != 0 {
@@ -1426,26 +1144,14 @@ type account struct {
 func TestStructNestedPaths(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[account](func(object *validate.StructBuilder[account]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Email", func(value *validate.StringBuilder[string]) {
-			value.Email()
-		})
-		object.Field("Address", func(object *validate.StructBuilder[address]) {
-			object.Field("Street", func(value *validate.StringBuilder[string]) {
-				value.Required()
-			})
-			object.Field("City", func(value *validate.StringBuilder[string]) {
-				value.Min(2)
-			})
-		})
-		object.Field("Nick", func(pointer *validate.PtrBuilder[string]) {
-			pointer.Value(func(value *validate.StringBuilder[string]) {
-				value.Min(3)
-			})
-		})
+	schema := validate.Struct[account]({
+		"Name":  validate.String().Required(),
+		"Email": validate.String().Email(),
+		"Address": validate.Struct[address]({
+			"Street": validate.String().Required(),
+			"City":   validate.String().Min(2),
+		}),
+		"Nick": validate.Ptr(validate.String().Min(3)),
 	})
 
 	short := "ab"
@@ -1459,11 +1165,21 @@ func TestStructNestedPaths(t *testing.T) {
 	})
 
 	requireCodes(t, err, map[string][]string{
-		"/name":           {"required"},
-		"/Email":          {"string.email"},
-		"/address/Street": {"required"},
-		"/address/city":   {"string.min"},
-		"/nick":           {"string.min"},
+		"/name": {
+			"required",
+		},
+		"/Email": {
+			"string.email",
+		},
+		"/address/Street": {
+			"required",
+		},
+		"/address/city": {
+			"string.min",
+		},
+		"/nick": {
+			"string.min",
+		},
 	})
 }
 
@@ -1471,10 +1187,8 @@ func TestStructNestedPaths(t *testing.T) {
 func TestStructValidPasses(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		object.Field("Street", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	schema := validate.Struct[address]({
+		"Street": validate.String().Required(),
 	})
 
 	err := schema.Validate(context.Background(), address{
@@ -1491,10 +1205,8 @@ func TestStructValidPasses(t *testing.T) {
 func TestStructUnvalidatedFieldsIgnored(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		object.Field("Street", func(value *validate.StringBuilder[string]) {
-			value.Min(5)
-		})
+	schema := validate.Struct[address]({
+		"Street": validate.String().Min(5),
 	})
 
 	if err := schema.Validate(context.Background(), address{
@@ -1530,26 +1242,15 @@ func TestStructConstructionReport(t *testing.T) {
 	_ = badFields{}.private
 
 	message := requirePanic(t, func() {
-		validate.Struct[badFields](func(object *validate.StructBuilder[badFields]) {
-			object.Field("Publc", func(value *validate.StringBuilder[string]) {
-			})
-			object.Field("private", func(value *validate.StringBuilder[string]) {
-			})
-			object.Field("Skipped", func(value *validate.StringBuilder[string]) {
-			})
-			object.Field("alias", func(value *validate.StringBuilder[string]) {
-			})
-			object.Field("Typed", func(value *validate.StringBuilder[string]) {
-			})
-			object.Field("Public", func(value *validate.StringBuilder[string]) {
-				value.Use(nil)
-			})
-			object.Field("Defaults", func(value *validate.StringBuilder[string]) {
-				value.Min(5)
-				value.Default("ab")
-			})
-			object.Field("Missing", func(value *validate.StringBuilder[string]) {
-			})
+		validate.Struct[badFields]({
+			"Publc":    validate.String(),
+			"private":  validate.String(),
+			"Skipped":  validate.String(),
+			"alias":    validate.String(),
+			"Typed":    validate.String(),
+			"Public":   nil,
+			"Defaults": validate.String().Min(5).Default("ab"),
+			"Missing":  validate.String(),
 		})
 	})
 
@@ -1576,7 +1277,7 @@ func TestStructRejectsNonStruct(t *testing.T) {
 	t.Parallel()
 
 	requirePanic(t, func() {
-		validate.Struct[string]()
+		validate.Struct[string](nil)
 	})
 }
 
@@ -1586,10 +1287,8 @@ func TestStructNilSchemaRegistration(t *testing.T) {
 	t.Parallel()
 
 	message := requirePanic(t, func() {
-		validate.Struct[address](func(object *validate.StructBuilder[address]) {
-			object.Field("Street", func(value *validate.StringBuilder[string]) {
-				value.Use(nil)
-			})
+		validate.Struct[address]({
+			"Street": nil,
 		})
 	})
 
@@ -1612,11 +1311,9 @@ func TestStructRejectsInlineAndUnknown(t *testing.T) {
 	t.Parallel()
 
 	message := requirePanic(t, func() {
-		validate.Struct[tagged](func(object *validate.StructBuilder[tagged]) {
-			object.Field("Inline", func(value *validate.StringBuilder[string]) {
-			})
-			object.Field("Unknown", func(value *validate.StringBuilder[string]) {
-			})
+		validate.Struct[tagged]({
+			"Inline":  validate.String(),
+			"Unknown": validate.String(),
 		})
 	})
 
@@ -1689,36 +1386,35 @@ type embedding struct {
 func TestStructEmbeddedPromotion(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[embedding](func(object *validate.StructBuilder[embedding]) {
-		object.Field("ID", func(number *validate.IntBuilder[int]) {
-			number.Required()
-		})
-		object.Field("Kind", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Tagged", func(object *validate.StructBuilder[Tagged]) {
-			object.Field("Label", func(value *validate.StringBuilder[string]) {
-				value.Required()
-			})
-		})
+	schema := validate.Struct[embedding]({
+		"ID":   validate.Int().Required(),
+		"Kind": validate.String().Required(),
+		"Name": validate.String().Required(),
+		"Tagged": validate.Struct[Tagged]({
+			"Label": validate.String().Required(),
+		}),
 	})
 
 	err := schema.Validate(context.Background(), embedding{})
 
 	requireCodes(t, err, map[string][]string{
-		"/id":           {"required"},
-		"/Kind":         {"required"},
-		"/Name":         {"required"},
-		"/tagged/Label": {"required"},
+		"/id": {
+			"required",
+		},
+		"/Kind": {
+			"required",
+		},
+		"/Name": {
+			"required",
+		},
+		"/tagged/Label": {
+			"required",
+		},
 	})
 
 	requirePanic(t, func() {
-		validate.Struct[embedding](func(object *validate.StructBuilder[embedding]) {
-			object.Field("Label", func(value *validate.StringBuilder[string]) {
-			})
+		validate.Struct[embedding]({
+			"Label": validate.String(),
 		})
 	})
 }
@@ -1755,9 +1451,8 @@ func TestStructEmbeddedConflict(t *testing.T) {
 	t.Parallel()
 
 	message := requirePanic(t, func() {
-		validate.Struct[conflict](func(object *validate.StructBuilder[conflict]) {
-			object.Field("Value", func(value *validate.StringBuilder[string]) {
-			})
+		validate.Struct[conflict]({
+			"Value": validate.String(),
 		})
 	})
 
@@ -1779,13 +1474,13 @@ type outerWins struct {
 func TestStructShallowFieldDominates(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[outerWins](func(object *validate.StructBuilder[outerWins]) {
-		object.Field("ID", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	schema := validate.Struct[outerWins]({
+		"ID": validate.String().Required(),
 	})
 
-	requireCodes(t, schema.Validate(context.Background(), outerWins{}), map[string][]string{"/id": {"required"}})
+	requireCodes(t, schema.Validate(context.Background(), outerWins{}), map[string][]string{"/id": {
+		"required",
+	}})
 }
 
 // taggedWins pairs an embedded Value with a directly tagged Value. Tests
@@ -1805,13 +1500,13 @@ type taggedWins struct {
 func TestStructTaggedFieldWinsConflict(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[taggedWins](func(object *validate.StructBuilder[taggedWins]) {
-		object.Field("Value", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	schema := validate.Struct[taggedWins]({
+		"Value": validate.String().Required(),
 	})
 
-	requireCodes(t, schema.Validate(context.Background(), taggedWins{}), map[string][]string{"/Value": {"required"}})
+	requireCodes(t, schema.Validate(context.Background(), taggedWins{}), map[string][]string{"/Value": {
+		"required",
+	}})
 }
 
 // stamp has custom JSON encoding despite containing a field. Embedding it must
@@ -1841,19 +1536,18 @@ func TestStructMarshalerEmbeddedIsLeaf(t *testing.T) {
 	t.Parallel()
 
 	requirePanic(t, func() {
-		validate.Struct[withMarshaler](func(object *validate.StructBuilder[withMarshaler]) {
-			object.Field("Seconds", func(number *validate.IntBuilder[int]) {
-			})
+		validate.Struct[withMarshaler]({
+			"Seconds": validate.Int(),
 		})
 	})
 
-	schema := validate.Struct[withMarshaler](func(object *validate.StructBuilder[withMarshaler]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	schema := validate.Struct[withMarshaler]({
+		"Name": validate.String().Required(),
 	})
 
-	requireCodes(t, schema.Validate(context.Background(), withMarshaler{}), map[string][]string{"/Name": {"required"}})
+	requireCodes(t, schema.Validate(context.Background(), withMarshaler{}), map[string][]string{"/Name": {
+		"required",
+	}})
 }
 
 // pointerEmbed places promoted Base fields behind a pointer. A nil embedding
@@ -1870,23 +1564,25 @@ type pointerEmbed struct {
 func TestStructNilEmbeddedPointer(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[pointerEmbed](func(object *validate.StructBuilder[pointerEmbed]) {
-		object.Field("ID", func(number *validate.IntBuilder[int]) {
-			number.Required()
-		})
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	schema := validate.Struct[pointerEmbed]({
+		"ID":   validate.Int().Required(),
+		"Name": validate.String().Required(),
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), pointerEmbed{}),
-		map[string][]string{"/id": {"required"}, "/Name": {"required"}})
+		map[string][]string{"/id": {
+			"required",
+		}, "/Name": {
+			"required",
+		}})
 
 	requireCodes(t, schema.Validate(context.Background(), pointerEmbed{
 		Base: &Base{},
 		Name: "n",
 	}),
-		map[string][]string{"/id": {"required"}})
+		map[string][]string{"/id": {
+			"required",
+		}})
 }
 
 // escaped uses slash and tilde characters in JSON names. Diagnostics must
@@ -1902,18 +1598,18 @@ type escaped struct {
 func TestStructPointerEscaping(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[escaped](func(object *validate.StructBuilder[escaped]) {
-		object.Field("Slash", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Tilde", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	schema := validate.Struct[escaped]({
+		"Slash": validate.String().Required(),
+		"Tilde": validate.String().Required(),
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), escaped{}), map[string][]string{
-		"/a~1b": {"required"},
-		"/c~0d": {"required"},
+		"/a~1b": {
+			"required",
+		},
+		"/c~0d": {
+			"required",
+		},
 	})
 }
 
@@ -1930,17 +1626,11 @@ type optionalNested struct {
 func TestStructOptionalNestedPointer(t *testing.T) {
 	t.Parallel()
 
-	inner := validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		object.Field("Street", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	inner := validate.Struct[address]({
+		"Street": validate.String().Required(),
 	})
-	schema := validate.Struct[optionalNested](func(object *validate.StructBuilder[optionalNested]) {
-		object.Field("Home", func(pointer *validate.PtrBuilder[address]) {
-			pointer.Value(func(object *validate.StructBuilder[address]) {
-				object.Use(inner)
-			})
-		})
+	schema := validate.Struct[optionalNested]({
+		"Home": validate.Ptr(inner),
 	})
 
 	if err := schema.Validate(context.Background(), optionalNested{}); err != nil {
@@ -1950,7 +1640,9 @@ func TestStructOptionalNestedPointer(t *testing.T) {
 	requireCodes(t, schema.Validate(context.Background(), optionalNested{
 		Home: &address{},
 	}),
-		map[string][]string{"/Home/Street": {"required"}})
+		map[string][]string{"/Home/Street": {
+			"required",
+		}})
 }
 
 // bundle places the same child object in slices and maps. Nested failures must
@@ -1966,24 +1658,12 @@ type bundle struct {
 func TestStructNestedSliceAndMap(t *testing.T) {
 	t.Parallel()
 
-	inner := validate.Struct[address](func(object *validate.StructBuilder[address]) {
-		object.Field("Street", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
+	inner := validate.Struct[address]({
+		"Street": validate.String().Required(),
 	})
-	schema := validate.Struct[bundle](func(object *validate.StructBuilder[bundle]) {
-		object.Field("Items", func(items *validate.SliceBuilder[address]) {
-			items.Values(func(object *validate.StructBuilder[address]) {
-				object.Use(inner)
-			})
-		})
-		object.Field("Index", func(entries *validate.MapBuilder[string, address]) {
-			entries.Keys(func(value *validate.StringBuilder[string]) {
-			})
-			entries.Values(func(object *validate.StructBuilder[address]) {
-				object.Use(inner)
-			})
-		})
+	schema := validate.Struct[bundle]({
+		"Items": validate.Slice(inner),
+		"Index": validate.Map(validate.String(), inner),
 	})
 
 	err := schema.Validate(context.Background(), bundle{
@@ -1994,8 +1674,12 @@ func TestStructNestedSliceAndMap(t *testing.T) {
 	})
 
 	requireCodes(t, err, map[string][]string{
-		"/Items/1/Street": {"required"},
-		"/Index/k/Street": {"required"},
+		"/Items/1/Street": {
+			"required",
+		},
+		"/Index/k/Street": {
+			"required",
+		},
 	})
 }
 
@@ -2015,24 +1699,26 @@ type customCheck struct {
 func TestStructCheckFailAndAt(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[customCheck](func(object *validate.StructBuilder[customCheck]) {
-		object.Check(func(_ context.Context, value customCheck) error {
-			if value.Name == "root" {
-				return validate.Fail("custom.root", map[string]any{"name": value.Name})
-			}
+	schema := validate.Struct[customCheck](nil).Check(func(_ context.Context, value customCheck) error {
+		if value.Name == "root" {
+			return validate.Fail("custom.root", map[string]any{"name": value.Name})
+		}
 
-			return validate.At("End", "custom.order", nil)
-		})
+		return validate.At("End", "custom.order", nil)
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), customCheck{
 		Name: "root",
 	}),
-		map[string][]string{"": {"custom.root"}})
+		map[string][]string{"": {
+			"custom.root",
+		}})
 	requireCodes(t, schema.Validate(context.Background(), customCheck{
 		Name: "x",
 	}),
-		map[string][]string{"/End": {"custom.order"}})
+		map[string][]string{"/End": {
+			"custom.order",
+		}})
 }
 
 // TestStructCheckAtUnknownField verifies At with a bad field aborts with
@@ -2040,10 +1726,8 @@ func TestStructCheckFailAndAt(t *testing.T) {
 func TestStructCheckAtUnknownField(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[customCheck](func(object *validate.StructBuilder[customCheck]) {
-		object.Check(func(context.Context, customCheck) error {
-			return validate.At("Nope", "x", nil)
-		})
+	schema := validate.Struct[customCheck](nil).Check(func(context.Context, customCheck) error {
+		return validate.At("Nope", "x", nil)
 	})
 
 	err := schema.Validate(context.Background(), customCheck{
@@ -2062,10 +1746,8 @@ func TestCheckInfrastructureErrorPassesThrough(t *testing.T) {
 
 	boom := errors.New("database down")
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Check(func(context.Context, string) error {
-			return boom
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return boom
 	})
 
 	err := schema.Validate(context.Background(), "x")
@@ -2083,13 +1765,13 @@ func TestCheckInfrastructureErrorPassesThrough(t *testing.T) {
 func TestCheckWrappedFailIsViolation(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Check(func(context.Context, string) error {
-			return errors.Join(errors.New("context"), validate.Fail("taken", nil))
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return errors.Join(errors.New("context"), validate.Fail("taken", nil))
 	})
 
-	requireCodes(t, schema.Validate(context.Background(), "x"), map[string][]string{"": {"taken"}})
+	requireCodes(t, schema.Validate(context.Background(), "x"), map[string][]string{"": {
+		"taken",
+	}})
 }
 
 // TestCheckSkippedWhenAbsent verifies Check only runs for present values.
@@ -2098,12 +1780,10 @@ func TestCheckSkippedWhenAbsent(t *testing.T) {
 
 	called := false
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Check(func(context.Context, string) error {
-			called = true
+	schema := validate.String().Check(func(context.Context, string) error {
+		called = true
 
-			return nil
-		})
+		return nil
 	})
 
 	if err := schema.Validate(context.Background(), ""); err != nil || called {
@@ -2121,10 +1801,8 @@ func TestFailCopiesParams(t *testing.T) {
 	params["nested"].(map[string]any)["a"] = 2
 	params["list"].([]any)[0] = 9
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Check(func(context.Context, string) error {
-			return failure
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return failure
 	})
 
 	err := schema.Validate(context.Background(), "v")

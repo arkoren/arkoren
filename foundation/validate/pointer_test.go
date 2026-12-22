@@ -23,20 +23,11 @@ func TestBuilderNestedPointerDefaultPreparedBeforeCondition(t *testing.T) {
 		Profile *profile
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Eq("Profile.Role", "admin")
-			})
-		})
-		object.Field("Profile", func(pointer *validate.PtrBuilder[profile]) {
-			pointer.Default(profile{})
-			pointer.Value(func(details *validate.StructBuilder[profile]) {
-				details.Field("Role", func(role *validate.StringBuilder[string]) {
-					role.Default("admin")
-				})
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Eq("Profile.Role", "admin")),
+		"Profile": validate.Ptr(validate.Struct[profile]({
+			"Role": validate.String().Default("admin"),
+		})).Default(profile{}),
 	})
 
 	if err := schema.Validate(context.Background(), form{}); err == nil {
@@ -60,18 +51,14 @@ func TestBuilderNestedPointerNormalizerRunsOnce(t *testing.T) {
 
 	calls := 0
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Profile", func(pointer *validate.PtrBuilder[profile]) {
-			pointer.Value(func(details *validate.StructBuilder[profile]) {
-				details.Field("Number", func(number *validate.IntBuilder[int]) {
-					number.Normalize(func(value int) int {
-						calls++
+	schema := validate.Struct[form]({
+		"Profile": validate.Ptr(validate.Struct[profile]({
+			"Number": validate.Int().Normalize(func(value int) int {
+				calls++
 
-						return value + 1
-					})
-				})
-			})
-		})
+				return value + 1
+			}),
+		})),
 	})
 
 	input := form{
@@ -97,17 +84,17 @@ func TestBuilderNestedPointerNormalizerRunsOnce(t *testing.T) {
 func TestPtrCapturesPublishedSchemaPointer(t *testing.T) {
 	t.Parallel()
 
-	inner := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Min(3)
-	})
+	inner := validate.String().Min(3)
 	schema := validate.Ptr(&inner)
 
-	inner = validate.String[string]()
+	inner = validate.String()
 	input := "x"
 
 	_, err := schema.Parse(context.Background(), &input)
 
-	requireCodes(t, err, map[string][]string{"": {"string.min"}})
+	requireCodes(t, err, map[string][]string{"": {
+		"string.min",
+	}})
 
 	encoded, err := schema.JSONSchema()
 
@@ -140,11 +127,8 @@ func TestPtrPreparationDetachesEmbeddedOwner(t *testing.T) {
 	name := "Ada"
 	input := form{Owner: &Owner{Name: &name}}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(pointer *validate.PtrBuilder[string]) {
-			pointer.Value(func(text *validate.StringBuilder[string]) {
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.Ptr(validate.String()),
 	})
 
 	value, err := schema.Parse(context.Background(), input)
@@ -159,17 +143,13 @@ func TestPtrPreparationDetachesEmbeddedOwner(t *testing.T) {
 	}
 }
 
-// TestReuseBuilderPointerPointeeNormalizerPreserved checks pointer-form imports
+// TestPtrPointerFormPreservesPointeeNormalizer checks pointer-form schemas
 // retain pointee preparation and still copy caller-owned pointer storage.
-func TestReuseBuilderPointerPointeeNormalizerPreserved(t *testing.T) {
+func TestPtrPointerFormPreservesPointeeNormalizer(t *testing.T) {
 	t.Parallel()
 
-	shared := validate.Ptr(validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Abs()
-	}))
-	schema := validate.Ptr[int](nil, func(pointer *validate.PtrBuilder[int]) {
-		pointer.Use(&shared)
-	})
+	shared := validate.Ptr(validate.Int().Abs())
+	schema := &shared
 
 	input := -3
 
@@ -184,95 +164,25 @@ func TestReuseBuilderPointerPointeeNormalizerPreserved(t *testing.T) {
 	}
 }
 
-// TestReuseBuilderRejectsReplacingImportedPointee protects both validators and
-// normalizers retained by a previously imported pointer definition.
-func TestReuseBuilderRejectsReplacingImportedPointee(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Ptr(validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Min(3)
-	}))
-
-	requireInvalidReuse(t, func() {
-		validate.Ptr[int](nil, func(pointer *validate.PtrBuilder[int]) {
-			pointer.Use(shared)
-			pointer.Value(func(number *validate.IntBuilder[int]) {
-
-			})
-		})
-	})
-}
-
-// TestReuseBuilderRejectsMultiplePointees prevents repeated Use from hiding
-// an earlier pointer source even when both schemas happen to use the same type.
-func TestReuseBuilderRejectsMultiplePointees(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Ptr(validate.Int[int]())
-
-	requireInvalidReuse(t, func() {
-		validate.Ptr[int](nil, func(pointer *validate.PtrBuilder[int]) {
-			pointer.Use(shared)
-			pointer.Use(shared)
-		})
-	})
-}
-
-// TestReuseBuilderRejectsLosingAdapterNormalizer ensures the bare scalar adapter
-// exception never permits a meaningful pointee transformation to disappear.
-func TestReuseBuilderRejectsLosingAdapterNormalizer(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Ptr(validate.Int[int]())
-
-	requireInvalidReuse(t, func() {
-		validate.Ptr(validate.Int(func(number *validate.IntBuilder[int]) {
-			number.Abs()
-		}), func(pointer *validate.PtrBuilder[int]) {
-			pointer.Use(shared)
-		})
-	})
-}
-
-// TestReuseBuilderBareAdapterAcceptsSharedPointee preserves Ptr's common adapter
-// call shape when the positional scalar schema contributes no runtime behavior.
-func TestReuseBuilderBareAdapterAcceptsSharedPointee(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Ptr(validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Min(3)
-	}))
-	schema := validate.Ptr(validate.Int[int](), func(pointer *validate.PtrBuilder[int]) {
-		pointer.Use(shared)
-	})
-
-	value := 1
-
-	if err := schema.Validate(context.Background(), &value); err == nil {
-		t.Fatal("shared pointee validation was lost")
-	}
-}
-
 // TestPtrPresence verifies a pointer to a zero value is present.
 func TestPtrPresence(t *testing.T) {
 	t.Parallel()
 
 	zero := 0
 
-	schema := validate.Ptr[int](validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Min(1)
-	}))
+	schema := validate.Ptr[int](validate.Int().Min(1))
 
-	requireCodes(t, schema.Validate(context.Background(), &zero), map[string][]string{"": {"number.min"}})
+	requireCodes(t, schema.Validate(context.Background(), &zero), map[string][]string{"": {
+		"number.min",
+	}})
 
 	if err := schema.Validate(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 
-	requireCodes(t, validate.Ptr(validate.Int[int](), func(pointer *validate.PtrBuilder[int]) {
-		pointer.Use(schema)
-		pointer.Required()
-	}).Validate(context.Background(), nil), map[string][]string{"": {"required"}})
+	requireCodes(t, schema.Required().Validate(context.Background(), nil), map[string][]string{"": {
+		"required",
+	}})
 }
 
 // TestPtrBoolFalseIsValue verifies Ptr(Bool()) accepts an explicit false.
@@ -281,11 +191,7 @@ func TestPtrBoolFalseIsValue(t *testing.T) {
 
 	no := false
 
-	schema := validate.Ptr[bool](validate.Bool(func(value *validate.BoolBuilder[bool]) {
-		value.Declined()
-	}), func(pointer *validate.PtrBuilder[bool]) {
-		pointer.Required()
-	})
+	schema := validate.Ptr(validate.Bool().Declined()).Required()
 
 	if err := schema.Validate(context.Background(), &no); err != nil {
 		t.Fatal(err)
@@ -302,10 +208,8 @@ func TestPtrParseClonesPointee(t *testing.T) {
 		Mode string
 	}
 
-	schema := validate.Ptr[inner](validate.Struct[inner](func(object *validate.StructBuilder[inner]) {
-		object.Field("Mode", func(value *validate.StringBuilder[string]) {
-			value.Default("x")
-		})
+	schema := validate.Ptr[inner](validate.Struct[inner]({
+		"Mode": validate.String().Default("x"),
 	}))
 
 	input := &inner{}

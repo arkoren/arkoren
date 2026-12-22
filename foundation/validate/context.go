@@ -31,12 +31,12 @@ const (
 //
 //	catalog := validate.Catalog{
 //		Default: "en",
-//		Locales: map[string]validate.Messages{"en": {"required": "please enter a value"}},
+//		Locales: map[string]validate.Messages{"en": {
+//			"required": "please enter a value",
+//		}},
 //	}
 //	ctx := validate.NewCatalogContext(context.Background(), catalog)
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Required()
-//	})
+//	schema := validate.String().Required()
 //	if _, err := schema.Parse(ctx, ""); err != nil {
 //		fmt.Println(err)
 //	}

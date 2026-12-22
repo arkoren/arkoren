@@ -19,9 +19,7 @@ func TestDiagnosticOwnershipTypedOneOfKeepsDefinition(t *testing.T) {
 
 	allowed := []priority{3, 5}
 
-	schema := validate.Int(func(number *validate.IntBuilder[priority]) {
-		number.OneOf(allowed...)
-	})
+	schema := validate.IntOf[priority]().OneOf(allowed...)
 
 	allowed[0] = 7
 

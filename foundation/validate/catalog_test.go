@@ -89,12 +89,9 @@ type derivedObject struct {
 func requireConditionReason(t *testing.T, field validate.StringSchema[string], input derivedObject, code, want string) {
 	t.Helper()
 
-	schema := validate.Struct[derivedObject](func(object *validate.StructBuilder[derivedObject]) {
-		object.Field("Gate", func(value *validate.StringBuilder[string]) {
-		})
-		object.Field("Val", func(value *validate.StringBuilder[string]) {
-			value.Use(field)
-		})
+	schema := validate.Struct[derivedObject]({
+		"Gate": validate.String(),
+		"Val":  field,
 	})
 
 	errs, ok := errors.AsType[validate.Errors](schema.Validate(context.Background(), input))
@@ -114,11 +111,7 @@ func requireConditionReason(t *testing.T, field validate.StringSchema[string], i
 func TestConditionReasonMessagesEq(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.RequiredIf(func(condition *validate.ConditionBuilder) {
-			condition.Eq("Gate", "on")
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().RequiredIf(validate.Eq("Gate", "on")), derivedObject{
 		Gate: "on",
 	}, "required_if", "is required when Gate is on")
 }
@@ -127,11 +120,7 @@ func TestConditionReasonMessagesEq(t *testing.T) {
 func TestConditionReasonMessagesNotEq(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.RequiredIf(func(condition *validate.ConditionBuilder) {
-			condition.NotEq("Gate", "off")
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().RequiredIf(validate.NotEq("Gate", "off")), derivedObject{
 		Gate: "on",
 	}, "required_if", "is required when Gate is not off")
 }
@@ -140,11 +129,7 @@ func TestConditionReasonMessagesNotEq(t *testing.T) {
 func TestConditionReasonMessagesIn(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.RequiredIf(func(condition *validate.ConditionBuilder) {
-			condition.In("Gate", "a", "b")
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().RequiredIf(validate.In("Gate", "a", "b")), derivedObject{
 		Gate: "a",
 	}, "required_if", "is required when Gate is one of: a, b")
 }
@@ -153,11 +138,7 @@ func TestConditionReasonMessagesIn(t *testing.T) {
 func TestConditionReasonMessagesNotIn(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.RequiredIf(func(condition *validate.ConditionBuilder) {
-			condition.NotIn("Gate", "a", "b")
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().RequiredIf(validate.NotIn("Gate", "a", "b")), derivedObject{
 		Gate: "c",
 	}, "required_if", "is required when Gate is not one of: a, b")
 }
@@ -166,11 +147,7 @@ func TestConditionReasonMessagesNotIn(t *testing.T) {
 func TestConditionReasonMessagesPresent(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.RequiredIf(func(condition *validate.ConditionBuilder) {
-			condition.Present("Gate")
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().RequiredIf(validate.Present("Gate")), derivedObject{
 		Gate: "c",
 	}, "required_if", "is required when Gate is present")
 }
@@ -179,22 +156,14 @@ func TestConditionReasonMessagesPresent(t *testing.T) {
 func TestConditionReasonMessagesAbsent(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.RequiredIf(func(condition *validate.ConditionBuilder) {
-			condition.Absent("Gate")
-		})
-	}), derivedObject{}, "required_if", "is required when Gate is not present")
+	requireConditionReason(t, validate.String().RequiredIf(validate.Absent("Gate")), derivedObject{}, "required_if", "is required when Gate is not present")
 }
 
 // TestConditionReasonMessagesUnless verifies the unless condition explains itself.
 func TestConditionReasonMessagesUnless(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.RequiredUnless(func(condition *validate.ConditionBuilder) {
-			condition.Eq("Gate", "on")
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().RequiredUnless(validate.Eq("Gate", "on")), derivedObject{
 		Gate: "off",
 	}, "required_unless", "is required unless Gate is on")
 }
@@ -203,11 +172,7 @@ func TestConditionReasonMessagesUnless(t *testing.T) {
 func TestConditionReasonMessagesProhibitedIf(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.ProhibitedIf(func(condition *validate.ConditionBuilder) {
-			condition.Eq("Gate", "on")
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().ProhibitedIf(validate.Eq("Gate", "on")), derivedObject{
 		Gate: "on",
 		Val:  "x",
 	}, "prohibited_if", "must not be present when Gate is on")
@@ -217,11 +182,7 @@ func TestConditionReasonMessagesProhibitedIf(t *testing.T) {
 func TestConditionReasonMessagesProhibitedUnless(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.ProhibitedUnless(func(condition *validate.ConditionBuilder) {
-			condition.Eq("Gate", "on")
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().ProhibitedUnless(validate.Eq("Gate", "on")), derivedObject{
 		Gate: "off",
 		Val:  "x",
 	}, "prohibited_unless", "must not be present unless Gate is on")
@@ -231,13 +192,7 @@ func TestConditionReasonMessagesProhibitedUnless(t *testing.T) {
 func TestConditionReasonMessagesGenericAnd(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.RequiredIf(func(condition *validate.ConditionBuilder) {
-			condition.And(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Gate", "on")
-			})
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().RequiredIf(validate.And(validate.Eq("Gate", "on"))), derivedObject{
 		Gate: "on",
 	}, "required_if", "is required")
 }
@@ -246,13 +201,7 @@ func TestConditionReasonMessagesGenericAnd(t *testing.T) {
 func TestConditionReasonMessagesGenericNot(t *testing.T) {
 	t.Parallel()
 
-	requireConditionReason(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.ProhibitedUnless(func(condition *validate.ConditionBuilder) {
-			condition.Not(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Gate", "on")
-			})
-		})
-	}), derivedObject{
+	requireConditionReason(t, validate.String().ProhibitedUnless(validate.Not(validate.Eq("Gate", "on"))), derivedObject{
 		Gate: "on",
 		Val:  "x",
 	}, "prohibited_unless", "must not be present")
@@ -265,14 +214,9 @@ func TestConditionReasonMessagesLocalization(t *testing.T) {
 
 	ctx := context.Background()
 
-	schema := validate.Struct[derivedObject](func(object *validate.StructBuilder[derivedObject]) {
-		object.Field("Gate", func(value *validate.StringBuilder[string]) {
-		})
-		object.Field("Val", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Gate", "on")
-			})
-		})
+	schema := validate.Struct[derivedObject]({
+		"Gate": validate.String(),
+		"Val":  validate.String().RequiredIf(validate.Eq("Gate", "on")),
 	})
 
 	err := schema.Validate(ctx, derivedObject{
@@ -285,7 +229,9 @@ func TestConditionReasonMessagesLocalization(t *testing.T) {
 	// English variant.
 	catalog := validate.NewCatalogContext(ctx, validate.Catalog{
 		Default: "es",
-		Locales: map[string]validate.Messages{"es": {"required_if": "es obligatorio"}},
+		Locales: map[string]validate.Messages{"es": {
+			"required_if": "es obligatorio",
+		}},
 	})
 
 	if got := errs.Localize(catalog)["/Val"][0].Message; got != "es obligatorio" {
@@ -295,7 +241,9 @@ func TestConditionReasonMessagesLocalization(t *testing.T) {
 	// A catalog may translate the variant.
 	catalog = validate.NewCatalogContext(ctx, validate.Catalog{
 		Default: "es",
-		Locales: map[string]validate.Messages{"es": {"required_if:eq": "obligatorio si {field} es {value}"}},
+		Locales: map[string]validate.Messages{"es": {
+			"required_if:eq": "obligatorio si {field} es {value}",
+		}},
 	})
 
 	if got := errs.Localize(catalog)["/Val"][0].Message; got != "obligatorio si Gate es on" {
@@ -341,13 +289,13 @@ func TestLocaleExactMatch(t *testing.T) {
 
 	ctx := validate.NewCatalogContext(context.Background(), validate.Catalog{
 		Default: "en",
-		Locales: map[string]validate.Messages{"es-MX": spanish(), "es": {"string.min": "base"}},
+		Locales: map[string]validate.Messages{"es-MX": spanish(), "es": {
+			"string.min": "base",
+		}},
 	})
 	ctx = validate.NewLocaleContext(ctx, "es-MX")
 
-	got := messageOf(t, ctx, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(3)
-	}), "a")
+	got := messageOf(t, ctx, validate.String().Min(3), "a")
 
 	if got != "debe tener al menos 3 caracteres" {
 		t.Fatalf("message = %q", got)
@@ -364,9 +312,7 @@ func TestLocaleBaseLanguageFallback(t *testing.T) {
 	})
 	ctx = validate.NewLocaleContext(ctx, "es-AR")
 
-	if got := messageOf(t, ctx, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(3)
-	}), "a"); got != "debe tener al menos 3 caracteres" {
+	if got := messageOf(t, ctx, validate.String().Min(3), "a"); got != "debe tener al menos 3 caracteres" {
 		t.Fatalf("message = %q", got)
 	}
 }
@@ -382,9 +328,7 @@ func TestLocaleCatalogDefaultFallback(t *testing.T) {
 	})
 	ctx = validate.NewLocaleContext(ctx, "fr")
 
-	if got := messageOf(t, ctx, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(3)
-	}), "a"); got != "debe tener al menos 3 caracteres" {
+	if got := messageOf(t, ctx, validate.String().Min(3), "a"); got != "debe tener al menos 3 caracteres" {
 		t.Fatalf("message = %q", got)
 	}
 }
@@ -400,9 +344,7 @@ func TestLocaleBuiltInEnglishFallback(t *testing.T) {
 	})
 	ctx = validate.NewLocaleContext(ctx, "es")
 
-	if got := messageOf(t, ctx, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Max(1)
-	}), "abc"); got != "must be at most 1 characters" {
+	if got := messageOf(t, ctx, validate.String().Max(1), "abc"); got != "must be at most 1 characters" {
 		t.Fatalf("message = %q", got)
 	}
 }
@@ -411,10 +353,8 @@ func TestLocaleBuiltInEnglishFallback(t *testing.T) {
 func TestLocaleCodeFallback(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Check(func(context.Context, string) error {
-			return validate.Fail("custom.code", nil)
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return validate.Fail("custom.code", nil)
 	})
 
 	if got := messageOf(t, context.Background(), schema, "x"); got != "custom.code" {
@@ -428,14 +368,14 @@ func TestLocaleCustomCodeTranslated(t *testing.T) {
 	t.Parallel()
 
 	ctx := validate.NewCatalogContext(context.Background(), validate.Catalog{
-		Locales: map[string]validate.Messages{"en": {"custom.taken": "{name} is taken, {missing}"}},
+		Locales: map[string]validate.Messages{"en": {
+			"custom.taken": "{name} is taken, {missing}",
+		}},
 	})
 	ctx = validate.NewLocaleContext(ctx, "en")
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Check(func(context.Context, string) error {
-			return validate.Fail("custom.taken", map[string]any{"name": "ada"})
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return validate.Fail("custom.taken", map[string]any{"name": "ada"})
 	})
 
 	if got := messageOf(t, ctx, schema, "x"); got != "ada is taken, {missing}" {
@@ -447,9 +387,7 @@ func TestLocaleCustomCodeTranslated(t *testing.T) {
 func TestLocaleInterpolationFormats(t *testing.T) {
 	t.Parallel()
 
-	got := messageOf(t, context.Background(), validate.String(func(value *validate.StringBuilder[string]) {
-		value.OneOf("a", "b")
-	}), "z")
+	got := messageOf(t, context.Background(), validate.String().OneOf("a", "b"), "z")
 
 	if got != "must be one of: a, b" {
 		t.Fatalf("message = %q", got)
@@ -457,9 +395,7 @@ func TestLocaleInterpolationFormats(t *testing.T) {
 
 	moment := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-	err := validate.Time(func(timestamp *validate.TimeBuilder) {
-		timestamp.After(moment)
-	}).Validate(context.Background(), moment.Add(-time.Hour))
+	err := validate.Time().After(moment).Validate(context.Background(), moment.Add(-time.Hour))
 
 	errs, _ := errors.AsType[validate.Errors](err)
 

@@ -6,43 +6,11 @@ import (
 	"reflect"
 )
 
-// NamedBuilder attaches an existing slice or map schema to its named container
-// type T. It supplies only type adaptation; configure rules on the source
-// schema. A fresh draft is selected by Field, Values, or Value like other drafts.
-// Retaining a draft cannot change a published schema.
-//
-// Example:
-//
-//	type Names []string
-//	type Request struct { Names Names }
-//	schema := validate.Struct(func(object *validate.StructBuilder[Request]) {
-//		object.Field("Names", func(names *validate.NamedBuilder[Names]) {
-//			names.Use(validate.Slice[string]())
-//		})
-//	})
-//	_ = schema
-type NamedBuilder[T any] struct {
-	// inner is captured as a published schema value rather than a mutable pointer.
-	inner anySchema
-}
-
-// NamedBuilderFunc configures one NamedBuilder during construction. Its alias
-// identity accepts ordinary function values and slices without conversion.
-//
-// Example:
-//
-//	type Names []string
-//	var configure validate.NamedBuilderFunc[Names] = func(names *validate.NamedBuilder[Names]) {
-//		names.Use(validate.Slice[string]())
-//	}
-//	_ = configure
-type NamedBuilderFunc[T any] = func(*NamedBuilder[T])
-
 // NamedSchema adapts a schema to an identical named slice or map type. It
 // preserves source presence, defaults, normalization, errors, and JSON Schema
 // metadata. It does not infer custom JSON encoding; use Infer for wire metadata.
 // A zero NamedSchema is invalid. Published adapters are safe for concurrent use
-// under the same callback-ownership rules as their source schemas.
+// under the same ownership rules as their source schemas.
 //
 // Example:
 //
@@ -61,18 +29,15 @@ type NamedSchema[T any] struct {
 // Named adapts inner to the named slice or map T without converting elements
 // or keys. T and the source must have identical underlying container types;
 // scalar conversions and element-wise conversions are rejected. The source
-// need not be unnamed. To register a named field, use a NamedBuilder callback.
+// need not be unnamed. A named container field takes the adapter directly:
+// Fields{"Names": validate.Named[Names](validate.Slice[string]())}.
 // Invalid definitions follow Schema's normal export/error and execution/panic
 // behavior. Parsing preserves T and never mutates caller-owned storage.
 //
 // Example:
 //
 //	type Names []string
-//	schema := validate.Named[Names](validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Values(func(name *validate.StringBuilder[string]) {
-//			name.Trim().Min(1)
-//		})
-//	}))
+//	schema := validate.Named[Names](validate.Slice(validate.String().Trim().Min(1)))
 //	values, err := schema.Parse(context.Background(), Names{" Ada "})
 //	if err != nil {
 //		panic(err)
@@ -80,43 +45,6 @@ type NamedSchema[T any] struct {
 //	fmt.Println(values[0]) // Ada
 func Named[T, U any](inner Schema[U]) NamedSchema[T] {
 	return NamedSchema[T]{inner: schemaValue(inner)}
-}
-
-// Use attaches one immutable container schema. Repeated attachments are rejected
-// rather than silently replacing rules. Source schema pointers are snapshotted
-// as values; nil sources remain invalid definitions, not omitted validation.
-//
-// Example:
-//
-//	type Names []string
-//	type Request struct { Names Names }
-//	schema := validate.Struct(func(object *validate.StructBuilder[Request]) {
-//		object.Field("Names", func(names *validate.NamedBuilder[Names]) {
-//			names.Use(validate.Slice[string]())
-//		})
-//	})
-//	_ = schema
-func (named *NamedBuilder[T]) Use[U any](schema Schema[U]) *NamedBuilder[T] {
-	if named.inner != nil {
-		invalidf("Named.Use cannot replace an attached schema")
-	}
-
-	named.inner = schemaValue(schema)
-
-	return named
-}
-
-// draftSelf makes NamedBuilder available to the statically selected child API.
-// Its concrete return type prevents external wrappers from becoming drafts.
-func (named *NamedBuilder[T]) draftSelf() *NamedBuilder[T] {
-	return named
-}
-
-// publish detaches the draft's source reference into an immutable adapter value.
-// Source schemas already own their rule containers; publication shares those
-// immutable definitions without replaying their construction callbacks.
-func (named *NamedBuilder[T]) publish() anySchema {
-	return NamedSchema[T]{inner: named.inner}
 }
 
 // rtype preserves exact T identity for enclosing field and child checks.

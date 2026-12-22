@@ -6,17 +6,15 @@ import (
 )
 
 // BoolSchema validates booleans and named bool types. Create one with
-// [Bool]. Construction settings belong to BoolBuilder, not published schemas.
+// [Bool]. Every method returns a changed copy.
 //
 // False counts as absent, so Required on a bool means "must be true".
-// Prefer [BoolBuilder.Accepted] and [BoolBuilder.Declined], or wrap the
+// Prefer [BoolSchema.Accepted] and [BoolSchema.Declined], or wrap the
 // schema in [Ptr] so false is a present value.
 //
 // Example:
 //
-//	schema := validate.Bool(func(value *validate.BoolBuilder[bool]) {
-//		value.Accepted()
-//	})
+//	schema := validate.Bool().Accepted()
 //	if err := schema.Validate(context.Background(), true); err != nil {
 //		panic(err)
 //	}
@@ -25,25 +23,34 @@ type BoolSchema[B ~bool] struct {
 	base[B]
 }
 
-// Bool publishes a schema for B, inferred from typed callbacks. Callbacks run
-// once in order and retained drafts cannot change the published result.
+// Bool returns a schema for bool. Every method returns a changed copy of the
+// schema, so a schema stored in a variable can be extended in several places
+// without affecting the original. Use [BoolOf] for a named boolean type.
 //
 // Example:
 //
-//	schema := validate.Bool(func(value *validate.BoolBuilder[bool]) {
-//		value.Declined()
-//	})
+//	schema := validate.Bool().Declined()
 //	if err := schema.Validate(context.Background(), false); err != nil {
 //		panic(err)
 //	}
-func Bool[B ~bool](configure ...BoolBuilderFunc[B]) BoolSchema[B] {
-	draft := &BoolBuilder[B]{}
+func Bool() BoolSchema[bool] {
+	return BoolSchema[bool]{}
+}
 
-	for _, callback := range configure {
-		callback(draft)
-	}
-
-	return draft.snapshot()
+// BoolOf returns a schema for the boolean type B, such as a named type declared
+// as type Flag bool. Registering a rule on a struct field requires the field's
+// exact type, so a field of type Flag takes BoolOf[Flag](), never Bool();
+// construction reports the mismatch and names this constructor.
+//
+// Example:
+//
+//	type Flag bool
+//	schema := validate.BoolOf[Flag]().Accepted()
+//	if err := schema.Validate(context.Background(), Flag(true)); err != nil {
+//		panic(err)
+//	}
+func BoolOf[B ~bool]() BoolSchema[B] {
+	return BoolSchema[B]{}
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -74,7 +81,7 @@ func (rules BoolSchema[B]) compile(e *env, rep *report, where string) *node {
 //
 // Example:
 //
-//	schema := validate.Bool[bool]()
+//	schema := validate.Bool()
 //	if err := schema.Validate(context.Background(), true); err != nil {
 //		panic(err)
 //	}
@@ -90,7 +97,7 @@ func (rules BoolSchema[B]) Validate(ctx context.Context, v B) error {
 //
 // Example:
 //
-//	schema := validate.Bool[bool]()
+//	schema := validate.Bool()
 //	value, err := schema.Parse(context.Background(), true)
 //	if err != nil {
 //		panic(err)
@@ -105,13 +112,11 @@ func (rules BoolSchema[B]) Parse(ctx context.Context, v B) (B, error) {
 //
 // Example:
 //
-//	schema := validate.Bool(func(value *validate.BoolBuilder[bool]) {
-//		value.Accepted()
-//	})
+//	schema := validate.Bool().Accepted()
 //	if err := schema.Validate(context.Background(), true); err != nil {
 //		panic(err)
 //	}
-func (rules *BoolBuilder[B]) Accepted() *BoolBuilder[B] {
+func (rules BoolSchema[B]) Accepted() BoolSchema[B] {
 	rules.base = rules.markRequired("bool.accepted").addRule(func(_ context.Context, v B) error {
 		if v {
 			return nil
@@ -127,13 +132,11 @@ func (rules *BoolBuilder[B]) Accepted() *BoolBuilder[B] {
 //
 // Example:
 //
-//	schema := validate.Bool(func(value *validate.BoolBuilder[bool]) {
-//		value.Declined()
-//	})
+//	schema := validate.Bool().Declined()
 //	if err := schema.Validate(context.Background(), false); err != nil {
 //		panic(err)
 //	}
-func (rules *BoolBuilder[B]) Declined() *BoolBuilder[B] {
+func (rules BoolSchema[B]) Declined() BoolSchema[B] {
 	rules.base = rules.addRule(func(_ context.Context, v B) error {
 		if !v {
 			return nil

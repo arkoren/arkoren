@@ -13,10 +13,8 @@ import (
 func TestCollectionBuilderMapDuplicateProjectionUsesSortedFirstKey(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.UniqueBy(func(key string, value int) int {
-			return value
-		})
+	schema := validate.Map[string, int](nil, nil).UniqueBy(func(key string, value int) int {
+		return value
 	})
 
 	var failures validate.Errors
@@ -37,13 +35,9 @@ func TestCollectionBuilderMapDuplicateProjectionUsesSortedFirstKey(t *testing.T)
 func TestCollectionBuilderCountErrorHasNumericParameters(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-		items.CountWhere(func(index, value int) bool {
-			return value > 0
-		}, func(count *validate.IntBuilder[int]) {
-			count.Describe("Not an error override").Min(2)
-		})
-	})
+	schema := validate.Slice[int]().CountWhere(func(index, value int) bool {
+		return value > 0
+	}, validate.Int().Describe("Not an error override").Min(2))
 
 	var failures validate.Errors
 
@@ -77,15 +71,11 @@ func TestCollectionBuilderCountRejectsCheck(t *testing.T) {
 		}
 	}()
 
-	validate.Slice(func(items *validate.SliceBuilder[int]) {
-		items.CountWhere(func(index, value int) bool {
-			return true
-		}, func(count *validate.IntBuilder[int]) {
-			count.Check(func(context.Context, int) error {
-				return nil
-			})
-		})
-	})
+	validate.Slice[int]().CountWhere(func(index, value int) bool {
+		return true
+	}, validate.Int().Check(func(context.Context, int) error {
+		return nil
+	}))
 }
 
 // TestCollectionBuilderCountRejectsNormalization preserves the source count
@@ -101,13 +91,9 @@ func TestCollectionBuilderCountRejectsNormalization(t *testing.T) {
 		}
 	}()
 
-	validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.CountWhere(func(key string, value int) bool {
-			return true
-		}, func(count *validate.IntBuilder[int]) {
-			count.Abs()
-		})
-	})
+	validate.Map[string, int](nil, nil).CountWhere(func(key string, value int) bool {
+		return true
+	}, validate.Int().Abs())
 }
 
 // TestCollectionBuilderMembershipEmptyLists distinguishes existential and
@@ -115,12 +101,8 @@ func TestCollectionBuilderCountRejectsNormalization(t *testing.T) {
 func TestCollectionBuilderMembershipEmptyLists(t *testing.T) {
 	t.Parallel()
 
-	anyKey := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.HasAny()
-	})
-	everyKey := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.HasAll()
-	})
+	anyKey := validate.Map[string, int](nil, nil).HasAny()
+	everyKey := validate.Map[string, int](nil, nil).HasAll()
 
 	if err := anyKey.Validate(context.Background(), map[string]int{}); err == nil {
 		t.Fatal("empty HasAny passed")
@@ -148,16 +130,10 @@ func TestCollectionBuilderObservationCountZeroForcesPresence(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.CountWhere("Scores", func(index, value int) bool {
-					return value > 0
-				}, func(count *validate.IntBuilder[int]) {
-					count.Max(0)
-				})
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.CountWhere("Scores", func(index, value int) bool {
+			return value > 0
+		}, validate.Int().Max(0))),
 	})
 
 	if err := schema.Validate(context.Background(), form{
@@ -184,14 +160,10 @@ func TestRedesignMapContainsKeepsEntryPairs(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Contains("Scores", func(key string, value int) bool {
-					return key == "admin" && value == 7
-				})
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Contains("Scores", func(key string, value int) bool {
+			return key == "admin" && value == 7
+		})),
 	})
 
 	if err := schema.Validate(context.Background(), form{
@@ -212,10 +184,8 @@ func TestRedesignMapContainsKeepsEntryPairs(t *testing.T) {
 func TestRedesignEmptySliceEveryIsVacuous(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Slice(func(values *validate.SliceBuilder[int]) {
-		values.Every(func(_ int, value int) bool {
-			return value > 0
-		})
+	schema := validate.Slice[int]().Every(func(_ int, value int) bool {
+		return value > 0
 	})
 
 	if err := schema.Validate(context.Background(), []int{}); err != nil {
@@ -228,10 +198,8 @@ func TestRedesignEmptySliceEveryIsVacuous(t *testing.T) {
 func TestRedesignEmptySliceContainsFails(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Slice(func(values *validate.SliceBuilder[int]) {
-		values.Contains(func(_ int, value int) bool {
-			return value > 0
-		})
+	schema := validate.Slice[int]().Contains(func(_ int, value int) bool {
+		return value > 0
 	})
 
 	if err := schema.Validate(context.Background(), []int{}); err == nil {
@@ -244,10 +212,8 @@ func TestRedesignEmptySliceContainsFails(t *testing.T) {
 func TestRedesignEveryReportsEachFailingIndex(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Slice(func(values *validate.SliceBuilder[int]) {
-		values.Every(func(_ int, value int) bool {
-			return value > 0
-		})
+	schema := validate.Slice[int]().Every(func(_ int, value int) bool {
+		return value > 0
 	})
 
 	err := schema.Validate(context.Background(), []int{-1, 2, -3})
@@ -268,13 +234,9 @@ func TestRedesignEveryReportsEachFailingIndex(t *testing.T) {
 func TestRedesignCountWhereZeroRemainsPresent(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Slice(func(values *validate.SliceBuilder[int]) {
-		values.CountWhere(func(_ int, value int) bool {
-			return value > 0
-		}, func(count *validate.IntBuilder[int]) {
-			count.Min(1)
-		})
-	})
+	schema := validate.Slice[int]().CountWhere(func(_ int, value int) bool {
+		return value > 0
+	}, validate.Int().Min(1))
 
 	if err := schema.Validate(context.Background(), []int{-1}); err == nil {
 		t.Fatal("derived zero count must fail Min(1)")
@@ -286,13 +248,9 @@ func TestRedesignCountWhereZeroRemainsPresent(t *testing.T) {
 func TestRedesignCountWhereZeroPassesMaximum(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Slice(func(values *validate.SliceBuilder[int]) {
-		values.CountWhere(func(_ int, value int) bool {
-			return value > 0
-		}, func(count *validate.IntBuilder[int]) {
-			count.Max(0)
-		})
-	})
+	schema := validate.Slice[int]().CountWhere(func(_ int, value int) bool {
+		return value > 0
+	}, validate.Int().Max(0))
 
 	if err := schema.Validate(context.Background(), []int{-1}); err != nil {
 		t.Fatal(err)

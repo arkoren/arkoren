@@ -25,7 +25,7 @@ type step func(st *state, c *cursor) bool
 // node is a compiled schema. Nodes are immutable and shared between
 // concurrent calls; all per-call data lives in the state.
 type node struct {
-	// steps holds compiled operations in the original builder order.
+	// steps holds compiled operations in the original method order.
 	steps []step
 	// def assigns a configured default to an absent, settable value; nil means no
 	// default.

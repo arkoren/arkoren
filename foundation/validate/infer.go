@@ -222,22 +222,6 @@ func (schema InferSchema[T]) isRequired() bool {
 	return false
 }
 
-// ruleBase supplies the inferred document to Use without inventing runtime
-// constraints. Inference deliberately describes shape, not value validation.
-func (schema InferSchema[T]) ruleBase() base[T] {
-	if schema.err != nil {
-		invalidf("Use: %v", schema.err)
-	}
-
-	rules := base[T]{}
-
-	for name, value := range schema.doc {
-		rules = rules.annotate(name, value)
-	}
-
-	return rules
-}
-
 // compile binds this schema's recorded rules and children to an execution
 // node. There are no runtime value rules, so the node is empty; an invalid
 // inference is reported like any other construction problem.

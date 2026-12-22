@@ -12,9 +12,7 @@ import (
 //
 // Example:
 //
-//	schema := validate.Time(func(moment *validate.TimeBuilder) {
-//		moment.UTC()
-//	})
+//	schema := validate.Time().UTC()
 //	value, err := schema.Parse(context.Background(), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 //	if err != nil {
 //		panic(err)
@@ -25,27 +23,19 @@ type TimeSchema struct {
 	base[time.Time]
 }
 
-// Time publishes a schema for time.Time. Callbacks run once in order on one
-// fresh draft and retained drafts cannot change the immutable result.
+// Time returns a schema for time.Time. Every method returns a changed copy,
+// so a stored schema can be extended without affecting the original.
 //
 // Example:
 //
-//	schema := validate.Time(func(moment *validate.TimeBuilder) {
-//		moment.UTC()
-//	})
+//	schema := validate.Time().UTC()
 //	value, err := schema.Parse(context.Background(), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 //	if err != nil {
 //		panic(err)
 //	}
 //	fmt.Println(value.Location())
-func Time(configure ...TimeBuilderFunc) TimeSchema {
-	draft := &TimeBuilder{}
-
-	for _, callback := range configure {
-		callback(draft)
-	}
-
-	return draft.snapshot()
+func Time() TimeSchema {
+	return TimeSchema{}
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -109,13 +99,11 @@ func (schema TimeSchema) Parse(ctx context.Context, v time.Time) (time.Time, err
 //
 // Example:
 //
-//	schema := validate.Time(func(moment *validate.TimeBuilder) {
-//		moment.UTC()
-//	})
+//	schema := validate.Time().UTC()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (moment *TimeBuilder) UTC() *TimeBuilder {
+func (moment TimeSchema) UTC() TimeSchema {
 	moment.base = moment.normalize(func(v time.Time) time.Time {
 		return v.UTC()
 	})
@@ -127,13 +115,11 @@ func (moment *TimeBuilder) UTC() *TimeBuilder {
 //
 // Example:
 //
-//	schema := validate.Time(func(moment *validate.TimeBuilder) {
-//		moment.After(time.Unix(0, 0))
-//	})
+//	schema := validate.Time().After(time.Unix(0, 0))
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (moment *TimeBuilder) After(limit time.Time) *TimeBuilder {
+func (moment TimeSchema) After(limit time.Time) TimeSchema {
 	moment.base = moment.addRule(func(_ context.Context, v time.Time) error {
 		if v.After(limit) {
 			return nil
@@ -149,13 +135,11 @@ func (moment *TimeBuilder) After(limit time.Time) *TimeBuilder {
 //
 // Example:
 //
-//	schema := validate.Time(func(moment *validate.TimeBuilder) {
-//		moment.Before(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
-//	})
+//	schema := validate.Time().Before(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (moment *TimeBuilder) Before(limit time.Time) *TimeBuilder {
+func (moment TimeSchema) Before(limit time.Time) TimeSchema {
 	moment.base = moment.addRule(func(_ context.Context, v time.Time) error {
 		if v.Before(limit) {
 			return nil
@@ -171,13 +155,11 @@ func (moment *TimeBuilder) Before(limit time.Time) *TimeBuilder {
 //
 // Example:
 //
-//	schema := validate.Time(func(moment *validate.TimeBuilder) {
-//		moment.Between(time.Unix(0, 0), time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
-//	})
+//	schema := validate.Time().Between(time.Unix(0, 0), time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (moment *TimeBuilder) Between(low, high time.Time) *TimeBuilder {
+func (moment TimeSchema) Between(low, high time.Time) TimeSchema {
 	if low.After(high) {
 		invalidf("Between: minimum is after maximum")
 	}
@@ -197,13 +179,11 @@ func (moment *TimeBuilder) Between(low, high time.Time) *TimeBuilder {
 //
 // Example:
 //
-//	schema := validate.Time(func(moment *validate.TimeBuilder) {
-//		moment.Future()
-//	})
+//	schema := validate.Time().Future()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (moment *TimeBuilder) Future() *TimeBuilder {
+func (moment TimeSchema) Future() TimeSchema {
 	moment.base = moment.addRule(func(ctx context.Context, v time.Time) error {
 		if v.After(currentTime(ctx)) {
 			return nil
@@ -219,13 +199,11 @@ func (moment *TimeBuilder) Future() *TimeBuilder {
 //
 // Example:
 //
-//	schema := validate.Time(func(moment *validate.TimeBuilder) {
-//		moment.Past()
-//	})
+//	schema := validate.Time().Past()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (moment *TimeBuilder) Past() *TimeBuilder {
+func (moment TimeSchema) Past() TimeSchema {
 	moment.base = moment.addRule(func(ctx context.Context, v time.Time) error {
 		if v.Before(currentTime(ctx)) {
 			return nil
@@ -244,15 +222,13 @@ func (moment *TimeBuilder) Past() *TimeBuilder {
 //	type Interval struct {
 //		Start, End time.Time
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Interval]) {
-//		object.Field("End", func(moment *validate.TimeBuilder) {
-//			moment.AfterField("Start")
-//		})
+//	schema := validate.Struct[Interval]({
+//		"End": validate.Time().AfterField("Start"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (moment *TimeBuilder) AfterField(field string) *TimeBuilder {
+func (moment TimeSchema) AfterField(field string) TimeSchema {
 	moment.base = moment.relate(relAfter, field)
 
 	return moment
@@ -265,15 +241,13 @@ func (moment *TimeBuilder) AfterField(field string) *TimeBuilder {
 //	type Interval struct {
 //		Start, End time.Time
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Interval]) {
-//		object.Field("Start", func(moment *validate.TimeBuilder) {
-//			moment.BeforeField("End")
-//		})
+//	schema := validate.Struct[Interval]({
+//		"Start": validate.Time().BeforeField("End"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (moment *TimeBuilder) BeforeField(field string) *TimeBuilder {
+func (moment TimeSchema) BeforeField(field string) TimeSchema {
 	moment.base = moment.relate(relBefore, field)
 
 	return moment

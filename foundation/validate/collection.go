@@ -20,7 +20,7 @@ type mapEntry[K comparable, V any] struct {
 }
 
 // contextEntries stops runtime collection observations before another predicate
-// callback when ctx is canceled. It does not alter pure construction-bound
+// when ctx is canceled. It does not alter pure construction-bound
 // condition observations or the order of entries produced by the collection.
 func contextEntries[K comparable, V any](ctx context.Context, entries iter.Seq2[K, V]) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
@@ -166,13 +166,7 @@ func reportDuplicates[K comparable, V any, U comparable](st *state, entries iter
 // countConstraint constructs a restricted integer execution plan. Only pure
 // numeric validation is accepted: no defaults, normalization, presence,
 // conditions, field references or arbitrary operational Check functions.
-func countConstraint(configure []IntBuilderFunc[int]) *node {
-	count := &IntBuilder[int]{}
-
-	for _, callback := range configure {
-		callback(count)
-	}
-
+func countConstraint(count IntSchema[int]) *node {
 	if len(count.norms) > 0 || count.def != nil || count.custom {
 		invalidf("CountWhere accepts only pure numeric constraints")
 	}
@@ -183,7 +177,7 @@ func countConstraint(configure []IntBuilderFunc[int]) *node {
 		}
 	}
 
-	return compileStandalone[int](count.snapshot())
+	return compileStandalone[int](count)
 }
 
 // countHolds evaluates a count constraint with forced presence and isolated
@@ -222,8 +216,8 @@ func reportCount(st *state, constraint *node, count int, code string) {
 
 // collectionObservation binds a typed iterator to a Go field path. Slice
 // indexes must be exact int; maps must match both exact key and value types.
-func collectionObservation[K comparable, V any](path string, test func(iter.Seq2[K, V]) bool) condition {
-	return condition{
+func collectionObservation[K comparable, V any](path string, test func(iter.Seq2[K, V]) bool) Condition {
+	return Condition{
 		bind: func(current *env, rep *report, where string) condFunc {
 			field := current.lookupField(path, rep, where)
 
@@ -296,10 +290,10 @@ func mapHas[K comparable](value reflect.Value, key K) bool {
 }
 
 // keyObservation binds map membership without requiring a value type argument.
-func keyObservation[K comparable](path string, keys []K, test func(int, int) bool) condition {
+func keyObservation[K comparable](path string, keys []K, test func(int, int) bool) Condition {
 	keys = slices.Clone(keys)
 
-	return condition{
+	return Condition{
 		bind: func(current *env, rep *report, where string) condFunc {
 			field := current.lookupField(path, rep, where)
 

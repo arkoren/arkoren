@@ -21,17 +21,14 @@ func TestTypedParseCanceledBeforePreparation(t *testing.T) {
 	cancel()
 	calls := 0
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Normalize(func(value string) string {
-			calls++
+	schema := validate.String().Normalize(func(value string) string {
+		calls++
 
-			return value
-		})
-		text.Check(func(context.Context, string) error {
-			calls++
+		return value
+	}).Check(func(context.Context, string) error {
+		calls++
 
-			return nil
-		})
+		return nil
 	})
 
 	value, err := schema.Parse(ctx, "Ada")
@@ -51,17 +48,14 @@ func TestTypedParseCancellationStopsNormalizerChain(t *testing.T) {
 	t.Cleanup(cancel)
 	calls := 0
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Normalize(func(value string) string {
-			cancel()
+	schema := validate.String().Normalize(func(value string) string {
+		cancel()
 
-			return value
-		})
-		text.Normalize(func(value string) string {
-			calls++
+		return value
+	}).Normalize(func(value string) string {
+		calls++
 
-			return value
-		})
+		return value
 	})
 
 	_, err := schema.Parse(ctx, "Ada")
@@ -81,16 +75,12 @@ func TestTypedParseCancellationStopsCollectionPreparation(t *testing.T) {
 	t.Cleanup(cancel)
 	calls := 0
 
-	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-		items.Values(func(number *validate.IntBuilder[int]) {
-			number.Normalize(func(value int) int {
-				calls++
-				cancel()
+	schema := validate.Slice(validate.Int().Normalize(func(value int) int {
+		calls++
+		cancel()
 
-				return value + 1
-			})
-		})
-	})
+		return value + 1
+	}))
 
 	input := []int{1, 2}
 
@@ -114,17 +104,14 @@ func TestTypedValidateCancellationStopsLaterChecks(t *testing.T) {
 	t.Cleanup(cancel)
 	calls := 0
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			cancel()
+	schema := validate.String().Check(func(context.Context, string) error {
+		cancel()
 
-			return nil
-		})
-		text.Check(func(context.Context, string) error {
-			calls++
+		return nil
+	}).Check(func(context.Context, string) error {
+		calls++
 
-			return nil
-		})
+		return nil
 	})
 
 	err := schema.Validate(ctx, "Ada")
@@ -147,10 +134,8 @@ func TestDefaultValidationDoesNotNormalizeConfiguredScalar(t *testing.T) {
 	}
 
 	requirePanic(t, func() {
-		validate.Struct(func(object *validate.StructBuilder[profile]) {
-			object.Field("Name", func(text *validate.StringBuilder[string]) {
-				text.ToUpper().OneOf("ADA").Default("ada")
-			})
+		validate.Struct[profile]({
+			"Name": validate.String().ToUpper().OneOf("ADA").Default("ada"),
 		})
 	})
 }
@@ -163,13 +148,11 @@ func TestDefaultExportKeepsConfiguredScalar(t *testing.T) {
 
 	calls := 0
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Normalize(func(value string) string {
-			calls++
+	schema := validate.String().Normalize(func(value string) string {
+		calls++
 
-			return value + "!"
-		}).Default("ada")
-	})
+		return value + "!"
+	}).Default("ada")
 
 	encoded, err := schema.JSONSchema()
 
@@ -248,30 +231,23 @@ func TestNormalizeDefaultPresence(t *testing.T) {
 
 	ctx := context.Background()
 
-	got, err := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Default("d")
-		value.ToUpper()
-	}).Parse(ctx, "")
+	got, err := validate.String().Default("d").ToUpper().Parse(ctx, "")
 
 	if err != nil || got != "d" {
 		t.Fatalf("Default = %q, %v", got, err)
 	}
 
-	got, err = validate.String(func(value *validate.StringBuilder[string]) {
-		value.Default("d")
-		value.TrimPrefix("x")
-	}).Parse(ctx, "x")
+	got, err = validate.String().Default("d").TrimPrefix("x").Parse(ctx, "x")
 
 	if err != nil || got != "d" {
 		t.Fatalf("emptied value takes default = %q, %v", got, err)
 	}
 
-	err = validate.String(func(value *validate.StringBuilder[string]) {
-		value.Required()
-		value.TrimSuffix("!")
-	}).Validate(ctx, "!")
+	err = validate.String().Required().TrimSuffix("!").Validate(ctx, "!")
 
-	requireCodes(t, err, map[string][]string{"": {"required"}})
+	requireCodes(t, err, map[string][]string{"": {
+		"required",
+	}})
 }
 
 // TestNormalizeConditions checks that sibling comparisons and presence
@@ -285,13 +261,9 @@ func TestNormalizeConditions(t *testing.T) {
 
 	ctx := context.Background()
 
-	schema := validate.Struct[normForm](func(object *validate.StructBuilder[normForm]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.ToLower()
-		})
-		object.Field("Other", func(value *validate.StringBuilder[string]) {
-			value.EqField("Name")
-		})
+	schema := validate.Struct[normForm]({
+		"Name":  validate.String().ToLower(),
+		"Other": validate.String().EqField("Name"),
 	})
 
 	if err := schema.Validate(ctx, normForm{
@@ -301,15 +273,9 @@ func TestNormalizeConditions(t *testing.T) {
 		t.Fatalf("EqField should see normalized value: %v", err)
 	}
 
-	cond := validate.Struct[normForm](func(object *validate.StructBuilder[normForm]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.TrimPrefix("x")
-		})
-		object.Field("Other", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Present("Name")
-			})
-		})
+	cond := validate.Struct[normForm]({
+		"Name":  validate.String().TrimPrefix("x"),
+		"Other": validate.String().RequiredIf(validate.Present("Name")),
 	})
 
 	if err := cond.Validate(ctx, normForm{
@@ -329,16 +295,8 @@ func TestRedesignWhenCombinesTypedRuleCallbacks(t *testing.T) {
 		Name, Mode string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.When(func(predicate *validate.ConditionBuilder) {
-				predicate.Eq("Mode", "active")
-			}, func(selected *validate.StringBuilder[string]) {
-				selected.Min(3)
-			}, func(selected *validate.StringBuilder[string]) {
-				selected.Max(5)
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().When(validate.Eq("Mode", "active"), validate.String().Min(3).Max(5)),
 	})
 
 	if err := schema.Validate(context.Background(), form{
@@ -369,10 +327,8 @@ func TestRedesignCheckPropagatesOperationalError(t *testing.T) {
 
 	want := errors.New("directory unavailable")
 
-	schema := validate.String(func(name *validate.StringBuilder[string]) {
-		name.Check(func(context.Context, string) error {
-			return want
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return want
 	})
 
 	if err := schema.Validate(context.Background(), "Ada"); !errors.Is(err, want) {
@@ -416,60 +372,20 @@ type settings struct {
 // fresh drafts. Each call returns an independent immutable schema for the
 // settings scenarios.
 func settingsSchema() validate.StructSchema[settings] {
-	entrySchema := validate.Struct[entry](func(object *validate.StructBuilder[entry]) {
-		object.Field("Mode", func(value *validate.StringBuilder[string]) {
-			value.Default("x")
-		})
+	entrySchema := validate.Struct[entry]({
+		"Mode": validate.String().Default("x"),
 	})
 
-	return validate.Struct[settings](func(object *validate.StructBuilder[settings]) {
-		object.Field("Entries", func(entries *validate.MapBuilder[string, entry]) {
-			entries.Keys(func(value *validate.StringBuilder[string]) {
-			})
-			entries.Values(func(object *validate.StructBuilder[entry]) {
-				object.Use(entrySchema)
-			})
-		})
-		object.Field("Items", func(items *validate.SliceBuilder[entry]) {
-			items.Values(func(object *validate.StructBuilder[entry]) {
-				object.Use(entrySchema)
-			})
-		})
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-			value.Min(3)
-		})
-		object.Field("Role", func(value *validate.StringBuilder[string]) {
-			value.Default("member")
-			value.OneOf("member", "admin")
-		})
-		object.Field("Retries", func(number *validate.IntBuilder[int]) {
-			number.Default(3)
-			number.Max(10)
-		})
-		object.Field("Tags", func(items *validate.SliceBuilder[string]) {
-			items.Values(func(value *validate.StringBuilder[string]) {
-				value.Min(2)
-			})
-			items.Default([]string{"new"})
-		})
-		object.Field("Labels", func(entries *validate.MapBuilder[string, string]) {
-			entries.Keys(func(value *validate.StringBuilder[string]) {
-			})
-			entries.Values(func(value *validate.StringBuilder[string]) {
-			})
-			entries.Default(map[string]string{"a": "b"})
-		})
-		object.Field("Limit", func(pointer *validate.PtrBuilder[int]) {
-			pointer.Value(func(number *validate.IntBuilder[int]) {
-				number.Min(1)
-			})
-			pointer.Default(5)
-		})
-		object.Field("Admin", func(pointer *validate.PtrBuilder[bool]) {
-			pointer.Value(func(value *validate.BoolBuilder[bool]) {
-			})
-		})
+	return validate.Struct[settings]({
+		"Entries": validate.Map(validate.String(), entrySchema),
+		"Items":   validate.Slice(entrySchema),
+		"Name":    validate.String().Required().Min(3),
+		"Role":    validate.String().Default("member").OneOf("member", "admin"),
+		"Retries": validate.Int().Default(3).Max(10),
+		"Tags":    validate.Slice(validate.String().Min(2)).Default([]string{"new"}),
+		"Labels":  validate.Map(validate.String(), validate.String()).Default(map[string]string{"a": "b"}),
+		"Limit":   validate.Ptr(validate.Int().Min(1)).Default(5),
+		"Admin":   validate.Ptr(validate.Bool()),
 	})
 }
 
@@ -619,18 +535,14 @@ func TestValidateTreatsDefaultedFieldAsPresent(t *testing.T) {
 		Token string
 	}
 
-	schema := validate.Struct[form](func(object *validate.StructBuilder[form]) {
-		object.Field("Mode", func(value *validate.StringBuilder[string]) {
-			value.Default("secure")
-		})
-		object.Field("Token", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Mode", "secure")
-			})
-		})
+	schema := validate.Struct[form]({
+		"Mode":  validate.String().Default("secure"),
+		"Token": validate.String().RequiredIf(validate.Eq("Mode", "secure")),
 	})
 
-	requireCodes(t, schema.Validate(context.Background(), form{}), map[string][]string{"/Token": {"required_if"}})
+	requireCodes(t, schema.Validate(context.Background(), form{}), map[string][]string{"/Token": {
+		"required_if",
+	}})
 	requireCodes(t, schema.Validate(context.Background(), form{
 		Mode: "open",
 	}), nil)
@@ -641,42 +553,42 @@ func TestValidateTreatsDefaultedFieldAsPresent(t *testing.T) {
 func TestAllFailuresReported(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(5)
-		value.Email()
-		value.Lowercase()
-	})
+	schema := validate.String().Min(5).Email().Lowercase()
 
 	requireCodes(t, schema.Validate(context.Background(), "A@b"),
-		map[string][]string{"": {"string.min", "string.lowercase"}})
+		map[string][]string{"": {
+			"string.min",
+			"string.lowercase",
+		}})
 	requireCodes(t, schema.Validate(context.Background(), "ab"),
-		map[string][]string{"": {"string.min", "string.email"}})
+		map[string][]string{"": {
+			"string.min",
+			"string.email",
+		}})
 }
 
 // TestBailStopsAtFirstFailure verifies Bail limits a field to one failure.
 func TestBailStopsAtFirstFailure(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Bail()
-		value.Min(5)
-		value.Email()
-	})
+	schema := validate.String().Bail().Min(5).Email()
 
-	requireCodes(t, schema.Validate(context.Background(), "ab"), map[string][]string{"": {"string.min"}})
+	requireCodes(t, schema.Validate(context.Background(), "ab"), map[string][]string{"": {
+		"string.min",
+	}})
 }
 
 // TestRulesRunInWrittenOrder verifies ordering of violations.
 func TestRulesRunInWrittenOrder(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Email()
-		value.Min(5)
-	})
+	schema := validate.String().Email().Min(5)
 
 	requireCodes(t, schema.Validate(context.Background(), "ab"),
-		map[string][]string{"": {"string.email", "string.min"}})
+		map[string][]string{"": {
+			"string.email",
+			"string.min",
+		}})
 }
 
 // TestRequiredWithDefaultPanics verifies the conflict is rejected in both
@@ -685,16 +597,10 @@ func TestRequiredWithDefaultPanics(t *testing.T) {
 	t.Parallel()
 
 	requirePanic(t, func() {
-		validate.Int(func(number *validate.IntBuilder[int]) {
-			number.Required()
-			number.Default(1)
-		})
+		validate.Int().Required().Default(1)
 	})
 	requirePanic(t, func() {
-		validate.Int(func(number *validate.IntBuilder[int]) {
-			number.Default(1)
-			number.Required()
-		})
+		validate.Int().Default(1).Required()
 	})
 
 	type holder struct {
@@ -703,11 +609,8 @@ func TestRequiredWithDefaultPanics(t *testing.T) {
 	}
 
 	message := requirePanic(t, func() {
-		validate.Struct[holder](func(object *validate.StructBuilder[holder]) {
-			object.Field("N", func(number *validate.IntBuilder[int]) {
-				number.Default(1)
-				number.Min(5)
-			})
+		validate.Struct[holder]({
+			"N": validate.Int().Default(1).Min(5),
 		})
 	})
 
@@ -751,58 +654,20 @@ type order struct {
 // The returned schema combines identity, contact and bound comparisons without
 // retaining mutable drafts.
 func orderSchema() validate.StructSchema[order] {
-	return validate.Struct[order](func(object *validate.StructBuilder[order]) {
-		object.Field("Kind", func(value *validate.StringBuilder[string]) {
-			value.OneOf("person", "company", "ghost")
-		})
-		object.Field("VAT", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Kind", "company")
-			})
-			value.ProhibitedIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Kind", "person")
-			})
-		})
-		object.Field("Email", func(value *validate.StringBuilder[string]) {
-			value.RequiredWithout("Phone")
-		})
-		object.Field("Phone", func(value *validate.StringBuilder[string]) {
-			value.RequiredWithout("Email")
-		})
-		object.Field("Country", func(value *validate.StringBuilder[string]) {
-			value.RequiredUnless(func(condition *validate.ConditionBuilder) {
-				condition.In("Kind", "person", "ghost")
-			})
-		})
-		object.Field("Password", func(value *validate.StringBuilder[string]) {
-			value.Min(3)
-		})
-		object.Field("Confirm", func(value *validate.StringBuilder[string]) {
-			value.EqField("Password")
-		})
-		object.Field("Min", func(number *validate.IntBuilder[int]) {
-		})
-		object.Field("Max", func(number *validate.IntBuilder[int]) {
-			number.GteField("Min")
-		})
-		object.Field("From", func(moment *validate.TimeBuilder) {
-		})
-		object.Field("To", func(moment *validate.TimeBuilder) {
-			moment.AfterField("From")
-		})
-		object.Field("Notes", func(value *validate.StringBuilder[string]) {
-			value.ExcludeIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Kind", "ghost")
-			})
-			value.Max(3)
-		})
-		object.Field("Count", func(number *validate.IntBuilder[int64]) {
-			number.ProhibitedUnless(func(condition *validate.ConditionBuilder) {
-				condition.Not(func(condition *validate.ConditionBuilder) {
-					condition.Eq("Kind", "person")
-				})
-			})
-		})
+	return validate.Struct[order]({
+		"Kind":     validate.String().OneOf("person", "company", "ghost"),
+		"VAT":      validate.String().RequiredIf(validate.Eq("Kind", "company")).ProhibitedIf(validate.Eq("Kind", "person")),
+		"Email":    validate.String().RequiredWithout("Phone"),
+		"Phone":    validate.String().RequiredWithout("Email"),
+		"Country":  validate.String().RequiredUnless(validate.In("Kind", "person", "ghost")),
+		"Password": validate.String().Min(3),
+		"Confirm":  validate.String().EqField("Password"),
+		"Min":      validate.Int(),
+		"Max":      validate.Int().GteField("Min"),
+		"From":     validate.Time(),
+		"To":       validate.Time().AfterField("From"),
+		"Notes":    validate.String().ExcludeIf(validate.Eq("Kind", "ghost")).Max(3),
+		"Count":    validate.IntOf[int64]().ProhibitedUnless(validate.Not(validate.Eq("Kind", "person"))),
 	})
 }
 
@@ -822,7 +687,9 @@ func TestConditionalRulesCompanyNeedsVAT(t *testing.T) {
 		Kind:    "company",
 		Email:   "a@b.co",
 		Country: "ES",
-	}, map[string][]string{"/VAT": {"required_if"}})
+	}, map[string][]string{"/VAT": {
+		"required_if",
+	}})
 }
 
 // TestConditionalRulesPersonRejectsVAT verifies the PersonRejectsVAT required and prohibited condition case.
@@ -833,7 +700,9 @@ func TestConditionalRulesPersonRejectsVAT(t *testing.T) {
 		Kind:  "person",
 		Email: "a@b.co",
 		VAT:   "x",
-	}, map[string][]string{"/VAT": {"prohibited_if"}})
+	}, map[string][]string{"/VAT": {
+		"prohibited_if",
+	}})
 }
 
 // TestConditionalRulesMissingBothContacts verifies the MissingBothContacts required and prohibited condition case.
@@ -842,7 +711,11 @@ func TestConditionalRulesMissingBothContacts(t *testing.T) {
 
 	requireConditional(t, order{
 		Kind: "person",
-	}, map[string][]string{"/Email": {"required_without"}, "/Phone": {"required_without"}})
+	}, map[string][]string{"/Email": {
+		"required_without",
+	}, "/Phone": {
+		"required_without",
+	}})
 }
 
 // TestConditionalRulesOneContactEnough verifies the OneContactEnough required and prohibited condition case.
@@ -863,7 +736,9 @@ func TestConditionalRulesCountryRequiredUnlessPerson(t *testing.T) {
 		Kind:  "company",
 		VAT:   "v",
 		Phone: "1",
-	}, map[string][]string{"/Country": {"required_unless"}})
+	}, map[string][]string{"/Country": {
+		"required_unless",
+	}})
 }
 
 // TestConditionalRulesProhibitedUnlessNot verifies the ProhibitedUnlessNot required and prohibited condition case.
@@ -874,7 +749,9 @@ func TestConditionalRulesProhibitedUnlessNot(t *testing.T) {
 		Kind:  "person",
 		Phone: "1",
 		Count: 3,
-	}, map[string][]string{"/Count": {"prohibited_unless"}})
+	}, map[string][]string{"/Count": {
+		"prohibited_unless",
+	}})
 }
 
 // TestExcludeIfSkipsAndClears verifies ExcludeIf treats a field as absent
@@ -913,28 +790,24 @@ func TestWhenAppliesExtraSchema(t *testing.T) {
 		Card string
 	}
 
-	schema := validate.Struct[payment](func(object *validate.StructBuilder[payment]) {
-		object.Field("Method", func(value *validate.StringBuilder[string]) {
-		})
-		object.Field("Card", func(value *validate.StringBuilder[string]) {
-			value.When(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Method", "card")
-			}, func(card *validate.StringBuilder[string]) {
-				card.Required()
-				card.Len(16)
-			})
-		})
+	schema := validate.Struct[payment]({
+		"Method": validate.String(),
+		"Card":   validate.String().When(validate.Eq("Method", "card"), validate.String().Required().Len(16)),
 	})
 
 	ctx := context.Background()
 
 	requireCodes(t, schema.Validate(ctx, payment{
 		Method: "card",
-	}), map[string][]string{"/Card": {"required"}})
+	}), map[string][]string{"/Card": {
+		"required",
+	}})
 	requireCodes(t, schema.Validate(ctx, payment{
 		Method: "card",
 		Card:   "123",
-	}), map[string][]string{"/Card": {"string.len"}})
+	}), map[string][]string{"/Card": {
+		"string.len",
+	}})
 	requireCodes(t, schema.Validate(ctx, payment{
 		Method: "cash",
 	}), nil)
@@ -955,16 +828,9 @@ func TestWhenDefaultApplies(t *testing.T) {
 		Speed string
 	}
 
-	schema := validate.Struct[shipment](func(object *validate.StructBuilder[shipment]) {
-		object.Field("Express", func(value *validate.BoolBuilder[bool]) {
-		})
-		object.Field("Speed", func(value *validate.StringBuilder[string]) {
-			value.When(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Express", true)
-			}, func(speed *validate.StringBuilder[string]) {
-				speed.Default("fast")
-			})
-		})
+	schema := validate.Struct[shipment]({
+		"Express": validate.Bool(),
+		"Speed":   validate.String().When(validate.Eq("Express", true), validate.String().Default("fast")),
 	})
 
 	got, err := schema.Parse(context.Background(), shipment{
@@ -995,19 +861,19 @@ type condForm struct {
 }
 
 // requireCondition verifies RequiredIf(cond) on X fires for in exactly when want is set.
-func requireCondition(t *testing.T, cond validate.ConditionBuilderFunc, in condForm, want bool) {
+func requireCondition(t *testing.T, cond validate.Condition, in condForm, want bool) {
 	t.Helper()
 
-	schema := validate.Struct[condForm](func(object *validate.StructBuilder[condForm]) {
-		object.Field("X", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(cond)
-		})
+	schema := validate.Struct[condForm]({
+		"X": validate.String().RequiredIf(cond),
 	})
 
 	err := schema.Validate(context.Background(), in)
 
 	if want {
-		requireCodes(t, err, map[string][]string{"/X": {"required_if"}})
+		requireCodes(t, err, map[string][]string{"/X": {
+			"required_if",
+		}})
 	} else {
 		requireCodes(t, err, nil)
 	}
@@ -1028,26 +894,26 @@ func TestRequiredWithVariants(t *testing.T) {
 
 	ctx := context.Background()
 
-	with := validate.Struct[form](func(object *validate.StructBuilder[form]) {
-		object.Field("C", func(value *validate.StringBuilder[string]) {
-			value.RequiredWith("A", "B")
-		})
+	with := validate.Struct[form]({
+		"C": validate.String().RequiredWith("A", "B"),
 	})
-	all := validate.Struct[form](func(object *validate.StructBuilder[form]) {
-		object.Field("C", func(value *validate.StringBuilder[string]) {
-			value.RequiredWithAll("A", "B")
-		})
+	all := validate.Struct[form]({
+		"C": validate.String().RequiredWithAll("A", "B"),
 	})
 
 	requireCodes(t, with.Validate(ctx, form{
 		A: "a",
-	}), map[string][]string{"/C": {"required_with"}})
+	}), map[string][]string{"/C": {
+		"required_with",
+	}})
 	requireCodes(t, all.Validate(ctx, form{
 		A: "a",
 	}), nil)
 	requireCodes(t, all.Validate(ctx, form{
 		A: "a",
 		B: "b",
-	}), map[string][]string{"/C": {"required_with_all"}})
+	}), map[string][]string{"/C": {
+		"required_with_all",
+	}})
 	requireCodes(t, with.Validate(ctx, form{}), nil)
 }

@@ -15,9 +15,7 @@ func TestDurationMetadataSeparatesGoText(t *testing.T) {
 
 	wantSchema(t, validate.Text[validate.Duration](), `{"format":"go-duration","type":"string"}`)
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Duration()
-	})
+	schema := validate.String().Duration()
 
 	wantSchema(t, schema, `{"format":"go-duration","type":"string"}`)
 
@@ -34,9 +32,7 @@ func TestDurationMetadataSeparatesGoText(t *testing.T) {
 func TestImportedGoDurationKeepsExportedGrammar(t *testing.T) {
 	t.Parallel()
 
-	source := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Duration()
-	})
+	source := validate.String().Duration()
 
 	document, err := source.JSONSchema()
 

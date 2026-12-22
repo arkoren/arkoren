@@ -163,7 +163,9 @@ func TestInferenceJSONMapKeyMatchesEncoding(t *testing.T) {
 	t.Parallel()
 
 	requireInferredEncoding(t, validate.Infer[map[jsonObjectKey]int](),
-		map[jsonObjectKey]int{{name: "score"}: 3})
+		map[jsonObjectKey]int{{
+			name: "score",
+		}: 3})
 }
 
 // TestInferencePointerMapKeyMatchesEncoding covers native pointer dispatch.
@@ -545,16 +547,9 @@ func TestInferInsideStructRegistration(t *testing.T) {
 		Owner *inferBase `json:"owner"`
 	}
 
-	schema := validate.Struct[report](func(object *validate.StructBuilder[report]) {
-		object.Field("Items", func(items *validate.SliceBuilder[inferBase]) {
-			items.Use(validate.Infer[[]inferBase]())
-		})
-		object.Field("Owner", func(pointer *validate.PtrBuilder[inferBase]) {
-			pointer.Value(func(object *validate.StructBuilder[inferBase]) {
-				object.Use(validate.Infer[inferBase]())
-			})
-			pointer.Describe("Who owns it")
-		})
+	schema := validate.Struct[report]({
+		"Items": validate.Infer[[]inferBase](),
+		"Owner": validate.Ptr(validate.Infer[inferBase]()).Describe("Who owns it"),
 	})
 
 	wantSchema(t, schema,
@@ -573,9 +568,7 @@ func TestInferDocumentIsNotSharedWithCallers(t *testing.T) {
 
 	inner := validate.Infer[inferBase]()
 
-	_ = validate.Ptr[inferBase](inner, func(pointer *validate.PtrBuilder[inferBase]) {
-		pointer.Describe("changed")
-	})
+	_ = validate.Ptr(inner).Describe("changed")
 
 	wantSchema(t, validate.Ptr[inferBase](inner), `{"properties":{"id":{"type":"string"}},"required":["id"],"type":"object"}`)
 }
@@ -586,9 +579,7 @@ func TestReuseBuilderPointerInferRemainsTypeOnly(t *testing.T) {
 	t.Parallel()
 
 	shared := validate.Infer[[]int]()
-	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-		items.Use(&shared)
-	})
+	schema := &shared
 
 	if err := schema.Validate(context.Background(), []int{-1}); err != nil {
 		t.Fatal(err)
@@ -650,10 +641,8 @@ func TestJSONFieldRejectsMalformedName(t *testing.T) {
 	}
 
 	requirePanic(t, func() {
-		validate.Struct(func(object *validate.StructBuilder[form]) {
-			object.Field("Name", func(text *validate.StringBuilder[string]) {
-				text.Required()
-			})
+		validate.Struct[form]({
+			"Name": validate.String().Required(),
 		})
 	})
 }
@@ -681,9 +670,8 @@ func TestJSONFieldRejectsUnsupportedEmbed(t *testing.T) {
 	}
 
 	requirePanic(t, func() {
-		validate.Struct(func(object *validate.StructBuilder[form]) {
-			object.Field("Extra", func(entries *validate.MapBuilder[string, string]) {
-			})
+		validate.Struct[form]({
+			"Extra": validate.Map[string, string](nil, nil),
 		})
 	})
 }

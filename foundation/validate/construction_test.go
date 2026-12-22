@@ -3,15 +3,15 @@ package validate_test
 import (
 	"context"
 	"errors"
-	"mime/multipart"
+	"strings"
 	"testing"
 
 	"arkoren.dev/foundation/validate"
 )
 
-// TestBuilderExplicitEmptyScalarChild checks concrete pointer inference when
-// no child callbacks are needed, without introducing reflection allocation.
-func TestBuilderExplicitEmptyScalarChild(t *testing.T) {
+// TestStructEmptyScalarChild checks that a scalar rule without settings is a
+// valid registration that accepts the zero value.
+func TestStructEmptyScalarChild(t *testing.T) {
 	t.Parallel()
 
 	type form struct {
@@ -19,8 +19,8 @@ func TestBuilderExplicitEmptyScalarChild(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field[validate.StringBuilder[string]]("Name")
+	schema := validate.Struct[form]({
+		"Name": validate.String(),
 	})
 
 	if err := schema.Validate(context.Background(), form{}); err != nil {
@@ -28,31 +28,66 @@ func TestBuilderExplicitEmptyScalarChild(t *testing.T) {
 	}
 }
 
-// TestBuilderRetainedCompositeChildCannotChangeSchema checks publication of a
-// pointer's child and its own settings, including append-heavy rule containers.
-func TestBuilderRetainedCompositeChildCannotChangeSchema(t *testing.T) {
+// TestSliceTypedNilPointerIsDomainError protects construction from calling a
+// promoted value-receiver method through a nil schema pointer.
+func TestSliceTypedNilPointerIsDomainError(t *testing.T) {
 	t.Parallel()
 
-	var retained *validate.StringBuilder[string]
+	var element *validate.IntSchema[int]
 
-	schema := validate.Ptr(validate.String[string](), func(pointer *validate.PtrBuilder[string]) {
-		pointer.Value(func(name *validate.StringBuilder[string]) {
-			retained = name
-			name.Trim()
-		})
+	requireInvalidReuse(t, func() {
+		validate.Slice(element)
+	})
+}
+
+// TestSliceAcceptsAtMostOneElementSchema checks that a second element schema is
+// a construction error rather than silently replacing the first.
+func TestSliceAcceptsAtMostOneElementSchema(t *testing.T) {
+	t.Parallel()
+
+	message := requirePanic(t, func() {
+		validate.Slice(validate.Int(), validate.Int())
 	})
 
-	retained.Min(20)
-	input := " Ada "
+	if !strings.Contains(message, "at most one element schema") {
+		t.Fatalf("message = %q", message)
+	}
+}
 
-	value, err := schema.Parse(context.Background(), &input)
+// TestSliceNilElementMeansUnchecked checks that a nil element schema is the
+// same as omitting it.
+func TestSliceNilElementMeansUnchecked(t *testing.T) {
+	t.Parallel()
 
-	if err != nil {
+	schema := validate.Slice[int](nil).Min(1)
+
+	if err := schema.Validate(context.Background(), []int{0}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestPtrNilInnerIsDomainError checks that Ptr needs a pointee schema.
+func TestPtrNilInnerIsDomainError(t *testing.T) {
+	t.Parallel()
+
+	requireInvalidReuse(t, func() {
+		validate.Ptr[int](nil)
+	})
+}
+
+// TestMapNilSidesMeanUnchecked checks that a map with only collection rules is
+// written with nil keys and values.
+func TestMapNilSidesMeanUnchecked(t *testing.T) {
+	t.Parallel()
+
+	schema := validate.Map[string, int](nil, nil).Has("age")
+
+	if err := schema.Validate(context.Background(), map[string]int{"age": 0}); err != nil {
 		t.Fatal(err)
 	}
 
-	if *value != "Ada" || input != " Ada " {
-		t.Fatalf("value = %q, input = %q", *value, input)
+	if err := schema.Validate(context.Background(), map[string]int{}); err == nil {
+		t.Fatal("missing key passed")
 	}
 }
 
@@ -96,73 +131,4 @@ func requireInvalidReuse(t *testing.T, construct func()) {
 	}()
 
 	construct()
-}
-
-// TestReuseBuilderRejectsCrossRoleComposite prevents FileBuilder from silently
-// discarding validation contained inside a same-value-type pointer schema.
-func TestReuseBuilderRejectsCrossRoleComposite(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Ptr(validate.Struct(func(object *validate.StructBuilder[multipart.FileHeader]) {
-		object.Field("Filename", func(name *validate.StringBuilder[string]) {
-			name.Min(3)
-		})
-	}))
-
-	requireInvalidReuse(t, func() {
-		validate.File(func(upload *validate.FileBuilder) {
-			upload.Use(shared)
-		})
-	})
-}
-
-// TestReuseBuilderTypedNilPointerIsDomainError protects the publication boundary
-// from calling a promoted value-receiver method through a nil schema pointer.
-func TestReuseBuilderTypedNilPointerIsDomainError(t *testing.T) {
-	t.Parallel()
-
-	var shared *validate.SliceSchema[int]
-
-	requireInvalidReuse(t, func() {
-		validate.Slice(func(items *validate.SliceBuilder[int]) {
-			items.Use(shared)
-		})
-	})
-}
-
-// TestReuseBuilderLocalChildReplacementBeforeImport stays compatible with
-// ordinary mutable draft setters when no imported child constraints are at risk.
-func TestReuseBuilderLocalChildReplacementBeforeImport(t *testing.T) {
-	t.Parallel()
-
-	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-		items.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(10)
-		})
-		items.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(1)
-		})
-	})
-
-	if err := schema.Validate(context.Background(), []int{1}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// TestReuseBuilderSourceWithoutChildrenKeepsLocalChild prevents a collection-only
-// source from clearing an already configured local child definition.
-func TestReuseBuilderSourceWithoutChildrenKeepsLocalChild(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Slice[int]()
-	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-		items.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(3)
-		})
-		items.Use(shared)
-	})
-
-	if err := schema.Validate(context.Background(), []int{1}); err == nil {
-		t.Fatal("collection-only source cleared local element validation")
-	}
 }

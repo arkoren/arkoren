@@ -225,7 +225,11 @@ func TestFromJSONSchemaTypeMismatch(t *testing.T) {
 
 	err := schema.Validate(context.Background(), decoded(t, `{"name":5,"tags":[true,"x"]}`))
 
-	requireCodes(t, err, map[string][]string{"/name": {"type"}, "/tags/1": {"type"}})
+	requireCodes(t, err, map[string][]string{"/name": {
+		"type",
+	}, "/tags/1": {
+		"type",
+	}})
 }
 
 // TestFromJSONSchemaIntegerRejectsFractions checks that integer schemas reject
@@ -284,7 +288,9 @@ func TestFromJSONSchemaNullIsAbsent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"b":1}`)), map[string][]string{"/a": {"required"}})
+	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"b":1}`)), map[string][]string{"/a": {
+		"required",
+	}})
 }
 
 // TestFromJSONSchemaZeroValuesAreChecked checks that JSON zero values remain
@@ -299,7 +305,11 @@ func TestFromJSONSchemaZeroValuesAreChecked(t *testing.T) {
 	schema := fromDoc(t, `{"type":"object","required":["name"],"properties":{"name":{"type":"string","minLength":1},"n":{"type":"integer","minimum":1}}}`)
 
 	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"name":"","n":0}`)),
-		map[string][]string{"/name": {"string.min"}, "/n": {"number.min"}})
+		map[string][]string{"/name": {
+			"string.min",
+		}, "/n": {
+			"number.min",
+		}})
 }
 
 // TestFromJSONSchemaRulesAndCodes checks keyword validation and stable
@@ -351,7 +361,9 @@ func TestJSONSchemaOversizedUniqueArrayStopsBeforeUniqueness(t *testing.T) {
 		t.Fatalf("oversized result = %v, want nil", parsed)
 	}
 
-	requireCodes(t, err, map[string][]string{"": {"slice.max"}})
+	requireCodes(t, err, map[string][]string{"": {
+		"slice.max",
+	}})
 }
 
 // TestJSONSchemaUniqueItemsHonorsCancellation requires cancellation to take
@@ -399,9 +411,24 @@ func TestJSONSchemaUniqueItemsPreservesNumericEquality(t *testing.T) {
 	schema := fromDoc(t, `{"uniqueItems":true}`)
 
 	for _, input := range [][]any{
-		{int(1), float64(1)}, {int64(1), int(1)}, {int64(1), float64(1)},
-		{math.Copysign(0, -1), float64(0)},
-		{[]any{math.Copysign(0, -1)}, []any{float64(0)}},
+		{
+			int(1),
+			float64(1),
+		}, {
+			int64(1),
+			int(1),
+		}, {
+			int64(1),
+			float64(1),
+		},
+		{
+			math.Copysign(0, -1),
+			float64(0),
+		},
+		{
+			[]any{math.Copysign(0, -1)},
+			[]any{float64(0)},
+		},
 	} {
 		requireCode(t, schema.Validate(context.Background(), input), "slice.unique")
 	}
@@ -449,7 +476,13 @@ func TestJSONSchemaUniqueItemsRetainsChildFailuresBelowLimit(t *testing.T) {
 	schema := fromDoc(t, `{"maxItems":2,"uniqueItems":true,"items":{"type":"string"}}`)
 
 	requireCodes(t, schema.Validate(context.Background(), []any{1.0, 1.0}),
-		map[string][]string{"": {"slice.unique"}, "/0": {"type"}, "/1": {"type"}})
+		map[string][]string{"": {
+			"slice.unique",
+		}, "/0": {
+			"type",
+		}, "/1": {
+			"type",
+		}})
 }
 
 // TestJSONSchemaOversizedArrayStillChecksSiblings makes the short-circuit's
@@ -460,7 +493,11 @@ func TestJSONSchemaOversizedArrayStillChecksSiblings(t *testing.T) {
 	schema := fromDoc(t, `{"properties":{"a":{"maxItems":0,"const":[]},"b":{"type":"string"}}}`)
 
 	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"a":[1],"b":2}`)),
-		map[string][]string{"/a": {"slice.max"}, "/b": {"type"}})
+		map[string][]string{"/a": {
+			"slice.max",
+		}, "/b": {
+			"type",
+		}})
 }
 
 // TestJSONSchemaUniqueItemsDefaultsAndInputRemainIndependent verifies that
@@ -507,7 +544,9 @@ func TestJSONSchemaUniqueItemsRejectsNonJSONValues(t *testing.T) {
 
 	for _, value := range []any{math.NaN(), math.Inf(1), uint(1), []int{1}, map[string]any{"n": math.NaN()}} {
 		requireCodes(t, schema.Validate(context.Background(), []any{value}),
-			map[string][]string{"/0": {"type"}})
+			map[string][]string{"/0": {
+				"type",
+			}})
 	}
 }
 
@@ -644,7 +683,9 @@ func TestFromJSONSchemaMessageIsTranslated(t *testing.T) {
 	t.Parallel()
 
 	catalog := validate.Catalog{
-		Locales: map[string]validate.Messages{"es": {"string.min": "mínimo {min}"}},
+		Locales: map[string]validate.Messages{"es": {
+			"string.min": "mínimo {min}",
+		}},
 	}
 	ctx := validate.NewLocaleContext(validate.NewCatalogContext(context.Background(), catalog), "es")
 
@@ -743,7 +784,9 @@ func TestFromJSONSchemaAdditionalPropertiesValidatesValues(t *testing.T) {
 
 	schema := fromDoc(t, `{"type":"object","properties":{"id":{"type":"string"}},"additionalProperties":{"type":"integer"}}`)
 
-	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"id":"x","a":1,"b":"two"}`)), map[string][]string{"/b": {"type"}})
+	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"id":"x","a":1,"b":"two"}`)), map[string][]string{"/b": {
+		"type",
+	}})
 }
 
 // TestFromJSONSchemaPointersAreEscaped checks JSON Pointer escaping for object
@@ -757,7 +800,9 @@ func TestFromJSONSchemaPointersAreEscaped(t *testing.T) {
 
 	schema := fromDoc(t, `{"type":"object","additionalProperties":{"type":"integer"}}`)
 
-	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"a/b":"x"}`)), map[string][]string{"/a~1b": {"type"}})
+	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"a/b":"x"}`)), map[string][]string{"/a~1b": {
+		"type",
+	}})
 }
 
 // TestFromJSONSchemaIgnoresKeywordsForOtherKinds checks that constraints only
@@ -843,7 +888,9 @@ func TestImportedRequiredEmptyNameUsesChildPointer(t *testing.T) {
 
 	_, err := schema.Parse(context.Background(), map[string]any{})
 
-	requireCodes(t, err, map[string][]string{"/": {"required"}})
+	requireCodes(t, err, map[string][]string{"/": {
+		"required",
+	}})
 }
 
 // TestImportedRequiredRejectsDuplicateNames checks the supported keyword's
@@ -994,7 +1041,9 @@ func TestFromJSONSchemaPatternChecksString(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requireCodes(t, schema.Validate(context.Background(), "baaa"), map[string][]string{"": {"string.regex"}})
+	requireCodes(t, schema.Validate(context.Background(), "baaa"), map[string][]string{"": {
+		"string.regex",
+	}})
 }
 
 // TestFromJSONSchemaPatternCompileErrorPreservesPointer keeps invalid string
@@ -1328,27 +1377,13 @@ type roundTripAccount struct {
 func TestRoundTripString(t *testing.T) {
 	t.Parallel()
 
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(3)
-	}), []string{"abc", "abcd"}, []string{"ab"})
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Max(3)
-	}), []string{"abc", "é"}, []string{"abcd"})
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Len(2)
-	}), []string{"éé"}, []string{"a", "abc"})
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Email()
-	}), []string{"ada@example.com"}, []string{"ada", "Ada <ada@example.com>"})
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.UUID()
-	}), []string{"123e4567-e89b-12d3-a456-426614174000"}, []string{"123e4567"})
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.Duration()
-	}), []string{"182ms", "1h30m"}, []string{"soon", "5"})
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.URL()
-	}), []string{"https://example.com/a"}, []string{"/a", "example.com"})
+	requireRoundTrip(t, validate.String().Min(3), []string{"abc", "abcd"}, []string{"ab"})
+	requireRoundTrip(t, validate.String().Max(3), []string{"abc", "é"}, []string{"abcd"})
+	requireRoundTrip(t, validate.String().Len(2), []string{"éé"}, []string{"a", "abc"})
+	requireRoundTrip(t, validate.String().Email(), []string{"ada@example.com"}, []string{"ada", "Ada <ada@example.com>"})
+	requireRoundTrip(t, validate.String().UUID(), []string{"123e4567-e89b-12d3-a456-426614174000"}, []string{"123e4567"})
+	requireRoundTrip(t, validate.String().Duration(), []string{"182ms", "1h30m"}, []string{"soon", "5"})
+	requireRoundTrip(t, validate.String().URL(), []string{"https://example.com/a"}, []string{"/a", "example.com"})
 }
 
 // TestRoundTripStringEnumAndRegex checks enum agreement after serialization
@@ -1360,12 +1395,8 @@ func TestRoundTripString(t *testing.T) {
 func TestRoundTripStringEnumAndRegex(t *testing.T) {
 	t.Parallel()
 
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[roundTripTier]) {
-		value.OneOf("free", "pro")
-	}), []roundTripTier{"free", "pro"}, []roundTripTier{"gold"})
-	requireRoundTrip(t, validate.String(func(value *validate.StringBuilder[string]) {
-		value.OneOf("a", "b")
-	}), []string{"a"}, []string{"c"})
+	requireRoundTrip(t, validate.StringOf[roundTripTier]().OneOf("free", "pro"), []roundTripTier{"free", "pro"}, []roundTripTier{"gold"})
+	requireRoundTrip(t, validate.String().OneOf("a", "b"), []string{"a"}, []string{"c"})
 }
 
 // TestRoundTripInt checks signed numeric constraint agreement across the Go
@@ -1377,42 +1408,18 @@ func TestRoundTripStringEnumAndRegex(t *testing.T) {
 func TestRoundTripInt(t *testing.T) {
 	t.Parallel()
 
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Min(5)
-	}), []int{5, 9}, []int{4, -1})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Max(5)
-	}), []int{5, -9}, []int{6})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Between(2, 4)
-	}), []int{2, 3, 4}, []int{1, 5})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Gt(2)
-	}), []int{3}, []int{2, 1})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Gte(2)
-	}), []int{2}, []int{1})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Lt(2)
-	}), []int{1}, []int{2})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Lte(2)
-	}), []int{2}, []int{3})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Positive()
-	}), []int{1}, []int{-1})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.NonNegative()
-	}), []int{1}, []int{-1})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.MultipleOf(5)
-	}), []int{10, -5}, []int{7})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int]) {
-		number.OneOf(1, 2)
-	}), []int{1, 2}, []int{3})
-	requireRoundTrip(t, validate.Int(func(number *validate.IntBuilder[int8]) {
-		number.Max(100)
-	}), []int8{5}, []int8{101})
+	requireRoundTrip(t, validate.Int().Min(5), []int{5, 9}, []int{4, -1})
+	requireRoundTrip(t, validate.Int().Max(5), []int{5, -9}, []int{6})
+	requireRoundTrip(t, validate.Int().Between(2, 4), []int{2, 3, 4}, []int{1, 5})
+	requireRoundTrip(t, validate.Int().Gt(2), []int{3}, []int{2, 1})
+	requireRoundTrip(t, validate.Int().Gte(2), []int{2}, []int{1})
+	requireRoundTrip(t, validate.Int().Lt(2), []int{1}, []int{2})
+	requireRoundTrip(t, validate.Int().Lte(2), []int{2}, []int{3})
+	requireRoundTrip(t, validate.Int().Positive(), []int{1}, []int{-1})
+	requireRoundTrip(t, validate.Int().NonNegative(), []int{1}, []int{-1})
+	requireRoundTrip(t, validate.Int().MultipleOf(5), []int{10, -5}, []int{7})
+	requireRoundTrip(t, validate.Int().OneOf(1, 2), []int{1, 2}, []int{3})
+	requireRoundTrip(t, validate.IntOf[int8]().Max(100), []int8{5}, []int8{101})
 }
 
 // TestRoundTripUint checks unsigned bounds and membership agreement across the
@@ -1424,15 +1431,9 @@ func TestRoundTripInt(t *testing.T) {
 func TestRoundTripUint(t *testing.T) {
 	t.Parallel()
 
-	requireRoundTrip(t, validate.Uint(func(number *validate.UintBuilder[uint]) {
-		number.Max(10)
-	}), []uint{1, 10}, []uint{11})
-	requireRoundTrip(t, validate.Uint(func(number *validate.UintBuilder[uint]) {
-		number.Between(2, 4)
-	}), []uint{3}, []uint{1, 5})
-	requireRoundTrip(t, validate.Uint(func(number *validate.UintBuilder[uint]) {
-		number.OneOf(1, 3)
-	}), []uint{3}, []uint{2})
+	requireRoundTrip(t, validate.Uint().Max(10), []uint{1, 10}, []uint{11})
+	requireRoundTrip(t, validate.Uint().Between(2, 4), []uint{3}, []uint{1, 5})
+	requireRoundTrip(t, validate.Uint().OneOf(1, 3), []uint{3}, []uint{2})
 }
 
 // TestRoundTripFloat checks floating-point bounds and divisibility agreement
@@ -1444,19 +1445,10 @@ func TestRoundTripUint(t *testing.T) {
 func TestRoundTripFloat(t *testing.T) {
 	t.Parallel()
 
-	requireRoundTrip(t, validate.Float(func(number *validate.FloatBuilder[float64]) {
-		number.Min(0.5)
-	}), []float64{0.5, 2.25}, []float64{0.25})
-	requireRoundTrip(t, validate.Float(func(number *validate.FloatBuilder[float64]) {
-		number.Max(0.5)
-	}), []float64{0.25}, []float64{0.75})
-	requireRoundTrip(t, validate.Float(func(number *validate.FloatBuilder[float64]) {
-		number.Gt(1.5)
-		number.Lt(3.5)
-	}), []float64{2}, []float64{1.5, 3.5})
-	requireRoundTrip(t, validate.Float(func(number *validate.FloatBuilder[float64]) {
-		number.MultipleOf(0.5)
-	}), []float64{1.5, 3}, []float64{1.25})
+	requireRoundTrip(t, validate.Float().Min(0.5), []float64{0.5, 2.25}, []float64{0.25})
+	requireRoundTrip(t, validate.Float().Max(0.5), []float64{0.25}, []float64{0.75})
+	requireRoundTrip(t, validate.Float().Gt(1.5).Lt(3.5), []float64{2}, []float64{1.5, 3.5})
+	requireRoundTrip(t, validate.Float().MultipleOf(0.5), []float64{1.5, 3}, []float64{1.25})
 }
 
 // TestRoundTripBool checks boolean intent and unconstrained values across both
@@ -1468,13 +1460,9 @@ func TestRoundTripFloat(t *testing.T) {
 func TestRoundTripBool(t *testing.T) {
 	t.Parallel()
 
-	requireRoundTrip(t, validate.Bool(func(value *validate.BoolBuilder[bool]) {
-		value.Accepted()
-	}), []bool{true}, []bool{false})
-	requireRoundTrip(t, validate.Bool(func(value *validate.BoolBuilder[bool]) {
-		value.Declined()
-	}), []bool{false}, []bool{true})
-	requireRoundTrip(t, validate.Bool[bool](), []bool{true, false}, nil)
+	requireRoundTrip(t, validate.Bool().Accepted(), []bool{true}, []bool{false})
+	requireRoundTrip(t, validate.Bool().Declined(), []bool{false}, []bool{true})
+	requireRoundTrip(t, validate.Bool(), []bool{true, false}, nil)
 }
 
 // TestRoundTripTime checks time-string representation agreement, including the
@@ -1498,42 +1486,54 @@ func TestRoundTripTime(t *testing.T) {
 func TestRoundTripSlice(t *testing.T) {
 	t.Parallel()
 
-	requireRoundTrip(t, validate.Slice(func(items *validate.SliceBuilder[int]) {
-		items.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(5)
-		})
-	}), [][]int{{5, 6}, {}}, [][]int{{5, 1, 2}})
-	requireRoundTrip(t, validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Values(func(value *validate.StringBuilder[string]) {
-		})
-
-		items.Min(2)
-	}), [][]string{{"a", "b"}}, [][]string{{"a"}})
-	requireRoundTrip(t, validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Values(func(value *validate.StringBuilder[string]) {
-		})
-
-		items.Max(1)
-	}), [][]string{{"a"}}, [][]string{{"a", "b"}})
-	requireRoundTrip(t, validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Values(func(value *validate.StringBuilder[string]) {
-		})
-
-		items.Len(2)
-	}), [][]string{{"a", "b"}}, [][]string{{"a"}})
-	requireRoundTrip(t, validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Values(func(value *validate.StringBuilder[string]) {
-		})
-
-		items.Unique()
-	}), [][]string{{"a", "b"}}, [][]string{{"a", "a"}})
-	requireRoundTrip(t, validate.Slice(func(items *validate.SliceBuilder[[]int]) {
-		items.Values(func(items *validate.SliceBuilder[int]) {
-			items.Values(func(number *validate.IntBuilder[int]) {
-				number.Min(2)
-			})
-		})
-	}), [][][]int{{{2}, {3}}}, [][][]int{{{2}, {1}}})
+	requireRoundTrip(t, validate.Slice(validate.Int().Min(5)), [][]int{{
+		5,
+		6,
+	}, {}}, [][]int{{
+		5,
+		1,
+		2,
+	}})
+	requireRoundTrip(t, validate.Slice(validate.String()).Min(2), [][]string{{
+		"a",
+		"b",
+	}}, [][]string{{
+		"a",
+	}})
+	requireRoundTrip(t, validate.Slice(validate.String()).Max(1), [][]string{{
+		"a",
+	}}, [][]string{{
+		"a",
+		"b",
+	}})
+	requireRoundTrip(t, validate.Slice(validate.String()).Len(2), [][]string{{
+		"a",
+		"b",
+	}}, [][]string{{
+		"a",
+	}})
+	requireRoundTrip(t, validate.Slice(validate.String()).Unique(), [][]string{{
+		"a",
+		"b",
+	}}, [][]string{{
+		"a",
+		"a",
+	}})
+	requireRoundTrip(t, validate.Slice(validate.Slice(validate.Int().Min(2))), [][][]int{{
+		{
+			2,
+		},
+		{
+			3,
+		},
+	}}, [][][]int{{
+		{
+			2,
+		},
+		{
+			1,
+		},
+	}})
 }
 
 // TestRoundTripMap checks map-value constraints and property-count bounds
@@ -1545,29 +1545,21 @@ func TestRoundTripSlice(t *testing.T) {
 func TestRoundTripMap(t *testing.T) {
 	t.Parallel()
 
-	requireRoundTrip(t, validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Keys(func(value *validate.StringBuilder[string]) {
-		})
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(5)
-		})
-	}), []map[string]int{{"a": 5}}, []map[string]int{{"a": 5, "b": 1}})
-	requireRoundTrip(t, validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Keys(func(value *validate.StringBuilder[string]) {
-		})
-		entries.Values(func(number *validate.IntBuilder[int]) {
-		})
-
-		entries.Min(1)
-	}), []map[string]int{{"a": 1}}, []map[string]int{{}})
-	requireRoundTrip(t, validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Keys(func(value *validate.StringBuilder[string]) {
-		})
-		entries.Values(func(number *validate.IntBuilder[int]) {
-		})
-
-		entries.Max(1)
-	}), []map[string]int{{"a": 1}}, []map[string]int{{"a": 1, "b": 2}})
+	requireRoundTrip(t, validate.Map(validate.String(), validate.Int().Min(5)), []map[string]int{{
+		"a": 5,
+	}}, []map[string]int{{
+		"a": 5,
+		"b": 1,
+	}})
+	requireRoundTrip(t, validate.Map(validate.String(), validate.Int()).Min(1), []map[string]int{{
+		"a": 1,
+	}}, []map[string]int{{}})
+	requireRoundTrip(t, validate.Map(validate.String(), validate.Int()).Max(1), []map[string]int{{
+		"a": 1,
+	}}, []map[string]int{{
+		"a": 1,
+		"b": 2,
+	}})
 }
 
 // TestRoundTripPtr checks optional-pointer and forced-pointee presence at the
@@ -1581,9 +1573,7 @@ func TestRoundTripPtr(t *testing.T) {
 
 	five, one, zero := 5, 1, 0
 
-	requireRoundTrip(t, validate.Ptr[int](validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Min(5)
-	})), []*int{nil, &five}, []*int{&one, &zero})
+	requireRoundTrip(t, validate.Ptr[int](validate.Int().Min(5)), []*int{nil, &five}, []*int{&one, &zero})
 }
 
 // TestRoundTripAny checks unconstrained dynamic JSON-compatible values through
@@ -1616,48 +1606,20 @@ func TestRoundTripText(t *testing.T) {
 func TestRoundTripStruct(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[roundTripAccount](func(object *validate.StructBuilder[roundTripAccount]) {
-		object.Field("Email", func(value *validate.StringBuilder[string]) {
-			value.Required()
-			value.Email()
-		})
-		object.Field("Tier", func(value *validate.StringBuilder[roundTripTier]) {
-			value.OneOf("free", "pro")
-			value.Required()
-		})
-		object.Field("Tags", func(items *validate.SliceBuilder[string]) {
-			items.Values(func(value *validate.StringBuilder[string]) {
-				value.Min(2)
-			})
-			items.Max(3)
-		})
-		object.Field("Limits", func(entries *validate.MapBuilder[string, int]) {
-			entries.Keys(func(value *validate.StringBuilder[string]) {
-			})
-			entries.Values(func(number *validate.IntBuilder[int]) {
-				number.Min(1)
-			})
-		})
-		object.Field("Address", func(object *validate.StructBuilder[roundTripAddress]) {
-			object.Field("City", func(value *validate.StringBuilder[string]) {
-				value.Required()
-			})
-			object.Field("Zip", func(value *validate.StringBuilder[string]) {
-				value.Len(5)
-			})
-		})
-		object.Field("Backup", func(pointer *validate.PtrBuilder[roundTripAddress]) {
-			pointer.Value(func(object *validate.StructBuilder[roundTripAddress]) {
-				object.Field("City", func(value *validate.StringBuilder[string]) {
-					value.Required()
-				})
-			})
-		})
-		object.Field("Timeout", func(value *validate.TextBuilder[validate.Duration]) {
-			value.Required()
-		})
-		object.Field("Extra", func(value *validate.AnyBuilder) {
-		})
+	schema := validate.Struct[roundTripAccount]({
+		"Email":  validate.String().Required().Email(),
+		"Tier":   validate.StringOf[roundTripTier]().OneOf("free", "pro").Required(),
+		"Tags":   validate.Slice(validate.String().Min(2)).Max(3),
+		"Limits": validate.Map(validate.String(), validate.Int().Min(1)),
+		"Address": validate.Struct[roundTripAddress]({
+			"City": validate.String().Required(),
+			"Zip":  validate.String().Len(5),
+		}),
+		"Backup": validate.Ptr(validate.Struct[roundTripAddress]({
+			"City": validate.String().Required(),
+		})),
+		"Timeout": validate.Text[validate.Duration]().Required(),
+		"Extra":   validate.Any(),
 	})
 
 	good := roundTripAccount{
@@ -1709,13 +1671,17 @@ func TestRoundTripInferredStruct(t *testing.T) {
 	}
 
 	requireRoundTrip(t, validate.Infer[roundTripAccount](), []roundTripAccount{account, {}}, nil)
-	requireRoundTrip(t, validate.Infer[[]roundTripAccount](), [][]roundTripAccount{{account}, nil}, nil)
-	requireRoundTrip(t, validate.Infer[map[string]inferTreeNode](), []map[string]inferTreeNode{{"a": {
-		Name: "root",
-		Children: []inferTreeNode{{
-			Name: "leaf",
-		}},
-	}}}, nil)
+	requireRoundTrip(t, validate.Infer[[]roundTripAccount](), [][]roundTripAccount{{
+		account,
+	}, nil}, nil)
+	requireRoundTrip(t, validate.Infer[map[string]inferTreeNode](), []map[string]inferTreeNode{{
+		"a": {
+			Name: "root",
+			Children: []inferTreeNode{{
+				Name: "leaf",
+			}},
+		},
+	}}, nil)
 }
 
 // TestRoundTripZeroValuesDiffer documents the presence-rule difference:
@@ -1726,13 +1692,9 @@ func TestRoundTripZeroValuesDiffer(t *testing.T) {
 
 	ctx := context.Background()
 
-	schema := validate.Struct[roundTripAddress](func(object *validate.StructBuilder[roundTripAddress]) {
-		object.Field("City", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Zip", func(value *validate.StringBuilder[string]) {
-			value.Min(3)
-		})
+	schema := validate.Struct[roundTripAddress]({
+		"City": validate.String().Required(),
+		"Zip":  validate.String().Min(3),
 	})
 
 	doc, err := schema.JSONSchema()
@@ -1747,8 +1709,12 @@ func TestRoundTripZeroValuesDiffer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requireCodes(t, schema.Validate(ctx, roundTripAddress{}), map[string][]string{"/city": {"required"}})
-	requireCodes(t, check.Validate(ctx, map[string]any{"city": "", "zip": ""}), map[string][]string{"/zip": {"string.min"}})
+	requireCodes(t, schema.Validate(ctx, roundTripAddress{}), map[string][]string{"/city": {
+		"required",
+	}})
+	requireCodes(t, check.Validate(ctx, map[string]any{"city": "", "zip": ""}), map[string][]string{"/zip": {
+		"string.min",
+	}})
 }
 
 // TestRoundTripOversizedArrayCollectsOnlySize documents the intentional
@@ -1758,13 +1724,7 @@ func TestRoundTripZeroValuesDiffer(t *testing.T) {
 func TestRoundTripOversizedArrayCollectsOnlySize(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Values(func(value *validate.StringBuilder[string]) {
-			value.Min(2)
-		})
-
-		items.Max(1)
-	})
+	schema := validate.Slice(validate.String().Min(2)).Max(1)
 
 	doc, err := schema.JSONSchema()
 
@@ -1779,7 +1739,15 @@ func TestRoundTripOversizedArrayCollectsOnlySize(t *testing.T) {
 	}
 
 	requireCodes(t, schema.Validate(context.Background(), []string{"a", "b"}),
-		map[string][]string{"": {"slice.max"}, "/0": {"string.min"}, "/1": {"string.min"}})
+		map[string][]string{"": {
+			"slice.max",
+		}, "/0": {
+			"string.min",
+		}, "/1": {
+			"string.min",
+		}})
 	requireCodes(t, check.Validate(context.Background(), []any{"a", "b"}),
-		map[string][]string{"": {"slice.max"}})
+		map[string][]string{"": {
+			"slice.max",
+		}})
 }

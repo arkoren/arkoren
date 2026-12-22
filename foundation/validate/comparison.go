@@ -7,15 +7,13 @@ package validate
 //	type Bounds struct {
 //		Low, High int
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("High", func(number *validate.IntBuilder[int]) {
-//			number.GtField("Low")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"High": validate.Int().GtField("Low"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) GtField(field string) *IntBuilder[N] {
+func (number IntSchema[N]) GtField(field string) IntSchema[N] {
 	number.base = number.relate(relGt, field)
 
 	return number
@@ -28,15 +26,13 @@ func (number *IntBuilder[N]) GtField(field string) *IntBuilder[N] {
 //	type Bounds struct {
 //		Low, High int
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("High", func(number *validate.IntBuilder[int]) {
-//			number.GteField("Low")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"High": validate.Int().GteField("Low"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) GteField(field string) *IntBuilder[N] {
+func (number IntSchema[N]) GteField(field string) IntSchema[N] {
 	number.base = number.relate(relGte, field)
 
 	return number
@@ -49,15 +45,13 @@ func (number *IntBuilder[N]) GteField(field string) *IntBuilder[N] {
 //	type Bounds struct {
 //		Low, High int
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("Low", func(number *validate.IntBuilder[int]) {
-//			number.LtField("High")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"Low": validate.Int().LtField("High"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) LtField(field string) *IntBuilder[N] {
+func (number IntSchema[N]) LtField(field string) IntSchema[N] {
 	number.base = number.relate(relLt, field)
 
 	return number
@@ -70,15 +64,13 @@ func (number *IntBuilder[N]) LtField(field string) *IntBuilder[N] {
 //	type Bounds struct {
 //		Low, High int
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("Low", func(number *validate.IntBuilder[int]) {
-//			number.LteField("High")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"Low": validate.Int().LteField("High"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *IntBuilder[N]) LteField(field string) *IntBuilder[N] {
+func (number IntSchema[N]) LteField(field string) IntSchema[N] {
 	number.base = number.relate(relLte, field)
 
 	return number
@@ -91,15 +83,13 @@ func (number *IntBuilder[N]) LteField(field string) *IntBuilder[N] {
 //	type Bounds struct {
 //		Low, High uint
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("High", func(number *validate.UintBuilder[uint]) {
-//			number.GtField("Low")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"High": validate.Uint().GtField("Low"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) GtField(field string) *UintBuilder[N] {
+func (number UintSchema[N]) GtField(field string) UintSchema[N] {
 	number.base = number.relate(relGt, field)
 
 	return number
@@ -112,15 +102,13 @@ func (number *UintBuilder[N]) GtField(field string) *UintBuilder[N] {
 //	type Bounds struct {
 //		Low, High uint
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("High", func(number *validate.UintBuilder[uint]) {
-//			number.GteField("Low")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"High": validate.Uint().GteField("Low"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) GteField(field string) *UintBuilder[N] {
+func (number UintSchema[N]) GteField(field string) UintSchema[N] {
 	number.base = number.relate(relGte, field)
 
 	return number
@@ -133,15 +121,13 @@ func (number *UintBuilder[N]) GteField(field string) *UintBuilder[N] {
 //	type Bounds struct {
 //		Low, High uint
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("Low", func(number *validate.UintBuilder[uint]) {
-//			number.LtField("High")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"Low": validate.Uint().LtField("High"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) LtField(field string) *UintBuilder[N] {
+func (number UintSchema[N]) LtField(field string) UintSchema[N] {
 	number.base = number.relate(relLt, field)
 
 	return number
@@ -154,15 +140,13 @@ func (number *UintBuilder[N]) LtField(field string) *UintBuilder[N] {
 //	type Bounds struct {
 //		Low, High uint
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("Low", func(number *validate.UintBuilder[uint]) {
-//			number.LteField("High")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"Low": validate.Uint().LteField("High"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *UintBuilder[N]) LteField(field string) *UintBuilder[N] {
+func (number UintSchema[N]) LteField(field string) UintSchema[N] {
 	number.base = number.relate(relLte, field)
 
 	return number
@@ -175,15 +159,13 @@ func (number *UintBuilder[N]) LteField(field string) *UintBuilder[N] {
 //	type Bounds struct {
 //		Low, High float64
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("High", func(number *validate.FloatBuilder[float64]) {
-//			number.GtField("Low")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"High": validate.Float().GtField("Low"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) GtField(field string) *FloatBuilder[N] {
+func (number FloatSchema[N]) GtField(field string) FloatSchema[N] {
 	number.base = number.relate(relGt, field)
 
 	return number
@@ -196,15 +178,13 @@ func (number *FloatBuilder[N]) GtField(field string) *FloatBuilder[N] {
 //	type Bounds struct {
 //		Low, High float64
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("High", func(number *validate.FloatBuilder[float64]) {
-//			number.GteField("Low")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"High": validate.Float().GteField("Low"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) GteField(field string) *FloatBuilder[N] {
+func (number FloatSchema[N]) GteField(field string) FloatSchema[N] {
 	number.base = number.relate(relGte, field)
 
 	return number
@@ -217,15 +197,13 @@ func (number *FloatBuilder[N]) GteField(field string) *FloatBuilder[N] {
 //	type Bounds struct {
 //		Low, High float64
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("Low", func(number *validate.FloatBuilder[float64]) {
-//			number.LtField("High")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"Low": validate.Float().LtField("High"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) LtField(field string) *FloatBuilder[N] {
+func (number FloatSchema[N]) LtField(field string) FloatSchema[N] {
 	number.base = number.relate(relLt, field)
 
 	return number
@@ -238,15 +216,13 @@ func (number *FloatBuilder[N]) LtField(field string) *FloatBuilder[N] {
 //	type Bounds struct {
 //		Low, High float64
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Bounds]) {
-//		object.Field("Low", func(number *validate.FloatBuilder[float64]) {
-//			number.LteField("High")
-//		})
+//	schema := validate.Struct[Bounds]({
+//		"Low": validate.Float().LteField("High"),
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (number *FloatBuilder[N]) LteField(field string) *FloatBuilder[N] {
+func (number FloatSchema[N]) LteField(field string) FloatSchema[N] {
 	number.base = number.relate(relLte, field)
 
 	return number

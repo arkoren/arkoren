@@ -10,13 +10,11 @@ import (
 // [Slice]. A nil slice is absent; an empty non-nil slice is present.
 // Elements are always present, so their zero values are checked too.
 // A zero SliceSchema is uninitialized; construct one with Slice, even when
-// per-element rules are omitted. Settings belong to SliceBuilder.
+// per-element rules are omitted.
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Min(1)
-//	})
+//	schema := validate.Slice[string]().Min(1)
 //	if err := schema.Validate(context.Background(), []string{"Ada"}); err != nil {
 //		panic(err)
 //	}
@@ -31,9 +29,15 @@ type SliceSchema[E any] struct {
 	constructed bool
 }
 
-// Slice publishes a schema for []E. Callbacks run once in order on one fresh
-// draft; Values optionally defines per-element rules. Retained drafts cannot
-// change the result. Entry violations extend the collection pointer by index.
+// Slice returns a schema for []E whose elements are checked by element, or
+// not checked at all when element is omitted or nil. The element type is
+// inferred from the element schema. At most one element schema may be given;
+// more panic with an error wrapping [ErrInvalidSchema]. A typed nil schema
+// pointer panics the same way. Entry violations extend the collection pointer
+// by index, and element zero values are checked too.
+//
+// Every method returns a changed copy, so a stored schema can be extended in
+// several places without affecting the original.
 //
 // Order: element normalizers run on a copy of every element, then the
 // slice normalizers (Sort, Filter, Reject, RejectZero, Dedupe, Normalize) in
@@ -42,25 +46,33 @@ type SliceSchema[E any] struct {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Values(func(text *validate.StringBuilder[string]) {
-//			text.Trim().Min(1)
-//		})
-//	})
-//
+//	schema := validate.Slice(validate.String().Trim().Min(1)).Max(10)
 //	value, err := schema.Parse(context.Background(), []string{" Ada "})
 //	if err != nil {
 //		panic(err)
 //	}
 //	fmt.Println(value)
-func Slice[E any](configure ...SliceBuilderFunc[E]) SliceSchema[E] {
-	draft := &SliceBuilder[E]{}
-
-	for _, callback := range configure {
-		callback(draft)
+//
+// A slice without element rules needs no child:
+//
+//	untyped := validate.Slice[string]().Min(1)
+//	if err := untyped.Validate(context.Background(), []string{"Ada"}); err != nil {
+//		panic(err)
+//	}
+func Slice[E any](element ...Schema[E]) SliceSchema[E] {
+	if len(element) > 1 {
+		invalidf("Slice accepts at most one element schema, got %d", len(element))
 	}
 
-	return draft.snapshot()
+	schema := SliceSchema[E]{
+		constructed: true,
+	}
+
+	if len(element) == 1 && element[0] != nil {
+		schema.elem = schemaValue(element[0])
+	}
+
+	return schema
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -165,13 +177,11 @@ func (schema SliceSchema[E]) Parse(ctx context.Context, v []E) ([]E, error) {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Default([]string{"Ada"})
-//	})
+//	schema := validate.Slice[string]().Default([]string{"Ada"})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Default(value []E) *SliceBuilder[E] {
+func (items SliceSchema[E]) Default(value []E) SliceSchema[E] {
 	value = slices.Clone(value)
 
 	items.base = items.setDefault(func() []E {
@@ -188,13 +198,11 @@ func (items *SliceBuilder[E]) Default(value []E) *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Sort(strings.Compare)
-//	})
+//	schema := validate.Slice[string]().Sort(strings.Compare)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Sort(cmp func(E, E) int) *SliceBuilder[E] {
+func (items SliceSchema[E]) Sort(cmp func(E, E) int) SliceSchema[E] {
 	if cmp == nil {
 		invalidf("Sort function is nil")
 	}
@@ -220,15 +228,13 @@ func (items *SliceBuilder[E]) Sort(cmp func(E, E) int) *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Filter(func(index int, value string) bool {
-//			return value != ""
-//		})
+//	schema := validate.Slice[string]().Filter(func(index int, value string) bool {
+//		return value != ""
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Filter(keep func(int, E) bool) *SliceBuilder[E] {
+func (items SliceSchema[E]) Filter(keep func(int, E) bool) SliceSchema[E] {
 	if keep == nil {
 		invalidf("Filter function is nil")
 	}
@@ -245,15 +251,13 @@ func (items *SliceBuilder[E]) Filter(keep func(int, E) bool) *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Reject(func(index int, value string) bool {
-//			return value == ""
-//		})
+//	schema := validate.Slice[string]().Reject(func(index int, value string) bool {
+//		return value == ""
 //	})
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Reject(drop func(int, E) bool) *SliceBuilder[E] {
+func (items SliceSchema[E]) Reject(drop func(int, E) bool) SliceSchema[E] {
 	if drop == nil {
 		invalidf("Reject function is nil")
 	}
@@ -273,13 +277,11 @@ func (items *SliceBuilder[E]) Reject(drop func(int, E) bool) *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.RejectZero()
-//	})
+//	schema := validate.Slice[string]().RejectZero()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) RejectZero() *SliceBuilder[E] {
+func (items SliceSchema[E]) RejectZero() SliceSchema[E] {
 	items.base = items.normalize(func(v []E) []E {
 		return filterSlice(v, func(_ int, element E) bool {
 			return !isAbsent(reflect.ValueOf(&element).Elem())
@@ -295,13 +297,11 @@ func (items *SliceBuilder[E]) RejectZero() *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Dedupe()
-//	})
+//	schema := validate.Slice[string]().Dedupe()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Dedupe() *SliceBuilder[E] {
+func (items SliceSchema[E]) Dedupe() SliceSchema[E] {
 	if elemType := reflect.TypeFor[E](); !elemType.Comparable() || elemType.Kind() == reflect.Interface {
 		invalidf("Dedupe needs a comparable element type, got %s", elemType)
 	}
@@ -347,13 +347,11 @@ func filterSlice[E any](v []E, keep func(int, E) bool) []E {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Min(1)
-//	})
+//	schema := validate.Slice[string]().Min(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Min(n int) *SliceBuilder[E] {
+func (items SliceSchema[E]) Min(n int) SliceSchema[E] {
 	items.base = items.addRule(func(_ context.Context, v []E) error {
 		if len(v) >= n {
 			return nil
@@ -369,13 +367,11 @@ func (items *SliceBuilder[E]) Min(n int) *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Max(10)
-//	})
+//	schema := validate.Slice[string]().Max(10)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Max(n int) *SliceBuilder[E] {
+func (items SliceSchema[E]) Max(n int) SliceSchema[E] {
 	items.base = items.addRule(func(_ context.Context, v []E) error {
 		if len(v) <= n {
 			return nil
@@ -391,13 +387,11 @@ func (items *SliceBuilder[E]) Max(n int) *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Len(2)
-//	})
+//	schema := validate.Slice[string]().Len(2)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Len(n int) *SliceBuilder[E] {
+func (items SliceSchema[E]) Len(n int) SliceSchema[E] {
 	items.base = items.addRule(func(_ context.Context, v []E) error {
 		if len(v) == n {
 			return nil
@@ -414,13 +408,11 @@ func (items *SliceBuilder[E]) Len(n int) *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.Unique()
-//	})
+//	schema := validate.Slice[string]().Unique()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (items *SliceBuilder[E]) Unique() *SliceBuilder[E] {
+func (items SliceSchema[E]) Unique() SliceSchema[E] {
 	if elemType := reflect.TypeFor[E](); !elemType.Comparable() || elemType.Kind() == reflect.Interface {
 		invalidf("Unique needs a comparable element type, got %s", elemType)
 	}

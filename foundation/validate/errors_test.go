@@ -18,9 +18,11 @@ import (
 func TestErrorStringUnknownCode(t *testing.T) {
 	t.Parallel()
 
-	errs := validate.Errors{"/a": {{
-		Code: "app.custom",
-	}}}
+	errs := validate.Errors{"/a": {
+		{
+			Code: "app.custom",
+		},
+	}}
 
 	if got := errs.Error(); got != "validation failed: /a: app.custom" {
 		t.Fatalf("Error() = %q", got)
@@ -56,10 +58,8 @@ func TestDiagnosticOwnershipFailCapturesTypedSlice(t *testing.T) {
 	failure := validate.Fail("app.numbers", map[string]any{"numbers": numbers})
 	numbers[0] = 99
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return failure
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return failure
 	})
 
 	_, err := schema.Parse(context.Background(), "value")
@@ -80,10 +80,8 @@ func TestDiagnosticOwnershipFailCapturesTypedMap(t *testing.T) {
 	failure := validate.Fail("app.labels", map[string]any{"labels": labels})
 	labels["role"] = "writer"
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return failure
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return failure
 	})
 
 	_, err := schema.Parse(context.Background(), "value")
@@ -106,10 +104,8 @@ func TestDiagnosticOwnershipParseDetachesReusableFail(t *testing.T) {
 		"nested": []any{map[string]any{"limit": 3}},
 	})
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return failure
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return failure
 	})
 
 	_, err := schema.Parse(context.Background(), "first")
@@ -154,12 +150,10 @@ func TestDiagnosticOwnershipParseDetachesReusableAt(t *testing.T) {
 		"limits": []int{3, 5},
 	})
 
-	schema := validate.Struct(func(object *validate.StructBuilder[booking]) {
-		object.Field("End", func(number *validate.IntBuilder[int]) {
-		})
-		object.Check(func(context.Context, booking) error {
-			return failure
-		})
+	schema := validate.Struct[booking]({
+		"End": validate.Int(),
+	}).Check(func(context.Context, booking) error {
+		return failure
 	})
 
 	_, err := schema.Parse(context.Background(), booking{End: 2})
@@ -185,14 +179,16 @@ func TestDiagnosticOwnershipParseDetachesReusableAt(t *testing.T) {
 func TestDiagnosticOwnershipLocalizeDetachesKnownParams(t *testing.T) {
 	t.Parallel()
 
-	source := validate.Errors{"": {{
-		Code: "string.min",
-		Params: map[string]any{
-			"min":    3,
-			"nested": []any{map[string]string{"role": "reader"}},
+	source := validate.Errors{"": {
+		{
+			Code: "string.min",
+			Params: map[string]any{
+				"min":    3,
+				"nested": []any{map[string]string{"role": "reader"}},
+			},
+			Message: "original",
 		},
-		Message: "original",
-	}}}
+	}}
 
 	localized := source.Localize(context.Background())
 	peer := source.Localize(context.Background())
@@ -223,11 +219,13 @@ func TestDiagnosticOwnershipLocalizeDetachesKnownParams(t *testing.T) {
 func TestDiagnosticOwnershipLocalizeDetachesUnknownParams(t *testing.T) {
 	t.Parallel()
 
-	source := validate.Errors{"": {{
-		Code:    "app.unknown",
-		Params:  map[string]any{"limits": []int{3, 5}},
-		Message: "custom text",
-	}}}
+	source := validate.Errors{"": {
+		{
+			Code:    "app.unknown",
+			Params:  map[string]any{"limits": []int{3, 5}},
+			Message: "custom text",
+		},
+	}}
 
 	localized := source.Localize(context.Background())
 
@@ -259,20 +257,22 @@ func TestDiagnosticOwnershipPreservesNamedContainers(t *testing.T) {
 	// exact exceeds the integer precision of a float64 JSON round trip.
 	const exact = int64(1<<53 + 1)
 
-	input := groups{"primary": {numbers{exact}}}
+	input := groups{"primary": {
+		numbers{exact},
+	}}
 	failure := validate.Fail("app.groups", map[string]any{"groups": input})
 	input["primary"][0][0] = 99
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return failure
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return failure
 	})
 
 	_, err := schema.Parse(context.Background(), "value")
 
 	got := diagnosticViolation(t, err, "").Params["groups"]
-	want := groups{"primary": {numbers{exact}}}
+	want := groups{"primary": {
+		numbers{exact},
+	}}
 
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("named containers = %#v (%T), want %#v", got, got, want)
@@ -294,17 +294,21 @@ func TestDiagnosticOwnershipPreservesNilContainers(t *testing.T) {
 	}
 	failure := validate.Fail("app.nil", params)
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return failure
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return failure
 	})
 
 	_, err := schema.Parse(context.Background(), "value")
 
 	violation := diagnosticViolation(t, err, "")
 
-	source := validate.Errors{"": {violation}, "/nil": {{Code: "required"}}}
+	source := validate.Errors{"": {
+		violation,
+	}, "/nil": {
+		{
+			Code: "required",
+		},
+	}}
 
 	localized := source.Localize(context.Background())
 
@@ -342,17 +346,17 @@ func TestDiagnosticOwnershipRetainsOpaqueValues(t *testing.T) {
 	object.Values[0] = 99
 	indexed[1] = "after"
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Check(func(context.Context, string) error {
-			return failure
-		})
+	schema := validate.String().Check(func(context.Context, string) error {
+		return failure
 	})
 
 	_, err := schema.Parse(context.Background(), "value")
 
 	violation := diagnosticViolation(t, err, "")
 
-	localized := (validate.Errors{"": {violation}}).Localize(context.Background())
+	localized := (validate.Errors{"": {
+		violation,
+	}}).Localize(context.Background())
 
 	want := map[string]any{
 		"struct":  object,
@@ -419,11 +423,15 @@ func TestErrorsAllOrder(t *testing.T) {
 func TestErrorsAllStopsEarly(t *testing.T) {
 	t.Parallel()
 
-	errs := validate.Errors{"/a": {{
-		Code: "x",
-	}}, "/b": {{
-		Code: "x",
-	}}}
+	errs := validate.Errors{"/a": {
+		{
+			Code: "x",
+		},
+	}, "/b": {
+		{
+			Code: "x",
+		},
+	}}
 
 	count := 0
 
@@ -482,9 +490,7 @@ func TestErrorsErrorString(t *testing.T) {
 func TestErrorsAsType(t *testing.T) {
 	t.Parallel()
 
-	err := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(3)
-	}).Validate(context.Background(), "a")
+	err := validate.String().Min(3).Validate(context.Background(), "a")
 
 	wrapped := fmt.Errorf("handling: %w", err)
 
@@ -499,15 +505,13 @@ func TestErrorsAsType(t *testing.T) {
 func TestValidateReturnsLiteralNil(t *testing.T) {
 	t.Parallel()
 
-	err := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(1)
-	}).Validate(context.Background(), "ok")
+	err := validate.String().Min(1).Validate(context.Background(), "ok")
 
 	if err != nil {
 		t.Fatalf("err = %#v, want nil", err)
 	}
 
-	_, err = validate.Struct[address]().Parse(context.Background(), address{})
+	_, err = validate.Struct[address](nil).Parse(context.Background(), address{})
 
 	if err != nil {
 		t.Fatalf("err = %#v, want nil", err)
@@ -519,10 +523,7 @@ func TestValidateReturnsLiteralNil(t *testing.T) {
 func TestParseReturnsZeroOnFailure(t *testing.T) {
 	t.Parallel()
 
-	got, err := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(5)
-		value.Default("valid")
-	}).Parse(context.Background(), "ab")
+	got, err := validate.String().Min(5).Default("valid").Parse(context.Background(), "ab")
 
 	if err == nil || got != "" {
 		t.Fatalf("got %q, err %v", got, err)
@@ -533,13 +534,9 @@ func TestParseReturnsZeroOnFailure(t *testing.T) {
 func TestErrorsJSON(t *testing.T) {
 	t.Parallel()
 
-	err := validate.Struct[account](func(object *validate.StructBuilder[account]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Email", func(value *validate.StringBuilder[string]) {
-			value.Min(12)
-		})
+	err := validate.Struct[account]({
+		"Name":  validate.String().Required(),
+		"Email": validate.String().Min(12),
 	}).Validate(context.Background(), account{
 		Email: "short",
 	})
@@ -584,9 +581,7 @@ func TestFailWithoutParamsOmitsThem(t *testing.T) {
 
 // ExampleErrors shows the JSON form that API clients receive.
 func ExampleErrors() {
-	err := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(3)
-	}).Validate(context.Background(), "ab")
+	err := validate.String().Min(3).Validate(context.Background(), "ab")
 
 	encoded, err := json.Marshal(err)
 
@@ -701,16 +696,16 @@ func requireCode(t *testing.T, err error, code string) {
 		return
 	}
 
-	requireCodes(t, err, map[string][]string{"": {code}})
+	requireCodes(t, err, map[string][]string{"": {
+		code,
+	}})
 }
 
 // TestLocalizeRerendersMessages verifies Errors.Localize.
 func TestLocalizeRerendersMessages(t *testing.T) {
 	t.Parallel()
 
-	err := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(3)
-	}).Validate(context.Background(), "a")
+	err := validate.String().Min(3).Validate(context.Background(), "a")
 
 	errs, _ := errors.AsType[validate.Errors](err)
 
@@ -734,10 +729,12 @@ func TestLocalizeRerendersMessages(t *testing.T) {
 func TestLocalizeKeepsUnknownCodeMessage(t *testing.T) {
 	t.Parallel()
 
-	errs := validate.Errors{"": {{
-		Code:    "app.custom",
-		Message: "custom text",
-	}}}
+	errs := validate.Errors{"": {
+		{
+			Code:    "app.custom",
+			Message: "custom text",
+		},
+	}}
 
 	if got := errs.Localize(context.Background())[""][0].Message; got != "custom text" {
 		t.Fatalf("message = %q", got)

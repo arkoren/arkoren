@@ -3,3 +3,4 @@
 # foundation/query. `make style MODULE=...` fails for a listed module and only
 # prints a count for the others. Each rework task adds its module here.
 foundation/query
+foundation/validate

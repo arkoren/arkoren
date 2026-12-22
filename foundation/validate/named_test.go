@@ -24,16 +24,11 @@ func TestNamedSlicePreservesPreparationAndOwnership(t *testing.T) {
 
 	calls := 0
 
-	schema := validate.Named[namedNames](validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Values(func(name *validate.StringBuilder[string]) {
-			name.Normalize(func(value string) string {
-				calls++
+	schema := validate.Named[namedNames](validate.Slice(validate.String().Normalize(func(value string) string {
+		calls++
 
-				return strings.TrimSpace(value)
-			}).Min(1)
-		})
-		items.Min(1)
-	}))
+		return strings.TrimSpace(value)
+	}).Min(1)).Min(1))
 
 	input := namedNames{" Ada "}
 
@@ -48,7 +43,9 @@ func TestNamedSlicePreservesPreparationAndOwnership(t *testing.T) {
 	}
 
 	requireCodes(t, schema.Validate(context.Background(), namedNames{" "}), map[string][]string{
-		"/0": {"string.min"},
+		"/0": {
+			"string.min",
+		},
 	})
 }
 
@@ -62,14 +59,8 @@ func TestNamedMapStructFieldSupportsExactType(t *testing.T) {
 		Labels namedLabels `json:"labels"`
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[Request]) {
-		object.Field("Labels", func(labels *validate.NamedBuilder[namedLabels]) {
-			labels.Use(validate.Map(func(entries *validate.MapBuilder[string, string]) {
-				entries.Values(func(value *validate.StringBuilder[string]) {
-					value.Trim().Min(1)
-				})
-			}))
-		})
+	schema := validate.Struct[Request]({
+		"Labels": validate.Named[namedLabels](validate.Map[string, string](nil, validate.String().Trim().Min(1))),
 	})
 
 	input := Request{Labels: namedLabels{"name": " Ada "}}
@@ -81,7 +72,9 @@ func TestNamedMapStructFieldSupportsExactType(t *testing.T) {
 	}
 
 	requireCodes(t, schema.Validate(context.Background(), Request{Labels: namedLabels{"bad/key": " "}}),
-		map[string][]string{"/labels/bad~1key": {"string.min"}})
+		map[string][]string{"/labels/bad~1key": {
+			"string.min",
+		}})
 }
 
 // TestNamedSliceFieldAndDefaults preserves nil presence, required metadata, and
@@ -94,12 +87,8 @@ func TestNamedSliceFieldAndDefaults(t *testing.T) {
 		Names namedNames `json:"names"`
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[Request]) {
-		object.Field("Names", func(names *validate.NamedBuilder[namedNames]) {
-			names.Use(validate.Slice(func(items *validate.SliceBuilder[string]) {
-				items.Default([]string{"Ada"})
-			}))
-		})
+	schema := validate.Struct[Request]({
+		"Names": validate.Named[namedNames](validate.Slice[string]().Default([]string{"Ada"})),
 	})
 
 	got, err := schema.Parse(context.Background(), Request{})
@@ -126,18 +115,16 @@ func TestNamedRequiredJSONSchema(t *testing.T) {
 		Names namedNames `json:"names"`
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[Request]) {
-		object.Field("Names", func(names *validate.NamedBuilder[namedNames]) {
-			names.Use(validate.Slice(func(items *validate.SliceBuilder[string]) {
-				items.Required().Min(1)
-			}))
-		})
+	schema := validate.Struct[Request]({
+		"Names": validate.Named[namedNames](validate.Slice[string]().Required().Min(1)),
 	})
 
 	wantSchema(t, schema,
 		`{"properties":{"names":{"minItems":1,"type":"array"}},"required":["names"],"type":"object"}`)
 	requireCodes(t, schema.Validate(context.Background(), Request{}),
-		map[string][]string{"/names": {"required"}})
+		map[string][]string{"/names": {
+			"required",
+		}})
 }
 
 // TestNamedRejectsDifferentElementTypes prevents reflection conversion from
@@ -165,7 +152,7 @@ func TestNamedRejectsScalarTypes(t *testing.T) {
 
 	type Count int
 
-	_, err := validate.Named[Count](validate.Int[int]()).JSONSchema()
+	_, err := validate.Named[Count](validate.Int()).JSONSchema()
 
 	if !errors.Is(err, validate.ErrInvalidSchema) {
 		t.Fatalf("scalar adapter error = %v", err)
@@ -196,9 +183,7 @@ func TestNamedZeroAndNilSourceRejectConstruction(t *testing.T) {
 func TestNamedSourcePointerSnapshot(t *testing.T) {
 	t.Parallel()
 
-	source := validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Min(2)
-	})
+	source := validate.Slice[string]().Min(2)
 	schema := validate.Named[namedNames](&source)
 
 	source = validate.Slice[string]()
@@ -206,49 +191,16 @@ func TestNamedSourcePointerSnapshot(t *testing.T) {
 	requireCode(t, schema.Validate(context.Background(), namedNames{"Ada"}), "slice.min")
 }
 
-// TestNamedRetainedDraftDoesNotChangeSchema preserves publication ownership
-// even when the caller retains and later reuses the temporary adapter draft.
-func TestNamedRetainedDraftDoesNotChangeSchema(t *testing.T) {
-	t.Parallel()
-
-	type Request struct {
-		// Names supplies the named slice selected by the retained child draft.
-		Names namedNames
-	}
-	var retained *validate.NamedBuilder[namedNames]
-
-	schema := validate.Struct(func(object *validate.StructBuilder[Request]) {
-		object.Field("Names", func(names *validate.NamedBuilder[namedNames]) {
-			retained = names
-			names.Use(validate.Slice[string]())
-		})
-	})
-
-	requirePanic(t, func() {
-		retained.Use(validate.Slice[string]())
-	})
-
-	if err := schema.Validate(context.Background(), Request{Names: namedNames{"Ada"}}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // TestNamedNestedCollectionPreparation supports adapters inside both element
 // callbacks and pointer adapters without losing addressability of source views.
 func TestNamedNestedCollectionPreparation(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Ptr(validate.Slice(func(groups *validate.SliceBuilder[namedNames]) {
-		groups.Values(func(names *validate.NamedBuilder[namedNames]) {
-			names.Use(validate.Slice(func(items *validate.SliceBuilder[string]) {
-				items.Values(func(name *validate.StringBuilder[string]) {
-					name.Trim()
-				})
-			}))
-		})
-	}))
+	schema := validate.Ptr(validate.Slice(validate.Named[namedNames](validate.Slice(validate.String().Trim()))))
 
-	input := []namedNames{{" Ada "}}
+	input := []namedNames{{
+		" Ada ",
+	}}
 
 	got, err := schema.Parse(context.Background(), &input)
 
@@ -268,9 +220,8 @@ func TestNamedDoesNotWeakenExactFieldChecks(t *testing.T) {
 	}
 
 	requirePanic(t, func() {
-		validate.Struct(func(object *validate.StructBuilder[Request]) {
-			object.Field("Names", func(items *validate.SliceBuilder[string]) {
-			})
+		validate.Struct[Request]({
+			"Names": validate.Slice[string](),
 		})
 	})
 }
@@ -288,12 +239,8 @@ func TestNamedComparisonRetainsSourceType(t *testing.T) {
 	}
 
 	requirePanic(t, func() {
-		validate.Struct(func(object *validate.StructBuilder[Request]) {
-			object.Field("Names", func(names *validate.NamedBuilder[namedNames]) {
-				names.Use(validate.Slice(func(items *validate.SliceBuilder[string]) {
-					items.EqField("Other")
-				}))
-			})
+		validate.Struct[Request]({
+			"Names": validate.Named[namedNames](validate.Slice[string]().EqField("Other")),
 		})
 	})
 }
@@ -327,14 +274,12 @@ func TestNamedUnreachablePromotedField(t *testing.T) {
 		*Embedded
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[Request]) {
-		object.Field("Names", func(names *validate.NamedBuilder[namedNames]) {
-			names.Use(validate.Slice(func(items *validate.SliceBuilder[string]) {
-				items.Required()
-			}))
-		})
+	schema := validate.Struct[Request]({
+		"Names": validate.Named[namedNames](validate.Slice[string]().Required()),
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), Request{}),
-		map[string][]string{"/names": {"required"}})
+		map[string][]string{"/names": {
+			"required",
+		}})
 }

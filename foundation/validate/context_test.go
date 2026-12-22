@@ -25,9 +25,7 @@ func TestCatalogContextCapturesMessageMaps(t *testing.T) {
 	messages["required"] = "edited inner map"
 	catalog.Locales["en"] = validate.Messages{"required": "replaced outer entry"}
 
-	schema := validate.String(func(text *validate.StringBuilder[string]) {
-		text.Required()
-	})
+	schema := validate.String().Required()
 
 	_, err := schema.Parse(ctx, "")
 
@@ -43,16 +41,16 @@ func ExampleNewCatalogContext() {
 	catalog := validate.Catalog{
 		Default: "en",
 		Locales: map[string]validate.Messages{
-			"es": {"string.min": "debe tener al menos {min} caracteres"},
+			"es": {
+				"string.min": "debe tener al menos {min} caracteres",
+			},
 		},
 	}
 
 	ctx := validate.NewCatalogContext(context.Background(), catalog)
 	ctx = validate.NewLocaleContext(ctx, "es-MX")
 
-	err := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Min(3)
-	}).Validate(ctx, "ab")
+	err := validate.String().Min(3).Validate(ctx, "ab")
 
 	errs, ok := errors.AsType[validate.Errors](err)
 
@@ -91,14 +89,12 @@ func TestWithClockPinsFuture(t *testing.T) {
 		return moment
 	})
 
-	requireCodes(t, validate.Time(func(moment *validate.TimeBuilder) {
-		moment.Future()
-	}).Validate(ctx, moment.Add(-time.Second)),
-		map[string][]string{"": {"time.future"}})
+	requireCodes(t, validate.Time().Future().Validate(ctx, moment.Add(-time.Second)),
+		map[string][]string{"": {
+			"time.future",
+		}})
 
-	if err := validate.Time(func(moment *validate.TimeBuilder) {
-		moment.Future()
-	}).Validate(ctx, moment.Add(time.Second)); err != nil {
+	if err := validate.Time().Future().Validate(ctx, moment.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 }

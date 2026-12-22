@@ -15,14 +15,12 @@ import (
 )
 
 // StringSchema validates strings and named string types. Create one with
-// [String]. Lengths count runes, not bytes. Configure StringBuilder during
-// construction; the published schema exposes execution and inspection only.
+// [String]. Lengths count runes, not bytes. Every method returns a changed
+// copy, so a schema can be extended without affecting the original.
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Trim().Required()
-//	})
+//	schema := validate.String().Trim().Required()
 //	value, err := schema.Parse(context.Background(), " Ada ")
 //	if err != nil {
 //		panic(err)
@@ -67,13 +65,11 @@ func (schema StringSchema[S]) compile(e *env, rep *report, where string) *node {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Trim()
-//	})
+//	schema := validate.String().Trim()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Trim() *StringBuilder[S] {
+func (text StringSchema[S]) Trim() StringSchema[S] {
 	text.base = text.normalize(func(v S) S {
 		return S(strings.TrimSpace(string(v)))
 	})
@@ -85,13 +81,11 @@ func (text *StringBuilder[S]) Trim() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.ToLower()
-//	})
+//	schema := validate.String().ToLower()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) ToLower() *StringBuilder[S] {
+func (text StringSchema[S]) ToLower() StringSchema[S] {
 	text.base = text.normalize(func(v S) S {
 		return S(strings.ToLower(string(v)))
 	})
@@ -103,13 +97,11 @@ func (text *StringBuilder[S]) ToLower() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.ToUpper()
-//	})
+//	schema := validate.String().ToUpper()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) ToUpper() *StringBuilder[S] {
+func (text StringSchema[S]) ToUpper() StringSchema[S] {
 	text.base = text.normalize(func(v S) S {
 		return S(strings.ToUpper(string(v)))
 	})
@@ -122,13 +114,11 @@ func (text *StringBuilder[S]) ToUpper() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.TrimPrefix("prefix-")
-//	})
+//	schema := validate.String().TrimPrefix("prefix-")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) TrimPrefix(prefix S) *StringBuilder[S] {
+func (text StringSchema[S]) TrimPrefix(prefix S) StringSchema[S] {
 	text.base = text.normalize(func(v S) S {
 		return S(strings.TrimPrefix(string(v), string(prefix)))
 	})
@@ -141,13 +131,11 @@ func (text *StringBuilder[S]) TrimPrefix(prefix S) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.TrimSuffix("-suffix")
-//	})
+//	schema := validate.String().TrimSuffix("-suffix")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) TrimSuffix(suffix S) *StringBuilder[S] {
+func (text StringSchema[S]) TrimSuffix(suffix S) StringSchema[S] {
 	text.base = text.normalize(func(v S) S {
 		return S(strings.TrimSuffix(string(v), string(suffix)))
 	})
@@ -160,13 +148,11 @@ func (text *StringBuilder[S]) TrimSuffix(suffix S) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Truncate(80)
-//	})
+//	schema := validate.String().Truncate(80)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Truncate(n int) *StringBuilder[S] {
+func (text StringSchema[S]) Truncate(n int) StringSchema[S] {
 	if n < 0 {
 		invalidf("Truncate(%d): length is negative", n)
 	}
@@ -194,7 +180,7 @@ func (text *StringBuilder[S]) Truncate(n int) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String[string]()
+//	schema := validate.String()
 //	if err := schema.Validate(context.Background(), "Ada"); err != nil {
 //		panic(err)
 //	}
@@ -210,7 +196,7 @@ func (schema StringSchema[S]) Validate(ctx context.Context, v S) error {
 //
 // Example:
 //
-//	schema := validate.String[string]()
+//	schema := validate.String()
 //	value, err := schema.Parse(context.Background(), "Ada")
 //	if err != nil {
 //		panic(err)
@@ -224,13 +210,11 @@ func (schema StringSchema[S]) Parse(ctx context.Context, v S) (S, error) {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.OneOf("free", "pro")
-//	})
+//	schema := validate.String().OneOf("free", "pro")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) OneOf(values ...S) *StringBuilder[S] {
+func (text StringSchema[S]) OneOf(values ...S) StringSchema[S] {
 	text.base = text.addRule(oneOfRule(values, true)).annotate("enum", slices.Clone(values))
 
 	return text
@@ -240,13 +224,11 @@ func (text *StringBuilder[S]) OneOf(values ...S) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.NotOneOf("reserved", "admin")
-//	})
+//	schema := validate.String().NotOneOf("reserved", "admin")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) NotOneOf(values ...S) *StringBuilder[S] {
+func (text StringSchema[S]) NotOneOf(values ...S) StringSchema[S] {
 	text.base = text.addRule(oneOfRule(values, false))
 
 	return text
@@ -259,13 +241,11 @@ func (text *StringBuilder[S]) NotOneOf(values ...S) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Min(3)
-//	})
+//	schema := validate.String().Min(3)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Min(n int) *StringBuilder[S] {
+func (text StringSchema[S]) Min(n int) StringSchema[S] {
 	if n < 0 {
 		text.base = text.problemf("Min(%d): length is negative", n)
 
@@ -289,13 +269,11 @@ func (text *StringBuilder[S]) Min(n int) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Max(80)
-//	})
+//	schema := validate.String().Max(80)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Max(n int) *StringBuilder[S] {
+func (text StringSchema[S]) Max(n int) StringSchema[S] {
 	if n < 0 {
 		text.base = text.problemf("Max(%d): length is negative", n)
 
@@ -319,13 +297,11 @@ func (text *StringBuilder[S]) Max(n int) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Len(2)
-//	})
+//	schema := validate.String().Len(2)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Len(n int) *StringBuilder[S] {
+func (text StringSchema[S]) Len(n int) StringSchema[S] {
 	if n < 0 {
 		text.base = text.problemf("Len(%d): length is negative", n)
 
@@ -347,13 +323,11 @@ func (text *StringBuilder[S]) Len(n int) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.NotBlank()
-//	})
+//	schema := validate.String().NotBlank()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) NotBlank() *StringBuilder[S] {
+func (text StringSchema[S]) NotBlank() StringSchema[S] {
 	return text.format("string.not_blank", func(v string) bool {
 		return strings.TrimSpace(v) != ""
 	})
@@ -363,13 +337,11 @@ func (text *StringBuilder[S]) NotBlank() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Regex(regexp.MustCompile(`^[a-z]+$`))
-//	})
+//	schema := validate.String().Regex(regexp.MustCompile(`^[a-z]+$`))
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Regex(pattern *regexp.Regexp) *StringBuilder[S] {
+func (text StringSchema[S]) Regex(pattern *regexp.Regexp) StringSchema[S] {
 	if pattern == nil {
 		invalidf("Regex pattern is nil")
 	}
@@ -389,13 +361,11 @@ func (text *StringBuilder[S]) Regex(pattern *regexp.Regexp) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Prefix("https://")
-//	})
+//	schema := validate.String().Prefix("https://")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Prefix(prefix string) *StringBuilder[S] {
+func (text StringSchema[S]) Prefix(prefix string) StringSchema[S] {
 	text.base = text.addRule(func(_ context.Context, v S) error {
 		if strings.HasPrefix(string(v), prefix) {
 			return nil
@@ -411,13 +381,11 @@ func (text *StringBuilder[S]) Prefix(prefix string) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Suffix(".pdf")
-//	})
+//	schema := validate.String().Suffix(".pdf")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Suffix(suffix string) *StringBuilder[S] {
+func (text StringSchema[S]) Suffix(suffix string) StringSchema[S] {
 	text.base = text.addRule(func(_ context.Context, v S) error {
 		if strings.HasSuffix(string(v), suffix) {
 			return nil
@@ -433,13 +401,11 @@ func (text *StringBuilder[S]) Suffix(suffix string) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Contains("@")
-//	})
+//	schema := validate.String().Contains("@")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Contains(substring string) *StringBuilder[S] {
+func (text StringSchema[S]) Contains(substring string) StringSchema[S] {
 	text.base = text.addRule(func(_ context.Context, v S) error {
 		if strings.Contains(string(v), substring) {
 			return nil
@@ -456,14 +422,12 @@ func (text *StringBuilder[S]) Contains(substring string) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Email()
-//	})
+//	schema := validate.String().Email()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Email() *StringBuilder[S] {
-	text.format("string.email", validEmail)
+func (text StringSchema[S]) Email() StringSchema[S] {
+	text = text.format("string.email", validEmail)
 	text.base = text.annotate("format", "email")
 
 	return text
@@ -486,21 +450,19 @@ func (text *StringBuilder[S]) Email() *StringBuilder[S] {
 // Example:
 //
 //	schemes := []string{"https", "ftp"}
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.URL(schemes...)
-//	})
+//	schema := validate.String().URL(schemes...)
 //	schemes[0] = "http" // The schema still allows only https and ftp.
 //	if err := schema.Validate(context.Background(), "https://example.com/file"); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) URL(schemes ...string) *StringBuilder[S] {
+func (text StringSchema[S]) URL(schemes ...string) StringSchema[S] {
 	schemes = slices.Clone(schemes)
 
 	if len(schemes) == 0 {
 		schemes = []string{"http", "https"}
 	}
 
-	text.format("string.url", func(v string) bool {
+	text = text.format("string.url", func(v string) bool {
 		return validURL(v, schemes)
 	})
 	text.base = text.annotate("format", "uri")
@@ -512,14 +474,12 @@ func (text *StringBuilder[S]) URL(schemes ...string) *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.UUID()
-//	})
+//	schema := validate.String().UUID()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) UUID() *StringBuilder[S] {
-	text.format("string.uuid", validUUID)
+func (text StringSchema[S]) UUID() StringSchema[S] {
+	text = text.format("string.uuid", validUUID)
 	text.base = text.annotate("format", "uuid")
 
 	return text
@@ -532,14 +492,12 @@ func (text *StringBuilder[S]) UUID() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Duration()
-//	})
+//	schema := validate.String().Duration()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Duration() *StringBuilder[S] {
-	text.format("string.duration", validDuration)
+func (text StringSchema[S]) Duration() StringSchema[S] {
+	text = text.format("string.duration", validDuration)
 	text.base = text.annotate("format", goDurationFormat)
 
 	return text
@@ -550,13 +508,11 @@ func (text *StringBuilder[S]) Duration() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Domain()
-//	})
+//	schema := validate.String().Domain()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Domain() *StringBuilder[S] {
+func (text StringSchema[S]) Domain() StringSchema[S] {
 	return text.format("string.domain", validDomain)
 }
 
@@ -564,13 +520,11 @@ func (text *StringBuilder[S]) Domain() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.IP()
-//	})
+//	schema := validate.String().IP()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) IP() *StringBuilder[S] {
+func (text StringSchema[S]) IP() StringSchema[S] {
 	return text.format("string.ip", func(v string) bool {
 		address, err := netip.ParseAddr(v)
 
@@ -582,13 +536,11 @@ func (text *StringBuilder[S]) IP() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Lowercase()
-//	})
+//	schema := validate.String().Lowercase()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Lowercase() *StringBuilder[S] {
+func (text StringSchema[S]) Lowercase() StringSchema[S] {
 	return text.format("string.lowercase", func(v string) bool {
 		return v == strings.ToLower(v)
 	})
@@ -598,13 +550,11 @@ func (text *StringBuilder[S]) Lowercase() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Uppercase()
-//	})
+//	schema := validate.String().Uppercase()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Uppercase() *StringBuilder[S] {
+func (text StringSchema[S]) Uppercase() StringSchema[S] {
 	return text.format("string.uppercase", func(v string) bool {
 		return v == strings.ToUpper(v)
 	})
@@ -614,13 +564,11 @@ func (text *StringBuilder[S]) Uppercase() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Alpha()
-//	})
+//	schema := validate.String().Alpha()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) Alpha() *StringBuilder[S] {
+func (text StringSchema[S]) Alpha() StringSchema[S] {
 	return text.format("string.alpha", func(v string) bool {
 		return onlyASCII(v, "")
 	})
@@ -630,13 +578,11 @@ func (text *StringBuilder[S]) Alpha() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.AlphaNumeric()
-//	})
+//	schema := validate.String().AlphaNumeric()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) AlphaNumeric() *StringBuilder[S] {
+func (text StringSchema[S]) AlphaNumeric() StringSchema[S] {
 	return text.format("string.alphanumeric", func(v string) bool {
 		return onlyASCII(v, "0123456789")
 	})
@@ -646,13 +592,11 @@ func (text *StringBuilder[S]) AlphaNumeric() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.AlphaDash()
-//	})
+//	schema := validate.String().AlphaDash()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) AlphaDash() *StringBuilder[S] {
+func (text StringSchema[S]) AlphaDash() StringSchema[S] {
 	return text.format("string.alpha_dash", func(v string) bool {
 		return onlyASCII(v, "0123456789-_")
 	})
@@ -662,13 +606,11 @@ func (text *StringBuilder[S]) AlphaDash() *StringBuilder[S] {
 //
 // Example:
 //
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.ASCII()
-//	})
+//	schema := validate.String().ASCII()
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (text *StringBuilder[S]) ASCII() *StringBuilder[S] {
+func (text StringSchema[S]) ASCII() StringSchema[S] {
 	return text.format("string.ascii", func(v string) bool {
 		for index := range len(v) {
 			if v[index] > unicode.MaxASCII {
@@ -681,7 +623,7 @@ func (text *StringBuilder[S]) ASCII() *StringBuilder[S] {
 }
 
 // format adds a rule that fails with code when valid returns false.
-func (text *StringBuilder[S]) format(code string, valid func(string) bool) *StringBuilder[S] {
+func (text StringSchema[S]) format(code string, valid func(string) bool) StringSchema[S] {
 	text.base = text.addRule(func(_ context.Context, v S) error {
 		if valid(string(v)) {
 			return nil

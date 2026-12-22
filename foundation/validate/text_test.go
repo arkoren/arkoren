@@ -19,9 +19,7 @@ func TestTextSchemaJSON(t *testing.T) {
 	t.Parallel()
 
 	wantSchema(t, validate.Text[validate.Duration](), `{"format":"go-duration","type":"string"}`)
-	wantSchema(t, validate.Text[validate.Duration](func(value *validate.TextBuilder[validate.Duration]) {
-		value.Describe("Per attempt")
-	}), `{"description":"Per attempt","format":"go-duration","type":"string"}`)
+	wantSchema(t, validate.Text[validate.Duration]().Describe("Per attempt"), `{"description":"Per attempt","format":"go-duration","type":"string"}`)
 	wantSchema(t, validate.Text[netip.Addr](), `{"type":"string"}`)
 }
 
@@ -36,9 +34,7 @@ func TestTextSchemaPresence(t *testing.T) {
 
 	ctx := context.Background()
 
-	required := validate.Text[validate.Duration](func(value *validate.TextBuilder[validate.Duration]) {
-		value.Required()
-	})
+	required := validate.Text[validate.Duration]().Required()
 
 	requireCode(t, required.Validate(ctx, 0), "required")
 
@@ -58,15 +54,12 @@ func TestTextSchemaDefaultAndCheck(t *testing.T) {
 
 	ctx := context.Background()
 
-	schema := validate.Text[validate.Duration](func(value *validate.TextBuilder[validate.Duration]) {
-		value.Default(validate.Duration(time.Minute))
-		value.Check(func(_ context.Context, v validate.Duration) error {
-			if v.Std() > time.Hour {
-				return validate.Fail("too_long", nil)
-			}
+	schema := validate.Text[validate.Duration]().Default(validate.Duration(time.Minute)).Check(func(_ context.Context, v validate.Duration) error {
+		if v.Std() > time.Hour {
+			return validate.Fail("too_long", nil)
+		}
 
-			return nil
-		})
+		return nil
 	})
 
 	parsed, err := schema.Parse(ctx, 0)
@@ -87,18 +80,16 @@ func TestTextSchemaDefaultAndCheck(t *testing.T) {
 func TestTextSchemaInStruct(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct[timedJob](func(object *validate.StructBuilder[timedJob]) {
-		object.Field("Name", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Elapsed", func(value *validate.TextBuilder[validate.Duration]) {
-			value.Required()
-		})
+	schema := validate.Struct[timedJob]({
+		"Name":    validate.String().Required(),
+		"Elapsed": validate.Text[validate.Duration]().Required(),
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), timedJob{
 		Name: "x",
-	}), map[string][]string{"/elapsed": {"required"}})
+	}), map[string][]string{"/elapsed": {
+		"required",
+	}})
 	wantSchema(t, schema, `{"properties":{"elapsed":{"format":"go-duration","type":"string"},"name":{"type":"string"}},"required":["name","elapsed"],"type":"object"}`)
 }
 

@@ -114,39 +114,90 @@ var (
 	// jsonKeywordRules keeps supported keyword names, value grammars and error
 	// messages together. Child/pattern compilation supplies its own diagnostics.
 	jsonKeywordRules = map[string]jsonKeywordRule{
-		"type": {func(value any) bool {
-			name, _ := value.(string)
+		"type": {
+			func(value any) bool {
+				name, _ := value.(string)
 
-			return slices.Contains(jsonTypes, name)
-		}, fmt.Sprintf("type must be one of %v", jsonTypes)},
-		"description": {validJSONString, "description must be a string"},
-		"format":      {validJSONString, "format must be a string"},
-		"enum": {func(value any) bool {
-			values, ok := value.([]any)
+				return slices.Contains(jsonTypes, name)
+			},
+			fmt.Sprintf("type must be one of %v", jsonTypes),
+		},
+		"description": {
+			validJSONString,
+			"description must be a string",
+		},
+		"format": {
+			validJSONString,
+			"format must be a string",
+		},
+		"enum": {
+			func(value any) bool {
+				values, ok := value.([]any)
 
-			return ok && len(values) > 0
-		}, "enum must be a non-empty array"},
-		"required": {validRequiredNames, "required must be an array of unique strings"},
-		"uniqueItems": {func(value any) bool {
-			_, ok := value.(bool)
+				return ok && len(values) > 0
+			},
+			"enum must be a non-empty array",
+		},
+		"required": {
+			validRequiredNames,
+			"required must be an array of unique strings",
+		},
+		"uniqueItems": {
+			func(value any) bool {
+				_, ok := value.(bool)
 
-			return ok
-		}, "uniqueItems must be a boolean"},
-		"minimum":          {validJSONNumber, "minimum must be a number"},
-		"maximum":          {validJSONNumber, "maximum must be a number"},
-		"exclusiveMinimum": {validJSONNumber, "exclusiveMinimum must be a number"},
-		"exclusiveMaximum": {validJSONNumber, "exclusiveMaximum must be a number"},
-		"multipleOf": {func(value any) bool {
-			factor, ok := numbers.Exact(value)
+				return ok
+			},
+			"uniqueItems must be a boolean",
+		},
+		"minimum": {
+			validJSONNumber,
+			"minimum must be a number",
+		},
+		"maximum": {
+			validJSONNumber,
+			"maximum must be a number",
+		},
+		"exclusiveMinimum": {
+			validJSONNumber,
+			"exclusiveMinimum must be a number",
+		},
+		"exclusiveMaximum": {
+			validJSONNumber,
+			"exclusiveMaximum must be a number",
+		},
+		"multipleOf": {
+			func(value any) bool {
+				factor, ok := numbers.Exact(value)
 
-			return ok && factor.Sign() > 0
-		}, "multipleOf must be a number greater than zero"},
-		"minLength":            {validJSONCount, "minLength must be a non-negative integer"},
-		"maxLength":            {validJSONCount, "maxLength must be a non-negative integer"},
-		"minItems":             {validJSONCount, "minItems must be a non-negative integer"},
-		"maxItems":             {validJSONCount, "maxItems must be a non-negative integer"},
-		"minProperties":        {validJSONCount, "minProperties must be a non-negative integer"},
-		"maxProperties":        {validJSONCount, "maxProperties must be a non-negative integer"},
+				return ok && factor.Sign() > 0
+			},
+			"multipleOf must be a number greater than zero",
+		},
+		"minLength": {
+			validJSONCount,
+			"minLength must be a non-negative integer",
+		},
+		"maxLength": {
+			validJSONCount,
+			"maxLength must be a non-negative integer",
+		},
+		"minItems": {
+			validJSONCount,
+			"minItems must be a non-negative integer",
+		},
+		"maxItems": {
+			validJSONCount,
+			"maxItems must be a non-negative integer",
+		},
+		"minProperties": {
+			validJSONCount,
+			"minProperties must be a non-negative integer",
+		},
+		"maxProperties": {
+			validJSONCount,
+			"maxProperties must be a non-negative integer",
+		},
 		"default":              {},
 		"const":                {},
 		"items":                {},

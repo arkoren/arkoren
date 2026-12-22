@@ -1,7 +1,6 @@
 package validate
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -12,79 +11,42 @@ import (
 	"arkoren.dev/foundation/validate/internal/fields"
 )
 
-// StructBuilder registers typed schemas for Go field names during [Struct]
-// construction. Methods mutate this temporary draft, not published schemas.
-// Retaining it is unnecessary; later registrations cannot change the result.
-// A builder must not be mutated concurrently.
-// The type parameter selects the exact validated struct type. Typed Field
-// callbacks select a concrete child draft without reflection allocation.
+// Fields maps Go field names to the rules that validate them. It is the
+// argument of [Struct]. Keys are Go field names, never JSON names; every rule
+// must validate the exact Go type of its field. Order the entries like the
+// struct declares its fields: a map literal cannot repeat a key, and the order
+// of entries never changes validation, which always runs in struct order.
 //
 // Example:
 //
-//	type Person struct {
-//		Name string
+//	type Order struct {
+//		Email string
+//		Total int
 //	}
-//	schema := validate.Struct[Person](func(object *validate.StructBuilder[Person]) {
-//		object.Field("Name", func(name *validate.StringBuilder[string]) {
-//			name.Required()
-//		})
-//	})
-//	err := schema.Validate(context.Background(), Person{
-//		Name: "Ada",
-//	})
-//	if err != nil {
-//		panic(err)
+//	rules := validate.Fields{
+//		"Email": validate.String().Required().Email(),
+//		"Total": validate.Int().Min(0),
 //	}
-type StructBuilder[T any] struct {
-	// base retains shared immutable rule state for this concrete schema role.
-	base[T]
-	// registrations preserves declaration order, including invalid duplicates.
-	// Struct snapshots this slice before sorting and compiling it.
-	registrations []objectRegistration
+//	schema := validate.Struct[Order](rules)
+//	_ = schema
+type Fields map[string]Rule
+
+// Rule is a schema that [Struct] can attach to a field. Every schema this
+// package constructs satisfies it, whatever the validated type. Its method set
+// is private, so a type declared outside this package cannot satisfy it by
+// accident; describe an existing type with a published schema, [Infer] or
+// [Named] instead.
+type Rule interface {
+	anySchema
 }
 
 // objectRegistration retains a Go field name and its immutable schema value.
-// A nil schema is retained so construction can report it with other problems.
+// A nil schema is retained so Struct can report it with other problems.
 type objectRegistration struct {
 	// name selects a Go field, never its JSON name.
 	name string
 	// schema retains the schema's exact validated type through anySchema.
 	schema anySchema
-}
-
-// Field publishes a concrete typed child draft for name and returns the same
-// receiver. Callbacks run once, synchronously in order on one fresh child.
-// It preserves invalid registrations for the enclosing construction report.
-// Unregistered fields are not validated. The
-// schema must validate the field's exact Go type; named types need their
-// corresponding typed drafts. Invalid shared schemas, duplicate names, and invalid
-// fields are reported together by Struct after all callbacks finish.
-//
-// Example:
-//
-//	type Person struct {
-//		Name string
-//	}
-//	schema := validate.Struct[Person](func(object *validate.StructBuilder[Person]) {
-//		object.Field("Name", func(name *validate.StringBuilder[string]) {
-//			name.Required()
-//		})
-//	})
-//	err := schema.Validate(context.Background(), Person{
-//		Name: "Ada",
-//	})
-//	if err != nil {
-//		panic(err)
-//	}
-func (object *StructBuilder[T]) Field[D any, P draftPointer[D]](name string, configure ...ChildBuilderFunc[P]) *StructBuilder[T] {
-	schema := buildChild[D](configure)
-
-	object.registrations = append(object.registrations, objectRegistration{
-		name:   name,
-		schema: schema,
-	})
-
-	return object
 }
 
 // objField is a field of an object schema with its compiled node.
@@ -106,14 +68,14 @@ type objField struct {
 // wrap it in [Ptr] to make the whole object optional.
 // A zero StructSchema is uninitialized: JSONSchema returns an error wrapping
 // ErrInvalidSchema, and Parse and Validate panic with an error wrapping that
-// sentinel through compilation. Use Struct[T]() for a valid schema without
+// sentinel through compilation. Use Struct[T](nil) for a valid schema without
 // registered fields.
 //
 // Example:
 //
 //	schema := validate.Struct[struct {
 //		Name string
-//	}]()
+//	}](nil)
 //	value, err := schema.Parse(context.Background(), struct {
 //		Name string
 //	}{
@@ -135,35 +97,34 @@ type StructSchema[T any] struct {
 	top *node
 }
 
-// Struct returns a schema for the struct type T. Field registrations name
-// Go fields of T, and every schema must validate exactly the type of its
-// field; there is no conversion, so a named string field needs
-// StringBuilder instantiated with that named string type.
+// Struct returns a schema for the struct type T. Fields names the Go fields to
+// validate; every rule must validate exactly the type of its field, there is no
+// conversion, so a named string field needs StringOf instantiated with that
+// named type. Unregistered fields are not validated. A nil or empty Fields
+// registers no fields; T must still be a supported struct. The map is read
+// once and not retained, so later changes to it cannot reach the schema.
 //
-// Callbacks run once, synchronously, in argument order on the same builder.
-// Zero callbacks, including an expanded nil or empty slice, register no fields;
-// T must still be a supported struct. Supplied nil callbacks and callback
-// panics propagate directly. Registrations are detached before publication.
-// Compiled fields execute in struct order, not registration order.
+// Every method of the result returns a changed copy and recompiles its own
+// whole-object rules, so struct-level rules such as Check and When are chain
+// methods and a stored schema can be extended without affecting the original.
+// Compiled fields execute in struct order, whatever the order of the literal.
 //
 // Struct panics with an error wrapping [ErrInvalidSchema] when registration
-// is wrong. The message lists every problem: unknown names with
-// suggestions, unexported or JSON-excluded fields, type mismatches, bad
-// condition fields and values, Required combined with Default, and
-// defaults that fail their own schema.
+// is wrong. The message lists every problem, sorted by Go name: unknown names
+// with suggestions, unexported or JSON-excluded fields, type mismatches (which
+// name the field, its Go type and the rule's type, and suggest StringOf or its
+// numeric siblings for a named type), bad condition fields and values,
+// Required combined with Default, and defaults that fail their own schema.
 // Invalid string lengths, numeric factors and non-finite numeric bounds are
-// recorded without stopping callbacks and included in the same report.
-// Diagnostics are sorted by Go name, preserving registration order for ties.
+// recorded without stopping construction and included in the same report.
 //
 // Example:
 //
 //	type Signup struct {
 //		Email string
 //	}
-//	schema := validate.Struct[Signup](func(object *validate.StructBuilder[Signup]) {
-//		object.Field("Email", func(email *validate.StringBuilder[string]) {
-//			email.Trim().Email().Required()
-//		})
+//	schema := validate.Struct[Signup]({
+//		"Email": validate.String().Trim().Email().Required(),
 //	})
 //	value, err := schema.Parse(context.Background(), Signup{
 //		Email: " ada@example.com ",
@@ -172,128 +133,56 @@ type StructSchema[T any] struct {
 //		panic(err)
 //	}
 //	fmt.Println(value.Email)
-func Struct[T any](define ...StructBuilderFunc[T]) StructSchema[T] {
-	object := &StructBuilder[T]{}
-
-	for _, callback := range define {
-		callback(object)
-	}
-
-	return object.snapshot()
-}
-
-// draftSelf preserves the concrete pointer identity of a struct draft.
-func (object *StructBuilder[T]) draftSelf() *StructBuilder[T] {
-	return object
-}
-
-// publish compiles the completed struct and erases only its schema type.
-func (object *StructBuilder[T]) publish() anySchema {
-	return object.snapshot()
-}
-
-// snapshot detaches registrations, checks exact field types and compiles a
-// reusable immutable execution plan. Retained drafts share no owned slices.
-func (object *StructBuilder[T]) snapshot() StructSchema[T] {
+func Struct[T any](rules Fields) StructSchema[T] {
 	typ := reflect.TypeFor[T]()
 
 	if typ.Kind() != reflect.Struct {
 		invalidf("Struct[%s]: the type must be a struct", typ)
 	}
 
-	info := fields.Inspect(typ)
 	current := &env{
 		typ:  typ,
-		info: info,
+		info: fields.Inspect(typ),
 	}
 
 	rep := &report{
 		defaults: true,
 	}
 
-	for _, problem := range object.problems {
-		rep.addf("", "%s", problem)
+	registrations := make([]objectRegistration, 0, len(rules))
+
+	for _, name := range slices.Sorted(maps.Keys(rules)) {
+		registrations = append(registrations, objectRegistration{
+			name:   name,
+			schema: rules[name],
+		})
 	}
 
-	registrations := slices.Clone(object.registrations)
-	slices.SortStableFunc(registrations, func(left, right objectRegistration) int {
-		return cmp.Compare(left.name, right.name)
-	})
-
-	fields := compileObjectFields(registrations, current, rep)
+	compiled := compileObjectFields(registrations, current, rep)
 
 	rep.check("Struct[" + typ.String() + "]")
 
-	slices.SortFunc(fields, func(left, right objField) int {
+	slices.SortFunc(compiled, func(left, right objField) int {
 		return slices.Compare(left.info.Index, right.info.Index)
 	})
 
 	schema := StructSchema[T]{
-		base:   object.detached(),
 		env:    current,
-		fields: fields,
+		fields: compiled,
 	}
 
 	return schema.sealed()
 }
 
-// ruleBase exposes immutable object-wide rules to a compatible draft.
-func (schema StructSchema[T]) ruleBase() base[T] {
-	rules := schema.base
-
-	if schema.env == nil {
-		rules.problems = append(slices.Clip(rules.problems), "shared StructSchema is uninitialized")
-	}
-
-	return rules
-}
-
-// Use adds a published schema's object-wide rules and registered fields.
-// Later local Field declarations remain checked for duplicate registrations.
-// The source must be StructSchema[T] (value or nonnil pointer), or InferSchema[T]
-// for type-only documentation. Other roles with the same T are rejected instead
-// of losing their validation plan. A typed nil pointer wraps ErrInvalidSchema.
-//
-// Example:
-//
-//	type Person struct {
-//		Name string
-//	}
-//	shared := validate.Struct[Person]()
-//	schema := validate.Struct(func(object *validate.StructBuilder[Person]) {
-//		object.Use(shared)
-//	})
-//	if _, err := schema.JSONSchema(); err != nil {
-//		panic(err)
-//	}
-func (object *StructBuilder[T]) Use(schema Schema[T]) *StructBuilder[T] {
-	source := schemaValue(schema)
-	reused := reusedDefinition[T, StructSchema[T]](source)
-
-	object.base = object.inherit(source)
-
-	for _, field := range reused.fields {
-		object.registrations = append(object.registrations, objectRegistration{
-			name:   field.info.GoName,
-			schema: field.schema,
-		})
-	}
-
-	return object
-}
-
 // compileObjectFields checks sorted registrations against the struct and
-// compiles each valid schema through the existing validation engine. Duplicate
-// registrations remain errors rather than silently replacing earlier schemas.
+// compiles each valid schema through the existing validation engine. Problems
+// are collected in rep in Go-name order, so the combined report is
+// deterministic whatever the order of the caller's map.
 func compileObjectFields(registrations []objectRegistration, current *env, rep *report) []objField {
-	var fields []objField
+	var compiled []objField
 
-	for index, registration := range registrations {
+	for _, registration := range registrations {
 		name := registration.name
-
-		if index > 0 && registrations[index-1].name == name {
-			rep.addf(name, "duplicate field registration")
-		}
 
 		field, ok := current.info.ByGo[name]
 
@@ -305,26 +194,72 @@ func compileObjectFields(registrations []objectRegistration, current *env, rep *
 
 		schema := registration.schema
 
-		if schema == nil {
+		if isNilSchema(schema) {
 			rep.addf(name, "the schema is nil")
 
 			continue
 		}
 
 		if schema.rtype() != field.Type {
-			rep.addf(name, "the schema validates %s but the field has type %s", schema.rtype(), field.Type)
+			rep.addf(name, "%s", mismatchProblem(field.Type, schema.rtype()))
 
 			continue
 		}
 
-		fields = append(fields, objField{
+		compiled = append(compiled, objField{
 			info:   field,
 			node:   schema.compile(current, rep, name),
 			schema: schema,
 		})
 	}
 
-	return fields
+	return compiled
+}
+
+// isNilSchema reports whether a registered rule is a nil interface or a nil
+// pointer to a schema, either of which would panic when compiled.
+func isNilSchema(schema anySchema) bool {
+	if schema == nil {
+		return true
+	}
+
+	value := reflect.ValueOf(schema)
+
+	return value.Kind() == reflect.Pointer && value.IsNil()
+}
+
+// constructors names the scalar constructor that accepts a named type of each
+// kind family, used to suggest a fix for a type mismatch.
+var constructors = map[reflect.Kind]string{
+	reflect.String:  "StringOf",
+	reflect.Int:     "IntOf",
+	reflect.Int8:    "IntOf",
+	reflect.Int16:   "IntOf",
+	reflect.Int32:   "IntOf",
+	reflect.Int64:   "IntOf",
+	reflect.Uint:    "UintOf",
+	reflect.Uint8:   "UintOf",
+	reflect.Uint16:  "UintOf",
+	reflect.Uint32:  "UintOf",
+	reflect.Uint64:  "UintOf",
+	reflect.Float32: "FloatOf",
+	reflect.Float64: "FloatOf",
+	reflect.Bool:    "BoolOf",
+}
+
+// mismatchProblem describes a rule registered on a field of another type. A
+// named scalar type used with the rule of its predeclared type, such as a
+// Delivery field with String(), is the common slip, so the message names the
+// constructor that fits. Exact types are still required: nothing converts.
+func mismatchProblem(field, rule reflect.Type) string {
+	problem := fmt.Sprintf("the schema validates %s but the field has type %s", rule, field)
+	constructor, scalar := constructors[field.Kind()]
+
+	if scalar && field.Name() != "" && field.PkgPath() != "" && rule.PkgPath() == "" && rule.Kind() == field.Kind() {
+		problem += fmt.Sprintf("; use validate.%s[%s]() for the named type", constructor, field)
+	}
+
+	return problem
 }
 
 // sealed caches the node used for standalone validation, when the schema
@@ -446,7 +381,7 @@ func runFields(st *state, v reflect.Value, fields []objField) {
 //
 // Example:
 //
-//	schema := validate.Struct[struct{}]()
+//	schema := validate.Struct[struct{}](nil)
 //	if err := schema.Validate(context.Background(), struct{}{}); err != nil {
 //		panic(err)
 //	}
@@ -462,7 +397,7 @@ func (schema StructSchema[T]) Validate(ctx context.Context, v T) error {
 //
 // Example:
 //
-//	schema := validate.Struct[struct{}]()
+//	schema := validate.Struct[struct{}](nil)
 //	value, err := schema.Parse(context.Background(), struct{}{})
 //	if err != nil {
 //		panic(err)

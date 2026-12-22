@@ -19,21 +19,15 @@ func TestAnySchema(t *testing.T) {
 	ctx := context.Background()
 
 	wantSchema(t, validate.Any(), `{}`)
-	wantSchema(t, validate.Any(func(value *validate.AnyBuilder) {
-		value.Describe("anything")
-	}), `{"description":"anything"}`)
+	wantSchema(t, validate.Any().Describe("anything"), `{"description":"anything"}`)
 
 	for _, value := range []any{"text", 3, []int{1}, map[string]any{"a": 1}} {
-		if err := validate.Any(func(value *validate.AnyBuilder) {
-			value.Required()
-		}).Validate(ctx, value); err != nil {
+		if err := validate.Any().Required().Validate(ctx, value); err != nil {
 			t.Fatalf("%v: %v", value, err)
 		}
 	}
 
-	requireCode(t, validate.Any(func(value *validate.AnyBuilder) {
-		value.Required()
-	}).Validate(ctx, nil), "required")
+	requireCode(t, validate.Any().Required().Validate(ctx, nil), "required")
 }
 
 // TestAnySchemaDefaultAndStruct checks Any defaults and registration on
@@ -50,11 +44,8 @@ func TestAnySchemaDefaultAndStruct(t *testing.T) {
 		Payload any `json:"payload"`
 	}
 
-	schema := validate.Struct[event](func(object *validate.StructBuilder[event]) {
-		object.Field("Payload", func(value *validate.AnyBuilder) {
-			value.Default("none")
-			value.Describe("Event data")
-		})
+	schema := validate.Struct[event]({
+		"Payload": validate.Any().Default("none").Describe("Event data"),
 	})
 
 	parsed, err := schema.Parse(context.Background(), event{})

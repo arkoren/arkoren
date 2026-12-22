@@ -21,9 +21,31 @@ type env struct {
 	info *fields.Struct
 }
 
-// condition is a detached read-only expression built by ConditionBuilder.
-// Binding checks field paths and constants against the nearest struct type.
-type condition struct {
+// Condition is an immutable read-only observation of the nearest enclosing
+// struct. Build one with [Eq], [NotEq], [In], [NotIn], [Present], [Absent],
+// [If] or a collection observation such as [Has], and combine them with [And],
+// [Or] and [Not]. Paths are dotted Go field names through structs and
+// pointer-to-struct fields, never JSON names, collection indexes or parent
+// references; a nil intermediate pointer is absent. A Condition performs no
+// validation and never changes observed values, so it may be shared freely.
+//
+// A condition is checked when the struct that contains the rule is built:
+// unknown paths, values that do not fit the field, and use outside a struct
+// are reported with the other construction problems. The zero Condition is an
+// empty expression and is reported the same way.
+//
+// Example:
+//
+//	type Checkout struct {
+//		Delivery string
+//		Address  string
+//	}
+//	shipping := validate.Eq("Delivery", "shipping")
+//	schema := validate.Struct[Checkout]({
+//		"Address": validate.String().RequiredIf(shipping),
+//	})
+//	_ = schema
+type Condition struct {
 	// bind resolves an observation against its enclosing struct and records
 	// construction problems.
 	bind func(e *env, rep *report, where string) condFunc
@@ -34,7 +56,7 @@ type condition struct {
 }
 
 // params describes the condition for a violation, or returns nil.
-func (condition condition) params(e *env) map[string]any {
+func (condition Condition) params(e *env) map[string]any {
 	if condition.describe == nil || e == nil {
 		return nil
 	}
@@ -71,7 +93,7 @@ func never(reflect.Value) bool {
 
 // bound binds the condition, reporting a problem for an empty expression and
 // for use outside a Struct.
-func (condition condition) bound(e *env, rep *report, where string) condFunc {
+func (condition Condition) bound(e *env, rep *report, where string) condFunc {
 	if condition.bind == nil {
 		rep.addf(where, "condition expression must not be empty")
 
@@ -161,55 +183,6 @@ func isAbsent(v reflect.Value) bool {
 	return v.IsZero()
 }
 
-// equalCondition observes whether the selected field equals value. Value must be
-// assignable to the field type; an untyped constant such as "admin" also
-// matches a named string type.
-func equalCondition(field string, value any) condition {
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			return bindEquality(e, rep, where, "Eq", field, []any{value}, true)
-		},
-		describe: describeField("eq", field, "value", value),
-	}
-}
-
-// unequalCondition observes inequality with the same assignment checks as
-// equalCondition. Unreachable paths are false, not fabricated scalar zeros.
-func unequalCondition(field string, value any) condition {
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			return bindEquality(e, rep, where, "NotEq", field, []any{value}, false)
-		},
-		describe: describeField("not_eq", field, "value", value),
-	}
-}
-
-// inCondition observes membership in a captured value list. Constants follow
-// equalCondition's coercion rules; caller list storage is detached immediately.
-func inCondition(field string, values ...any) condition {
-	values = slices.Clone(values)
-
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			return bindEquality(e, rep, where, "In", field, values, true)
-		},
-		describe: describeField("in", field, "values", values),
-	}
-}
-
-// notInCondition observes nonmembership using a detached value list. Like
-// unequalCondition, an unreachable nested path is false rather than negation.
-func notInCondition(field string, values ...any) condition {
-	values = slices.Clone(values)
-
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			return bindEquality(e, rep, where, "NotIn", field, values, false)
-		},
-		describe: describeField("not_in", field, "values", values),
-	}
-}
-
 // bindEquality builds the shared implementation of Eq, NotEq, In and
 // NotIn. A match returns want.
 func bindEquality(
@@ -262,104 +235,8 @@ func bindEquality(
 	}
 }
 
-// presentCondition observes nonzero scalars and nonnil pointers/collections.
-// An unreachable intermediate pointer makes the observation false.
-func presentCondition(field string) condition {
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			info := e.lookupField(field, rep, where)
-
-			if info == nil {
-				return never
-			}
-
-			return func(obj reflect.Value) bool {
-				return presentValue(info.Value(obj))
-			}
-		},
-		describe: describeField("present", field, "", nil),
-	}
-}
-
-// absentCondition complements presence, including unreachable nested paths.
-func absentCondition(field string) condition {
-	negated := notCondition(presentCondition(field))
-	negated.describe = describeField("absent", field, "", nil)
-
-	return negated
-}
-
-// andCondition binds every detached observation and requires all to hold.
-func andCondition(conds ...condition) condition {
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			bound := bindAll(e, rep, where, conds)
-
-			return func(obj reflect.Value) bool {
-				return !slices.ContainsFunc(bound, func(cond condFunc) bool {
-					return !cond(obj)
-				})
-			}
-		},
-	}
-}
-
-// orCondition binds every detached observation and accepts any true result.
-func orCondition(conds ...condition) condition {
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			bound := bindAll(e, rep, where, conds)
-
-			return func(obj reflect.Value) bool {
-				return slices.ContainsFunc(bound, func(cond condFunc) bool {
-					return cond(obj)
-				})
-			}
-		},
-	}
-}
-
-// notCondition complements a detached expression, including missing-path false.
-func notCondition(cond condition) condition {
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			bound := cond.bound(e, rep, where)
-
-			return func(obj reflect.Value) bool {
-				return !bound(obj)
-			}
-		},
-	}
-}
-
-// predicateCondition is true when fn holds for the enclosing struct. T must be the
-// exact type of that struct, which [Struct] checks at construction.
-func predicateCondition[T any](fn func(T) bool) condition {
-	return condition{
-		bind: func(e *env, rep *report, where string) condFunc {
-			if e.typ != reflect.TypeFor[T]() {
-				rep.addf(where, "If[%s] does not match the enclosing object type %s", reflect.TypeFor[T](), e.typ)
-
-				return never
-			}
-
-			if fn == nil {
-				rep.addf(where, "If function is nil")
-
-				return never
-			}
-
-			return func(obj reflect.Value) bool {
-				typed, _ := obj.Interface().(T)
-
-				return fn(typed)
-			}
-		},
-	}
-}
-
 // bindAll binds a list of conditions.
-func bindAll(e *env, rep *report, where string, conds []condition) []condFunc {
+func bindAll(e *env, rep *report, where string, conds []Condition) []condFunc {
 	bound := make([]condFunc, len(conds))
 
 	for index, cond := range conds {

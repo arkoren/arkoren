@@ -54,7 +54,7 @@ const (
 	// relation determines the violation code.
 	opCompare
 	// opEntries runs a collection assertion that can report entry-specific
-	// failures. Its callback retains index or key paths for diagnostics.
+	// failures. Its function retains index or key paths for diagnostics.
 	opEntries
 )
 
@@ -100,15 +100,15 @@ var relationCodes = [...]string{
 	relBefore: "before_field",
 }
 
-// op is one recorded builder call. Ops run in the order they were added.
+// op is one recorded method call. Ops run in the order they were added.
 type op[T any] struct {
-	// kind selects the compilation path for this recorded builder operation.
+	// kind selects the compilation path for this recorded operation.
 	kind opKind
 	// code overrides the violation code for a recorded presence operation.
 	code string
 	// cond is the read-only enclosing-object observation for conditional
 	// operations.
-	cond condition
+	cond Condition
 	// fields retains sibling Go paths used by presence-dependent requirements.
 	fields []string
 	// field retains the sibling Go path used by a field comparison.
@@ -123,10 +123,10 @@ type op[T any] struct {
 	entries func(*state, T)
 }
 
-// base is the state shared by every builder. It is a value type: methods
+// base is the state shared by every schema type. It is a value type: methods
 // return a modified copy and never touch the receiver's backing arrays.
 type base[T any] struct {
-	// ops retains builder operations in execution order; updates detach its
+	// ops retains recorded operations in execution order; updates detach its
 	// backing array.
 	ops []op[T]
 	// norms retains pure normalizers in the order they run before presence
@@ -156,16 +156,17 @@ type base[T any] struct {
 }
 
 // with appends one operation to a copy of the rule sequence. Clipping before
-// append prevents later drafts from overwriting a published backing array.
+// append prevents a later fork from overwriting a backing array another schema
+// still reads.
 func (rules base[T]) with(o op[T]) base[T] {
 	rules.ops = append(slices.Clip(rules.ops), o)
 
 	return rules
 }
 
-// problemf records a definition diagnostic without interrupting construction
-// callbacks. Copy-on-write preserves published errors when a draft is retained;
-// build reports each diagnostic alongside other registration problems.
+// problemf records a definition diagnostic without interrupting the chain.
+// Copy-on-write keeps the diagnostic with this schema and its forks only;
+// build reports each one alongside other registration problems.
 func (rules base[T]) problemf(format string, args ...any) base[T] {
 	rules.problems = append(slices.Clip(rules.problems), fmt.Sprintf(format, args...))
 
@@ -248,7 +249,7 @@ func (rules base[T]) check(fn func(context.Context, T) error) base[T] {
 
 // when records an immutable conditional branch at the current rule position.
 // A nil schema panics rather than producing a branch that fails during use.
-func (rules base[T]) when(cond condition, schema Schema[T]) base[T] {
+func (rules base[T]) when(cond Condition, schema Schema[T]) base[T] {
 	if schema == nil {
 		invalidf("When schema is nil")
 	}
@@ -262,7 +263,7 @@ func (rules base[T]) when(cond condition, schema Schema[T]) base[T] {
 
 // conditional records a presence or exclusion operation with its observation.
 // The observation is bound to the enclosing struct during compilation.
-func (rules base[T]) conditional(kind opKind, cond condition) base[T] {
+func (rules base[T]) conditional(kind opKind, cond Condition) base[T] {
 	return rules.with(op[T]{
 		kind: kind,
 		cond: cond,
@@ -288,7 +289,7 @@ func (rules base[T]) presence(kind opKind, fields []string) base[T] {
 	})
 }
 
-// leafHooks are the type specific parts of compiling a builder.
+// leafHooks are the type specific parts of compiling a schema.
 type leafHooks[T any] struct {
 	// typ is the exact validated Go type used for default and field checks.
 	typ reflect.Type
@@ -299,8 +300,8 @@ type leafHooks[T any] struct {
 	resolve func(string) (string, bool)
 }
 
-// build compiles the recorded ops into a node. Builders attach their
-// children and then call verifyDefault.
+// build compiles the recorded ops into a node. Composite schemas attach
+// their children and then call verifyDefault.
 func (rules base[T]) build(e *env, rep *report, where string, hooks leafHooks[T]) *node {
 	for _, problem := range rules.problems {
 		rep.addf(where, "%s", problem)

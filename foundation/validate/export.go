@@ -10,10 +10,10 @@ import (
 	"strings"
 )
 
-// keyword is one JSON Schema keyword recorded by a builder call, such as
-// {"minLength", 3} recorded by StringBuilder.Min during construction.
+// keyword is one JSON Schema keyword recorded by a method call, such as
+// {"minLength", 3} recorded by StringSchema.Min during construction.
 type keyword struct {
-	// name is the JSON Schema keyword emitted by a recorded builder setting.
+	// name is the JSON Schema keyword emitted by a recorded setting.
 	name string
 	// value is the JSON-compatible keyword value; later entries with the same
 	// name win.
@@ -152,14 +152,14 @@ func renderJSONSchema(doc map[string]any) ([]byte, error) {
 // Runtime-only rules remain enforced by Parse and Validate; invalid schema
 // definitions or values that JSON cannot encode return an error.
 // Definition errors wrap ErrInvalidSchema and return no document, including
-// recorded Use errors and rules that need an enclosing struct. Export checks
+// recorded construction errors and rules that need an enclosing struct. Export checks
 // definitions but never executes Check or Normalize callbacks, including those
 // attached to defaults. Default annotations retain the supplied value rather
 // than a normalized runtime result.
 //
 // Example:
 //
-//	schema := validate.String[string]()
+//	schema := validate.String()
 //	document, err := schema.JSONSchema()
 //	if err != nil {
 //		panic(err)
@@ -177,7 +177,7 @@ func (schema StringSchema[S]) JSONSchema() ([]byte, error) {
 //
 // Example:
 //
-//	schema := validate.Int[int]()
+//	schema := validate.Int()
 //	document, err := schema.JSONSchema()
 //	if err != nil {
 //		panic(err)
@@ -195,7 +195,7 @@ func (schema IntSchema[N]) JSONSchema() ([]byte, error) {
 //
 // Example:
 //
-//	schema := validate.Uint[uint]()
+//	schema := validate.Uint()
 //	document, err := schema.JSONSchema()
 //	if err != nil {
 //		panic(err)
@@ -213,7 +213,7 @@ func (schema UintSchema[N]) JSONSchema() ([]byte, error) {
 //
 // Example:
 //
-//	schema := validate.Float[float64]()
+//	schema := validate.Float()
 //	document, err := schema.JSONSchema()
 //	if err != nil {
 //		panic(err)
@@ -231,7 +231,7 @@ func (schema FloatSchema[N]) JSONSchema() ([]byte, error) {
 //
 // Example:
 //
-//	schema := validate.Bool[bool]()
+//	schema := validate.Bool()
 //	document, err := schema.JSONSchema()
 //	if err != nil {
 //		panic(err)
@@ -339,7 +339,7 @@ func (schema SliceSchema[E]) JSONSchema() ([]byte, error) {
 //
 // Example:
 //
-//	schema := validate.Map[string, int]()
+//	schema := validate.Map[string, int](nil, nil)
 //	document, err := schema.JSONSchema()
 //	if err != nil {
 //		panic(err)
@@ -357,7 +357,7 @@ func (schema MapSchema[K, V]) JSONSchema() ([]byte, error) {
 //
 // Example:
 //
-//	schema := validate.Ptr(validate.String[string]())
+//	schema := validate.Ptr(validate.String())
 //	document, err := schema.JSONSchema()
 //	if err != nil {
 //		panic(err)
@@ -375,7 +375,7 @@ func (schema PtrSchema[T]) JSONSchema() ([]byte, error) {
 //
 // Example:
 //
-//	schema := validate.Struct[struct{}]()
+//	schema := validate.Struct[struct{}](nil)
 //	document, err := schema.JSONSchema()
 //	if err != nil {
 //		panic(err)

@@ -8,13 +8,11 @@ import (
 // PtrSchema validates a pointer and the value it points to. Create one
 // with [Ptr]. A nil pointer is absent; a pointer to a zero value is
 // present, which makes Ptr the way to accept false, 0 or "" as real values.
-// Settings belong to PtrBuilder; published schemas expose no configuration.
+// Every method returns a changed copy.
 //
 // Example:
 //
-//	schema := validate.Ptr(validate.Int(func(number *validate.IntBuilder[int]) {
-//		number.Min(0)
-//	}))
+//	schema := validate.Ptr(validate.Int().Min(0))
 //	value := 0
 //	if err := schema.Validate(context.Background(), &value); err != nil {
 //		panic(err)
@@ -31,37 +29,30 @@ type PtrSchema[T any] struct {
 }
 
 // Ptr returns a schema for *T that validates the pointee with inner.
-// Violations are reported at the pointer's own path.
-// Callbacks run once in order after the explicit inner schema is attached.
-// Value can replace the pointee definition; Use imports an exact *T schema.
-// Nil inner schemas without a replacement are construction errors.
-// Non-nil schema pointers are captured as values after the callbacks finish;
-// reassigning the caller's schema variable cannot change the published rules.
+// Violations are reported at the pointer's own path. A nil inner schema panics
+// with an error wrapping [ErrInvalidSchema]; a schema given as a pointer is
+// captured as a value, so reassigning the caller's variable cannot change the
+// published rules. The type argument is inferred from inner.
+//
+// Every method returns a changed copy, so a stored schema can be extended in
+// several places without affecting the original.
 //
 // Example:
 //
-//	schema := validate.Ptr(validate.String[string](), func(pointer *validate.PtrBuilder[string]) {
-//		pointer.Required()
-//	})
-//
-//	value := ""
+//	schema := validate.Ptr(validate.String().Min(1)).Required()
+//	value := "Ada"
 //	if err := schema.Validate(context.Background(), &value); err != nil {
 //		panic(err)
 //	}
-func Ptr[T any](inner Schema[T], configure ...PtrBuilderFunc[T]) PtrSchema[T] {
-	draft := &PtrBuilder[T]{
-		inner: inner,
+func Ptr[T any](inner Schema[T]) PtrSchema[T] {
+	if inner == nil {
+		invalidf("Ptr requires an inner schema")
 	}
 
-	for _, callback := range configure {
-		callback(draft)
+	return PtrSchema[T]{
+		inner:       schemaValue(inner),
+		constructed: true,
 	}
-
-	if draft.inner != nil {
-		draft.inner = schemaValue(draft.inner.(Schema[T]))
-	}
-
-	return draft.snapshot()
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -125,7 +116,7 @@ func (schema PtrSchema[T]) compile(e *env, rep *report, where string) *node {
 //
 // Example:
 //
-//	schema := validate.Ptr(validate.String[string]())
+//	schema := validate.Ptr(validate.String())
 //	if err := schema.Validate(context.Background(), nil); err != nil {
 //		panic(err)
 //	}
@@ -141,7 +132,7 @@ func (schema PtrSchema[T]) Validate(ctx context.Context, v *T) error {
 //
 // Example:
 //
-//	schema := validate.Ptr(validate.String[string]())
+//	schema := validate.Ptr(validate.String())
 //	value, err := schema.Parse(context.Background(), nil)
 //	if err != nil {
 //		panic(err)
@@ -156,15 +147,13 @@ func (schema PtrSchema[T]) Parse(ctx context.Context, v *T) (*T, error) {
 //
 // Example:
 //
-//	schema := validate.Ptr(validate.String[string](), func(pointer *validate.PtrBuilder[string]) {
-//		pointer.Default("Ada")
-//	})
+//	schema := validate.Ptr(validate.String()).Default("Ada")
 //	value, err := schema.Parse(context.Background(), nil)
 //	if err != nil {
 //		panic(err)
 //	}
 //	fmt.Println(*value)
-func (pointer *PtrBuilder[T]) Default(value T) *PtrBuilder[T] {
+func (pointer PtrSchema[T]) Default(value T) PtrSchema[T] {
 	pointer.base = pointer.setDefault(func() *T {
 		copied := value
 

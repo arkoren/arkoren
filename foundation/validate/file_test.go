@@ -68,190 +68,147 @@ func requireFileCode(t *testing.T, schema validate.FileSchema, filename, content
 func TestFileRulesRequiredAbsent(t *testing.T) {
 	t.Parallel()
 
-	requireCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Required()
-	}).Validate(context.Background(), nil), "required")
+	requireCode(t, validate.File().Required().Validate(context.Background(), nil), "required")
 }
 
 // TestFileRulesOptionalAbsent verifies the OptionalAbsent file rule case.
 func TestFileRulesOptionalAbsent(t *testing.T) {
 	t.Parallel()
 
-	requireCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Min(10)
-	}).Validate(context.Background(), nil), "")
+	requireCode(t, validate.File().Min(10).Validate(context.Background(), nil), "")
 }
 
 // TestFileRulesRequiredPresent verifies the RequiredPresent file rule case.
 func TestFileRulesRequiredPresent(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Required()
-	}), "a.txt", "x", "")
+	requireFileCode(t, validate.File().Required(), "a.txt", "x", "")
 }
 
 // TestFileRulesMinPass verifies the MinPass file rule case.
 func TestFileRulesMinPass(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Min(3)
-	}), "a.txt", "abc", "")
+	requireFileCode(t, validate.File().Min(3), "a.txt", "abc", "")
 }
 
 // TestFileRulesMinFail verifies the MinFail file rule case.
 func TestFileRulesMinFail(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Min(3)
-	}), "a.txt", "ab", "file.min")
+	requireFileCode(t, validate.File().Min(3), "a.txt", "ab", "file.min")
 }
 
 // TestFileRulesMaxPass verifies the MaxPass file rule case.
 func TestFileRulesMaxPass(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Max(3)
-	}), "a.txt", "abc", "")
+	requireFileCode(t, validate.File().Max(3), "a.txt", "abc", "")
 }
 
 // TestFileRulesMaxFail verifies the MaxFail file rule case.
 func TestFileRulesMaxFail(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Max(3)
-	}), "a.txt", "abcd", "file.max")
+	requireFileCode(t, validate.File().Max(3), "a.txt", "abcd", "file.max")
 }
 
 // TestFileRulesExtensionsPass verifies the ExtensionsPass file rule case.
 func TestFileRulesExtensionsPass(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Extensions("png", "jpg")
-	}), "a.jpg", "x", "")
+	requireFileCode(t, validate.File().Extensions("png", "jpg"), "a.jpg", "x", "")
 }
 
 // TestFileRulesExtensionsCaseInsensitive verifies the ExtensionsCaseInsensitive file rule case.
 func TestFileRulesExtensionsCaseInsensitive(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Extensions("png")
-	}), "A.PNG", "x", "")
+	requireFileCode(t, validate.File().Extensions("png"), "A.PNG", "x", "")
 }
 
 // TestFileRulesExtensionsLeadingDot verifies the ExtensionsLeadingDot file rule case.
 func TestFileRulesExtensionsLeadingDot(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Extensions(".PNG")
-	}), "a.png", "x", "")
+	requireFileCode(t, validate.File().Extensions(".PNG"), "a.png", "x", "")
 }
 
 // TestFileRulesExtensionsLastOnly verifies the ExtensionsLastOnly file rule case.
 func TestFileRulesExtensionsLastOnly(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Extensions("png")
-	}), "a.png.exe", "x", "file.extensions")
+	requireFileCode(t, validate.File().Extensions("png"), "a.png.exe", "x", "file.extensions")
 }
 
 // TestFileRulesExtensionsNone verifies the ExtensionsNone file rule case.
 func TestFileRulesExtensionsNone(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Extensions("png")
-	}), "png", "x", "file.extensions")
+	requireFileCode(t, validate.File().Extensions("png"), "png", "x", "file.extensions")
 }
 
 // TestFileRulesTypesExact verifies the TypesExact file rule case.
 func TestFileRulesTypesExact(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("image/png")
-	}), "a.png", pngMagic, "")
+	requireFileCode(t, validate.File().Types("image/png"), "a.png", pngMagic, "")
 }
 
 // TestFileRulesTypesWildcard verifies the TypesWildcard file rule case.
 func TestFileRulesTypesWildcard(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("image/*")
-	}), "a.png", pngMagic, "")
+	requireFileCode(t, validate.File().Types("image/*"), "a.png", pngMagic, "")
 }
 
 // TestFileRulesTypesWildcardFail verifies the TypesWildcardFail file rule case.
 func TestFileRulesTypesWildcardFail(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("video/*")
-	}), "a.png", pngMagic, "file.types")
+	requireFileCode(t, validate.File().Types("video/*"), "a.png", pngMagic, "file.types")
 }
 
 // TestFileRulesTypesIgnoresDetectedCharset verifies the TypesIgnoresDetectedCharset file rule case.
 func TestFileRulesTypesIgnoresDetectedCharset(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("text/plain")
-	}), "a.txt", "hello", "")
+	requireFileCode(t, validate.File().Types("text/plain"), "a.txt", "hello", "")
 }
 
 // TestFileRulesTypesIgnoresPatternParams verifies the TypesIgnoresPatternParams file rule case.
 func TestFileRulesTypesIgnoresPatternParams(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("Text/Plain; charset=utf-8")
-	}), "a.txt", "hello", "")
+	requireFileCode(t, validate.File().Types("Text/Plain; charset=utf-8"), "a.txt", "hello", "")
 }
 
 // TestFileRulesTypesIgnoresClaimedName verifies the TypesIgnoresClaimedName file rule case.
 func TestFileRulesTypesIgnoresClaimedName(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("image/png")
-	}), "a.png", "<html><body>hi", "file.types")
+	requireFileCode(t, validate.File().Types("image/png"), "a.png", "<html><body>hi", "file.types")
 }
 
 // TestFileRulesTypesEmptyFile verifies the TypesEmptyFile file rule case.
 func TestFileRulesTypesEmptyFile(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("image/*")
-	}), "a.png", "", "file.types")
+	requireFileCode(t, validate.File().Types("image/*"), "a.png", "", "file.types")
 }
 
 // TestFileRulesTypesOfficeZip verifies the TypesOfficeZip file rule case.
 func TestFileRulesTypesOfficeZip(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("application/zip")
-		file.Extensions("docx")
-	}), "a.docx", "PK\x03\x04rest", "")
+	requireFileCode(t, validate.File().Types("application/zip").Extensions("docx"), "a.docx", "PK\x03\x04rest", "")
 }
 
 // TestFileRulesTypesSVGIsNotImage verifies the TypesSVGIsNotImage file rule case.
 func TestFileRulesTypesSVGIsNotImage(t *testing.T) {
 	t.Parallel()
 
-	requireFileCode(t, validate.File(func(file *validate.FileBuilder) {
-		file.Types("image/*")
-	}), "a.svg", `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>`, "file.types")
+	requireFileCode(t, validate.File().Types("image/*"), "a.svg", `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>`, "file.types")
 }
 
 // TestFileMessages verifies the English messages render the params.
@@ -260,12 +217,7 @@ func TestFileMessages(t *testing.T) {
 
 	header := uploadHeader(t, "a.txt", "hello")
 
-	schema := validate.File(func(file *validate.FileBuilder) {
-		file.Min(10)
-		file.Max(1)
-		file.Extensions("png", ".jpg")
-		file.Types("image/*")
-	})
+	schema := validate.File().Min(10).Max(1).Extensions("png", ".jpg").Types("image/*")
 
 	err := schema.Validate(context.Background(), header)
 
@@ -295,9 +247,7 @@ func TestFileOpenFailureIsNotAViolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := validate.File(func(file *validate.FileBuilder) {
-		file.Types("text/plain")
-	}).Validate(context.Background(), header)
+	err := validate.File().Types("text/plain").Validate(context.Background(), header)
 
 	if err == nil {
 		t.Fatal("Validate = nil, want an open error")
@@ -320,14 +270,9 @@ func TestFileOnStruct(t *testing.T) {
 		Avatar *multipart.FileHeader `json:"avatar"`
 	}
 
-	schema := validate.Struct[upload](func(object *validate.StructBuilder[upload]) {
-		object.Field("Title", func(value *validate.StringBuilder[string]) {
-			value.Required()
-		})
-		object.Field("Avatar", func(file *validate.FileBuilder) {
-			file.Required()
-			file.Max(3)
-		})
+	schema := validate.Struct[upload]({
+		"Title":  validate.String().Required(),
+		"Avatar": validate.File().Required().Max(3),
 	})
 
 	err := schema.Validate(context.Background(), upload{
@@ -335,11 +280,15 @@ func TestFileOnStruct(t *testing.T) {
 		Avatar: uploadHeader(t, "a.png", "toolong"),
 	})
 
-	requireCodes(t, err, map[string][]string{"/avatar": {"file.max"}})
+	requireCodes(t, err, map[string][]string{"/avatar": {
+		"file.max",
+	}})
 
 	err = schema.Validate(context.Background(), upload{
 		Title: "t",
 	})
 
-	requireCodes(t, err, map[string][]string{"/avatar": {"required"}})
+	requireCodes(t, err, map[string][]string{"/avatar": {
+		"required",
+	}})
 }

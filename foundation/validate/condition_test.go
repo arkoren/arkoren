@@ -10,9 +10,9 @@ import (
 	"arkoren.dev/foundation/validate"
 )
 
-// TestConditionBuilderNearestStructType checks generic If binds to the child
+// TestConditionNearestStructType checks generic If binds to the child
 // struct rather than leaking the root type through pointer/composite plumbing.
-func TestConditionBuilderNearestStructType(t *testing.T) {
+func TestConditionNearestStructType(t *testing.T) {
 	t.Parallel()
 
 	type profile struct {
@@ -27,18 +27,12 @@ func TestConditionBuilderNearestStructType(t *testing.T) {
 		Profile *profile
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Profile", func(pointer *validate.PtrBuilder[profile]) {
-			pointer.Value(func(details *validate.StructBuilder[profile]) {
-				details.Field("Name", func(name *validate.StringBuilder[string]) {
-					name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-						predicate.If(func(value profile) bool {
-							return value.Enabled
-						})
-					})
-				})
-			})
-		})
+	schema := validate.Struct[form]({
+		"Profile": validate.Ptr(validate.Struct[profile]({
+			"Name": validate.String().RequiredIf(validate.If(func(value profile) bool {
+				return value.Enabled
+			})),
+		})),
 	})
 
 	if err := schema.Validate(context.Background(), form{
@@ -54,9 +48,9 @@ func TestConditionBuilderNearestStructType(t *testing.T) {
 	}
 }
 
-// TestConditionBuilderRejectsNamedSliceIndex enforces exact int for indexes;
+// TestConditionRejectsNamedSliceIndex enforces exact int for indexes;
 // matching an integer's underlying kind is insufficient for a typed callback.
-func TestConditionBuilderRejectsNamedSliceIndex(t *testing.T) {
+func TestConditionRejectsNamedSliceIndex(t *testing.T) {
 	t.Parallel()
 
 	type index int
@@ -76,20 +70,16 @@ func TestConditionBuilderRejectsNamedSliceIndex(t *testing.T) {
 		}
 	}()
 
-	validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Contains("Scores", func(key index, value int) bool {
-					return true
-				})
-			})
-		})
+	validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Contains("Scores", func(key index, value int) bool {
+			return true
+		})),
 	})
 }
 
-// TestConditionBuilderEmptyGroupInvalid rejects missing observations rather
+// TestConditionEmptyGroupInvalid rejects missing observations rather
 // than introducing a vacuously true condition at schema construction.
-func TestConditionBuilderEmptyGroupInvalid(t *testing.T) {
+func TestConditionEmptyGroupInvalid(t *testing.T) {
 	t.Parallel()
 
 	defer func() {
@@ -100,16 +90,19 @@ func TestConditionBuilderEmptyGroupInvalid(t *testing.T) {
 		}
 	}()
 
-	validate.String(func(name *validate.StringBuilder[string]) {
-		name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-			predicate.Or()
-		})
+	type form struct {
+		// Name is the rule target.
+		Name string
+	}
+
+	validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Or()),
 	})
 }
 
-// TestConditionBuilderWhenDoesNotReplayUnconditionalElementNormalization
+// TestConditionWhenDoesNotReplayUnconditionalElementNormalization
 // separates preparation of shared children from additional conditional rules.
-func TestConditionBuilderWhenDoesNotReplayUnconditionalElementNormalization(t *testing.T) {
+func TestConditionWhenDoesNotReplayUnconditionalElementNormalization(t *testing.T) {
 	t.Parallel()
 
 	type form struct {
@@ -123,21 +116,12 @@ func TestConditionBuilderWhenDoesNotReplayUnconditionalElementNormalization(t *t
 
 	calls := 0
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Scores", func(items *validate.SliceBuilder[int]) {
-			items.Values(func(number *validate.IntBuilder[int]) {
-				number.Normalize(func(value int) int {
-					calls++
+	schema := validate.Struct[form]({
+		"Scores": validate.Slice(validate.Int().Normalize(func(value int) int {
+			calls++
 
-					return value + 1
-				})
-			})
-			items.When(func(predicate *validate.ConditionBuilder) {
-				predicate.Eq("Enabled", true)
-			}, func(selected *validate.SliceBuilder[int]) {
-				selected.Min(1)
-			})
-		})
+			return value + 1
+		})).When(validate.Eq("Enabled", true), validate.Slice[int]().Min(1)),
 	})
 
 	value, err := schema.Parse(context.Background(), form{
@@ -161,29 +145,16 @@ func TestConditionsAreImmutable(t *testing.T) {
 
 	ctx := context.Background()
 
-	on := func(condition *validate.ConditionBuilder) {
-		condition.Eq("Gate", "on")
-	}
+	on := validate.Eq("Gate", "on")
 
-	base := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Bail()
-	})
-	required := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Use(base)
-		value.RequiredIf(on)
-	})
-	prohibited := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Use(base)
-		value.ProhibitedIf(on)
-	})
+	base := validate.String().Bail()
+	required := base.RequiredIf(on)
+	prohibited := base.ProhibitedIf(on)
 
 	schema := func(field validate.StringSchema[string]) validate.StructSchema[derivedObject] {
-		return validate.Struct[derivedObject](func(object *validate.StructBuilder[derivedObject]) {
-			object.Field("Gate", func(value *validate.StringBuilder[string]) {
-			})
-			object.Field("Val", func(value *validate.StringBuilder[string]) {
-				value.Use(field)
-			})
+		return validate.Struct[derivedObject]({
+			"Gate": validate.String(),
+			"Val":  field,
 		})
 	}
 
@@ -193,12 +164,16 @@ func TestConditionsAreImmutable(t *testing.T) {
 	requireCodes(t, schema(required).Validate(ctx, derivedObject{
 		Gate: "on",
 	}),
-		map[string][]string{"/Val": {"required_if"}})
+		map[string][]string{"/Val": {
+			"required_if",
+		}})
 	requireCodes(t, schema(prohibited).Validate(ctx, derivedObject{
 		Gate: "on",
 		Val:  "x",
 	}),
-		map[string][]string{"/Val": {"prohibited_if"}})
+		map[string][]string{"/Val": {
+			"prohibited_if",
+		}})
 	requireCodes(t, schema(prohibited).Validate(ctx, derivedObject{
 		Gate: "on",
 	}), nil)
@@ -208,18 +183,41 @@ func TestConditionsAreImmutable(t *testing.T) {
 	}), nil)
 }
 
+// TestConditionGroupsCopyTheirOperands verifies And, Or and In keep their own
+// copy of the operands, so changing the caller's slice afterwards cannot change
+// a condition already shared across fields.
+func TestConditionGroupsCopyTheirOperands(t *testing.T) {
+	t.Parallel()
+
+	operands := []validate.Condition{
+		validate.Eq("A", "a"),
+		validate.Present("B"),
+	}
+	both := validate.And(operands...)
+	either := validate.Or(operands...)
+
+	allowed := []any{"a"}
+	member := validate.In("A", allowed...)
+
+	operands[0] = validate.Eq("A", "other")
+	operands[1] = validate.Absent("B")
+	allowed[0] = "other"
+
+	form := condForm{
+		A: "a",
+		B: "b",
+	}
+
+	requireCondition(t, both, form, true)
+	requireCondition(t, either, form, true)
+	requireCondition(t, member, form, true)
+}
+
 // TestConditionCombinatorsAndTrue verifies the AndTrue condition combinator case.
 func TestConditionCombinatorsAndTrue(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.And(func(condition *validate.ConditionBuilder) {
-			condition.Eq("A", "a")
-		}, func(condition *validate.ConditionBuilder) {
-			condition.Present(
-				"B")
-		})
-	}, condForm{
+	requireCondition(t, validate.And(validate.Eq("A", "a"), validate.Present("B")), condForm{
 		A: "a",
 		B: "b",
 	}, true)
@@ -229,14 +227,7 @@ func TestConditionCombinatorsAndTrue(t *testing.T) {
 func TestConditionCombinatorsAndFalse(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.And(func(condition *validate.ConditionBuilder) {
-			condition.Eq("A", "a")
-		}, func(condition *validate.ConditionBuilder) {
-			condition.Present(
-				"B")
-		})
-	}, condForm{
+	requireCondition(t, validate.And(validate.Eq("A", "a"), validate.Present("B")), condForm{
 		A: "a",
 	}, false)
 }
@@ -245,15 +236,7 @@ func TestConditionCombinatorsAndFalse(t *testing.T) {
 func TestConditionCombinatorsOrTrue(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.Or(func(condition *validate.ConditionBuilder) {
-			condition.Eq("A", "z")
-		}, func(condition *validate.ConditionBuilder) {
-			condition.Present(
-				"B",
-			)
-		})
-	}, condForm{
+	requireCondition(t, validate.Or(validate.Eq("A", "z"), validate.Present("B")), condForm{
 		B: "b",
 	}, true)
 }
@@ -262,44 +245,28 @@ func TestConditionCombinatorsOrTrue(t *testing.T) {
 func TestConditionCombinatorsOrFalse(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.Or(func(condition *validate.ConditionBuilder) {
-			condition.Eq("A", "z")
-		}, func(condition *validate.ConditionBuilder) {
-			condition.Present(
-				"B",
-			)
-		})
-	}, condForm{}, false)
+	requireCondition(t, validate.Or(validate.Eq("A", "z"), validate.Present("B")), condForm{}, false)
 }
 
 // TestConditionCombinatorsNotTrue verifies the NotTrue condition combinator case.
 func TestConditionCombinatorsNotTrue(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.Not(func(condition *validate.ConditionBuilder) {
-			condition.Present("A")
-		})
-	}, condForm{}, true)
+	requireCondition(t, validate.Not(validate.Present("A")), condForm{}, true)
 }
 
 // TestConditionCombinatorsAbsentTrue verifies the AbsentTrue condition combinator case.
 func TestConditionCombinatorsAbsentTrue(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.Absent("A")
-	}, condForm{}, true)
+	requireCondition(t, validate.Absent("A"), condForm{}, true)
 }
 
 // TestConditionCombinatorsAbsentFalse verifies the AbsentFalse condition combinator case.
 func TestConditionCombinatorsAbsentFalse(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.Absent("A")
-	}, condForm{
+	requireCondition(t, validate.Absent("A"), condForm{
 		A: "x",
 	}, false)
 }
@@ -308,9 +275,7 @@ func TestConditionCombinatorsAbsentFalse(t *testing.T) {
 func TestConditionCombinatorsNotEqTrue(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.NotEq("A", "a")
-	}, condForm{
+	requireCondition(t, validate.NotEq("A", "a"), condForm{
 		A: "b",
 	}, true)
 }
@@ -319,9 +284,7 @@ func TestConditionCombinatorsNotEqTrue(t *testing.T) {
 func TestConditionCombinatorsInFalse(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.In("A", "a", "b")
-	}, condForm{
+	requireCondition(t, validate.In("A", "a", "b"), condForm{
 		A: "c",
 	}, false)
 }
@@ -330,9 +293,7 @@ func TestConditionCombinatorsInFalse(t *testing.T) {
 func TestConditionCombinatorsNotInTrue(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.NotIn("A", "a", "b")
-	}, condForm{
+	requireCondition(t, validate.NotIn("A", "a", "b"), condForm{
 		A: "c",
 	}, true)
 }
@@ -341,9 +302,7 @@ func TestConditionCombinatorsNotInTrue(t *testing.T) {
 func TestConditionCombinatorsIntConstant(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.Eq("N", 3)
-	}, condForm{
+	requireCondition(t, validate.Eq("N", 3), condForm{
 		N: 3,
 	}, true)
 }
@@ -352,11 +311,9 @@ func TestConditionCombinatorsIntConstant(t *testing.T) {
 func TestConditionCombinatorsIfTrue(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.If(func(value condForm) bool {
-			return value.N > 1
-		})
-	}, condForm{
+	requireCondition(t, validate.If(func(value condForm) bool {
+		return value.N > 1
+	}), condForm{
 		N: 2,
 	}, true)
 }
@@ -365,11 +322,9 @@ func TestConditionCombinatorsIfTrue(t *testing.T) {
 func TestConditionCombinatorsIfFalse(t *testing.T) {
 	t.Parallel()
 
-	requireCondition(t, func(condition *validate.ConditionBuilder) {
-		condition.If(func(value condForm) bool {
-			return value.N > 1
-		})
-	}, condForm{
+	requireCondition(t, validate.If(func(value condForm) bool {
+		return value.N > 1
+	}), condForm{
 		N: 1,
 	}, false)
 }
@@ -396,25 +351,10 @@ func TestConditionConstructionProblems(t *testing.T) {
 	}
 
 	message := requirePanic(t, func() {
-		validate.Struct[form](func(object *validate.StructBuilder[form]) {
-			object.Field("Name", func(value *validate.StringBuilder[string]) {
-				value.RequiredIf(func(condition *validate.ConditionBuilder) {
-					condition.Eq("Nope", "x")
-				})
-				value.RequiredIf(func(condition *validate.ConditionBuilder) {
-					condition.Eq("Count", "text")
-				})
-				value.RequiredIf(func(condition *validate.ConditionBuilder) {
-					condition.Eq("Tags", []string{"a"})
-				})
-				value.RequiredIf(func(condition *validate.ConditionBuilder) {
-					condition.If(func(int) bool {
-						return true
-					})
-				})
-				value.RequiredWith("Missing")
-				value.EqField("Count")
-			})
+		validate.Struct[form]({
+			"Name": validate.String().RequiredIf(validate.Eq("Nope", "x")).RequiredIf(validate.Eq("Count", "text")).RequiredIf(validate.Eq("Tags", []string{"a"})).RequiredIf(validate.If(func(int) bool {
+				return true
+			})).RequiredWith("Missing").EqField("Count"),
 		})
 	})
 

@@ -13,18 +13,14 @@ import (
 	"arkoren.dev/foundation/validate"
 )
 
-// TestMapWithoutSchemasPanics verifies Map and Ptr reject nil schemas.
-func TestMapWithoutSchemasPanics(t *testing.T) {
+// TestMapTypedNilSchemaPanics verifies Map and Ptr reject nil schemas.
+func TestMapTypedNilSchemaPanics(t *testing.T) {
 	t.Parallel()
 
+	var keys *validate.StringSchema[string]
+
 	requirePanic(t, func() {
-		validate.Map(func(entries *validate.MapBuilder[string, string]) {
-			entries.Keys(func(key *validate.StringBuilder[string]) {
-				key.Use(nil)
-			})
-			entries.Values(func(value *validate.StringBuilder[string]) {
-			})
-		}).Validate(context.Background(), map[string]string{"a": "b"})
+		validate.Map[string, string](keys, validate.String())
 	})
 	requirePanic(t, func() {
 		validate.Ptr[string](nil).Validate(context.Background(), nil)
@@ -36,19 +32,15 @@ func TestMapWithoutSchemasPanics(t *testing.T) {
 func TestMapKeysAreOrderedAndFormatted(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Map(func(entries *validate.MapBuilder[int, string]) {
-		entries.Keys(func(number *validate.IntBuilder[int]) {
-		})
-		entries.Values(func(value *validate.StringBuilder[string]) {
-			value.Min(2)
-		})
-
-		entries.Default(map[int]string{1: "ok"})
-	})
+	schema := validate.Map(validate.Int(), validate.String().Min(2)).Default(map[int]string{1: "ok"})
 
 	err := schema.Validate(context.Background(), map[int]string{2: "a", 10: "b"})
 
-	requireCodes(t, err, map[string][]string{"/2": {"string.min"}, "/10": {"string.min"}})
+	requireCodes(t, err, map[string][]string{"/2": {
+		"string.min",
+	}, "/10": {
+		"string.min",
+	}})
 
 	got, perr := schema.Parse(context.Background(), nil)
 
@@ -63,34 +55,28 @@ func TestMapRules(t *testing.T) {
 
 	ctx := context.Background()
 
-	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Keys(func(value *validate.StringBuilder[string]) {
-			value.Min(2)
-		})
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(1)
-		})
-	})
+	schema := validate.Map(validate.String().Min(2), validate.Int().Min(1))
 
-	requireCodes(t, validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Use(schema)
-		entries.Min(1)
-	}).Validate(ctx, map[string]int{}), map[string][]string{"": {"map.min"}})
-	requireCodes(t, validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Use(schema)
-		entries.Max(1)
-	}).Validate(ctx, map[string]int{"aa": 1, "bb": 1}), map[string][]string{"": {"map.max"}})
-	requireCodes(t, validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Use(schema)
-		entries.Min(2)
-	}).Validate(ctx, nil), nil)
+	requireCodes(t, schema.Min(1).Validate(ctx, map[string]int{}), map[string][]string{"": {
+		"map.min",
+	}})
+	requireCodes(t, schema.Max(1).Validate(ctx, map[string]int{"aa": 1, "bb": 1}), map[string][]string{"": {
+		"map.max",
+	}})
+	requireCodes(t, schema.Min(2).Validate(ctx, nil), nil)
 
 	err := schema.Validate(ctx, map[string]int{"ok": 5, "a": 2, "bb": -1, "/": 3})
 
 	requireCodes(t, err, map[string][]string{
-		"/a":  {"string.min"},
-		"/bb": {"number.min"},
-		"/~1": {"string.min"},
+		"/a": {
+			"string.min",
+		},
+		"/bb": {
+			"number.min",
+		},
+		"/~1": {
+			"string.min",
+		},
 	})
 }
 
@@ -98,13 +84,7 @@ func TestMapRules(t *testing.T) {
 func TestMapKeyOrderTotal(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Map(func(entries *validate.MapBuilder[string, string]) {
-		entries.Keys(func(value *validate.StringBuilder[string]) {
-		})
-		entries.Values(func(value *validate.StringBuilder[string]) {
-			value.Min(5)
-		})
-	})
+	schema := validate.Map(validate.String(), validate.String().Min(5))
 
 	input := map[string]string{"10": "a", "1a": "a", "9": "a", "01": "a"}
 
@@ -162,15 +142,13 @@ func (key diagnosticKey) MarshalText() ([]byte, error) {
 func TestMapNaNKeyKeepsAssociatedValue(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Map(func(entries *validate.MapBuilder[float64, int]) {
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(5)
-		})
-	})
+	schema := validate.Map[float64, int](nil, validate.Int().Min(5))
 
 	_, err := schema.Parse(context.Background(), map[float64]int{math.NaN(): 3})
 
-	requireCodes(t, err, map[string][]string{"/NaN": {"number.min"}})
+	requireCodes(t, err, map[string][]string{"/NaN": {
+		"number.min",
+	}})
 }
 
 // TestMapTextKeyUsesEncodedDiagnosticName checks diagnostics against an actual
@@ -191,18 +169,16 @@ func TestMapTextKeyUsesEncodedDiagnosticName(t *testing.T) {
 		t.Fatalf("JSON-v2 object = %s", encoded)
 	}
 
-	schema := validate.Map(func(entries *validate.MapBuilder[validate.Duration, int]) {
-		entries.Every(func(_ validate.Duration, value int) bool {
-			return value >= 0
-		})
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(1)
-		})
+	schema := validate.Map[validate.Duration, int](nil, validate.Int().Min(1)).Every(func(_ validate.Duration, value int) bool {
+		return value >= 0
 	})
 
 	_, err = schema.Parse(context.Background(), input)
 
-	requireCodes(t, err, map[string][]string{"/1s": {"map.every", "number.min"}})
+	requireCodes(t, err, map[string][]string{"/1s": {
+		"map.every",
+		"number.min",
+	}})
 }
 
 // TestMapJSONKeyUsesEncodedDiagnosticName checks JSON marshaling precedence
@@ -222,15 +198,13 @@ func TestMapJSONKeyUsesEncodedDiagnosticName(t *testing.T) {
 		t.Fatalf("JSON-v2 object = %s", encoded)
 	}
 
-	schema := validate.Map(func(entries *validate.MapBuilder[diagnosticKey, int]) {
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(1)
-		})
-	})
+	schema := validate.Map[diagnosticKey, int](nil, validate.Int().Min(1))
 
 	_, err = schema.Parse(context.Background(), input)
 
-	requireCodes(t, err, map[string][]string{"/wire~1a": {"number.min"}})
+	requireCodes(t, err, map[string][]string{"/wire~1a": {
+		"number.min",
+	}})
 }
 
 // TestMapEncodedNameCollisionKeepsBothEntries checks that different Go keys
@@ -240,15 +214,14 @@ func TestMapJSONKeyUsesEncodedDiagnosticName(t *testing.T) {
 func TestMapEncodedNameCollisionKeepsBothEntries(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Map(func(entries *validate.MapBuilder[diagnosticKey, int]) {
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(1)
-		})
-	})
+	schema := validate.Map[diagnosticKey, int](nil, validate.Int().Min(1))
 
 	_, err := schema.Parse(context.Background(), map[diagnosticKey]int{"A": -1, "a": -2})
 
-	requireCodes(t, err, map[string][]string{"/wire~1a": {"number.min", "number.min"}})
+	requireCodes(t, err, map[string][]string{"/wire~1a": {
+		"number.min",
+		"number.min",
+	}})
 }
 
 // TestNormalizeMapKeyRejected checks that map keys reject normalization while
@@ -264,29 +237,12 @@ func TestNormalizeMapKeyRejected(t *testing.T) {
 		_ = validate.Struct[struct {
 			// M provides the map whose key normalizer must be rejected.
 			M map[string]string
-		}](func(object *validate.StructBuilder[struct {
-			// M provides the map whose key normalizer must be rejected.
-			M map[string]string
-		}],
-
-		) {
-			object.Field("M", func(entries *validate.MapBuilder[string, string]) {
-				entries.Keys(func(value *validate.StringBuilder[string]) {
-					value.ToLower()
-				})
-				entries.Values(func(value *validate.StringBuilder[string]) {
-				})
-			})
+		}]({
+			"M": validate.Map(validate.String().ToLower(), validate.String()),
 		})
 	})
 
-	got, err := validate.Map(func(entries *validate.MapBuilder[string, string]) {
-		entries.Keys(func(value *validate.StringBuilder[string]) {
-		})
-		entries.Values(func(value *validate.StringBuilder[string]) {
-			value.ToUpper()
-		})
-	}).
+	got, err := validate.Map(validate.String(), validate.String().ToUpper()).
 		Parse(context.Background(), map[string]string{"k": "v"})
 
 	if err != nil || got["k"] != "V" {
@@ -294,111 +250,15 @@ func TestNormalizeMapKeyRejected(t *testing.T) {
 	}
 }
 
-// TestReuseBuilderPointerMapPreservesValues covers the map child definitions
-// that cannot be recovered by importing the source's collection-level base.
-func TestReuseBuilderPointerMapPreservesValues(t *testing.T) {
+// TestMapPointerChildIsCapturedAsValue checks that a child schema given as a
+// pointer keeps its rules and is published as a value.
+func TestMapPointerChildIsCapturedAsValue(t *testing.T) {
 	t.Parallel()
 
-	shared := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(3)
-		})
-	})
-	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Use(&shared)
-	})
+	values := validate.Int().Min(3)
+	schema := validate.Map[string, int](nil, &values)
 
 	if err := schema.Validate(context.Background(), map[string]int{"age": 1}); err == nil {
 		t.Fatal("pointer reuse dropped value validation")
 	}
-}
-
-// TestReuseBuilderRejectsOverwritingLocalMapChild prevents Use from silently
-// replacing a preexisting locally configured value validator.
-func TestReuseBuilderRejectsOverwritingLocalMapChild(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Values(func(number *validate.IntBuilder[int]) {
-
-		})
-	})
-
-	requireInvalidReuse(t, func() {
-		validate.Map(func(entries *validate.MapBuilder[string, int]) {
-			entries.Values(func(number *validate.IntBuilder[int]) {
-				number.Min(3)
-			})
-			entries.Use(shared)
-		})
-	})
-}
-
-// TestReuseBuilderDisjointMapChildrenAccumulate permits independent key and
-// value sources without requiring an unnecessary all-or-nothing restriction.
-func TestReuseBuilderDisjointMapChildrenAccumulate(t *testing.T) {
-	t.Parallel()
-
-	keys := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Keys(func(key *validate.StringBuilder[string]) {
-			key.Min(2)
-		})
-	})
-	values := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(3)
-		})
-	})
-	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Use(keys)
-		entries.Use(values)
-	})
-
-	var failures validate.Errors
-
-	err := schema.Validate(context.Background(), map[string]int{"a": 1})
-
-	if !errors.As(err, &failures) || len(failures["/a"]) != 2 {
-		t.Fatalf("error = %v, want both key and value failures", err)
-	}
-}
-
-// TestReuseBuilderRejectsReplacingImportedMapKeys covers independent protection
-// of key definitions, rather than relying on the map value protection alone.
-func TestReuseBuilderRejectsReplacingImportedMapKeys(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Keys(func(key *validate.StringBuilder[string]) {
-			key.Min(3)
-		})
-	})
-
-	requireInvalidReuse(t, func() {
-		validate.Map(func(entries *validate.MapBuilder[string, int]) {
-			entries.Use(shared)
-			entries.Keys(func(key *validate.StringBuilder[string]) {
-
-			})
-		})
-	})
-}
-
-// TestReuseBuilderRejectsMultipleMapValues ensures a later collection source
-// cannot silently replace an imported value definition.
-func TestReuseBuilderRejectsMultipleMapValues(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-		entries.Values(func(number *validate.IntBuilder[int]) {
-			number.Min(3)
-		})
-	})
-
-	requireInvalidReuse(t, func() {
-		validate.Map(func(entries *validate.MapBuilder[string, int]) {
-			entries.Use(shared)
-			entries.Use(shared)
-		})
-	})
 }

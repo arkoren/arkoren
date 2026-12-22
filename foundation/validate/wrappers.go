@@ -5,980 +5,22 @@ package validate
 import (
 	"context"
 	"mime/multipart"
-	"reflect"
-	"slices"
 	"time"
 )
 
-// StringBuilder configures a detached StringSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.StringBuilderFunc[string] = func(rules *validate.StringBuilder[string]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type StringBuilder[S ~string] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[S]
-}
-
-// StringBuilderFunc edits one temporary StringBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.StringBuilderFunc[string] = func(rules *validate.StringBuilder[string]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type StringBuilderFunc[S ~string] = func(*StringBuilder[S])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *StringBuilder[S]) draftSelf() *StringBuilder[S] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *StringBuilder[S]) snapshot() StringSchema[S] {
-
-	return StringSchema[S]{
-		base: draft.base.detached(),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *StringBuilder[S]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema StringSchema[S]) ruleBase() base[S] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.StringBuilderFunc[string] = func(rules *validate.StringBuilder[string]) {
-//	    rules.Use(validate.String[string]())
-//	}
-//	_ = configure
-func (draft *StringBuilder[S]) Use(schema Schema[S]) *StringBuilder[S] {
-	source := schemaValue(schema)
-	_ = reusedDefinition[S, StringSchema[S]](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// IntBuilder configures a detached IntSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.IntBuilderFunc[int] = func(rules *validate.IntBuilder[int]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type IntBuilder[N signed] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[N]
-}
-
-// IntBuilderFunc edits one temporary IntBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.IntBuilderFunc[int] = func(rules *validate.IntBuilder[int]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type IntBuilderFunc[N signed] = func(*IntBuilder[N])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *IntBuilder[N]) draftSelf() *IntBuilder[N] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *IntBuilder[N]) snapshot() IntSchema[N] {
-
-	return IntSchema[N]{
-		base: draft.base.detached(),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *IntBuilder[N]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema IntSchema[N]) ruleBase() base[N] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.IntBuilderFunc[int] = func(rules *validate.IntBuilder[int]) {
-//	    rules.Use(validate.Int[int]())
-//	}
-//	_ = configure
-func (draft *IntBuilder[N]) Use(schema Schema[N]) *IntBuilder[N] {
-	source := schemaValue(schema)
-	_ = reusedDefinition[N, IntSchema[N]](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// UintBuilder configures a detached UintSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.UintBuilderFunc[uint] = func(rules *validate.UintBuilder[uint]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type UintBuilder[N unsigned] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[N]
-}
-
-// UintBuilderFunc edits one temporary UintBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.UintBuilderFunc[uint] = func(rules *validate.UintBuilder[uint]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type UintBuilderFunc[N unsigned] = func(*UintBuilder[N])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *UintBuilder[N]) draftSelf() *UintBuilder[N] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *UintBuilder[N]) snapshot() UintSchema[N] {
-
-	return UintSchema[N]{
-		base: draft.base.detached(),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *UintBuilder[N]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema UintSchema[N]) ruleBase() base[N] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.UintBuilderFunc[uint] = func(rules *validate.UintBuilder[uint]) {
-//	    rules.Use(validate.Uint[uint]())
-//	}
-//	_ = configure
-func (draft *UintBuilder[N]) Use(schema Schema[N]) *UintBuilder[N] {
-	source := schemaValue(schema)
-	_ = reusedDefinition[N, UintSchema[N]](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// FloatBuilder configures a detached FloatSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.FloatBuilderFunc[float64] = func(rules *validate.FloatBuilder[float64]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type FloatBuilder[N floating] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[N]
-}
-
-// FloatBuilderFunc edits one temporary FloatBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.FloatBuilderFunc[float64] = func(rules *validate.FloatBuilder[float64]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type FloatBuilderFunc[N floating] = func(*FloatBuilder[N])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *FloatBuilder[N]) draftSelf() *FloatBuilder[N] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *FloatBuilder[N]) snapshot() FloatSchema[N] {
-
-	return FloatSchema[N]{
-		base: draft.base.detached(),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *FloatBuilder[N]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema FloatSchema[N]) ruleBase() base[N] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.FloatBuilderFunc[float64] = func(rules *validate.FloatBuilder[float64]) {
-//	    rules.Use(validate.Float[float64]())
-//	}
-//	_ = configure
-func (draft *FloatBuilder[N]) Use(schema Schema[N]) *FloatBuilder[N] {
-	source := schemaValue(schema)
-	_ = reusedDefinition[N, FloatSchema[N]](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// BoolBuilder configures a detached BoolSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.BoolBuilderFunc[bool] = func(rules *validate.BoolBuilder[bool]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type BoolBuilder[B ~bool] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[B]
-}
-
-// BoolBuilderFunc edits one temporary BoolBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.BoolBuilderFunc[bool] = func(rules *validate.BoolBuilder[bool]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type BoolBuilderFunc[B ~bool] = func(*BoolBuilder[B])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *BoolBuilder[B]) draftSelf() *BoolBuilder[B] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *BoolBuilder[B]) snapshot() BoolSchema[B] {
-
-	return BoolSchema[B]{
-		base: draft.base.detached(),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *BoolBuilder[B]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema BoolSchema[B]) ruleBase() base[B] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.BoolBuilderFunc[bool] = func(rules *validate.BoolBuilder[bool]) {
-//	    rules.Use(validate.Bool[bool]())
-//	}
-//	_ = configure
-func (draft *BoolBuilder[B]) Use(schema Schema[B]) *BoolBuilder[B] {
-	source := schemaValue(schema)
-	_ = reusedDefinition[B, BoolSchema[B]](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// TimeBuilder configures a detached TimeSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.TimeBuilderFunc = func(rules *validate.TimeBuilder) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type TimeBuilder struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[time.Time]
-}
-
-// TimeBuilderFunc edits one temporary TimeBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.TimeBuilderFunc = func(rules *validate.TimeBuilder) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type TimeBuilderFunc = func(*TimeBuilder)
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *TimeBuilder) draftSelf() *TimeBuilder {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *TimeBuilder) snapshot() TimeSchema {
-
-	return TimeSchema{
-		base: draft.base.detached(),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *TimeBuilder) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema TimeSchema) ruleBase() base[time.Time] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.TimeBuilderFunc = func(rules *validate.TimeBuilder) {
-//	    rules.Use(validate.Time())
-//	}
-//	_ = configure
-func (draft *TimeBuilder) Use(schema Schema[time.Time]) *TimeBuilder {
-	source := schemaValue(schema)
-	_ = reusedDefinition[time.Time, TimeSchema](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// TextBuilder configures a detached TextSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.TextBuilderFunc[validate.Duration] = func(rules *validate.TextBuilder[validate.Duration]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type TextBuilder[T any] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[T]
-}
-
-// TextBuilderFunc edits one temporary TextBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.TextBuilderFunc[validate.Duration] = func(rules *validate.TextBuilder[validate.Duration]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type TextBuilderFunc[T any] = func(*TextBuilder[T])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *TextBuilder[T]) draftSelf() *TextBuilder[T] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *TextBuilder[T]) snapshot() TextSchema[T] {
-
-	return TextSchema[T]{
-		base:   draft.base.detached(),
-		format: checkedTextFormat(reflect.TypeFor[T]()),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *TextBuilder[T]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema TextSchema[T]) ruleBase() base[T] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.TextBuilderFunc[validate.Duration] = func(rules *validate.TextBuilder[validate.Duration]) {
-//	    rules.Use(validate.Text[validate.Duration]())
-//	}
-//	_ = configure
-func (draft *TextBuilder[T]) Use(schema Schema[T]) *TextBuilder[T] {
-	source := schemaValue(schema)
-	_ = reusedDefinition[T, TextSchema[T]](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// AnyBuilder configures a detached AnySchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.AnyBuilderFunc = func(rules *validate.AnyBuilder) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type AnyBuilder struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[any]
-}
-
-// AnyBuilderFunc edits one temporary AnyBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.AnyBuilderFunc = func(rules *validate.AnyBuilder) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type AnyBuilderFunc = func(*AnyBuilder)
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *AnyBuilder) draftSelf() *AnyBuilder {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *AnyBuilder) snapshot() AnySchema {
-
-	return AnySchema{
-		base: draft.base.detached(),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *AnyBuilder) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema AnySchema) ruleBase() base[any] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.AnyBuilderFunc = func(rules *validate.AnyBuilder) {
-//	    rules.Use(validate.Any())
-//	}
-//	_ = configure
-func (draft *AnyBuilder) Use(schema Schema[any]) *AnyBuilder {
-	source := schemaValue(schema)
-	_ = reusedDefinition[any, AnySchema](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// FileBuilder configures a detached FileSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.FileBuilderFunc = func(rules *validate.FileBuilder) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type FileBuilder struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[*multipart.FileHeader]
-}
-
-// FileBuilderFunc edits one temporary FileBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.FileBuilderFunc = func(rules *validate.FileBuilder) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type FileBuilderFunc = func(*FileBuilder)
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *FileBuilder) draftSelf() *FileBuilder {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *FileBuilder) snapshot() FileSchema {
-
-	return FileSchema{
-		base: draft.base.detached(),
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *FileBuilder) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema FileSchema) ruleBase() base[*multipart.FileHeader] {
-	rules := schema.base
-
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.FileBuilderFunc = func(rules *validate.FileBuilder) {
-//	    rules.Use(validate.File())
-//	}
-//	_ = configure
-func (draft *FileBuilder) Use(schema Schema[*multipart.FileHeader]) *FileBuilder {
-	source := schemaValue(schema)
-	_ = reusedDefinition[*multipart.FileHeader, FileSchema](source)
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// SliceBuilder configures a detached SliceSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.SliceBuilderFunc[string] = func(rules *validate.SliceBuilder[string]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type SliceBuilder[E any] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[[]E]
-	// elem retains the optional exact-element-type child schema.
-	elem anySchema
-	// sharedElement protects imported child rules from local replacement.
-	sharedElement bool
-}
-
-// SliceBuilderFunc edits one temporary SliceBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.SliceBuilderFunc[string] = func(rules *validate.SliceBuilder[string]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type SliceBuilderFunc[E any] = func(*SliceBuilder[E])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *SliceBuilder[E]) draftSelf() *SliceBuilder[E] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *SliceBuilder[E]) snapshot() SliceSchema[E] {
-
-	return SliceSchema[E]{
-		base:        draft.base.detached(),
-		elem:        draft.elem,
-		constructed: true,
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *SliceBuilder[E]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema SliceSchema[E]) ruleBase() base[[]E] {
-	rules := schema.base
-	if !schema.constructed {
-		rules.problems = append(slices.Clip(rules.problems), "shared SliceSchema is uninitialized")
-	}
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.SliceBuilderFunc[string] = func(rules *validate.SliceBuilder[string]) {
-//	    rules.Use(validate.Slice[string]())
-//	}
-//	_ = configure
-func (draft *SliceBuilder[E]) Use(schema Schema[[]E]) *SliceBuilder[E] {
-	source := schemaValue(schema)
-	reused := reusedDefinition[[]E, SliceSchema[E]](source)
-	if importChild(draft.elem, reused.elem, "Slice.Use") {
-		draft.elem = reused.elem
-		draft.sharedElement = true
-	}
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// MapBuilder configures a detached MapSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.MapBuilderFunc[string, string] = func(rules *validate.MapBuilder[string, string]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type MapBuilder[K comparable, V any] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[map[K]V]
-	// key and val retain optional exact-type schemas for map entries.
-	key, val anySchema
-	// sharedKey and sharedValue protect imported child rules from replacement.
-	sharedKey, sharedValue bool
-}
-
-// MapBuilderFunc edits one temporary MapBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.MapBuilderFunc[string, string] = func(rules *validate.MapBuilder[string, string]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type MapBuilderFunc[K comparable, V any] = func(*MapBuilder[K, V])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *MapBuilder[K, V]) draftSelf() *MapBuilder[K, V] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *MapBuilder[K, V]) snapshot() MapSchema[K, V] {
-
-	return MapSchema[K, V]{
-		base:        draft.base.detached(),
-		key:         draft.key,
-		val:         draft.val,
-		constructed: true,
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *MapBuilder[K, V]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema MapSchema[K, V]) ruleBase() base[map[K]V] {
-	rules := schema.base
-	if !schema.constructed {
-		rules.problems = append(slices.Clip(rules.problems), "shared MapSchema is uninitialized")
-	}
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.MapBuilderFunc[string, string] = func(rules *validate.MapBuilder[string, string]) {
-//	    rules.Use(validate.Map[string, string]())
-//	}
-//	_ = configure
-func (draft *MapBuilder[K, V]) Use(schema Schema[map[K]V]) *MapBuilder[K, V] {
-	source := schemaValue(schema)
-	reused := reusedDefinition[map[K]V, MapSchema[K, V]](source)
-	if importChild(draft.key, reused.key, "Map.Use keys") {
-		draft.key = reused.key
-		draft.sharedKey = true
-	}
-	if importChild(draft.val, reused.val, "Map.Use values") {
-		draft.val = reused.val
-		draft.sharedValue = true
-	}
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
-// PtrBuilder configures a detached PtrSchema during construction.
-// Settings return the same draft. Retaining a draft cannot change a schema;
-// concurrent mutation of a draft is not supported.
-//
-// Example:
-//
-//	var configure validate.PtrBuilderFunc[string] = func(rules *validate.PtrBuilder[string]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type PtrBuilder[T any] struct {
-	// base retains shared rules until publication detaches owned containers.
-	base[*T]
-	// inner retains the optional exact-pointee-type child schema.
-	inner anySchema
-	// sharedInner protects imported pointee rules from local replacement.
-	sharedInner bool
-}
-
-// PtrBuilderFunc edits one temporary PtrBuilder. Constructors invoke
-// callbacks once, synchronously in order; a nil supplied callback panics.
-//
-// Example:
-//
-//	var configure validate.PtrBuilderFunc[string] = func(rules *validate.PtrBuilder[string]) {
-//	    rules.Required()
-//	}
-//	_ = configure
-type PtrBuilderFunc[T any] = func(*PtrBuilder[T])
-
-// draftSelf seals the draft's concrete pointer identity for typed children.
-func (draft *PtrBuilder[T]) draftSelf() *PtrBuilder[T] {
-	return draft
-}
-
-// snapshot detaches owned rule containers before publishing the schema.
-func (draft *PtrBuilder[T]) snapshot() PtrSchema[T] {
-	requireChild(draft.inner, reflect.TypeFor[T](), "Ptr.Value")
-	return PtrSchema[T]{
-		base:        draft.base.detached(),
-		inner:       draft.inner,
-		constructed: true,
-	}
-}
-
-// publish erases the schema type only after the typed draft is complete.
-func (draft *PtrBuilder[T]) publish() anySchema {
-	return draft.snapshot()
-}
-
-// ruleBase exposes immutable rules to another exact-value-type draft.
-func (schema PtrSchema[T]) ruleBase() base[*T] {
-	rules := schema.base
-	if !schema.constructed {
-		rules.problems = append(slices.Clip(rules.problems), "shared PtrSchema is uninitialized")
-	}
-	return rules
-}
-
-// Use adds rules from the same published schema role, as a value or nonnil
-// pointer, before subsequent local settings. InferSchema contributes type-only
-// documentation, not validation or missing child definitions. FromJSONSchema
-// provides a separate decoded-JSON API, not a Schema value accepted here.
-// Other schema roles are rejected even when their
-// value type matches, because importing only their base could lose child rules.
-// Schema-level rules accumulate. Overlapping child definitions are construction
-// errors, and later local child callbacks cannot replace an imported child.
-// Ptr permits an unconstrained scalar adapter to yield to a shared pointee.
-// The source remains immutable. Typed nil pointers wrap ErrInvalidSchema.
-//
-// Example:
-//
-//	var configure validate.PtrBuilderFunc[string] = func(rules *validate.PtrBuilder[string]) {
-//	    rules.Use(validate.Ptr(validate.String[string]()))
-//	}
-//	_ = configure
-func (draft *PtrBuilder[T]) Use(schema Schema[*T]) *PtrBuilder[T] {
-	source := schemaValue(schema)
-	reused := reusedDefinition[*T, PtrSchema[T]](source)
-	if reused.inner != nil {
-		if draft.inner != nil && (draft.sharedInner || !emptyPointee[T](draft.inner)) {
-			invalidf("Ptr.Use cannot replace an existing pointee definition")
-		}
-		draft.inner = reused.inner
-		draft.sharedInner = true
-	}
-	draft.base = draft.base.inherit(source)
-	return draft
-}
-
 // Required fails when the value is absent. Absent means zero, or nil
 // for pointers, slices and maps. It cannot be combined with Default.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.String().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) Required() *StringBuilder[S] {
+func (schema StringSchema[S]) Required() StringSchema[S] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -990,27 +32,16 @@ func (draft *StringBuilder[S]) Required() *StringBuilder[S] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.String().Default("Ada")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.Default("Ada")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) Default(value S) *StringBuilder[S] {
-
-	draft.base = draft.setDefault(func() S {
+func (schema StringSchema[S]) Default(value S) StringSchema[S] {
+	schema.base = schema.setDefault(func() S {
 		return value
 	})
 
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -1019,62 +50,40 @@ func (draft *StringBuilder[S]) Default(value S) *StringBuilder[S] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.Check(func(_ context.Context, value string) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.String().Check(func(_ context.Context, value string) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) Check(fn func(context.Context, S) error) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) Check(fn func(context.Context, S) error) StringSchema[S] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.StringBuilder[string]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().When(validate.Present("Enabled"), validate.String().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) When(condition ConditionBuilderFunc, configure ...func(*StringBuilder[S])) *StringBuilder[S] {
-	observation := buildCondition(condition)
-	branch := StringBuilder[S]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) When(condition Condition, rule StringSchema[S]) StringSchema[S] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -1082,79 +91,56 @@ func (draft *StringBuilder[S]) When(condition ConditionBuilderFunc, configure ..
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.String().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) Bail() *StringBuilder[S] {
+func (schema StringSchema[S]) Bail() StringSchema[S] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) RequiredIf(configure ...ConditionBuilderFunc) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) RequiredIf(condition Condition) StringSchema[S] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) RequiredUnless(configure ...ConditionBuilderFunc) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) RequiredUnless(condition Condition) StringSchema[S] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -1162,25 +148,21 @@ func (draft *StringBuilder[S]) RequiredUnless(configure ...ConditionBuilderFunc)
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) RequiredWith(fields ...string) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) RequiredWith(fields ...string) StringSchema[S] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -1188,25 +170,21 @@ func (draft *StringBuilder[S]) RequiredWith(fields ...string) *StringBuilder[S] 
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) RequiredWithAll(fields ...string) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) RequiredWithAll(fields ...string) StringSchema[S] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -1214,159 +192,129 @@ func (draft *StringBuilder[S]) RequiredWithAll(fields ...string) *StringBuilder[
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) RequiredWithout(fields ...string) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) RequiredWithout(fields ...string) StringSchema[S] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) ProhibitedIf(configure ...ConditionBuilderFunc) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) ProhibitedIf(condition Condition) StringSchema[S] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) ProhibitedUnless(configure ...ConditionBuilderFunc) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) ProhibitedUnless(condition Condition) StringSchema[S] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) ExcludeIf(configure ...ConditionBuilderFunc) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) ExcludeIf(condition Condition) StringSchema[S] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) EqField(field string) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) EqField(field string) StringSchema[S] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
+//		Value   string
+//		Peer    string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.String().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) NeField(field string) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) NeField(field string) StringSchema[S] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -1375,25 +323,14 @@ func (draft *StringBuilder[S]) NeField(field string) *StringBuilder[S] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.String().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) Describe(text string) *StringBuilder[S] {
+func (schema StringSchema[S]) Describe(text string) StringSchema[S] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -1403,27 +340,16 @@ func (draft *StringBuilder[S]) Describe(text string) *StringBuilder[S] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value string
-//	    Peer string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StringBuilder[string]) {
-//	        rules.Normalize(func(value string) string {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.String().Normalize(func(value string) string {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StringBuilder[S]) Normalize(fn func(S) S) *StringBuilder[S] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StringSchema[S]) Normalize(fn func(S) S) StringSchema[S] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -1431,25 +357,14 @@ func (draft *StringBuilder[S]) Normalize(fn func(S) S) *StringBuilder[S] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Int().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) Required() *IntBuilder[N] {
+func (schema IntSchema[N]) Required() IntSchema[N] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -1461,27 +376,16 @@ func (draft *IntBuilder[N]) Required() *IntBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Int().Default(3)
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.Default(3)
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) Default(value N) *IntBuilder[N] {
-
-	draft.base = draft.setDefault(func() N {
+func (schema IntSchema[N]) Default(value N) IntSchema[N] {
+	schema.base = schema.setDefault(func() N {
 		return value
 	})
 
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -1490,62 +394,40 @@ func (draft *IntBuilder[N]) Default(value N) *IntBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.Check(func(_ context.Context, value int) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Int().Check(func(_ context.Context, value int) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) Check(fn func(context.Context, N) error) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) Check(fn func(context.Context, N) error) IntSchema[N] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.IntBuilder[int]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().When(validate.Present("Enabled"), validate.Int().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) When(condition ConditionBuilderFunc, configure ...func(*IntBuilder[N])) *IntBuilder[N] {
-	observation := buildCondition(condition)
-	branch := IntBuilder[N]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) When(condition Condition, rule IntSchema[N]) IntSchema[N] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -1553,79 +435,56 @@ func (draft *IntBuilder[N]) When(condition ConditionBuilderFunc, configure ...fu
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Int().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) Bail() *IntBuilder[N] {
+func (schema IntSchema[N]) Bail() IntSchema[N] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) RequiredIf(configure ...ConditionBuilderFunc) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) RequiredIf(condition Condition) IntSchema[N] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) RequiredUnless(configure ...ConditionBuilderFunc) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) RequiredUnless(condition Condition) IntSchema[N] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -1633,25 +492,21 @@ func (draft *IntBuilder[N]) RequiredUnless(configure ...ConditionBuilderFunc) *I
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) RequiredWith(fields ...string) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) RequiredWith(fields ...string) IntSchema[N] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -1659,25 +514,21 @@ func (draft *IntBuilder[N]) RequiredWith(fields ...string) *IntBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) RequiredWithAll(fields ...string) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) RequiredWithAll(fields ...string) IntSchema[N] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -1685,159 +536,129 @@ func (draft *IntBuilder[N]) RequiredWithAll(fields ...string) *IntBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) RequiredWithout(fields ...string) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) RequiredWithout(fields ...string) IntSchema[N] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) ProhibitedIf(configure ...ConditionBuilderFunc) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) ProhibitedIf(condition Condition) IntSchema[N] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) ProhibitedUnless(configure ...ConditionBuilderFunc) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) ProhibitedUnless(condition Condition) IntSchema[N] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) ExcludeIf(configure ...ConditionBuilderFunc) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) ExcludeIf(condition Condition) IntSchema[N] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) EqField(field string) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) EqField(field string) IntSchema[N] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
+//		Value   int
+//		Peer    int
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Int().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) NeField(field string) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) NeField(field string) IntSchema[N] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -1846,25 +667,14 @@ func (draft *IntBuilder[N]) NeField(field string) *IntBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Int().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) Describe(text string) *IntBuilder[N] {
+func (schema IntSchema[N]) Describe(text string) IntSchema[N] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -1874,27 +684,16 @@ func (draft *IntBuilder[N]) Describe(text string) *IntBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value int
-//	    Peer int
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.IntBuilder[int]) {
-//	        rules.Normalize(func(value int) int {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Int().Normalize(func(value int) int {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *IntBuilder[N]) Normalize(fn func(N) N) *IntBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema IntSchema[N]) Normalize(fn func(N) N) IntSchema[N] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -1902,25 +701,14 @@ func (draft *IntBuilder[N]) Normalize(fn func(N) N) *IntBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Uint().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) Required() *UintBuilder[N] {
+func (schema UintSchema[N]) Required() UintSchema[N] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -1932,27 +720,16 @@ func (draft *UintBuilder[N]) Required() *UintBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Uint().Default(3)
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.Default(3)
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) Default(value N) *UintBuilder[N] {
-
-	draft.base = draft.setDefault(func() N {
+func (schema UintSchema[N]) Default(value N) UintSchema[N] {
+	schema.base = schema.setDefault(func() N {
 		return value
 	})
 
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -1961,62 +738,40 @@ func (draft *UintBuilder[N]) Default(value N) *UintBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.Check(func(_ context.Context, value uint) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Uint().Check(func(_ context.Context, value uint) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) Check(fn func(context.Context, N) error) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) Check(fn func(context.Context, N) error) UintSchema[N] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.UintBuilder[uint]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().When(validate.Present("Enabled"), validate.Uint().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) When(condition ConditionBuilderFunc, configure ...func(*UintBuilder[N])) *UintBuilder[N] {
-	observation := buildCondition(condition)
-	branch := UintBuilder[N]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) When(condition Condition, rule UintSchema[N]) UintSchema[N] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -2024,79 +779,56 @@ func (draft *UintBuilder[N]) When(condition ConditionBuilderFunc, configure ...f
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Uint().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) Bail() *UintBuilder[N] {
+func (schema UintSchema[N]) Bail() UintSchema[N] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) RequiredIf(configure ...ConditionBuilderFunc) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) RequiredIf(condition Condition) UintSchema[N] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) RequiredUnless(configure ...ConditionBuilderFunc) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) RequiredUnless(condition Condition) UintSchema[N] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -2104,25 +836,21 @@ func (draft *UintBuilder[N]) RequiredUnless(configure ...ConditionBuilderFunc) *
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) RequiredWith(fields ...string) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) RequiredWith(fields ...string) UintSchema[N] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -2130,25 +858,21 @@ func (draft *UintBuilder[N]) RequiredWith(fields ...string) *UintBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) RequiredWithAll(fields ...string) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) RequiredWithAll(fields ...string) UintSchema[N] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -2156,159 +880,129 @@ func (draft *UintBuilder[N]) RequiredWithAll(fields ...string) *UintBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) RequiredWithout(fields ...string) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) RequiredWithout(fields ...string) UintSchema[N] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) ProhibitedIf(configure ...ConditionBuilderFunc) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) ProhibitedIf(condition Condition) UintSchema[N] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) ProhibitedUnless(configure ...ConditionBuilderFunc) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) ProhibitedUnless(condition Condition) UintSchema[N] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) ExcludeIf(configure ...ConditionBuilderFunc) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) ExcludeIf(condition Condition) UintSchema[N] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) EqField(field string) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) EqField(field string) UintSchema[N] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
+//		Value   uint
+//		Peer    uint
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Uint().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) NeField(field string) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) NeField(field string) UintSchema[N] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -2317,25 +1011,14 @@ func (draft *UintBuilder[N]) NeField(field string) *UintBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Uint().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) Describe(text string) *UintBuilder[N] {
+func (schema UintSchema[N]) Describe(text string) UintSchema[N] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -2345,27 +1028,16 @@ func (draft *UintBuilder[N]) Describe(text string) *UintBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value uint
-//	    Peer uint
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.UintBuilder[uint]) {
-//	        rules.Normalize(func(value uint) uint {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Uint().Normalize(func(value uint) uint {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *UintBuilder[N]) Normalize(fn func(N) N) *UintBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema UintSchema[N]) Normalize(fn func(N) N) UintSchema[N] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -2373,25 +1045,14 @@ func (draft *UintBuilder[N]) Normalize(fn func(N) N) *UintBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Float().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) Required() *FloatBuilder[N] {
+func (schema FloatSchema[N]) Required() FloatSchema[N] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -2403,27 +1064,16 @@ func (draft *FloatBuilder[N]) Required() *FloatBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Float().Default(3.5)
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.Default(3.5)
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) Default(value N) *FloatBuilder[N] {
-
-	draft.base = draft.setDefault(func() N {
+func (schema FloatSchema[N]) Default(value N) FloatSchema[N] {
+	schema.base = schema.setDefault(func() N {
 		return value
 	})
 
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -2432,62 +1082,40 @@ func (draft *FloatBuilder[N]) Default(value N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.Check(func(_ context.Context, value float64) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Float().Check(func(_ context.Context, value float64) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) Check(fn func(context.Context, N) error) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) Check(fn func(context.Context, N) error) FloatSchema[N] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.FloatBuilder[float64]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().When(validate.Present("Enabled"), validate.Float().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) When(condition ConditionBuilderFunc, configure ...func(*FloatBuilder[N])) *FloatBuilder[N] {
-	observation := buildCondition(condition)
-	branch := FloatBuilder[N]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) When(condition Condition, rule FloatSchema[N]) FloatSchema[N] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -2495,79 +1123,56 @@ func (draft *FloatBuilder[N]) When(condition ConditionBuilderFunc, configure ...
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Float().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) Bail() *FloatBuilder[N] {
+func (schema FloatSchema[N]) Bail() FloatSchema[N] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) RequiredIf(configure ...ConditionBuilderFunc) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) RequiredIf(condition Condition) FloatSchema[N] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) RequiredUnless(configure ...ConditionBuilderFunc) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) RequiredUnless(condition Condition) FloatSchema[N] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -2575,25 +1180,21 @@ func (draft *FloatBuilder[N]) RequiredUnless(configure ...ConditionBuilderFunc) 
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) RequiredWith(fields ...string) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) RequiredWith(fields ...string) FloatSchema[N] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -2601,25 +1202,21 @@ func (draft *FloatBuilder[N]) RequiredWith(fields ...string) *FloatBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) RequiredWithAll(fields ...string) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) RequiredWithAll(fields ...string) FloatSchema[N] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -2627,159 +1224,129 @@ func (draft *FloatBuilder[N]) RequiredWithAll(fields ...string) *FloatBuilder[N]
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) RequiredWithout(fields ...string) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) RequiredWithout(fields ...string) FloatSchema[N] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) ProhibitedIf(configure ...ConditionBuilderFunc) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) ProhibitedIf(condition Condition) FloatSchema[N] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) ProhibitedUnless(configure ...ConditionBuilderFunc) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) ProhibitedUnless(condition Condition) FloatSchema[N] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) ExcludeIf(configure ...ConditionBuilderFunc) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) ExcludeIf(condition Condition) FloatSchema[N] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) EqField(field string) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) EqField(field string) FloatSchema[N] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
+//		Value   float64
+//		Peer    float64
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Float().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) NeField(field string) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) NeField(field string) FloatSchema[N] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -2788,25 +1355,14 @@ func (draft *FloatBuilder[N]) NeField(field string) *FloatBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Float().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) Describe(text string) *FloatBuilder[N] {
+func (schema FloatSchema[N]) Describe(text string) FloatSchema[N] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -2816,27 +1372,16 @@ func (draft *FloatBuilder[N]) Describe(text string) *FloatBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value float64
-//	    Peer float64
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FloatBuilder[float64]) {
-//	        rules.Normalize(func(value float64) float64 {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Float().Normalize(func(value float64) float64 {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FloatBuilder[N]) Normalize(fn func(N) N) *FloatBuilder[N] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FloatSchema[N]) Normalize(fn func(N) N) FloatSchema[N] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -2844,25 +1389,14 @@ func (draft *FloatBuilder[N]) Normalize(fn func(N) N) *FloatBuilder[N] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Bool().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) Required() *BoolBuilder[B] {
+func (schema BoolSchema[B]) Required() BoolSchema[B] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -2874,27 +1408,16 @@ func (draft *BoolBuilder[B]) Required() *BoolBuilder[B] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Bool().Default(true)
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.Default(true)
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) Default(value B) *BoolBuilder[B] {
-
-	draft.base = draft.setDefault(func() B {
+func (schema BoolSchema[B]) Default(value B) BoolSchema[B] {
+	schema.base = schema.setDefault(func() B {
 		return value
 	})
 
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -2903,62 +1426,40 @@ func (draft *BoolBuilder[B]) Default(value B) *BoolBuilder[B] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.Check(func(_ context.Context, value bool) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Bool().Check(func(_ context.Context, value bool) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) Check(fn func(context.Context, B) error) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) Check(fn func(context.Context, B) error) BoolSchema[B] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.BoolBuilder[bool]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().When(validate.Present("Enabled"), validate.Bool().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) When(condition ConditionBuilderFunc, configure ...func(*BoolBuilder[B])) *BoolBuilder[B] {
-	observation := buildCondition(condition)
-	branch := BoolBuilder[B]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) When(condition Condition, rule BoolSchema[B]) BoolSchema[B] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -2966,79 +1467,56 @@ func (draft *BoolBuilder[B]) When(condition ConditionBuilderFunc, configure ...f
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Bool().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) Bail() *BoolBuilder[B] {
+func (schema BoolSchema[B]) Bail() BoolSchema[B] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) RequiredIf(configure ...ConditionBuilderFunc) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) RequiredIf(condition Condition) BoolSchema[B] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) RequiredUnless(configure ...ConditionBuilderFunc) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) RequiredUnless(condition Condition) BoolSchema[B] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -3046,25 +1524,21 @@ func (draft *BoolBuilder[B]) RequiredUnless(configure ...ConditionBuilderFunc) *
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) RequiredWith(fields ...string) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) RequiredWith(fields ...string) BoolSchema[B] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -3072,25 +1546,21 @@ func (draft *BoolBuilder[B]) RequiredWith(fields ...string) *BoolBuilder[B] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) RequiredWithAll(fields ...string) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) RequiredWithAll(fields ...string) BoolSchema[B] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -3098,159 +1568,129 @@ func (draft *BoolBuilder[B]) RequiredWithAll(fields ...string) *BoolBuilder[B] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) RequiredWithout(fields ...string) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) RequiredWithout(fields ...string) BoolSchema[B] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) ProhibitedIf(configure ...ConditionBuilderFunc) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) ProhibitedIf(condition Condition) BoolSchema[B] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) ProhibitedUnless(configure ...ConditionBuilderFunc) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) ProhibitedUnless(condition Condition) BoolSchema[B] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) ExcludeIf(configure ...ConditionBuilderFunc) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) ExcludeIf(condition Condition) BoolSchema[B] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) EqField(field string) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) EqField(field string) BoolSchema[B] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
+//		Value   bool
+//		Peer    bool
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Bool().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) NeField(field string) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) NeField(field string) BoolSchema[B] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -3259,25 +1699,14 @@ func (draft *BoolBuilder[B]) NeField(field string) *BoolBuilder[B] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Bool().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) Describe(text string) *BoolBuilder[B] {
+func (schema BoolSchema[B]) Describe(text string) BoolSchema[B] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -3287,27 +1716,16 @@ func (draft *BoolBuilder[B]) Describe(text string) *BoolBuilder[B] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value bool
-//	    Peer bool
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.BoolBuilder[bool]) {
-//	        rules.Normalize(func(value bool) bool {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Bool().Normalize(func(value bool) bool {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *BoolBuilder[B]) Normalize(fn func(B) B) *BoolBuilder[B] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema BoolSchema[B]) Normalize(fn func(B) B) BoolSchema[B] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -3315,25 +1733,14 @@ func (draft *BoolBuilder[B]) Normalize(fn func(B) B) *BoolBuilder[B] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Time().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) Required() *TimeBuilder {
+func (schema TimeSchema) Required() TimeSchema {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -3345,27 +1752,16 @@ func (draft *TimeBuilder) Required() *TimeBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Time().Default(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.Default(time.Date(2026,1,1,0,0,0,0,time.UTC))
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) Default(value time.Time) *TimeBuilder {
-
-	draft.base = draft.setDefault(func() time.Time {
+func (schema TimeSchema) Default(value time.Time) TimeSchema {
+	schema.base = schema.setDefault(func() time.Time {
 		return value
 	})
 
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -3374,62 +1770,40 @@ func (draft *TimeBuilder) Default(value time.Time) *TimeBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.Check(func(_ context.Context, value time.Time) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Time().Check(func(_ context.Context, value time.Time) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) Check(fn func(context.Context, time.Time) error) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) Check(fn func(context.Context, time.Time) error) TimeSchema {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.TimeBuilder) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().When(validate.Present("Enabled"), validate.Time().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) When(condition ConditionBuilderFunc, configure ...func(*TimeBuilder)) *TimeBuilder {
-	observation := buildCondition(condition)
-	branch := TimeBuilder{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) When(condition Condition, rule TimeSchema) TimeSchema {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -3437,79 +1811,56 @@ func (draft *TimeBuilder) When(condition ConditionBuilderFunc, configure ...func
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Time().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) Bail() *TimeBuilder {
+func (schema TimeSchema) Bail() TimeSchema {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) RequiredIf(configure ...ConditionBuilderFunc) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) RequiredIf(condition Condition) TimeSchema {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) RequiredUnless(configure ...ConditionBuilderFunc) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) RequiredUnless(condition Condition) TimeSchema {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -3517,25 +1868,21 @@ func (draft *TimeBuilder) RequiredUnless(configure ...ConditionBuilderFunc) *Tim
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) RequiredWith(fields ...string) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) RequiredWith(fields ...string) TimeSchema {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -3543,25 +1890,21 @@ func (draft *TimeBuilder) RequiredWith(fields ...string) *TimeBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) RequiredWithAll(fields ...string) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) RequiredWithAll(fields ...string) TimeSchema {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -3569,159 +1912,129 @@ func (draft *TimeBuilder) RequiredWithAll(fields ...string) *TimeBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) RequiredWithout(fields ...string) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) RequiredWithout(fields ...string) TimeSchema {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) ProhibitedIf(configure ...ConditionBuilderFunc) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) ProhibitedIf(condition Condition) TimeSchema {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) ProhibitedUnless(configure ...ConditionBuilderFunc) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) ProhibitedUnless(condition Condition) TimeSchema {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) ExcludeIf(configure ...ConditionBuilderFunc) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) ExcludeIf(condition Condition) TimeSchema {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) EqField(field string) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) EqField(field string) TimeSchema {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
+//		Value   time.Time
+//		Peer    time.Time
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Time().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) NeField(field string) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) NeField(field string) TimeSchema {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -3730,25 +2043,14 @@ func (draft *TimeBuilder) NeField(field string) *TimeBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Time().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) Describe(text string) *TimeBuilder {
+func (schema TimeSchema) Describe(text string) TimeSchema {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -3758,27 +2060,16 @@ func (draft *TimeBuilder) Describe(text string) *TimeBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value time.Time
-//	    Peer time.Time
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TimeBuilder) {
-//	        rules.Normalize(func(value time.Time) time.Time {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Time().Normalize(func(value time.Time) time.Time {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TimeBuilder) Normalize(fn func(time.Time) time.Time) *TimeBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TimeSchema) Normalize(fn func(time.Time) time.Time) TimeSchema {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -3786,25 +2077,14 @@ func (draft *TimeBuilder) Normalize(fn func(time.Time) time.Time) *TimeBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Text[validate.Duration]().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) Required() *TextBuilder[T] {
+func (schema TextSchema[T]) Required() TextSchema[T] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -3816,27 +2096,16 @@ func (draft *TextBuilder[T]) Required() *TextBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Text[validate.Duration]().Default(validate.Duration(time.Second))
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.Default(validate.Duration(time.Second))
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) Default(value T) *TextBuilder[T] {
-
-	draft.base = draft.setDefault(func() T {
+func (schema TextSchema[T]) Default(value T) TextSchema[T] {
+	schema.base = schema.setDefault(func() T {
 		return value
 	})
 
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -3845,62 +2114,40 @@ func (draft *TextBuilder[T]) Default(value T) *TextBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.Check(func(_ context.Context, value validate.Duration) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Text[validate.Duration]().Check(func(_ context.Context, value validate.Duration) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) Check(fn func(context.Context, T) error) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) Check(fn func(context.Context, T) error) TextSchema[T] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.TextBuilder[validate.Duration]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().When(validate.Present("Enabled"), validate.Text[validate.Duration]().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) When(condition ConditionBuilderFunc, configure ...func(*TextBuilder[T])) *TextBuilder[T] {
-	observation := buildCondition(condition)
-	branch := TextBuilder[T]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) When(condition Condition, rule TextSchema[T]) TextSchema[T] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -3908,79 +2155,56 @@ func (draft *TextBuilder[T]) When(condition ConditionBuilderFunc, configure ...f
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Text[validate.Duration]().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) Bail() *TextBuilder[T] {
+func (schema TextSchema[T]) Bail() TextSchema[T] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) RequiredIf(configure ...ConditionBuilderFunc) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) RequiredIf(condition Condition) TextSchema[T] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) RequiredUnless(configure ...ConditionBuilderFunc) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) RequiredUnless(condition Condition) TextSchema[T] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -3988,25 +2212,21 @@ func (draft *TextBuilder[T]) RequiredUnless(configure ...ConditionBuilderFunc) *
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) RequiredWith(fields ...string) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) RequiredWith(fields ...string) TextSchema[T] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -4014,25 +2234,21 @@ func (draft *TextBuilder[T]) RequiredWith(fields ...string) *TextBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) RequiredWithAll(fields ...string) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) RequiredWithAll(fields ...string) TextSchema[T] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -4040,159 +2256,129 @@ func (draft *TextBuilder[T]) RequiredWithAll(fields ...string) *TextBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) RequiredWithout(fields ...string) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) RequiredWithout(fields ...string) TextSchema[T] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) ProhibitedIf(configure ...ConditionBuilderFunc) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) ProhibitedIf(condition Condition) TextSchema[T] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) ProhibitedUnless(configure ...ConditionBuilderFunc) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) ProhibitedUnless(condition Condition) TextSchema[T] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) ExcludeIf(configure ...ConditionBuilderFunc) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) ExcludeIf(condition Condition) TextSchema[T] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) EqField(field string) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) EqField(field string) TextSchema[T] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
+//		Value   validate.Duration
+//		Peer    validate.Duration
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Text[validate.Duration]().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) NeField(field string) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) NeField(field string) TextSchema[T] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -4201,25 +2387,14 @@ func (draft *TextBuilder[T]) NeField(field string) *TextBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Text[validate.Duration]().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) Describe(text string) *TextBuilder[T] {
+func (schema TextSchema[T]) Describe(text string) TextSchema[T] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -4229,27 +2404,16 @@ func (draft *TextBuilder[T]) Describe(text string) *TextBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value validate.Duration
-//	    Peer validate.Duration
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.TextBuilder[validate.Duration]) {
-//	        rules.Normalize(func(value validate.Duration) validate.Duration {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Text[validate.Duration]().Normalize(func(value validate.Duration) validate.Duration {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *TextBuilder[T]) Normalize(fn func(T) T) *TextBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema TextSchema[T]) Normalize(fn func(T) T) TextSchema[T] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -4257,25 +2421,14 @@ func (draft *TextBuilder[T]) Normalize(fn func(T) T) *TextBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Any().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) Required() *AnyBuilder {
+func (schema AnySchema) Required() AnySchema {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -4287,27 +2440,16 @@ func (draft *AnyBuilder) Required() *AnyBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Any().Default("Ada")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.Default("Ada")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) Default(value any) *AnyBuilder {
-
-	draft.base = draft.setDefault(func() any {
+func (schema AnySchema) Default(value any) AnySchema {
+	schema.base = schema.setDefault(func() any {
 		return value
 	})
 
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -4316,62 +2458,40 @@ func (draft *AnyBuilder) Default(value any) *AnyBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.Check(func(_ context.Context, value any) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Any().Check(func(_ context.Context, value any) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) Check(fn func(context.Context, any) error) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) Check(fn func(context.Context, any) error) AnySchema {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.AnyBuilder) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().When(validate.Present("Enabled"), validate.Any().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) When(condition ConditionBuilderFunc, configure ...func(*AnyBuilder)) *AnyBuilder {
-	observation := buildCondition(condition)
-	branch := AnyBuilder{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) When(condition Condition, rule AnySchema) AnySchema {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -4379,79 +2499,56 @@ func (draft *AnyBuilder) When(condition ConditionBuilderFunc, configure ...func(
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Any().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) Bail() *AnyBuilder {
+func (schema AnySchema) Bail() AnySchema {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) RequiredIf(configure ...ConditionBuilderFunc) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) RequiredIf(condition Condition) AnySchema {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) RequiredUnless(configure ...ConditionBuilderFunc) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) RequiredUnless(condition Condition) AnySchema {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -4459,25 +2556,21 @@ func (draft *AnyBuilder) RequiredUnless(configure ...ConditionBuilderFunc) *AnyB
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) RequiredWith(fields ...string) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) RequiredWith(fields ...string) AnySchema {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -4485,25 +2578,21 @@ func (draft *AnyBuilder) RequiredWith(fields ...string) *AnyBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) RequiredWithAll(fields ...string) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) RequiredWithAll(fields ...string) AnySchema {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -4511,159 +2600,129 @@ func (draft *AnyBuilder) RequiredWithAll(fields ...string) *AnyBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) RequiredWithout(fields ...string) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) RequiredWithout(fields ...string) AnySchema {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) ProhibitedIf(configure ...ConditionBuilderFunc) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) ProhibitedIf(condition Condition) AnySchema {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) ProhibitedUnless(configure ...ConditionBuilderFunc) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) ProhibitedUnless(condition Condition) AnySchema {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) ExcludeIf(configure ...ConditionBuilderFunc) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) ExcludeIf(condition Condition) AnySchema {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) EqField(field string) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) EqField(field string) AnySchema {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
+//		Value   any
+//		Peer    any
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Any().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) NeField(field string) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) NeField(field string) AnySchema {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -4672,25 +2731,14 @@ func (draft *AnyBuilder) NeField(field string) *AnyBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Any().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) Describe(text string) *AnyBuilder {
+func (schema AnySchema) Describe(text string) AnySchema {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -4700,27 +2748,16 @@ func (draft *AnyBuilder) Describe(text string) *AnyBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value any
-//	    Peer any
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.AnyBuilder) {
-//	        rules.Normalize(func(value any) any {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Any().Normalize(func(value any) any {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *AnyBuilder) Normalize(fn func(any) any) *AnyBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema AnySchema) Normalize(fn func(any) any) AnySchema {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -4728,25 +2765,14 @@ func (draft *AnyBuilder) Normalize(fn func(any) any) *AnyBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.File().Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) Required() *FileBuilder {
+func (schema FileSchema) Required() FileSchema {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -4755,62 +2781,40 @@ func (draft *FileBuilder) Required() *FileBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.Check(func(_ context.Context, value *multipart.FileHeader) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.File().Check(func(_ context.Context, value *multipart.FileHeader) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) Check(fn func(context.Context, *multipart.FileHeader) error) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) Check(fn func(context.Context, *multipart.FileHeader) error) FileSchema {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.FileBuilder) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().When(validate.Present("Enabled"), validate.File().Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) When(condition ConditionBuilderFunc, configure ...func(*FileBuilder)) *FileBuilder {
-	observation := buildCondition(condition)
-	branch := FileBuilder{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) When(condition Condition, rule FileSchema) FileSchema {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -4818,79 +2822,56 @@ func (draft *FileBuilder) When(condition ConditionBuilderFunc, configure ...func
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.File().Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) Bail() *FileBuilder {
+func (schema FileSchema) Bail() FileSchema {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) RequiredIf(configure ...ConditionBuilderFunc) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) RequiredIf(condition Condition) FileSchema {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) RequiredUnless(configure ...ConditionBuilderFunc) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) RequiredUnless(condition Condition) FileSchema {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -4898,25 +2879,21 @@ func (draft *FileBuilder) RequiredUnless(configure ...ConditionBuilderFunc) *Fil
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) RequiredWith(fields ...string) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) RequiredWith(fields ...string) FileSchema {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -4924,25 +2901,21 @@ func (draft *FileBuilder) RequiredWith(fields ...string) *FileBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) RequiredWithAll(fields ...string) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) RequiredWithAll(fields ...string) FileSchema {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -4950,159 +2923,129 @@ func (draft *FileBuilder) RequiredWithAll(fields ...string) *FileBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) RequiredWithout(fields ...string) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) RequiredWithout(fields ...string) FileSchema {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) ProhibitedIf(configure ...ConditionBuilderFunc) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) ProhibitedIf(condition Condition) FileSchema {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) ProhibitedUnless(configure ...ConditionBuilderFunc) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) ProhibitedUnless(condition Condition) FileSchema {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) ExcludeIf(configure ...ConditionBuilderFunc) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) ExcludeIf(condition Condition) FileSchema {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) EqField(field string) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) EqField(field string) FileSchema {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
+//		Value   *multipart.FileHeader
+//		Peer    *multipart.FileHeader
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.File().NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) NeField(field string) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) NeField(field string) FileSchema {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -5111,25 +3054,14 @@ func (draft *FileBuilder) NeField(field string) *FileBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.File().Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) Describe(text string) *FileBuilder {
+func (schema FileSchema) Describe(text string) FileSchema {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -5139,27 +3071,16 @@ func (draft *FileBuilder) Describe(text string) *FileBuilder {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value *multipart.FileHeader
-//	    Peer *multipart.FileHeader
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.FileBuilder) {
-//	        rules.Normalize(func(value *multipart.FileHeader) *multipart.FileHeader {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.File().Normalize(func(value *multipart.FileHeader) *multipart.FileHeader {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *FileBuilder) Normalize(fn func(*multipart.FileHeader) *multipart.FileHeader) *FileBuilder {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema FileSchema) Normalize(fn func(*multipart.FileHeader) *multipart.FileHeader) FileSchema {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -5167,25 +3088,14 @@ func (draft *FileBuilder) Normalize(fn func(*multipart.FileHeader) *multipart.Fi
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Slice(validate.String()).Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) Required() *SliceBuilder[E] {
+func (schema SliceSchema[E]) Required() SliceSchema[E] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -5194,62 +3104,40 @@ func (draft *SliceBuilder[E]) Required() *SliceBuilder[E] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.Check(func(_ context.Context, value []string) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Slice(validate.String()).Check(func(_ context.Context, value []string) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) Check(fn func(context.Context, []E) error) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) Check(fn func(context.Context, []E) error) SliceSchema[E] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.SliceBuilder[string]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).When(validate.Present("Enabled"), validate.Slice(validate.String()).Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) When(condition ConditionBuilderFunc, configure ...func(*SliceBuilder[E])) *SliceBuilder[E] {
-	observation := buildCondition(condition)
-	branch := SliceBuilder[E]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) When(condition Condition, rule SliceSchema[E]) SliceSchema[E] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -5257,79 +3145,56 @@ func (draft *SliceBuilder[E]) When(condition ConditionBuilderFunc, configure ...
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Slice(validate.String()).Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) Bail() *SliceBuilder[E] {
+func (schema SliceSchema[E]) Bail() SliceSchema[E] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) RequiredIf(configure ...ConditionBuilderFunc) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) RequiredIf(condition Condition) SliceSchema[E] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) RequiredUnless(configure ...ConditionBuilderFunc) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) RequiredUnless(condition Condition) SliceSchema[E] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -5337,25 +3202,21 @@ func (draft *SliceBuilder[E]) RequiredUnless(configure ...ConditionBuilderFunc) 
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) RequiredWith(fields ...string) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) RequiredWith(fields ...string) SliceSchema[E] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -5363,25 +3224,21 @@ func (draft *SliceBuilder[E]) RequiredWith(fields ...string) *SliceBuilder[E] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) RequiredWithAll(fields ...string) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) RequiredWithAll(fields ...string) SliceSchema[E] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -5389,159 +3246,129 @@ func (draft *SliceBuilder[E]) RequiredWithAll(fields ...string) *SliceBuilder[E]
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) RequiredWithout(fields ...string) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) RequiredWithout(fields ...string) SliceSchema[E] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) ProhibitedIf(configure ...ConditionBuilderFunc) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) ProhibitedIf(condition Condition) SliceSchema[E] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) ProhibitedUnless(configure ...ConditionBuilderFunc) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) ProhibitedUnless(condition Condition) SliceSchema[E] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) ExcludeIf(configure ...ConditionBuilderFunc) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) ExcludeIf(condition Condition) SliceSchema[E] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) EqField(field string) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) EqField(field string) SliceSchema[E] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
+//		Value   []string
+//		Peer    []string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Slice(validate.String()).NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) NeField(field string) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) NeField(field string) SliceSchema[E] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -5550,25 +3377,14 @@ func (draft *SliceBuilder[E]) NeField(field string) *SliceBuilder[E] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Slice(validate.String()).Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) Describe(text string) *SliceBuilder[E] {
+func (schema SliceSchema[E]) Describe(text string) SliceSchema[E] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -5578,27 +3394,16 @@ func (draft *SliceBuilder[E]) Describe(text string) *SliceBuilder[E] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value []string
-//	    Peer []string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.SliceBuilder[string]) {
-//	        rules.Normalize(func(value []string) []string {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Slice(validate.String()).Normalize(func(value []string) []string {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *SliceBuilder[E]) Normalize(fn func([]E) []E) *SliceBuilder[E] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema SliceSchema[E]) Normalize(fn func([]E) []E) SliceSchema[E] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -5606,25 +3411,14 @@ func (draft *SliceBuilder[E]) Normalize(fn func([]E) []E) *SliceBuilder[E] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Map(validate.String(), validate.String()).Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) Required() *MapBuilder[K, V] {
+func (schema MapSchema[K, V]) Required() MapSchema[K, V] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -5633,62 +3427,40 @@ func (draft *MapBuilder[K, V]) Required() *MapBuilder[K, V] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.Check(func(_ context.Context, value map[string]string) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Map(validate.String(), validate.String()).Check(func(_ context.Context, value map[string]string) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) Check(fn func(context.Context, map[K]V) error) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) Check(fn func(context.Context, map[K]V) error) MapSchema[K, V] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.MapBuilder[string, string]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).When(validate.Present("Enabled"), validate.Map(validate.String(), validate.String()).Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) When(condition ConditionBuilderFunc, configure ...func(*MapBuilder[K, V])) *MapBuilder[K, V] {
-	observation := buildCondition(condition)
-	branch := MapBuilder[K, V]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) When(condition Condition, rule MapSchema[K, V]) MapSchema[K, V] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -5696,79 +3468,56 @@ func (draft *MapBuilder[K, V]) When(condition ConditionBuilderFunc, configure ..
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Map(validate.String(), validate.String()).Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) Bail() *MapBuilder[K, V] {
+func (schema MapSchema[K, V]) Bail() MapSchema[K, V] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) RequiredIf(configure ...ConditionBuilderFunc) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) RequiredIf(condition Condition) MapSchema[K, V] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) RequiredUnless(configure ...ConditionBuilderFunc) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) RequiredUnless(condition Condition) MapSchema[K, V] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -5776,25 +3525,21 @@ func (draft *MapBuilder[K, V]) RequiredUnless(configure ...ConditionBuilderFunc)
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) RequiredWith(fields ...string) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) RequiredWith(fields ...string) MapSchema[K, V] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -5802,25 +3547,21 @@ func (draft *MapBuilder[K, V]) RequiredWith(fields ...string) *MapBuilder[K, V] 
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) RequiredWithAll(fields ...string) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) RequiredWithAll(fields ...string) MapSchema[K, V] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -5828,159 +3569,129 @@ func (draft *MapBuilder[K, V]) RequiredWithAll(fields ...string) *MapBuilder[K, 
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) RequiredWithout(fields ...string) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) RequiredWithout(fields ...string) MapSchema[K, V] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) ProhibitedIf(configure ...ConditionBuilderFunc) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) ProhibitedIf(condition Condition) MapSchema[K, V] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) ProhibitedUnless(configure ...ConditionBuilderFunc) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) ProhibitedUnless(condition Condition) MapSchema[K, V] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) ExcludeIf(configure ...ConditionBuilderFunc) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) ExcludeIf(condition Condition) MapSchema[K, V] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) EqField(field string) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) EqField(field string) MapSchema[K, V] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
+//		Value   map[string]string
+//		Peer    map[string]string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Map(validate.String(), validate.String()).NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) NeField(field string) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) NeField(field string) MapSchema[K, V] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -5989,25 +3700,14 @@ func (draft *MapBuilder[K, V]) NeField(field string) *MapBuilder[K, V] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Map(validate.String(), validate.String()).Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) Describe(text string) *MapBuilder[K, V] {
+func (schema MapSchema[K, V]) Describe(text string) MapSchema[K, V] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -6017,27 +3717,16 @@ func (draft *MapBuilder[K, V]) Describe(text string) *MapBuilder[K, V] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value map[string]string
-//	    Peer map[string]string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.MapBuilder[string, string]) {
-//	        rules.Normalize(func(value map[string]string) map[string]string {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Map(validate.String(), validate.String()).Normalize(func(value map[string]string) map[string]string {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *MapBuilder[K, V]) Normalize(fn func(map[K]V) map[K]V) *MapBuilder[K, V] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema MapSchema[K, V]) Normalize(fn func(map[K]V) map[K]V) MapSchema[K, V] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -6045,27 +3734,14 @@ func (draft *MapBuilder[K, V]) Normalize(fn func(map[K]V) map[K]V) *MapBuilder[K
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Ptr(validate.String()).Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) Required() *PtrBuilder[T] {
+func (schema PtrSchema[T]) Required() PtrSchema[T] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -6074,70 +3750,40 @@ func (draft *PtrBuilder[T]) Required() *PtrBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.Check(func(_ context.Context, value *string) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Ptr(validate.String()).Check(func(_ context.Context, value *string) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) Check(fn func(context.Context, *T) error) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) Check(fn func(context.Context, *T) error) PtrSchema[T] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.PtrBuilder[string]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).When(validate.Present("Enabled"), validate.Ptr(validate.String()).Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) When(condition ConditionBuilderFunc, configure ...func(*PtrBuilder[T])) *PtrBuilder[T] {
-	observation := buildCondition(condition)
-	branch := PtrBuilder[T]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, PtrSchema[T]{
-		base:        branch.detached(),
-		inner:       branch.inner,
-		constructed: true,
-	})
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) When(condition Condition, rule PtrSchema[T]) PtrSchema[T] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -6145,85 +3791,56 @@ func (draft *PtrBuilder[T]) When(condition ConditionBuilderFunc, configure ...fu
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Ptr(validate.String()).Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) Bail() *PtrBuilder[T] {
+func (schema PtrSchema[T]) Bail() PtrSchema[T] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) RequiredIf(configure ...ConditionBuilderFunc) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) RequiredIf(condition Condition) PtrSchema[T] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) RequiredUnless(configure ...ConditionBuilderFunc) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) RequiredUnless(condition Condition) PtrSchema[T] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -6231,27 +3848,21 @@ func (draft *PtrBuilder[T]) RequiredUnless(configure ...ConditionBuilderFunc) *P
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) RequiredWith(fields ...string) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) RequiredWith(fields ...string) PtrSchema[T] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -6259,27 +3870,21 @@ func (draft *PtrBuilder[T]) RequiredWith(fields ...string) *PtrBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) RequiredWithAll(fields ...string) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) RequiredWithAll(fields ...string) PtrSchema[T] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -6287,171 +3892,129 @@ func (draft *PtrBuilder[T]) RequiredWithAll(fields ...string) *PtrBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) RequiredWithout(fields ...string) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) RequiredWithout(fields ...string) PtrSchema[T] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) ProhibitedIf(configure ...ConditionBuilderFunc) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) ProhibitedIf(condition Condition) PtrSchema[T] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) ProhibitedUnless(configure ...ConditionBuilderFunc) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) ProhibitedUnless(condition Condition) PtrSchema[T] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) ExcludeIf(configure ...ConditionBuilderFunc) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) ExcludeIf(condition Condition) PtrSchema[T] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) EqField(field string) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) EqField(field string) PtrSchema[T] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
 //	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
+//		Value   *string
+//		Peer    *string
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Ptr(validate.String()).NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) NeField(field string) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) NeField(field string) PtrSchema[T] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -6460,27 +4023,14 @@ func (draft *PtrBuilder[T]) NeField(field string) *PtrBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	schema := validate.Ptr(validate.String()).Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) Describe(text string) *PtrBuilder[T] {
+func (schema PtrSchema[T]) Describe(text string) PtrSchema[T] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -6490,29 +4040,16 @@ func (draft *PtrBuilder[T]) Describe(text string) *PtrBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
-//	}
-//	type Form struct {
-//	    Value *string
-//	    Peer *string
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.PtrBuilder[string]) {
-//	        rules.Value(func(value *validate.StringBuilder[string]) {
-//	        })
-//	        rules.Normalize(func(value *string) *string {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Ptr(validate.String()).Normalize(func(value *string) *string {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *PtrBuilder[T]) Normalize(fn func(*T) *T) *PtrBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema PtrSchema[T]) Normalize(fn func(*T) *T) PtrSchema[T] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema
 }
 
 // Required fails when the value is absent. Absent means zero, or nil
@@ -6520,25 +4057,19 @@ func (draft *PtrBuilder[T]) Normalize(fn func(*T) *T) *PtrBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
-//	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//	schema := validate.Struct[Name]({
+//		"First": validate.String(),
+//	}).Required()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.Required()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) Required() *StructBuilder[T] {
+func (schema StructSchema[T]) Required() StructSchema[T] {
+	schema.base = schema.requireValue()
 
-	draft.base = draft.requireValue()
-
-	return draft
+	return schema.sealed()
 }
 
 // Default sets the value Parse uses when the prepared input is absent.
@@ -6550,31 +4081,23 @@ func (draft *StructBuilder[T]) Required() *StructBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
-//	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.Default(Value{
-//
-// Name: "Ada",
-// })
-//
-//	    })
+//	schema := validate.Struct[Name]({
+//		"First": validate.String(),
+//	}).Default(Name{
+//		First: "Ada",
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) Default(value T) *StructBuilder[T] {
-
-	draft.base = draft.setDefault(func() T {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) Default(value T) StructSchema[T] {
+	schema.base = schema.setDefault(func() T {
 		return value
 	})
 
-	return draft
+	return schema.sealed()
 }
 
 // Check adds a custom rule that runs only for present values. Return
@@ -6583,62 +4106,52 @@ func (draft *StructBuilder[T]) Default(value T) *StructBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
-//	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.Check(func(_ context.Context, value Value) error {
-//	            return nil
-//	        })
-//	    })
+//	schema := validate.Struct[Name]({
+//		"First": validate.String(),
+//	}).Check(func(_ context.Context, value Name) error {
+//		return nil
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) Check(fn func(context.Context, T) error) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) Check(fn func(context.Context, T) error) StructSchema[T] {
+	schema.base = schema.check(fn)
 
-	draft.base = draft.check(fn)
-
-	return draft
+	return schema.sealed()
 }
 
-// When applies additional rules when the condition holds for the enclosing struct.
-// The extra schema runs in place, in the order written, and sees defaults
-// and exclusions like the rest of the chain.
+// When applies the rules of rule when the condition holds for the enclosing
+// struct. The extra rules run in place, in the order written, and see defaults
+// and exclusions like the rest of the chain. Only the rules of rule are used,
+// so build it from the same constructor as the receiver.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.When(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        }, func(selected *validate.StructBuilder[Value]) {
-//	            selected.Required()
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).When(validate.Present("Enabled"), validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).Required()),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) When(condition ConditionBuilderFunc, configure ...func(*StructBuilder[T])) *StructBuilder[T] {
-	observation := buildCondition(condition)
-	branch := StructBuilder[T]{}
-	for _, callback := range configure {
-		callback(&branch)
-	}
-	draft.base = draft.when(observation, branch.snapshot())
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) When(condition Condition, rule StructSchema[T]) StructSchema[T] {
+	schema.base = schema.when(condition, rule)
 
-	return draft
+	return schema.sealed()
 }
 
 // Bail stops checking this value at its first failure. By default every
@@ -6646,79 +4159,71 @@ func (draft *StructBuilder[T]) When(condition ConditionBuilderFunc, configure ..
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
-//	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//	schema := validate.Struct[Name]({
+//		"First": validate.String(),
+//	}).Bail()
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.Bail()
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) Bail() *StructBuilder[T] {
+func (schema StructSchema[T]) Bail() StructSchema[T] {
+	schema.base = schema.setBail()
 
-	draft.base = draft.setBail()
-
-	return draft
+	return schema.sealed()
 }
 
-// RequiredIf fails when the value is absent and the conditions hold.
+// RequiredIf fails when the value is absent and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.RequiredIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).RequiredIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) RequiredIf(configure ...ConditionBuilderFunc) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) RequiredIf(condition Condition) StructSchema[T] {
+	schema.base = schema.conditional(opRequiredIf, condition)
 
-	draft.base = draft.conditional(opRequiredIf, buildCondition(configure...))
-
-	return draft
+	return schema.sealed()
 }
 
-// RequiredUnless fails when the value is absent and the conditions do not hold.
+// RequiredUnless fails when the value is absent and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.RequiredUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).RequiredUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) RequiredUnless(configure ...ConditionBuilderFunc) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) RequiredUnless(condition Condition) StructSchema[T] {
+	schema.base = schema.conditional(opRequiredUnless, condition)
 
-	draft.base = draft.conditional(opRequiredUnless, buildCondition(configure...))
-
-	return draft
+	return schema.sealed()
 }
 
 // RequiredWith fails when the value is absent and any of the sibling
@@ -6726,25 +4231,26 @@ func (draft *StructBuilder[T]) RequiredUnless(configure ...ConditionBuilderFunc)
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.RequiredWith("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).RequiredWith("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) RequiredWith(fields ...string) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) RequiredWith(fields ...string) StructSchema[T] {
+	schema.base = schema.presence(opRequiredWith, fields)
 
-	draft.base = draft.presence(opRequiredWith, fields)
-
-	return draft
+	return schema.sealed()
 }
 
 // RequiredWithAll fails when the value is absent and all of the sibling
@@ -6752,25 +4258,26 @@ func (draft *StructBuilder[T]) RequiredWith(fields ...string) *StructBuilder[T] 
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.RequiredWithAll("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).RequiredWithAll("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) RequiredWithAll(fields ...string) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) RequiredWithAll(fields ...string) StructSchema[T] {
+	schema.base = schema.presence(opRequiredWithAll, fields)
 
-	draft.base = draft.presence(opRequiredWithAll, fields)
-
-	return draft
+	return schema.sealed()
 }
 
 // RequiredWithout fails when the value is absent and any of the sibling
@@ -6778,159 +4285,159 @@ func (draft *StructBuilder[T]) RequiredWithAll(fields ...string) *StructBuilder[
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.RequiredWithout("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).RequiredWithout("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) RequiredWithout(fields ...string) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) RequiredWithout(fields ...string) StructSchema[T] {
+	schema.base = schema.presence(opRequiredWithout, fields)
 
-	draft.base = draft.presence(opRequiredWithout, fields)
-
-	return draft
+	return schema.sealed()
 }
 
-// ProhibitedIf fails when the value is present and the conditions hold.
+// ProhibitedIf fails when the value is present and the condition holds.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.ProhibitedIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).ProhibitedIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) ProhibitedIf(configure ...ConditionBuilderFunc) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) ProhibitedIf(condition Condition) StructSchema[T] {
+	schema.base = schema.conditional(opProhibitedIf, condition)
 
-	draft.base = draft.conditional(opProhibitedIf, buildCondition(configure...))
-
-	return draft
+	return schema.sealed()
 }
 
-// ProhibitedUnless fails when the value is present and the conditions do not hold.
+// ProhibitedUnless fails when the value is present and the condition does not hold.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.ProhibitedUnless(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).ProhibitedUnless(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) ProhibitedUnless(configure ...ConditionBuilderFunc) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) ProhibitedUnless(condition Condition) StructSchema[T] {
+	schema.base = schema.conditional(opProhibitedUnless, condition)
 
-	draft.base = draft.conditional(opProhibitedUnless, buildCondition(configure...))
-
-	return draft
+	return schema.sealed()
 }
 
-// ExcludeIf treats the value as absent, and clears it, when the conditions hold.
+// ExcludeIf treats the value as absent, and clears it, when the condition holds.
 // Later ordinary value constraints skip absence, but later presence constraints
 // still observe it and can report violations. Unconditional preparation may
 // already have run before this rule is evaluated.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.ExcludeIf(func(predicate *validate.ConditionBuilder) {
-//	            predicate.Present("Enabled")
-//	        })
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).ExcludeIf(validate.Present("Enabled")),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) ExcludeIf(configure ...ConditionBuilderFunc) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) ExcludeIf(condition Condition) StructSchema[T] {
+	schema.base = schema.conditional(opExcludeIf, condition)
 
-	draft.base = draft.conditional(opExcludeIf, buildCondition(configure...))
-
-	return draft
+	return schema.sealed()
 }
 
 // EqField requires the value to equal the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.EqField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).EqField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) EqField(field string) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) EqField(field string) StructSchema[T] {
+	schema.base = schema.relate(relEq, field)
 
-	draft.base = draft.relate(relEq, field)
-
-	return draft
+	return schema.sealed()
 }
 
 // NeField requires the value to differ from the sibling field of the same type.
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
 //	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//		Value   Name
+//		Peer    Name
+//		Enabled bool
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.NeField("Peer")
-//	    })
+//	schema := validate.Struct[Form]({
+//		"Value": validate.Struct[Name]({
+//			"First": validate.String(),
+//		}).NeField("Peer"),
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) NeField(field string) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) NeField(field string) StructSchema[T] {
+	schema.base = schema.relate(relNe, field)
 
-	draft.base = draft.relate(relNe, field)
-
-	return draft
+	return schema.sealed()
 }
 
 // Describe sets the human-readable description that JSONSchema renders as
@@ -6939,25 +4446,19 @@ func (draft *StructBuilder[T]) NeField(field string) *StructBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
-//	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
+//	schema := validate.Struct[Name]({
+//		"First": validate.String(),
+//	}).Describe("A display value")
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.Describe("A display value")
-//	    })
-//	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) Describe(text string) *StructBuilder[T] {
+func (schema StructSchema[T]) Describe(text string) StructSchema[T] {
+	schema.base = schema.describe(text)
 
-	draft.base = draft.describe(text)
-
-	return draft
+	return schema.sealed()
 }
 
 // Normalize adds a custom normalizer. It runs before the presence check,
@@ -6967,25 +4468,19 @@ func (draft *StructBuilder[T]) Describe(text string) *StructBuilder[T] {
 //
 // Example:
 //
-//	type Value struct {
-//	    Name string
+//	type Name struct {
+//		First string
 //	}
-//	type Form struct {
-//	    Value Value
-//	    Peer Value
-//	    Enabled bool
-//	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Form]) {
-//	    object.Field("Value", func(rules *validate.StructBuilder[Value]) {
-//	        rules.Normalize(func(value Value) Value {
-//	            return value
-//	        })
-//	    })
+//	schema := validate.Struct[Name]({
+//		"First": validate.String(),
+//	}).Normalize(func(value Name) Name {
+//		return value
 //	})
-//	if _, err := schema.JSONSchema(); err != nil { panic(err) }
-func (draft *StructBuilder[T]) Normalize(fn func(T) T) *StructBuilder[T] {
+//	if _, err := schema.JSONSchema(); err != nil {
+//		panic(err)
+//	}
+func (schema StructSchema[T]) Normalize(fn func(T) T) StructSchema[T] {
+	schema.base = schema.normalize(fn)
 
-	draft.base = draft.normalize(fn)
-
-	return draft
+	return schema.sealed()
 }

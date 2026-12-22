@@ -24,20 +24,26 @@ func TestFloatFieldOrderingRejectsNaN(t *testing.T) {
 		Right float64
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[bounds]) {
-		object.Field("Left", func(number *validate.FloatBuilder[float64]) {
-			number.GtField("Right").GteField("Right").LtField("Right").LteField("Right")
-		})
-		object.Field("Right", func(number *validate.FloatBuilder[float64]) {
-			number.GtField("Left").GteField("Left").LtField("Left").LteField("Left")
-		})
+	schema := validate.Struct[bounds]({
+		"Left":  validate.Float().GtField("Right").GteField("Right").LtField("Right").LteField("Right"),
+		"Right": validate.Float().GtField("Left").GteField("Left").LtField("Left").LteField("Left"),
 	})
 
 	_, err := schema.Parse(context.Background(), bounds{Left: math.NaN(), Right: 1})
 
 	requireCodes(t, err, map[string][]string{
-		"/Left":  {"gt_field", "gte_field", "lt_field", "lte_field"},
-		"/Right": {"gt_field", "gte_field", "lt_field", "lte_field"},
+		"/Left": {
+			"gt_field",
+			"gte_field",
+			"lt_field",
+			"lte_field",
+		},
+		"/Right": {
+			"gt_field",
+			"gte_field",
+			"lt_field",
+			"lte_field",
+		},
 	})
 }
 
@@ -55,7 +61,9 @@ func TestFieldComparisons(t *testing.T) {
 	mismatch := base
 	mismatch.Password, mismatch.Confirm = "secret", "other"
 
-	requireCodes(t, schema.Validate(ctx, mismatch), map[string][]string{"/Confirm": {"eq_field"}})
+	requireCodes(t, schema.Validate(ctx, mismatch), map[string][]string{"/Confirm": {
+		"eq_field",
+	}})
 
 	same := base
 	same.Password, same.Confirm = "secret", "secret"
@@ -65,7 +73,9 @@ func TestFieldComparisons(t *testing.T) {
 	lower := base
 	lower.Min, lower.Max = 5, 3
 
-	requireCodes(t, schema.Validate(ctx, lower), map[string][]string{"/Max": {"gte_field"}})
+	requireCodes(t, schema.Validate(ctx, lower), map[string][]string{"/Max": {
+		"gte_field",
+	}})
 
 	equal := base
 	equal.Min, equal.Max = 3, 3
@@ -76,7 +86,9 @@ func TestFieldComparisons(t *testing.T) {
 	reversed := base
 	reversed.From, reversed.To = start, start.Add(-time.Hour)
 
-	requireCodes(t, schema.Validate(ctx, reversed), map[string][]string{"/To": {"after_field"}})
+	requireCodes(t, schema.Validate(ctx, reversed), map[string][]string{"/To": {
+		"after_field",
+	}})
 }
 
 // TestFieldComparisonParams verifies the comparison names the other field
@@ -91,10 +103,8 @@ func TestFieldComparisonParams(t *testing.T) {
 		B string `json:"second"`
 	}
 
-	schema := validate.Struct[pair](func(object *validate.StructBuilder[pair]) {
-		object.Field("B", func(value *validate.StringBuilder[string]) {
-			value.NeField("A")
-		})
+	schema := validate.Struct[pair]({
+		"B": validate.String().NeField("A"),
 	})
 
 	err := schema.Validate(context.Background(), pair{
@@ -131,17 +141,10 @@ func TestAllFieldComparisonRelations(t *testing.T) {
 		Uh uint
 	}
 
-	schema := validate.Struct[span](func(object *validate.StructBuilder[span]) {
-		object.Field("High", func(number *validate.IntBuilder[int]) {
-			number.GtField("Low")
-			number.NeField("Low")
-		})
-		object.Field("Fh", func(number *validate.FloatBuilder[float64]) {
-			number.LtField("Fl")
-		})
-		object.Field("Uh", func(number *validate.UintBuilder[uint]) {
-			number.LteField("Ul")
-		})
+	schema := validate.Struct[span]({
+		"High": validate.Int().GtField("Low").NeField("Low"),
+		"Fh":   validate.Float().LtField("Fl"),
+		"Uh":   validate.Uint().LteField("Ul"),
 	})
 
 	err := schema.Validate(context.Background(), span{
@@ -154,8 +157,15 @@ func TestAllFieldComparisonRelations(t *testing.T) {
 	})
 
 	requireCodes(t, err, map[string][]string{
-		"/High": {"gt_field", "ne_field"},
-		"/Fh":   {"lt_field"},
-		"/Uh":   {"lte_field"},
+		"/High": {
+			"gt_field",
+			"ne_field",
+		},
+		"/Fh": {
+			"lt_field",
+		},
+		"/Uh": {
+			"lte_field",
+		},
 	})
 }

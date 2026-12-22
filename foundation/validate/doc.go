@@ -3,9 +3,12 @@
 //
 // # Construction and execution
 //
-// Construct schemas once, then share them between concurrent Validate, Parse
-// and JSONSchema calls. Published schemas expose execution and inspection only.
-// All settings belong to temporary typed drafts and return that same draft.
+// A schema is an immutable value. Every method on it records one rule, setting
+// or normalizer and returns a changed copy, so a schema is built by chaining
+// methods on a constructor and finished as soon as the chain ends. Construct
+// schemas once, then share them between concurrent Validate, Parse and
+// JSONSchema calls. Because copies never share storage, any schema can be kept
+// as a base and extended into several siblings without one affecting the other.
 //
 // Example:
 //
@@ -13,19 +16,11 @@
 //		Email, Password, Confirm, Plan string
 //	}
 //
-//	schema := validate.Struct(func(object *validate.StructBuilder[Signup]) {
-//		object.Field("Email", func(email *validate.StringBuilder[string]) {
-//			email.Trim().Required().Email()
-//		})
-//		object.Field("Password", func(password *validate.StringBuilder[string]) {
-//			password.Required().Min(12)
-//		})
-//		object.Field("Confirm", func(confirm *validate.StringBuilder[string]) {
-//			confirm.EqField("Password")
-//		})
-//		object.Field("Plan", func(plan *validate.StringBuilder[string]) {
-//			plan.OneOf("free", "pro").Default("free")
-//		})
+//	schema := validate.Struct[Signup]({
+//		"Email":    validate.String().Trim().Required().Email(),
+//		"Password": validate.String().Required().Min(12),
+//		"Confirm":  validate.String().EqField("Password"),
+//		"Plan":     validate.String().OneOf("free", "pro").Default("free"),
 //	})
 //
 //	input := Signup{
@@ -39,43 +34,40 @@
 //	}
 //	fmt.Println(value.Plan)
 //
-// Constructor and child callbacks run once, synchronously, in argument order on
-// one fresh draft. Nil supplied callbacks and application panics propagate;
-// expanded nil or empty callback slices omit edits. Publication detaches owned
-// containers, so retained drafts cannot change a schema. Unregistered struct
-// fields and unconfigured collection children receive no validation. Composite
-// children use concrete typed callbacks: Field for structs, Values for slices,
-// Keys and Values for maps, and Value for pointer pointees. Ptr also adapts an
-// explicit published pointee schema. Rule-builder Use imports the same concrete
-// schema role, as a value or nonnil pointer, with the exact value type. NamedBuilder
-// instead explicitly adapts one compatible container schema. InferSchema may also
-// contribute type-only documentation, but never supplies missing child validators.
-// FromJSONSchema returns a separate decoded-JSON validator, not a Schema[T]
-// accepted by Use. Other roles are rejected rather than
-// losing their child validation. Schema-level rules accumulate; overlapping
-// child imports fail construction. Disjoint map key/value imports are allowed.
-// Local child setters replace earlier local definitions but cannot replace a
-// child imported by Use. Ptr's bare, unconfigured scalar adapter may yield to a
-// shared pointee; configured or composite adapters cannot be overwritten.
+// Struct takes a [Fields] map from Go field name to [Rule]; every schema is a
+// Rule. Struct-level rules such as Check, When and the conditional Required
+// family are methods on the returned [StructSchema]. Containers take their
+// children as values: Slice(element), Map(keys, values) and Ptr(inner), where
+// element, keys, values and inner are schemas, so a child is configured with
+// the same chain as a top-level schema. Unregistered struct fields and omitted
+// collection children receive no validation. Struct, Slice, Map and Ptr copy
+// the schemas and containers they are given, so changing a Fields map or a
+// reused schema afterwards cannot change a published schema. Named adapts one
+// compatible container schema to a named Go container type, and InferSchema may
+// contribute type-only documentation, but never supplies missing child
+// validators. FromJSONSchema returns a separate decoded-JSON validator, not a
+// Schema[T] that Struct accepts.
 //
-// String, Int, Uint, Float and Bool support built-in and named scalar types.
-// Their type arguments are inferred from typed callbacks. Without callbacks,
-// write String[string]() or Int[int](). Time, Any and File have fixed types;
-// Text supports types with text marshaling and unmarshaling methods, including
-// Duration. Struct and child definitions require exact Go types, not conversion.
+// String, Int, Uint, Float and Bool validate the built-in types string, int,
+// uint, float64 and bool. StringOf, IntOf, UintOf, FloatOf and BoolOf do the
+// same for a named type, for example StringOf[Plan](). Time, Any and File have
+// fixed types; Text supports types with text marshaling and unmarshaling
+// methods, including Duration. Struct and child definitions require the exact
+// Go type, not a conversion, so a field of a named string type needs StringOf
+// and the mismatch error names the constructor to use.
 // Duration encodes Go duration text; plain time.Duration is not JSON-compatible.
-// Duration and StringBuilder.Duration export the custom "go-duration" format.
+// Duration and StringSchema.Duration export the custom "go-duration" format.
 // FromJSONSchema enforces that format with time.ParseDuration; the standard
 // "duration" format instead uses the incompatible RFC 3339 Appendix A grammar.
 // Named adapts an existing slice or map schema to an identical named container,
-// including through NamedBuilder child callbacks. It preserves source rules and
-// input ownership without introducing a separate family of collection builders.
+// preserving source rules and input ownership without introducing a separate
+// family of collection schemas.
 // Infer recognizes JSONTypeProvider's explicit native container declaration;
 // custom marshalers without that opt-in remain unconstrained metadata.
 //
-// StringBuilder.URL requires an absolute URL with a host and an allowed scheme,
+// StringSchema.URL requires an absolute URL with a host and an allowed scheme,
 // compared case-insensitively. The default schemes are http and https. An explicit
-// list replaces them and is copied when URL is called, not at publication. Empty
+// list replaces them and is copied when URL is called. Empty
 // entries do not permit relative or scheme-relative references; an empty list
 // selects the defaults. Like other ordinary rules, URL skips absent strings.
 //
@@ -105,17 +97,20 @@
 // indexes. Map keys cannot be normalized because that would change identity.
 // Parse copies struct values, pointees and collection storage before changes;
 // it never mutates caller-owned input. Functions, captures and arbitrary default
-// objects retain application ownership. Custom callbacks must not mutate inputs
+// objects retain application ownership. Custom functions must not mutate inputs
 // or data reachable from them. Validate and Parse agree on pass or fail.
 //
 // # Conditions and field paths
 //
-// ConditionBuilder records pure read-only observations of the nearest enclosing
-// struct. Eq, NotEq, In, NotIn, Present, Absent and generic If drive RequiredIf,
-// RequiredUnless, ProhibitedIf, ProhibitedUnless and ExcludeIf. When takes one
-// condition callback followed by typed rule callbacks. Multiple observations
-// are ANDed; And, Or and Not create nonempty groups. If requires the exact
-// enclosing struct type. Conditions never change values or emit diagnostics.
+// A [Condition] is an immutable value recording a pure read-only observation of
+// the nearest enclosing struct. Eq, NotEq, In, NotIn, Present, Absent and the
+// generic If build conditions; And, Or and Not combine them. A condition drives
+// RequiredIf, RequiredUnless, ProhibitedIf, ProhibitedUnless and ExcludeIf, and
+// When(condition, rule) applies a rule of the same type only when it holds. The
+// same value can be shared by any number of fields. Paths are resolved against
+// the enclosing struct when Struct is built, so a condition is only checked
+// there. If requires the exact enclosing struct type. Conditions never change
+// values or emit diagnostics.
 //
 // Paths use dot-separated Go field names through structs and pointer-to-struct
 // fields, including promoted fields. JSON names, collection indexes, map keys
@@ -133,7 +128,7 @@
 //
 // # Collections
 //
-// Slice and map drafts offer Contains, Every, UniqueBy and CountWhere. Predicates
+// Slice and map schemas offer Contains, Every, UniqueBy and CountWhere. Predicates
 // receive exact index/value or key/value pairs and must be pure. Every reports
 // every failing entry. UniqueBy reports each duplicate with the first conflicting
 // key or index; map traversal and diagnostics use sorted diagnostic-name order.
@@ -144,9 +139,10 @@
 // Empty key lists make HasAny false and HasAll true. Nil optional collections
 // skip assertions; present empty collections fail Contains and pass Every and
 // uniqueness. CountWhere checks a real zero count with forced presence. Its
-// callbacks accept pure integer constraints only: no defaults, normalization,
+// count schema accepts pure integer constraints only: no defaults, normalization,
 // presence, conditions, field references, exclusions or Check functions.
-// ConditionBuilder offers the same pure collection observations on typed paths.
+// The package-level Contains, Every, UniqueBy, CountWhere, Has, HasAny and
+// HasAll build the same pure collection observations as conditions on typed paths.
 //
 // # Failures and construction errors
 //
@@ -156,7 +152,7 @@
 // to Violation records with stable codes, parameters and localized messages.
 // Errors.All iterates deterministically. Pointers use encoding/json/v2 field
 // names and RFC 6901 escaping. Registration and path selectors use Go names.
-// Cancellation stops between callbacks and child values and discards partial
+// Cancellation stops between rules and child values and discards partial
 // results. An earlier operational error retains precedence over cancellation.
 //
 // Fail and At capture acyclic slices, arrays and string-keyed maps recursively,
@@ -172,21 +168,21 @@
 // Do not mutate shared diagnostics or opaque objects concurrently with readers.
 // Parameters need to be JSON-serializable only if the diagnostics will be encoded.
 //
-// Construction mistakes are not user-input violations. Struct reports recorded
-// rule and registration problems together after its declaration callbacks, sorted
-// by Go name with registration order for ties. Recorded problems survive later
-// settings, Use and publication. Examples include negative string lengths,
+// Construction mistakes are not user-input violations. A chain method records
+// them on the schema, and Struct reports every recorded rule and registration
+// problem together when it is built, sorted by Go field name. Recorded problems
+// survive later methods and copies. Examples include negative string lengths,
 // negative MultipleOf factors, non-finite floating constraint bounds and factors,
-// invalid shared schemas, wrong field types and invalid field paths. Some setters
-// still reject immediately: MultipleOf(0), for example, panics before later
-// callbacks run. Supplied nil callbacks and application panics also propagate.
+// nil child schemas, wrong field types, unknown fields and invalid field paths.
+// Some methods reject immediately: MultipleOf(0), for example, panics where it
+// is called. Application panics in functions passed to Check propagate.
 //
 // Standalone Parse and Validate on invalid explicit definitions panic with an
 // error wrapping ErrInvalidSchema during compilation. JSONSchema instead returns
 // nil bytes and an error wrapping that sentinel. Omitted collection child rules
 // are valid; a zero unconstructed composite schema is not. In particular, a zero
-// StructSchema is invalid even when adapted with Ptr. Use Struct[T]() for a valid
-// definition with no registered fields. InferSchema returns inference errors from
+// StructSchema is invalid even when adapted with Ptr. Use Struct[T](nil) for a
+// valid definition with no registered fields. InferSchema returns inference errors from
 // its execution and export methods rather than panicking.
 //
 // # JSON Schema and localization
@@ -195,7 +191,7 @@
 // never an error override. Runtime functions, normalization, conditions and
 // cross-field rules are omitted instead of being misrepresented. Their definitions
 // are still checked: export does not run Check, Normalize, condition or collection
-// predicates, replay construction callbacks, or verify defaults against rules.
+// predicates, or verify defaults against rules.
 // Default annotations retain the supplied value without normalization. Repeated
 // annotations use the last value while runtime rules accumulate; Go absence
 // semantics and numeric representation also prevent a general lossless round trip.

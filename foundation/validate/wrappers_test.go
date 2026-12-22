@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,221 +45,42 @@ type everything struct {
 func TestEveryBuilderSupportsTheSharedMethods(t *testing.T) {
 	t.Parallel()
 
-	on := func(condition *validate.ConditionBuilder) {
-		condition.Eq("Gate", "on")
-	}
+	on := validate.Eq("Gate", "on")
 
 	pass := func(context.Context, string) error {
 		return nil
 	}
 
-	schema := validate.Struct[everything](func(object *validate.StructBuilder[everything]) {
-		object.Field("Gate", func(value *validate.StringBuilder[string]) {
-		})
-		object.Field("Str", func(value *validate.StringBuilder[string]) {
-			value.Bail()
-			value.RequiredIf(on)
-			value.RequiredUnless(on)
-			value.RequiredWith("Gate")
-			value.RequiredWithAll("Gate")
-			value.RequiredWithout("Gate")
-			value.ProhibitedIf(on)
-			value.ProhibitedUnless(on)
-			value.ExcludeIf(on)
-			value.EqField("Gate")
-			value.NeField("Gate")
-			value.Check(pass)
-			value.When(on, func(value *validate.StringBuilder[string]) {
-			})
-		})
-		object.Field("Int", func(number *validate.IntBuilder[int]) {
-			number.Bail()
-			number.RequiredIf(on)
-			number.RequiredUnless(on)
-			number.RequiredWith("Gate")
-			number.RequiredWithAll("Gate")
-			number.RequiredWithout("Gate")
-			number.ProhibitedIf(on)
-			number.ProhibitedUnless(on)
-			number.ExcludeIf(on)
-			number.EqField("Int")
-			number.NeField("Int")
-			number.GtField("Int")
-			number.GteField("Int")
-			number.LtField("Int")
-			number.LteField("Int")
-			number.Check(func(context.Context, int) error {
-				return nil
-			})
-			number.When(on, func(number *validate.IntBuilder[int]) {
-			})
-			number.NotOneOf(99)
-		})
-		object.Field("Uint", func(number *validate.UintBuilder[uint]) {
-			number.Bail()
-			number.Required()
-			number.RequiredIf(on)
-			number.RequiredUnless(on)
-			number.RequiredWith("Gate")
-			number.RequiredWithAll("Gate")
-			number.RequiredWithout("Gate")
-			number.ProhibitedIf(on)
-			number.ProhibitedUnless(on)
-			number.ExcludeIf(on)
-			number.EqField("Uint")
-			number.NeField("Uint")
-			number.GtField("Uint")
-			number.GteField("Uint")
-			number.LtField("Uint")
-			number.LteField("Uint")
-			number.Check(func(context.Context, uint) error {
-				return nil
-			})
-			number.When(on, func(number *validate.UintBuilder[uint]) {
-			})
-			number.NotOneOf(99)
-		})
-		object.Field("Float", func(number *validate.FloatBuilder[float64]) {
-			number.Bail()
-			number.RequiredIf(on)
-			number.RequiredUnless(on)
-			number.RequiredWith("Gate")
-			number.RequiredWithAll("Gate")
-			number.RequiredWithout("Gate")
-			number.ProhibitedIf(on)
-			number.ProhibitedUnless(on)
-			number.ExcludeIf(on)
-			number.EqField("Float")
-			number.NeField("Float")
-			number.GtField("Float")
-			number.GteField("Float")
-			number.LtField("Float")
-			number.LteField("Float")
-			number.Check(func(context.Context, float64) error {
-				return nil
-			})
-			number.When(on, func(number *validate.FloatBuilder[float64]) {
-			})
-			number.NotOneOf(99)
-		})
-		object.Field("Flag", func(value *validate.BoolBuilder[bool]) {
-			value.Bail()
-			value.RequiredIf(on)
-			value.RequiredUnless(on)
-			value.RequiredWith("Gate")
-			value.RequiredWithAll("Gate")
-			value.RequiredWithout("Gate")
-			value.ProhibitedIf(on)
-			value.ProhibitedUnless(on)
-			value.ExcludeIf(on)
-			value.EqField("Flag")
-			value.NeField("Flag")
-			value.Check(func(context.Context, bool) error {
-				return nil
-			})
-			value.When(on, func(value *validate.BoolBuilder[bool]) {
-			})
-		})
-		object.Field("When", func(moment *validate.TimeBuilder) {
-			moment.Bail()
-			moment.RequiredIf(on)
-			moment.RequiredUnless(on)
-			moment.RequiredWith("Gate")
-			moment.RequiredWithAll("Gate")
-			moment.RequiredWithout("Gate")
-			moment.ProhibitedIf(on)
-			moment.ProhibitedUnless(on)
-			moment.ExcludeIf(on)
-			moment.EqField("When")
-			moment.NeField("When")
-			moment.AfterField("When")
-			moment.BeforeField("When")
-			moment.Check(func(context.Context, time.Time) error {
-				return nil
-			})
-			moment.When(on, func(moment *validate.TimeBuilder) {
-			})
-		})
-		object.Field("List", func(items *validate.SliceBuilder[string]) {
-			items.Values(func(value *validate.StringBuilder[string]) {
-			})
-			items.Bail()
-			items.RequiredIf(on)
-			items.RequiredUnless(on)
-			items.RequiredWith("Gate")
-			items.RequiredWithAll("Gate")
-			items.RequiredWithout("Gate")
-			items.ProhibitedIf(on)
-			items.ProhibitedUnless(on)
-			items.ExcludeIf(on)
-			items.Check(func(context.Context, []string) error {
-				return nil
-			})
-			items.When(on, func(items *validate.SliceBuilder[string]) {
-				items.Values(func(value *validate.StringBuilder[string]) {
-				})
-			})
-		})
-		object.Field("Dict", func(entries *validate.MapBuilder[string, string]) {
-			entries.Keys(func(value *validate.StringBuilder[string]) {
-			})
-			entries.Values(func(value *validate.StringBuilder[string]) {
-			})
-			entries.Bail()
-			entries.RequiredIf(on)
-			entries.RequiredUnless(on)
-			entries.RequiredWith("Gate")
-			entries.RequiredWithAll("Gate")
-			entries.RequiredWithout("Gate")
-			entries.ProhibitedIf(on)
-			entries.ProhibitedUnless(on)
-			entries.ExcludeIf(on)
-			entries.Check(func(context.Context, map[string]string) error {
-				return nil
-			})
-			entries.When(on, func(entries *validate.MapBuilder[string, string]) {
-				entries.Keys(func(value *validate.StringBuilder[string]) {
-				})
-				entries.Values(func(value *validate.StringBuilder[string]) {
-				})
-			})
-		})
-		object.Field("Ptr", func(pointer *validate.PtrBuilder[string]) {
-			pointer.Value(func(value *validate.StringBuilder[string]) {
-			})
-			pointer.Bail()
-			pointer.RequiredIf(on)
-			pointer.RequiredUnless(on)
-			pointer.RequiredWith("Gate")
-			pointer.RequiredWithAll("Gate")
-			pointer.RequiredWithout("Gate")
-			pointer.ProhibitedIf(on)
-			pointer.ProhibitedUnless(on)
-			pointer.ExcludeIf(on)
-			pointer.Check(func(context.Context, *string) error {
-				return nil
-			})
-			pointer.When(on, func(pointer *validate.PtrBuilder[string]) {
-				pointer.Value(func(value *validate.StringBuilder[string]) {
-				})
-			})
-		})
-		object.Field("Obj", func(object *validate.StructBuilder[address]) {
-			object.Bail()
-			object.RequiredIf(on)
-			object.RequiredUnless(on)
-			object.RequiredWith("Gate")
-			object.RequiredWithAll("Gate")
-			object.RequiredWithout("Gate")
-			object.ProhibitedIf(on)
-			object.ProhibitedUnless(on)
-			object.ExcludeIf(on)
-			object.Check(func(context.Context, address) error {
-				return nil
-			})
-			object.When(on, func(object *validate.StructBuilder[address]) {
-			})
-		})
+	schema := validate.Struct[everything]({
+		"Gate": validate.String(),
+		"Str":  validate.String().Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).EqField("Gate").NeField("Gate").Check(pass).When(on, validate.String()),
+		"Int": validate.Int().Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).EqField("Int").NeField("Int").GtField("Int").GteField("Int").LtField("Int").LteField("Int").Check(func(context.Context, int) error {
+			return nil
+		}).When(on, validate.Int()).NotOneOf(99),
+		"Uint": validate.Uint().Bail().Required().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).EqField("Uint").NeField("Uint").GtField("Uint").GteField("Uint").LtField("Uint").LteField("Uint").Check(func(context.Context, uint) error {
+			return nil
+		}).When(on, validate.Uint()).NotOneOf(99),
+		"Float": validate.Float().Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).EqField("Float").NeField("Float").GtField("Float").GteField("Float").LtField("Float").LteField("Float").Check(func(context.Context, float64) error {
+			return nil
+		}).When(on, validate.Float()).NotOneOf(99),
+		"Flag": validate.Bool().Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).EqField("Flag").NeField("Flag").Check(func(context.Context, bool) error {
+			return nil
+		}).When(on, validate.Bool()),
+		"When": validate.Time().Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).EqField("When").NeField("When").AfterField("When").BeforeField("When").Check(func(context.Context, time.Time) error {
+			return nil
+		}).When(on, validate.Time()),
+		"List": validate.Slice(validate.String()).Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).Check(func(context.Context, []string) error {
+			return nil
+		}).When(on, validate.Slice(validate.String())),
+		"Dict": validate.Map(validate.String(), validate.String()).Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).Check(func(context.Context, map[string]string) error {
+			return nil
+		}).When(on, validate.Map(validate.String(), validate.String())),
+		"Ptr": validate.Ptr(validate.String()).Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).Check(func(context.Context, *string) error {
+			return nil
+		}).When(on, validate.Ptr(validate.String())),
+		"Obj": validate.Struct[address](nil).Bail().RequiredIf(on).RequiredUnless(on).RequiredWith("Gate").RequiredWithAll("Gate").RequiredWithout("Gate").ProhibitedIf(on).ProhibitedUnless(on).ExcludeIf(on).Check(func(context.Context, address) error {
+			return nil
+		}).When(on, validate.Struct[address](nil)),
 	})
 
 	if _, err := schema.Parse(context.Background(), everything{}); err != nil {
@@ -265,28 +88,6 @@ func TestEveryBuilderSupportsTheSharedMethods(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-}
-
-// TestWhenNilSchemaPanics verifies a conditional child rejects a nil reused schema.
-func TestWhenNilSchemaPanics(t *testing.T) {
-	t.Parallel()
-
-	type form struct {
-		// A provides one independently registered value for sibling-rule checks.
-		A, Name string
-	}
-
-	requirePanic(t, func() {
-		validate.Struct(func(object *validate.StructBuilder[form]) {
-			object.Field("Name", func(value *validate.StringBuilder[string]) {
-				value.When(func(condition *validate.ConditionBuilder) {
-					condition.Present("A")
-				}, func(selected *validate.StringBuilder[string]) {
-					selected.Use(nil)
-				})
-			})
-		})
-	})
 }
 
 // TestBuildersAreImmutable verifies deriving two schemas from one parent
@@ -318,23 +119,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 	}
 
 	// A parent built with spare capacity must not be aliased.
-	str := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Required()
-		value.Check(func(context.Context, string) error {
-			return fail("p")
-		})
+	str := validate.String().Required().Check(func(context.Context, string) error {
+		return fail("p")
 	})
-	strA := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Use(str)
-		value.Check(func(context.Context, string) error {
-			return fail("a")
-		})
+	strA := str.Check(func(context.Context, string) error {
+		return fail("a")
 	})
-	strB := validate.String(func(value *validate.StringBuilder[string]) {
-		value.Use(str)
-		value.Check(func(context.Context, string) error {
-			return fail("b")
-		})
+	strB := str.Check(func(context.Context, string) error {
+		return fail("b")
 	})
 
 	check(t, "string",
@@ -348,22 +140,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 			return strB.Validate(ctx, "v")
 		})
 
-	in := validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Check(func(context.Context, int) error {
-			return fail("p")
-		})
+	in := validate.Int().Check(func(context.Context, int) error {
+		return fail("p")
 	})
-	inA := validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Use(in)
-		number.Check(func(context.Context, int) error {
-			return fail("a")
-		})
+	inA := in.Check(func(context.Context, int) error {
+		return fail("a")
 	})
-	inB := validate.Int(func(number *validate.IntBuilder[int]) {
-		number.Use(in)
-		number.Check(func(context.Context, int) error {
-			return fail("b")
-		})
+	inB := in.Check(func(context.Context, int) error {
+		return fail("b")
 	})
 
 	check(t, "int",
@@ -377,22 +161,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 			return inB.Validate(ctx, 1)
 		})
 
-	un := validate.Uint(func(number *validate.UintBuilder[uint]) {
-		number.Check(func(context.Context, uint) error {
-			return fail("p")
-		})
+	un := validate.Uint().Check(func(context.Context, uint) error {
+		return fail("p")
 	})
-	unA := validate.Uint(func(number *validate.UintBuilder[uint]) {
-		number.Use(un)
-		number.Check(func(context.Context, uint) error {
-			return fail("a")
-		})
+	unA := un.Check(func(context.Context, uint) error {
+		return fail("a")
 	})
-	unB := validate.Uint(func(number *validate.UintBuilder[uint]) {
-		number.Use(un)
-		number.Check(func(context.Context, uint) error {
-			return fail("b")
-		})
+	unB := un.Check(func(context.Context, uint) error {
+		return fail("b")
 	})
 
 	check(t, "uint",
@@ -406,22 +182,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 			return unB.Validate(ctx, 1)
 		})
 
-	fl := validate.Float(func(number *validate.FloatBuilder[float64]) {
-		number.Check(func(context.Context, float64) error {
-			return fail("p")
-		})
+	fl := validate.Float().Check(func(context.Context, float64) error {
+		return fail("p")
 	})
-	flA := validate.Float(func(number *validate.FloatBuilder[float64]) {
-		number.Use(fl)
-		number.Check(func(context.Context, float64) error {
-			return fail("a")
-		})
+	flA := fl.Check(func(context.Context, float64) error {
+		return fail("a")
 	})
-	flB := validate.Float(func(number *validate.FloatBuilder[float64]) {
-		number.Use(fl)
-		number.Check(func(context.Context, float64) error {
-			return fail("b")
-		})
+	flB := fl.Check(func(context.Context, float64) error {
+		return fail("b")
 	})
 
 	check(t, "float",
@@ -435,22 +203,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 			return flB.Validate(ctx, 1)
 		})
 
-	bo := validate.Bool(func(value *validate.BoolBuilder[bool]) {
-		value.Check(func(context.Context, bool) error {
-			return fail("p")
-		})
+	bo := validate.Bool().Check(func(context.Context, bool) error {
+		return fail("p")
 	})
-	boA := validate.Bool(func(value *validate.BoolBuilder[bool]) {
-		value.Use(bo)
-		value.Check(func(context.Context, bool) error {
-			return fail("a")
-		})
+	boA := bo.Check(func(context.Context, bool) error {
+		return fail("a")
 	})
-	boB := validate.Bool(func(value *validate.BoolBuilder[bool]) {
-		value.Use(bo)
-		value.Check(func(context.Context, bool) error {
-			return fail("b")
-		})
+	boB := bo.Check(func(context.Context, bool) error {
+		return fail("b")
 	})
 
 	check(t, "bool",
@@ -466,22 +226,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 
 	now := time.Now()
 
-	ti := validate.Time(func(moment *validate.TimeBuilder) {
-		moment.Check(func(context.Context, time.Time) error {
-			return fail("p")
-		})
+	ti := validate.Time().Check(func(context.Context, time.Time) error {
+		return fail("p")
 	})
-	tiA := validate.Time(func(moment *validate.TimeBuilder) {
-		moment.Use(ti)
-		moment.Check(func(context.Context, time.Time) error {
-			return fail("a")
-		})
+	tiA := ti.Check(func(context.Context, time.Time) error {
+		return fail("a")
 	})
-	tiB := validate.Time(func(moment *validate.TimeBuilder) {
-		moment.Use(ti)
-		moment.Check(func(context.Context, time.Time) error {
-			return fail("b")
-		})
+	tiB := ti.Check(func(context.Context, time.Time) error {
+		return fail("b")
 	})
 
 	check(t, "time",
@@ -495,25 +247,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 			return tiB.Validate(ctx, now)
 		})
 
-	sl := validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Values(func(value *validate.StringBuilder[string]) {
-		})
-
-		items.Check(func(context.Context, []string) error {
-			return fail("p")
-		})
+	sl := validate.Slice(validate.String()).Check(func(context.Context, []string) error {
+		return fail("p")
 	})
-	slA := validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Use(sl)
-		items.Check(func(context.Context, []string) error {
-			return fail("a")
-		})
+	slA := sl.Check(func(context.Context, []string) error {
+		return fail("a")
 	})
-	slB := validate.Slice(func(items *validate.SliceBuilder[string]) {
-		items.Use(sl)
-		items.Check(func(context.Context, []string) error {
-			return fail("b")
-		})
+	slB := sl.Check(func(context.Context, []string) error {
+		return fail("b")
 	})
 
 	list := []string{"x"}
@@ -529,27 +270,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 			return slB.Validate(ctx, list)
 		})
 
-	mp := validate.Map(func(entries *validate.MapBuilder[string, string]) {
-		entries.Keys(func(value *validate.StringBuilder[string]) {
-		})
-		entries.Values(func(value *validate.StringBuilder[string]) {
-		})
-
-		entries.Check(func(context.Context, map[string]string) error {
-			return fail("p")
-		})
+	mp := validate.Map(validate.String(), validate.String()).Check(func(context.Context, map[string]string) error {
+		return fail("p")
 	})
-	mpA := validate.Map(func(entries *validate.MapBuilder[string, string]) {
-		entries.Use(mp)
-		entries.Check(func(context.Context, map[string]string) error {
-			return fail("a")
-		})
+	mpA := mp.Check(func(context.Context, map[string]string) error {
+		return fail("a")
 	})
-	mpB := validate.Map(func(entries *validate.MapBuilder[string, string]) {
-		entries.Use(mp)
-		entries.Check(func(context.Context, map[string]string) error {
-			return fail("b")
-		})
+	mpB := mp.Check(func(context.Context, map[string]string) error {
+		return fail("b")
 	})
 
 	dict := map[string]string{"k": "v"}
@@ -567,22 +295,14 @@ func TestBuildersAreImmutable(t *testing.T) {
 
 	text := "v"
 
-	pt := validate.Ptr[string](validate.String[string](), func(pointer *validate.PtrBuilder[string]) {
-		pointer.Check(func(context.Context, *string) error {
-			return fail("p")
-		})
+	pt := validate.Ptr(validate.String()).Check(func(context.Context, *string) error {
+		return fail("p")
 	})
-	ptA := validate.Ptr(validate.String[string](), func(pointer *validate.PtrBuilder[string]) {
-		pointer.Use(pt)
-		pointer.Check(func(context.Context, *string) error {
-			return fail("a")
-		})
+	ptA := pt.Check(func(context.Context, *string) error {
+		return fail("a")
 	})
-	ptB := validate.Ptr(validate.String[string](), func(pointer *validate.PtrBuilder[string]) {
-		pointer.Use(pt)
-		pointer.Check(func(context.Context, *string) error {
-			return fail("b")
-		})
+	ptB := pt.Check(func(context.Context, *string) error {
+		return fail("b")
 	})
 
 	check(t, "ptr",
@@ -596,30 +316,17 @@ func TestBuildersAreImmutable(t *testing.T) {
 			return ptB.Validate(ctx, &text)
 		})
 
-	var retained *validate.StructBuilder[derivedObject]
-
-	ob := validate.Struct[derivedObject](func(object *validate.StructBuilder[derivedObject]) {
-		retained = object
-		object.Field("Gate", func(value *validate.StringBuilder[string]) {
-		})
-		object.Field("Val", func(value *validate.StringBuilder[string]) {
-		})
-	}, func(object *validate.StructBuilder[derivedObject]) {
-		object.Check(func(context.Context, derivedObject) error {
-			return fail("p")
-		})
+	ob := validate.Struct[derivedObject]({
+		"Gate": validate.String(),
+		"Val":  validate.String(),
+	}).Check(func(context.Context, derivedObject) error {
+		return fail("p")
 	})
-	obA := validate.Struct[derivedObject](func(object *validate.StructBuilder[derivedObject]) {
-		object.Use(ob)
-		object.Check(func(context.Context, derivedObject) error {
-			return fail("a")
-		})
+	obA := ob.Check(func(context.Context, derivedObject) error {
+		return fail("a")
 	})
-	obB := validate.Struct[derivedObject](func(object *validate.StructBuilder[derivedObject]) {
-		object.Use(ob)
-		object.Check(func(context.Context, derivedObject) error {
-			return fail("b")
-		})
+	obB := ob.Check(func(context.Context, derivedObject) error {
+		return fail("b")
 	})
 
 	value := derivedObject{
@@ -637,138 +344,244 @@ func TestBuildersAreImmutable(t *testing.T) {
 			return obB.Validate(ctx, value)
 		})
 
-	// Later registrations must not affect the published schema or its derivatives.
-	retained.Field("Val", func(value *validate.StringBuilder[string]) {
-		value.Required()
-	})
+}
 
-	if err := ob.Validate(ctx, derivedObject{
-		Gate: "g",
-	}); codesOf(t, err)[""][0] != "p" || len(codesOf(t, err)) != 1 {
-		t.Errorf("builder mutation leaked into the schema: %v", err)
+// TestForksNeverShareStorage derives many siblings from parents whose
+// operation lists have been built up incrementally, so that any append that
+// reused spare capacity would let one fork overwrite another. Every fork must
+// keep exactly its own rule, and the parent must keep none of them.
+func TestForksNeverShareStorage(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	fail := func(code string) func(context.Context, string) error {
+		return func(context.Context, string) error {
+			return validate.Fail(code, nil)
+		}
+	}
+
+	parent := validate.String().Trim().Min(1).Max(10)
+	forks := make([]validate.StringSchema[string], 0, 8)
+
+	for index := range 8 {
+		forks = append(forks, parent.Check(fail(strconv.Itoa(index))))
+	}
+
+	requireCode(t, parent.Validate(ctx, "ok"), "")
+
+	for index, fork := range forks {
+		requireCode(t, fork.Validate(ctx, "ok"), strconv.Itoa(index))
+	}
+
+	intParent := validate.Int().Abs().Min(1).Max(10)
+	intForks := make([]validate.IntSchema[int], 0, 8)
+
+	for index := range 8 {
+		intForks = append(intForks, intParent.Check(func(context.Context, int) error {
+			return validate.Fail(strconv.Itoa(index), nil)
+		}))
+	}
+
+	requireCode(t, intParent.Validate(ctx, 5), "")
+
+	for index, fork := range intForks {
+		requireCode(t, fork.Validate(ctx, 5), strconv.Itoa(index))
+	}
+
+	sliceParent := validate.Slice(validate.String()).Min(1).Max(10)
+	sliceForks := make([]validate.SliceSchema[string], 0, 8)
+
+	for index := range 8 {
+		sliceForks = append(sliceForks, sliceParent.Check(func(context.Context, []string) error {
+			return validate.Fail(strconv.Itoa(index), nil)
+		}))
+	}
+
+	requireCode(t, sliceParent.Validate(ctx, []string{"a"}), "")
+
+	for index, fork := range sliceForks {
+		requireCode(t, fork.Validate(ctx, []string{"a"}), strconv.Itoa(index))
+	}
+
+	mapParent := validate.Map(validate.String(), validate.Int()).Min(1).Max(10)
+	mapForks := make([]validate.MapSchema[string, int], 0, 8)
+
+	for index := range 8 {
+		mapForks = append(mapForks, mapParent.Check(func(context.Context, map[string]int) error {
+			return validate.Fail(strconv.Itoa(index), nil)
+		}))
+	}
+
+	requireCode(t, mapParent.Validate(ctx, map[string]int{"a": 1}), "")
+
+	for index, fork := range mapForks {
+		requireCode(t, fork.Validate(ctx, map[string]int{"a": 1}), strconv.Itoa(index))
+	}
+
+	pointerParent := validate.Ptr(validate.String().Min(1)).Bail()
+	pointerForks := make([]validate.PtrSchema[string], 0, 8)
+	text := "ok"
+
+	for index := range 8 {
+		pointerForks = append(pointerForks, pointerParent.Check(func(context.Context, *string) error {
+			return validate.Fail(strconv.Itoa(index), nil)
+		}))
+	}
+
+	requireCode(t, pointerParent.Validate(ctx, &text), "")
+
+	for index, fork := range pointerForks {
+		requireCode(t, fork.Validate(ctx, &text), strconv.Itoa(index))
+	}
+
+	present := address{
+		Street: "Main",
+	}
+	structParent := validate.Struct[address]({
+		"Street": validate.String(),
+	}).Bail()
+	structForks := make([]validate.StructSchema[address], 0, 8)
+
+	for index := range 8 {
+		structForks = append(structForks, structParent.Check(func(context.Context, address) error {
+			return validate.Fail(strconv.Itoa(index), nil)
+		}))
+	}
+
+	requireCode(t, structParent.Validate(ctx, present), "")
+
+	for index, fork := range structForks {
+		requireCode(t, fork.Validate(ctx, present), strconv.Itoa(index))
 	}
 }
 
-// TestRedesignConstructorCallbacksShareDraft checks inference, callback aliases,
-// and ordered edits without depending on the schema's internal representation.
-func TestRedesignConstructorCallbacksShareDraft(t *testing.T) {
+// TestForksNormalizeIndependently checks that normalizers recorded after a
+// fork point stay with their own fork, since normalizers live in a separate
+// slice from the rules.
+func TestForksNormalizeIndependently(t *testing.T) {
 	t.Parallel()
 
-	var first *validate.StringBuilder[string]
+	parent := validate.String().Trim()
+	upper := parent.ToUpper()
+	lower := parent.ToLower()
 
-	callbacks := []validate.StringBuilderFunc[string]{
-		func(name *validate.StringBuilder[string]) {
-			first = name
-			name.Default("Ada")
+	for _, tc := range []struct {
+		name   string
+		schema validate.StringSchema[string]
+		want   string
+	}{
+		{
+			"parent",
+			parent,
+			"Ada",
 		},
-		func(name *validate.StringBuilder[string]) {
-			if name != first {
-				t.Fatal("constructor callbacks received different drafts")
+		{
+			"upper",
+			upper,
+			"ADA",
+		},
+		{
+			"lower",
+			lower,
+			"ada",
+		},
+	} {
+		got, err := tc.schema.Parse(context.Background(), " Ada ")
+
+		if err != nil || got != tc.want {
+			t.Errorf("%s: Parse = %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+}
+
+// TestCallerContainersAreCopiedOnInput changes every container a caller hands
+// to a schema after construction and checks the schema keeps its own copy.
+func TestCallerContainersAreCopiedOnInput(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	allowed := []string{"a", "b"}
+	text := validate.String().OneOf(allowed...)
+	allowed[0] = "z"
+
+	requireCode(t, text.Validate(ctx, "a"), "")
+	requireCode(t, text.Validate(ctx, "z"), "one_of")
+
+	numbers := []int{1, 2}
+	number := validate.Int().OneOf(numbers...)
+	numbers[0] = 9
+
+	requireCode(t, number.Validate(ctx, 1), "")
+	requireCode(t, number.Validate(ctx, 9), "one_of")
+
+	defaults := []string{"x"}
+	list := validate.Slice(validate.String()).Default(defaults)
+	defaults[0] = "changed"
+
+	got, err := list.Parse(ctx, nil)
+
+	if err != nil || len(got) != 1 || got[0] != "x" {
+		t.Fatalf("slice default = %v, %v", got, err)
+	}
+
+	entries := map[string]int{"k": 1}
+	dict := validate.Map(validate.String(), validate.Int()).Default(entries)
+	entries["k"] = 2
+
+	parsed, err := dict.Parse(ctx, nil)
+
+	if err != nil || parsed["k"] != 1 {
+		t.Fatalf("map default = %v, %v", parsed, err)
+	}
+}
+
+// TestForksConcurrentUse derives and runs forks of one parent from many
+// goroutines. Under the race detector it fails when any fork writes memory
+// that another fork or the parent reads.
+func TestForksConcurrentUse(t *testing.T) {
+	t.Parallel()
+
+	parent := validate.String().Trim().Min(1)
+	list := validate.Slice(validate.String().Trim()).Min(1)
+	group := sync.WaitGroup{}
+
+	for worker := range 16 {
+		group.Add(1)
+
+		go func() {
+			defer group.Done()
+
+			code := strconv.Itoa(worker)
+
+			for range 100 {
+				fork := parent.Max(worker + 1).Check(func(context.Context, string) error {
+					return validate.Fail(code, nil)
+				})
+				items := list.Max(worker + 1).Check(func(context.Context, []string) error {
+					return validate.Fail(code, nil)
+				})
+
+				if got := codesOf(t, fork.Validate(context.Background(), "a"))[""]; len(got) != 1 || got[0] != code {
+					t.Errorf("worker %d: fork codes = %v", worker, got)
+
+					return
+				}
+
+				if got := codesOf(t, items.Validate(context.Background(), []string{"a"}))[""]; len(got) != 1 || got[0] != code {
+					t.Errorf("worker %d: slice codes = %v", worker, got)
+
+					return
+				}
+
+				if err := parent.Validate(context.Background(), "a"); err != nil {
+					t.Errorf("worker %d: parent changed: %v", worker, err)
+
+					return
+				}
 			}
-
-			name.Min(3)
-		},
+		}()
 	}
 
-	schema := validate.String(callbacks...)
-
-	got, err := schema.Parse(context.Background(), "")
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if got != "Ada" {
-		t.Fatalf("Parse = %q, want Ada", got)
-	}
-}
-
-// TestRedesignPublicationDetachesRetainedDrafts exercises all retained draft
-// roles together; edits after publication must not alter validation behavior.
-func TestRedesignPublicationDetachesRetainedDrafts(t *testing.T) {
-	t.Parallel()
-
-	type form struct {
-		// Name holds the name observed by string rules or sibling conditions.
-		Name, Mode string
-	}
-	var root *validate.StructBuilder[form]
-	var child *validate.StringBuilder[string]
-	var condition *validate.ConditionBuilder
-
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		root = object
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			child = name
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				condition = predicate
-				predicate.Eq("Mode", "active")
-			})
-		})
-	})
-
-	root.Field("Mode", func(mode *validate.StringBuilder[string]) {
-		mode.Required()
-	})
-	child.Min(20)
-	condition.Eq("Mode", "impossible")
-
-	if err := schema.Validate(context.Background(), form{
-		Name: "Ada",
-	}); err != nil {
-		t.Fatalf("retained root or child changed schema: %v", err)
-	}
-
-	if err := schema.Validate(context.Background(), form{
-		Mode: "active",
-	}); err == nil {
-		t.Fatal("retained condition changed published requirement")
-	}
-}
-
-// TestRedesignUseDoesNotMutatePublishedScalar ensures local restrictions on a
-// reusable schema remain local to the draft that imports it.
-func TestRedesignUseDoesNotMutatePublishedScalar(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.String(func(name *validate.StringBuilder[string]) {
-		name.Trim()
-	})
-	local := validate.String(func(name *validate.StringBuilder[string]) {
-		name.Use(shared)
-		name.Min(4)
-	})
-
-	if err := local.Validate(context.Background(), " Al "); err == nil {
-		t.Fatal("local minimum was not applied after shared normalization")
-	}
-
-	got, err := shared.Parse(context.Background(), " Al ")
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if got != "Al" {
-		t.Fatalf("shared Parse = %q, want Al", got)
-	}
-}
-
-// TestReuseBuilderPointerScalarSnapshotDetached checks reassignment through the
-// caller's schema pointer does not replace the already published source snapshot.
-func TestReuseBuilderPointerScalarSnapshotDetached(t *testing.T) {
-	t.Parallel()
-
-	shared := validate.String(func(name *validate.StringBuilder[string]) {
-		name.Min(3)
-	})
-	schema := validate.String(func(name *validate.StringBuilder[string]) {
-		name.Use(&shared)
-	})
-
-	shared = validate.String[string]()
-
-	if err := schema.Validate(context.Background(), "a"); err == nil {
-		t.Fatal("source pointer reassignment weakened the published schema")
-	}
+	group.Wait()
 }

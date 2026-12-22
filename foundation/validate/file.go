@@ -17,7 +17,7 @@ import (
 const sniffLen = 512
 
 // FileSchema validates uploaded files as *[multipart.FileHeader]. Create one
-// with [File]. A nil header is absent, so only [FileBuilder.Required] makes
+// with [File]. A nil header is absent, so only [FileSchema.Required] makes
 // a missing upload an error.
 //
 // The rules judge what the client sent: the size is the one the multipart
@@ -25,8 +25,8 @@ const sniffLen = 512
 // content type is detected from the file's first 512 bytes with
 // [http.DetectContentType], never from the client's Content-Type header.
 // Detection is coarse. Office documents (.docx, .xlsx) detect as
-// application/zip, so combine [FileBuilder.Types]("application/zip") with
-// [FileBuilder.Extensions]("docx"). SVG detects as text/xml or text/plain
+// application/zip, so combine [FileSchema.Types]("application/zip") with
+// [FileSchema.Extensions]("docx"). SVG detects as text/xml or text/plain
 // and is deliberately not treated as an image, because it can carry
 // scripts. There is no Image shorthand for the same reason.
 //
@@ -35,9 +35,7 @@ const sniffLen = 512
 //
 // Example:
 //
-//	schema := validate.File(func(upload *validate.FileBuilder) {
-//		upload.Max(2<<20).Extensions("png", "jpg")
-//	})
+//	schema := validate.File().Max(2<<20).Extensions("png", "jpg")
 //
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
@@ -47,25 +45,18 @@ type FileSchema struct {
 	base[*multipart.FileHeader]
 }
 
-// File publishes a schema for *[multipart.FileHeader]. Callbacks run once in
-// order; retained drafts cannot change published rules or allowed-type lists.
+// File returns a schema for *[multipart.FileHeader]. Every method returns a
+// changed copy, so a stored schema can be extended without affecting the
+// original; the allowed extension and type lists are copied on input.
 //
 // Example:
 //
-//	avatar := validate.File(func(upload *validate.FileBuilder) {
-//		upload.Required().Max(2<<20).Extensions("png", "jpg").Types("image/png", "image/jpeg")
-//	})
+//	avatar := validate.File().Required().Max(2<<20).Extensions("png", "jpg").Types("image/png", "image/jpeg")
 //	if _, err := avatar.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func File(configure ...FileBuilderFunc) FileSchema {
-	draft := &FileBuilder{}
-
-	for _, callback := range configure {
-		callback(draft)
-	}
-
-	return draft.snapshot()
+func File() FileSchema {
+	return FileSchema{}
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject
@@ -126,13 +117,11 @@ func (schema FileSchema) Parse(ctx context.Context, v *multipart.FileHeader) (*m
 //
 // Example:
 //
-//	schema := validate.File(func(upload *validate.FileBuilder) {
-//		upload.Min(1)
-//	})
+//	schema := validate.File().Min(1)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (rules *FileBuilder) Min(n int64) *FileBuilder {
+func (rules FileSchema) Min(n int64) FileSchema {
 	rules.base = rules.addRule(func(_ context.Context, v *multipart.FileHeader) error {
 		if v.Size >= n {
 			return nil
@@ -148,13 +137,11 @@ func (rules *FileBuilder) Min(n int64) *FileBuilder {
 //
 // Example:
 //
-//	schema := validate.File(func(upload *validate.FileBuilder) {
-//		upload.Max(2 << 20)
-//	})
+//	schema := validate.File().Max(2 << 20)
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (rules *FileBuilder) Max(n int64) *FileBuilder {
+func (rules FileSchema) Max(n int64) FileSchema {
 	rules.base = rules.addRule(func(_ context.Context, v *multipart.FileHeader) error {
 		if v.Size <= n {
 			return nil
@@ -169,17 +156,15 @@ func (rules *FileBuilder) Max(n int64) *FileBuilder {
 // Extensions requires the client filename to end in one of exts. The
 // comparison ignores case and a leading dot, so "PNG" and ".png" both match
 // "photo.PNG". The extension is only what the client claimed; pair it with
-// [FileBuilder.Types] to check the content.
+// [FileSchema.Types] to check the content.
 //
 // Example:
 //
-//	schema := validate.File(func(upload *validate.FileBuilder) {
-//		upload.Extensions("png", "jpg")
-//	})
+//	schema := validate.File().Extensions("png", "jpg")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (rules *FileBuilder) Extensions(exts ...string) *FileBuilder {
+func (rules FileSchema) Extensions(exts ...string) FileSchema {
 	allowed := make([]string, len(exts))
 
 	for index, ext := range exts {
@@ -215,13 +200,11 @@ func (rules *FileBuilder) Extensions(exts ...string) *FileBuilder {
 //
 // Example:
 //
-//	schema := validate.File(func(upload *validate.FileBuilder) {
-//		upload.Types("image/png", "image/jpeg")
-//	})
+//	schema := validate.File().Types("image/png", "image/jpeg")
 //	if _, err := schema.JSONSchema(); err != nil {
 //		panic(err)
 //	}
-func (rules *FileBuilder) Types(types ...string) *FileBuilder {
+func (rules FileSchema) Types(types ...string) FileSchema {
 	allowed := make([]string, len(types))
 
 	for index, name := range types {

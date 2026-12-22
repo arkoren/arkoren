@@ -19,13 +19,11 @@ func TestTypedCollectionCancellationStopsPredicates(t *testing.T) {
 	t.Cleanup(cancel)
 	calls := 0
 
-	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-		items.Every(func(_ int, _ int) bool {
-			calls++
-			cancel()
+	schema := validate.Slice[int]().Every(func(_ int, _ int) bool {
+		calls++
+		cancel()
 
-			return true
-		})
+		return true
 	})
 
 	_, err := schema.Parse(ctx, []int{1, 2, 3})
@@ -41,10 +39,8 @@ func TestTypedCollectionCancellationStopsPredicates(t *testing.T) {
 func TestMapNaNPredicateKeepsAssociatedValue(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Map(func(entries *validate.MapBuilder[float64, int]) {
-		entries.Every(func(_ float64, value int) bool {
-			return value == 3
-		})
+	schema := validate.Map[float64, int](nil, nil).Every(func(_ float64, value int) bool {
+		return value == 3
 	})
 
 	if _, err := schema.Parse(context.Background(), map[float64]int{math.NaN(): 3}); err != nil {
@@ -65,12 +61,8 @@ func TestRedesignMapHasRecognizesZeroValue(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Has("Scores", 0)
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Has("Scores", 0)),
 	})
 
 	if err := schema.Validate(context.Background(), form{

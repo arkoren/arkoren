@@ -24,7 +24,7 @@ import (
 //			fmt.Println(err)
 //		}
 //	}()
-//	validate.Struct[string]() // Struct requires a supported struct type.
+//	validate.Struct[string](nil) // Struct requires a supported struct type.
 var ErrInvalidSchema = faults.ErrInvalidSchema
 
 // Violation describes one failed rule.
@@ -279,10 +279,8 @@ func (failure *failure) Error() string {
 //	allowed := []int{3, 5}
 //	failure := validate.Fail("reserved", map[string]any{"allowed": allowed})
 //	allowed[0] = 99 // Does not change the captured parameter.
-//	schema := validate.String(func(text *validate.StringBuilder[string]) {
-//		text.Check(func(_ context.Context, value string) error {
-//			return failure
-//		})
+//	schema := validate.String().Check(func(_ context.Context, value string) error {
+//		return failure
 //	})
 //	_, err := schema.Parse(context.Background(), "admin")
 //	if failures, ok := errors.AsType[validate.Errors](err); ok {
@@ -296,7 +294,7 @@ func Fail(code string, params map[string]any) error {
 }
 
 // At reports a validation failure at a sibling field from a [Struct]
-// Check function. The field is a Go field name, as in [StructBuilder.Field].
+// Check function. The field is a Go field name, as in [Fields].
 // An unknown field makes validation fail with an error wrapping [ErrInvalidSchema].
 // Parameters follow [Fail]'s copying limits: supported containers are captured
 // now and detached again for each reported violation; arbitrary objects remain
@@ -307,15 +305,13 @@ func Fail(code string, params map[string]any) error {
 //	type Booking struct {
 //		Start, End int
 //	}
-//	schema := validate.Struct(func(object *validate.StructBuilder[Booking]) {
-//		object.Field("End", func(number *validate.IntBuilder[int]) {
-//		})
-//		object.Check(func(_ context.Context, value Booking) error {
-//			if value.End < value.Start {
-//				return validate.At("End", "order", nil)
-//			}
-//			return nil
-//		})
+//	schema := validate.Struct[Booking]({
+//		"End": validate.Int(),
+//	}).Check(func(_ context.Context, value Booking) error {
+//		if value.End < value.Start {
+//			return validate.At("End", "order", nil)
+//		}
+//		return nil
 //	})
 //	err := schema.Validate(context.Background(), Booking{
 //		Start: 2,

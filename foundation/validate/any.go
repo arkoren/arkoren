@@ -11,9 +11,7 @@ import (
 //
 // Example:
 //
-//	schema := validate.Any(func(value *validate.AnyBuilder) {
-//		value.Required()
-//	})
+//	schema := validate.Any().Required()
 //
 // if err := schema.Validate(context.Background(), "created"); err != nil { panic(err) }
 type AnySchema struct {
@@ -28,18 +26,16 @@ var anyType = reflect.TypeFor[any]()
 // or as an interface that the schema should not constrain. Its JSON Schema
 // is {} (every JSON value is valid), plus the description and default when
 // set. Struct matches it only against fields of exactly type any; use
-// [AnyBuilder.Check] to inspect the dynamic value. Callbacks run once in order
-// and retained drafts cannot change the published schema.
+// [AnySchema.Check] to inspect the dynamic value. Every method returns a
+// changed copy, so the schema can be extended without affecting the original.
 //
 // Example:
 //
 //	type Event struct {
 //		Payload any
 //	}
-//	var event = validate.Struct[Event](func(object *validate.StructBuilder[Event]) {
-//		object.Field("Payload", func(payload *validate.AnyBuilder) {
-//			payload.Required().Describe("Event-specific data")
-//		})
+//	var event = validate.Struct[Event]({
+//		"Payload": validate.Any().Required().Describe("Event-specific data"),
 //	})
 //	err := event.Validate(context.Background(), Event{
 //		Payload: "created",
@@ -47,14 +43,8 @@ var anyType = reflect.TypeFor[any]()
 //	if err != nil {
 //		panic(err)
 //	}
-func Any(configure ...AnyBuilderFunc) AnySchema {
-	draft := &AnyBuilder{}
-
-	for _, callback := range configure {
-		callback(draft)
-	}
-
-	return draft.snapshot()
+func Any() AnySchema {
+	return AnySchema{}
 }
 
 // rtype returns the exact validated Go type. Compilation uses it to reject

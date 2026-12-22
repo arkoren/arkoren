@@ -2,7 +2,6 @@ package validate
 
 import (
 	"context"
-	"iter"
 	"slices"
 )
 
@@ -11,14 +10,12 @@ import (
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-//		items.Contains(func(index, value int) bool {
-//			return value > 0
-//		})
+//	schema := validate.Slice[int]().Contains(func(index, value int) bool {
+//		return value > 0
 //	})
 //
 //	_ = schema
-func (items *SliceBuilder[E]) Contains(match func(int, E) bool) *SliceBuilder[E] {
+func (items SliceSchema[E]) Contains(match func(int, E) bool) SliceSchema[E] {
 	validatePredicate(match)
 
 	items.base = items.addRule(func(ctx context.Context, values []E) error {
@@ -37,14 +34,12 @@ func (items *SliceBuilder[E]) Contains(match func(int, E) bool) *SliceBuilder[E]
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-//		items.Every(func(index, value int) bool {
-//			return value >= 0
-//		})
+//	schema := validate.Slice[int]().Every(func(index, value int) bool {
+//		return value >= 0
 //	})
 //
 //	_ = schema
-func (items *SliceBuilder[E]) Every(match func(int, E) bool) *SliceBuilder[E] {
+func (items SliceSchema[E]) Every(match func(int, E) bool) SliceSchema[E] {
 	validatePredicate(match)
 
 	items.base = items.with(op[[]E]{
@@ -63,14 +58,12 @@ func (items *SliceBuilder[E]) Every(match func(int, E) bool) *SliceBuilder[E] {
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[string]) {
-//		items.UniqueBy(func(index int, value string) int {
-//			return len(value)
-//		})
+//	schema := validate.Slice[string]().UniqueBy(func(index int, value string) int {
+//		return len(value)
 //	})
 //
 //	_ = schema
-func (items *SliceBuilder[E]) UniqueBy[U comparable](project func(int, E) U) *SliceBuilder[E] {
+func (items SliceSchema[E]) UniqueBy[U comparable](project func(int, E) U) SliceSchema[E] {
 	if project == nil {
 		invalidf("UniqueBy projection is nil")
 	}
@@ -91,19 +84,15 @@ func (items *SliceBuilder[E]) UniqueBy[U comparable](project func(int, E) U) *Sl
 //
 // Example:
 //
-//	schema := validate.Slice(func(items *validate.SliceBuilder[int]) {
-//		items.CountWhere(func(index, value int) bool {
-//			return value > 0
-//		}, func(count *validate.IntBuilder[int]) {
-//			count.Min(1)
-//		})
-//	})
+//	schema := validate.Slice[int]().CountWhere(func(index, value int) bool {
+//		return value > 0
+//	}, validate.Int().Min(1))
 //
 //	_ = schema
-func (items *SliceBuilder[E]) CountWhere(match func(int, E) bool, configure ...IntBuilderFunc[int]) *SliceBuilder[E] {
+func (items SliceSchema[E]) CountWhere(match func(int, E) bool, count IntSchema[int]) SliceSchema[E] {
 	validatePredicate(match)
 
-	constraint := countConstraint(configure)
+	constraint := countConstraint(count)
 
 	items.base = items.with(op[[]E]{
 		kind: opEntries,
@@ -120,14 +109,12 @@ func (items *SliceBuilder[E]) CountWhere(match func(int, E) bool, configure ...I
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Contains(func(key string, value int) bool {
-//			return key == "admin" && value > 0
-//		})
+//	schema := validate.Map[string, int](nil, nil).Contains(func(key string, value int) bool {
+//		return key == "admin" && value > 0
 //	})
 //
 //	_ = schema
-func (entries *MapBuilder[K, V]) Contains(match func(K, V) bool) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) Contains(match func(K, V) bool) MapSchema[K, V] {
 	validatePredicate(match)
 
 	entries.base = entries.addRule(func(ctx context.Context, values map[K]V) error {
@@ -146,14 +133,12 @@ func (entries *MapBuilder[K, V]) Contains(match func(K, V) bool) *MapBuilder[K, 
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Every(func(key string, value int) bool {
-//			return value >= 0
-//		})
+//	schema := validate.Map[string, int](nil, nil).Every(func(key string, value int) bool {
+//		return value >= 0
 //	})
 //
 //	_ = schema
-func (entries *MapBuilder[K, V]) Every(match func(K, V) bool) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) Every(match func(K, V) bool) MapSchema[K, V] {
 	validatePredicate(match)
 
 	entries.base = entries.with(op[map[K]V]{
@@ -171,14 +156,12 @@ func (entries *MapBuilder[K, V]) Every(match func(K, V) bool) *MapBuilder[K, V] 
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.UniqueBy(func(key string, value int) int {
-//			return value
-//		})
+//	schema := validate.Map[string, int](nil, nil).UniqueBy(func(key string, value int) int {
+//		return value
 //	})
 //
 //	_ = schema
-func (entries *MapBuilder[K, V]) UniqueBy[U comparable](project func(K, V) U) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) UniqueBy[U comparable](project func(K, V) U) MapSchema[K, V] {
 	if project == nil {
 		invalidf("UniqueBy projection is nil")
 	}
@@ -198,19 +181,15 @@ func (entries *MapBuilder[K, V]) UniqueBy[U comparable](project func(K, V) U) *M
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.CountWhere(func(key string, value int) bool {
-//			return value > 0
-//		}, func(count *validate.IntBuilder[int]) {
-//			count.Max(3)
-//		})
-//	})
+//	schema := validate.Map[string, int](nil, nil).CountWhere(func(key string, value int) bool {
+//		return value > 0
+//	}, validate.Int().Max(3))
 //
 //	_ = schema
-func (entries *MapBuilder[K, V]) CountWhere(match func(K, V) bool, configure ...IntBuilderFunc[int]) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) CountWhere(match func(K, V) bool, count IntSchema[int]) MapSchema[K, V] {
 	validatePredicate(match)
 
-	constraint := countConstraint(configure)
+	constraint := countConstraint(count)
 
 	entries.base = entries.with(op[map[K]V]{
 		kind: opEntries,
@@ -227,11 +206,9 @@ func (entries *MapBuilder[K, V]) CountWhere(match func(K, V) bool, configure ...
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Has("admin")
-//	})
+//	schema := validate.Map[string, int](nil, nil).Has("admin")
 //	_ = schema
-func (entries *MapBuilder[K, V]) Has(key K) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) Has(key K) MapSchema[K, V] {
 	entries.base = entries.addRule(func(_ context.Context, values map[K]V) error {
 		if _, ok := values[key]; ok {
 			return nil
@@ -248,11 +225,9 @@ func (entries *MapBuilder[K, V]) Has(key K) *MapBuilder[K, V] {
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.HasAny("admin", "editor")
-//	})
+//	schema := validate.Map[string, int](nil, nil).HasAny("admin", "editor")
 //	_ = schema
-func (entries *MapBuilder[K, V]) HasAny(keys ...K) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) HasAny(keys ...K) MapSchema[K, V] {
 	keys = slices.Clone(keys)
 
 	entries.base = entries.addRule(func(_ context.Context, values map[K]V) error {
@@ -273,11 +248,9 @@ func (entries *MapBuilder[K, V]) HasAny(keys ...K) *MapBuilder[K, V] {
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.HasAll("name", "age")
-//	})
+//	schema := validate.Map[string, int](nil, nil).HasAll("name", "age")
 //	_ = schema
-func (entries *MapBuilder[K, V]) HasAll(keys ...K) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) HasAll(keys ...K) MapSchema[K, V] {
 	keys = slices.Clone(keys)
 
 	entries.base = entries.addRule(func(_ context.Context, values map[K]V) error {
@@ -298,11 +271,9 @@ func (entries *MapBuilder[K, V]) HasAll(keys ...K) *MapBuilder[K, V] {
 //
 // Example:
 //
-//	schema := validate.Map(func(entries *validate.MapBuilder[string, int]) {
-//		entries.Len(2)
-//	})
+//	schema := validate.Map[string, int](nil, nil).Len(2)
 //	_ = schema
-func (entries *MapBuilder[K, V]) Len(size int) *MapBuilder[K, V] {
+func (entries MapSchema[K, V]) Len(size int) MapSchema[K, V] {
 	entries.base = entries.addRule(func(_ context.Context, values map[K]V) error {
 		if len(values) == size {
 			return nil
@@ -312,136 +283,4 @@ func (entries *MapBuilder[K, V]) Len(size int) *MapBuilder[K, V] {
 	}).annotate("minProperties", size).annotate("maxProperties", size)
 
 	return entries
-}
-
-// Contains observes existence of a matching collection entry. Slices require
-// K to be exact int; maps require exact K,V. It emits no validation errors.
-//
-// Example:
-//
-//	var positive validate.ConditionBuilderFunc = func(predicate *validate.ConditionBuilder) {
-//		predicate.Contains("Scores", func(index, value int) bool {
-//			return value > 0
-//		})
-//	}
-//
-//	_ = positive
-func (predicate *ConditionBuilder) Contains[K comparable, V any](path string, match func(K, V) bool) *ConditionBuilder {
-	validatePredicate(match)
-
-	return predicate.add(collectionObservation(path, func(entries iter.Seq2[K, V]) bool {
-		return containsEntry(entries, match)
-	}))
-}
-
-// Every observes universal matching, including present empty collections.
-// Nil collections use empty iteration; unreachable nested paths return false.
-// Match must be pure and must not mutate observed values.
-//
-// Example:
-//
-//	var positive validate.ConditionBuilderFunc = func(predicate *validate.ConditionBuilder) {
-//		predicate.Every("Scores", func(index, value int) bool {
-//			return value > 0
-//		})
-//	}
-//
-//	_ = positive
-func (predicate *ConditionBuilder) Every[K comparable, V any](path string, match func(K, V) bool) *ConditionBuilder {
-	validatePredicate(match)
-
-	return predicate.add(collectionObservation(path, func(entries iter.Seq2[K, V]) bool {
-		return everyEntry(entries, match)
-	}))
-}
-
-// UniqueBy observes projection uniqueness without emitting diagnostics. Exact
-// key/value types are checked at construction and projections must be pure.
-//
-// Example:
-//
-//	var distinct validate.ConditionBuilderFunc = func(predicate *validate.ConditionBuilder) {
-//		predicate.UniqueBy("Scores", func(index, value int) int {
-//			return value
-//		})
-//	}
-//
-//	_ = distinct
-func (predicate *ConditionBuilder) UniqueBy[K comparable, V any, U comparable](path string, project func(K, V) U) *ConditionBuilder {
-	if project == nil {
-		invalidf("UniqueBy projection is nil")
-	}
-
-	return predicate.add(collectionObservation(path, func(entries iter.Seq2[K, V]) bool {
-		return uniqueEntries(entries, project)
-	}))
-}
-
-// CountWhere observes pure numeric constraints on the matching entry count.
-// Zero is checked as present, and invalid constraint settings fail construction.
-//
-// Example:
-//
-//	var enough validate.ConditionBuilderFunc = func(predicate *validate.ConditionBuilder) {
-//		predicate.CountWhere("Scores", func(index, value int) bool {
-//			return value > 0
-//		}, func(count *validate.IntBuilder[int]) {
-//			count.Min(2)
-//		})
-//	}
-//
-//	_ = enough
-func (predicate *ConditionBuilder) CountWhere[K comparable, V any](path string, match func(K, V) bool, configure ...IntBuilderFunc[int]) *ConditionBuilder {
-	validatePredicate(match)
-
-	constraint := countConstraint(configure)
-
-	return predicate.add(collectionObservation(path, func(entries iter.Seq2[K, V]) bool {
-		return countHolds(constraint, matchingCount(entries, match))
-	}))
-}
-
-// Has observes exact map-key existence, even when the entry's value is zero.
-// Its key type is inferred and checked when the enclosing schema is built.
-//
-// Example:
-//
-//	var admin validate.ConditionBuilderFunc = func(predicate *validate.ConditionBuilder) {
-//		predicate.Has("Scores", "admin")
-//	}
-//	_ = admin
-func (predicate *ConditionBuilder) Has[K comparable](path string, key K) *ConditionBuilder {
-	return predicate.add(keyObservation(path, []K{key}, func(count, total int) bool {
-		return count == total
-	}))
-}
-
-// HasAny observes whether any listed map key exists. Empty lists return false;
-// caller-owned key slices are copied before the observation is retained.
-//
-// Example:
-//
-//	var staff validate.ConditionBuilderFunc = func(predicate *validate.ConditionBuilder) {
-//		predicate.HasAny("Scores", "admin", "editor")
-//	}
-//	_ = staff
-func (predicate *ConditionBuilder) HasAny[K comparable](path string, keys ...K) *ConditionBuilder {
-	return predicate.add(keyObservation(path, keys, func(count, total int) bool {
-		return count > 0
-	}))
-}
-
-// HasAll observes whether every map key exists, independent of stored values.
-// An empty list is true even for nil maps. Unreachable nested paths are false.
-//
-// Example:
-//
-//	var complete validate.ConditionBuilderFunc = func(predicate *validate.ConditionBuilder) {
-//		predicate.HasAll("Scores", "name", "age")
-//	}
-//	_ = complete
-func (predicate *ConditionBuilder) HasAll[K comparable](path string, keys ...K) *ConditionBuilder {
-	return predicate.add(keyObservation(path, keys, func(count, total int) bool {
-		return count == total
-	}))
 }

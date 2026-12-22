@@ -110,8 +110,8 @@ var ErrEncodedJSON = faults.ErrEncodedJSON
 // Example:
 //
 //	document := []byte(`{
-//		"type":"object", "required":["n"],
-//		"properties":{"n":{"type":"integer"}}
+//	"type":"object", "required":["n"],
+//	"properties":{"n":{"type":"integer"}}
 //	}`)
 //	check, err := validate.FromJSONSchemaStrict(document)
 //	if err != nil {
@@ -158,7 +158,7 @@ func FromJSONSchemaStrict(document []byte) (EncodedSchema, error) {
 // Example:
 //
 //	check, err := validate.FromJSONSchemaStrict([]byte(`{
-//		"properties":{"count":{"type":"integer"}}
+//	"properties":{"count":{"type":"integer"}}
 //	}`))
 //	if err != nil {
 //		return err
@@ -174,7 +174,11 @@ func (schema EncodedSchema) Validate(ctx context.Context, document []byte) error
 	err := encoded.Validate(ctx, schema.root, document)
 
 	if mismatch, ok := errors.AsType[faults.Mismatch](err); ok {
-		return Errors{mismatch.Pointer: {{Code: mismatch.Keyword}}}
+		return Errors{mismatch.Pointer: {
+			{
+				Code: mismatch.Keyword,
+			},
+		}}
 	}
 
 	return err

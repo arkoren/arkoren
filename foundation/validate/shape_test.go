@@ -156,7 +156,9 @@ func TestInferProvidedNestedStringifiedNumber(t *testing.T) {
 
 	wantSchema(t, validate.Infer[shapeSlice[result]](),
 		`{"items":{"properties":{"count":{"type":"string"}},"required":["count"],"type":"object"},"type":"array"}`)
-	requireInferredEncoding(t, validate.Infer[[]result](), []result{{Count: 7}})
+	requireInferredEncoding(t, validate.Infer[[]result](), []result{{
+		Count: 7,
+	}})
 }
 
 // TestInferProvidedShapeRecursion truncates repeated types and does not loop

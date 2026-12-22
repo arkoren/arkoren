@@ -25,10 +25,8 @@ func TestBuilderNestedMissingComparisonFails(t *testing.T) {
 		Profile *profile
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Number", func(number *validate.IntBuilder[int]) {
-			number.EqField("Profile.Number")
-		})
+	schema := validate.Struct[form]({
+		"Number": validate.Int().EqField("Profile.Number"),
 	})
 
 	var failures validate.Errors
@@ -69,25 +67,8 @@ func TestConditionValueCoercion(t *testing.T) {
 	moment := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	ctx := context.Background()
 
-	schema := validate.Struct[form](func(object *validate.StructBuilder[form]) {
-		object.Field("Tgt", func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.And(func(condition *validate.ConditionBuilder) {
-					condition.Eq("Role", "admin")
-				}, func(condition *validate.ConditionBuilder) {
-					condition.Eq("Count", 3)
-				}, func(condition *validate.ConditionBuilder) {
-					condition.Eq("Ratio",
-						1.5)
-				}, func(condition *validate.ConditionBuilder) {
-					condition.Eq("On", true)
-				}, func(condition *validate.ConditionBuilder) {
-					condition.Eq("When", moment)
-				}, func(condition *validate.ConditionBuilder) {
-					condition.Eq("Ptr", nil)
-				})
-			})
-		})
+	schema := validate.Struct[form]({
+		"Tgt": validate.String().RequiredIf(validate.And(validate.Eq("Role", "admin"), validate.Eq("Count", 3), validate.Eq("Ratio", 1.5), validate.Eq("On", true), validate.Eq("When", moment), validate.Eq("Ptr", nil))),
 	})
 
 	requireCodes(t, schema.Validate(ctx, form{
@@ -97,7 +78,9 @@ func TestConditionValueCoercion(t *testing.T) {
 		On:    true,
 		When:  moment,
 	}),
-		map[string][]string{"/Tgt": {"required_if"}})
+		map[string][]string{"/Tgt": {
+			"required_if",
+		}})
 	requireCodes(t, schema.Validate(ctx, form{
 		Role:  "user",
 		Count: 3,
@@ -107,39 +90,23 @@ func TestConditionValueCoercion(t *testing.T) {
 	}), nil)
 
 	requirePanic(t, func() {
-		validate.Struct[form](func(object *validate.StructBuilder[form]) {
-			object.Field("Tgt", func(value *validate.StringBuilder[string]) {
-				value.RequiredIf(func(condition *validate.ConditionBuilder) {
-					condition.Eq("Ratio", 1e300)
-				})
-			})
+		validate.Struct[form]({
+			"Tgt": validate.String().RequiredIf(validate.Eq("Ratio", 1e300)),
 		})
 	})
 	requirePanic(t, func() {
-		validate.Struct[form](func(object *validate.StructBuilder[form]) {
-			object.Field("Tgt", func(value *validate.StringBuilder[string]) {
-				value.RequiredIf(func(condition *validate.ConditionBuilder) {
-					condition.Eq("Count", "3")
-				})
-			})
+		validate.Struct[form]({
+			"Tgt": validate.String().RequiredIf(validate.Eq("Count", "3")),
 		})
 	})
 	requirePanic(t, func() {
-		validate.Struct[form](func(object *validate.StructBuilder[form]) {
-			object.Field("Tgt", func(value *validate.StringBuilder[string]) {
-				value.RequiredIf(func(condition *validate.ConditionBuilder) {
-					condition.Eq("Count", nil)
-				})
-			})
+		validate.Struct[form]({
+			"Tgt": validate.String().RequiredIf(validate.Eq("Count", nil)),
 		})
 	})
 	requirePanic(t, func() {
-		validate.Struct[form](func(object *validate.StructBuilder[form]) {
-			object.Field("Tgt", func(value *validate.StringBuilder[string]) {
-				value.RequiredIf(func(condition *validate.ConditionBuilder) {
-
-				})
-			})
+		validate.Struct[form]({
+			"Tgt": validate.String().RequiredIf(validate.And()),
 		})
 	})
 }
@@ -157,12 +124,8 @@ func TestEmbeddedBuilderAmbiguousCondition(t *testing.T) {
 		}
 	}()
 
-	validate.Struct(func(object *validate.StructBuilder[embeddedAmbiguous]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Eq("Role", "admin")
-			})
-		})
+	validate.Struct[embeddedAmbiguous]({
+		"Name": validate.String().RequiredIf(validate.Eq("Role", "admin")),
 	})
 }
 
@@ -179,10 +142,8 @@ func TestEmbeddedBuilderAmbiguousComparison(t *testing.T) {
 		}
 	}()
 
-	validate.Struct(func(object *validate.StructBuilder[embeddedAmbiguous]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.EqField("Role")
-		})
+	validate.Struct[embeddedAmbiguous]({
+		"Name": validate.String().EqField("Role"),
 	})
 }
 
@@ -191,14 +152,8 @@ func TestEmbeddedBuilderAmbiguousComparison(t *testing.T) {
 func TestEmbeddedBuilderExplicitPaths(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct(func(object *validate.StructBuilder[embeddedAmbiguous]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Or(func(group *validate.ConditionBuilder) {
-					group.Eq("EmbeddedFirst.Role", "admin").Eq("EmbeddedSecond.Role", "admin")
-				})
-			})
-		})
+	schema := validate.Struct[embeddedAmbiguous]({
+		"Name": validate.String().RequiredIf(validate.Or(validate.Eq("EmbeddedFirst.Role", "admin"), validate.Eq("EmbeddedSecond.Role", "admin"))),
 	})
 
 	if err := schema.Validate(context.Background(), embeddedAmbiguous{
@@ -232,12 +187,8 @@ func TestEmbeddedBuilderShallowSelectorWins(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Eq("Role", "admin")
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Eq("Role", "admin")),
 	})
 
 	if err := schema.Validate(context.Background(), form{
@@ -271,12 +222,8 @@ func TestRedesignNestedMissingNotEqIsFalse(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.NotEq("Profile.Role", "admin")
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.NotEq("Profile.Role", "admin")),
 	})
 
 	if err := schema.Validate(context.Background(), form{}); err != nil {
@@ -308,12 +255,8 @@ func TestRedesignNestedZeroValueCanMatch(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Eq("Profile.Role", "")
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Eq("Profile.Role", "")),
 	})
 
 	if err := schema.Validate(context.Background(), form{}); err != nil {
@@ -343,14 +286,8 @@ func TestRedesignExplicitNotComplementsMissingComparison(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Not(func(group *validate.ConditionBuilder) {
-					group.Eq("Profile.Role", "admin")
-				})
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.Not(validate.Eq("Profile.Role", "admin"))),
 	})
 
 	if err := schema.Validate(context.Background(), form{}); err == nil {
@@ -372,13 +309,8 @@ func TestRedesignPresentUsesPointerAndCollectionPresence(t *testing.T) {
 		Name string
 	}
 
-	schema := validate.Struct(func(object *validate.StructBuilder[form]) {
-		object.Field("Name", func(name *validate.StringBuilder[string]) {
-			name.RequiredIf(func(predicate *validate.ConditionBuilder) {
-				predicate.Present("Number")
-				predicate.Present("Tags")
-			})
-		})
+	schema := validate.Struct[form]({
+		"Name": validate.String().RequiredIf(validate.And(validate.Present("Number"), validate.Present("Tags"))),
 	})
 
 	if err := schema.Validate(context.Background(), form{}); err != nil {
@@ -406,11 +338,7 @@ func TestConditionOutsideStructPanics(t *testing.T) {
 	t.Parallel()
 
 	requirePanic(t, func() {
-		validate.String(func(value *validate.StringBuilder[string]) {
-			value.RequiredIf(func(condition *validate.ConditionBuilder) {
-				condition.Present("A")
-			})
-		}).Validate(context.Background(), "")
+		validate.String().RequiredIf(validate.Present("A")).Validate(context.Background(), "")
 	})
 
 	requirePanic(t, func() {
@@ -419,14 +347,8 @@ func TestConditionOutsideStructPanics(t *testing.T) {
 			Items []string
 		}
 
-		validate.Struct[holder](func(object *validate.StructBuilder[holder]) {
-			object.Field("Items", func(items *validate.SliceBuilder[string]) {
-				items.Values(func(value *validate.StringBuilder[string]) {
-					value.RequiredIf(func(condition *validate.ConditionBuilder) {
-						condition.Present("Items")
-					})
-				})
-			})
+		validate.Struct[holder]({
+			"Items": validate.Slice(validate.String().RequiredIf(validate.Present("Items"))),
 		})
 	})
 }

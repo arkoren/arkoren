@@ -10,7 +10,7 @@ import (
 // encoding/json/v2 refuses to marshal a bare time.Duration because it has
 // no default representation. Declaring a field as Duration gives it one,
 // through MarshalText and UnmarshalText, and the same text is what
-// [StringBuilder.Duration] accepts. Describe such a field with
+// [StringSchema.Duration] accepts. Describe such a field with
 // [Text]: Duration reports the custom "go-duration" format to [Text] and
 // [Infer]. The standard JSON Schema "duration" format instead describes the
 // incompatible RFC 3339 Appendix A grammar, such as "PT1H30M".
