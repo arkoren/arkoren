@@ -39,6 +39,13 @@ Work on `feat/go1.28` follows `.agents/rework/go1.28.md`: read it completely bef
 starting a task. It wins over the skills until they say the same, and it is deleted
 before the branch merges into `main`. Code not yet reworked still uses the old API.
 
+`make style MODULE=...` checks the multi-line literal rule. It fails only for modules
+listed in `.github/style-modules.txt`; each task adds its module there. `make act
+MODULE=...` runs the real CI jobs on the committed tree with `act` and Docker
+(`MODULE=workflows` runs the tooling job). It refuses a dirty tree and lets one
+integration job run at a time across worktrees. Until golangci-lint supports Go 1.28,
+`make lint` is the module toolchain's gofmt, `go vet` and `make style`.
+
 ## Find code before reading it
 
 Use glob and grep to locate the owning package and its callers; read the relevant
