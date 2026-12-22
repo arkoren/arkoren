@@ -157,7 +157,9 @@ func TestSigningRejectsMalformedNative(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, private := range []*ecdsa.PrivateKey{nil, {}, {PublicKey: ecdsa.PublicKey{Curve: elliptic.P256()}}, wrong} {
+	for _, private := range []*ecdsa.PrivateKey{nil, {}, {
+		PublicKey: ecdsa.PublicKey{Curve: elliptic.P256()},
+	}, wrong} {
 		if _, err := key.NewSigning(private); !errors.Is(err, key.ErrInvalid) {
 			t.Fatalf("malformed key accepted: %v", err)
 		}
@@ -243,9 +245,19 @@ func TestSigningRejectsOtherCurvesAndPEMForms(t *testing.T) {
 	encoded = block.Bytes
 
 	for _, block := range []*pem.Block{
-		{Type: "EC PRIVATE KEY", Bytes: encoded},
-		{Type: "ENCRYPTED PRIVATE KEY", Bytes: encoded},
-		{Type: "PRIVATE KEY", Bytes: encoded, Headers: map[string]string{"Proc-Type": "4,ENCRYPTED"}},
+		{
+			Type:  "EC PRIVATE KEY",
+			Bytes: encoded,
+		},
+		{
+			Type:  "ENCRYPTED PRIVATE KEY",
+			Bytes: encoded,
+		},
+		{
+			Type:    "PRIVATE KEY",
+			Bytes:   encoded,
+			Headers: map[string]string{"Proc-Type": "4,ENCRYPTED"},
+		},
 	} {
 		if _, err := key.ParseSigning(pem.EncodeToMemory(block)); !errors.Is(err, key.ErrInvalid) {
 			t.Fatalf("unsupported PEM accepted: %v", err)

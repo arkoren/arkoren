@@ -135,7 +135,9 @@ func TestStrideLazySlidingMaxIntStep(t *testing.T) {
 		windows = append(windows, window)
 	}
 
-	if !reflect.DeepEqual(windows, [][]int{{1}}) {
+	if !reflect.DeepEqual(windows, [][]int{{
+		1,
+	}}) {
 		t.Fatalf("windows = %v, want [[1]]", windows)
 	}
 
@@ -681,9 +683,11 @@ func TestLazySliceKeyByIndexesItemsByDerivedKey(t *testing.T) {
 
 	lazy := collection.NewLazySlice(slices.All([]user{
 		{
-			ID: 1, Name: "alice",
+			ID:   1,
+			Name: "alice",
 		}, {
-			ID: 2, Name: "bob",
+			ID:   2,
+			Name: "bob",
 		},
 	}))
 
@@ -693,10 +697,12 @@ func TestLazySliceKeyByIndexesItemsByDerivedKey(t *testing.T) {
 
 	if !reflect.DeepEqual(map[int]user{
 		1: {
-			ID: 1, Name: "alice",
+			ID:   1,
+			Name: "alice",
 		},
 		2: {
-			ID: 2, Name: "bob",
+			ID:   2,
+			Name: "bob",
 		},
 	}, result.Items()) {
 		t.Fatal("values differ")
@@ -1207,9 +1213,11 @@ func TestLazySliceChunkSplitsIntoChunksOfGivenSize(t *testing.T) {
 
 	if !reflect.DeepEqual([][]int{
 		{
-			1, 2,
+			1,
+			2,
 		}, {
-			3, 4,
+			3,
+			4,
 		}, {
 			5,
 		},
@@ -1312,11 +1320,14 @@ func TestLazySliceSlidingReturnsWindowsWithDefaultStepOfOne(t *testing.T) {
 
 	if !reflect.DeepEqual([][]int{
 		{
-			1, 2,
+			1,
+			2,
 		}, {
-			2, 3,
+			2,
+			3,
 		}, {
-			3, 4,
+			3,
+			4,
 		},
 	}, windows) {
 		t.Fatal("values differ")
@@ -1360,9 +1371,13 @@ func TestLazySliceSlidingReturnsWindowsWithExplicitStep(t *testing.T) {
 
 	if !reflect.DeepEqual([][]int{
 		{
-			1, 2, 3,
+			1,
+			2,
+			3,
 		}, {
-			3, 4, 5,
+			3,
+			4,
+			5,
 		},
 	}, windows) {
 		t.Fatal("values differ")
@@ -2013,7 +2028,13 @@ func TestLazySliceSlidingStepLargerThanSize(t *testing.T) {
 		windows = append(windows, window)
 	}
 
-	if !reflect.DeepEqual(windows, [][]int{{1, 2}, {4, 5}}) {
+	if !reflect.DeepEqual(windows, [][]int{{
+		1,
+		2,
+	}, {
+		4,
+		5,
+	}}) {
 		t.Fatalf("windows = %v", windows)
 	}
 }

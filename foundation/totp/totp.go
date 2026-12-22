@@ -1,6 +1,7 @@
 package totp
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
@@ -35,13 +36,14 @@ const (
 	SHA512 Algorithm = "SHA512"
 )
 
-// Defaults applied by [New] before configuration callbacks run.
+// Defaults applied by [New] to the [Options] fields left at zero.
 const (
-	// DefaultDigits is the code length used when [Builder.Digits] is not called.
+	// DefaultDigits is the code length used when [Options.Digits] is zero.
 	DefaultDigits = 6
-	// DefaultPeriod is the time-step length used when [Builder.Period] is not called.
+	// DefaultPeriod is the time-step length used when [Options.Period] is zero.
 	DefaultPeriod = 30 * time.Second
-	// DefaultWindow is the number of neighboring steps accepted on each side.
+	// DefaultWindow is the number of neighboring steps accepted on each side
+	// when [Options.Window] is zero.
 	DefaultWindow = 1
 	// MaxWindow is the largest accepted verification window, in steps per side.
 	MaxWindow = 1
@@ -59,7 +61,7 @@ var (
 	ErrInvalidCode = errors.New("totp: invalid code")
 	// ErrInvalidScheme reports unusable parameters: an unknown algorithm,
 	// digits outside 6 to 8, a period that is not a positive whole number of
-	// seconds, a window outside 0 to [MaxWindow], or an issuer that is empty or
+	// seconds, a window outside -1 to [MaxWindow], or an issuer that is empty or
 	// contains a colon. Methods wrap it with the first offending setting.
 	ErrInvalidScheme = errors.New("totp: invalid scheme")
 	// ErrInvalidSecret reports an empty secret, an undecodable base32 string,
@@ -82,101 +84,101 @@ type Scheme struct {
 	err       error
 }
 
-// Builder is the draft passed to [New] callbacks. Each setting method returns
-// the same draft. The first invalid value is kept and reported by
-// [Scheme.Err]; later settings cannot clear it.
-type Builder struct {
-	scheme Scheme
+// Options are the optional parameters of a [Scheme]. A later layer's non-zero
+// field replaces the earlier one, so the zero value of a field means "not set"
+// and selects its default.
+//
+// Example:
+//
+//	scheme := totp.New("Acme", {
+//		Algorithm: totp.SHA256,
+//		Digits:    8,
+//	})
+//	if err := scheme.Err(); err != nil {
+//		return err
+//	}
+type Options struct {
+	// Algorithm selects the HMAC hash. Empty selects [SHA1]; an unknown value
+	// makes [Scheme.Err] report [ErrInvalidScheme].
+	Algorithm Algorithm
+	// Digits is the code length, from 6 to 8; authenticator apps usually
+	// support only 6 and 8. Zero selects [DefaultDigits].
+	Digits int
+	// Period is the time-step length. It must be a positive whole number of
+	// seconds so that it can be written to an otpauth URI. Zero selects
+	// [DefaultPeriod].
+	Period time.Duration
+	// Window is how many steps on each side of the current step
+	// [Scheme.Verify] accepts, up to [MaxWindow]. Zero selects
+	// [DefaultWindow]; -1 accepts the current step only.
+	Window int
 }
 
-// BuilderFunc configures a [Builder] during [New].
-type BuilderFunc = func(*Builder)
-
-// New builds a [Scheme] for issuer from the defaults (SHA1, 6 digits, 30
-// seconds, a window of one step each side) and then runs each callback once, in
-// order. A nil callback panics.
+// New builds a [Scheme] for issuer. The layers are merged first to last (see
+// [Options]) and zero fields take the defaults: SHA1, 6 digits, 30 seconds and
+// a window of one step on each side.
 //
 // The issuer is the service name authenticator apps show beside the code and
 // is written to every provisioning URI. It has no default, so it is a required
 // argument: it must be non-empty and contain no colon, which separates issuer
 // and account in the URI label. Invalid settings, including the issuer, do not
-// panic: the first one surfaces from [Scheme.Err] and from every method. The
-// issuer is checked before any callback runs, so a bad issuer is reported first.
+// panic: the first one surfaces from [Scheme.Err] and from every method. It is
+// the issuer first, then the algorithm, digits, period and window.
 //
 // Example:
 //
-//	scheme := totp.New("Acme", func(scheme *totp.Builder) {
-//		scheme.Algorithm(totp.SHA256).Digits(8).Window(0)
+//	scheme := totp.New("Acme", {
+//		Algorithm: totp.SHA256,
+//		Digits:    8,
+//		Window:    -1,
 //	})
 //	if err := scheme.Err(); err != nil {
 //		return err
 //	}
-func New(issuer string, configure ...BuilderFunc) Scheme {
-	draft := &Builder{scheme: Scheme{
+func New(issuer string, layers ...Options) Scheme {
+	var settings Options
+
+	for _, layer := range layers {
+		settings.Algorithm = cmp.Or(layer.Algorithm, settings.Algorithm)
+		settings.Digits = cmp.Or(layer.Digits, settings.Digits)
+		settings.Period = cmp.Or(layer.Period, settings.Period)
+		settings.Window = cmp.Or(layer.Window, settings.Window)
+	}
+
+	scheme := Scheme{
 		issuer:    issuer,
-		algorithm: SHA1,
-		digits:    DefaultDigits,
-		period:    DefaultPeriod,
-		window:    DefaultWindow,
-	}}
-	if issuer == "" || strings.Contains(issuer, ":") {
-		draft.fail("issuer %q must be non-empty and contain no colon", issuer)
+		algorithm: cmp.Or(settings.Algorithm, SHA1),
+		digits:    cmp.Or(settings.Digits, DefaultDigits),
+		period:    cmp.Or(settings.Period, DefaultPeriod),
+		window:    cmp.Or(settings.Window, DefaultWindow),
 	}
-	for _, apply := range configure {
-		apply(draft)
+
+	// A window of -1 is the only way to ask for no neighboring steps.
+	if settings.Window == -1 {
+		scheme.window = 0
 	}
-	return draft.scheme
+
+	_, knownAlgorithm := hashFor(scheme.algorithm)
+
+	switch {
+	case issuer == "" || strings.Contains(issuer, ":"):
+		scheme.err = invalidScheme("issuer %q must be non-empty and contain no colon", issuer)
+	case !knownAlgorithm:
+		scheme.err = invalidScheme("unknown algorithm %q", scheme.algorithm)
+	case scheme.digits < minDigits || scheme.digits > maxDigits:
+		scheme.err = invalidScheme("digits %d outside %d to %d", scheme.digits, minDigits, maxDigits)
+	case scheme.period < time.Second || scheme.period%time.Second != 0:
+		scheme.err = invalidScheme("period %s is not a positive whole number of seconds", scheme.period)
+	case scheme.window < 0 || scheme.window > MaxWindow:
+		scheme.err = invalidScheme("window %d outside -1 to %d", settings.Window, MaxWindow)
+	}
+
+	return scheme
 }
 
-// fail records the first invalid setting.
-func (builder *Builder) fail(format string, args ...any) {
-	if builder.scheme.err == nil {
-		builder.scheme.err = fmt.Errorf("%w: %s", ErrInvalidScheme, fmt.Sprintf(format, args...))
-	}
-}
-
-// Algorithm selects the HMAC hash. An unknown value is an error.
-func (builder *Builder) Algorithm(algorithm Algorithm) *Builder {
-	if _, ok := hashFor(algorithm); !ok {
-		builder.fail("unknown algorithm %q", algorithm)
-		return builder
-	}
-	builder.scheme.algorithm = algorithm
-	return builder
-}
-
-// Digits sets the code length, from 6 to 8. Authenticator apps usually
-// support only 6 and 8.
-func (builder *Builder) Digits(digits int) *Builder {
-	if digits < minDigits || digits > maxDigits {
-		builder.fail("digits %d outside %d to %d", digits, minDigits, maxDigits)
-		return builder
-	}
-	builder.scheme.digits = digits
-	return builder
-}
-
-// Period sets the time-step length. It must be a positive whole number of
-// seconds so that it can be written to an otpauth URI.
-func (builder *Builder) Period(period time.Duration) *Builder {
-	if period < time.Second || period%time.Second != 0 {
-		builder.fail("period %s is not a positive whole number of seconds", period)
-		return builder
-	}
-	builder.scheme.period = period
-	return builder
-}
-
-// Window sets how many steps on each side of the current step [Scheme.Verify]
-// accepts, from 0 (current step only) to [MaxWindow]. An explicit 0 is
-// honored; the default is [DefaultWindow].
-func (builder *Builder) Window(steps int) *Builder {
-	if steps < 0 || steps > MaxWindow {
-		builder.fail("window %d outside 0 to %d", steps, MaxWindow)
-		return builder
-	}
-	builder.scheme.window = steps
-	return builder
+// invalidScheme returns [ErrInvalidScheme] wrapped with the offending setting.
+func invalidScheme(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalidScheme, fmt.Sprintf(format, args...))
 }
 
 // Err reports the first invalid setting, or nil. It wraps [ErrInvalidScheme].
@@ -325,11 +327,21 @@ func (scheme Scheme) URI(account string, secret []byte) (string, error) {
 		return "", fmt.Errorf("%w: account must be non-empty and contain no colon", ErrInvalidSecret)
 	}
 	query := url.Values{
-		"secret":    {EncodeSecret(secret)},
-		"issuer":    {scheme.issuer},
-		"algorithm": {string(scheme.algorithm)},
-		"digits":    {strconv.Itoa(scheme.digits)},
-		"period":    {strconv.FormatInt(int64(scheme.period/time.Second), 10)},
+		"secret": {
+			EncodeSecret(secret),
+		},
+		"issuer": {
+			scheme.issuer,
+		},
+		"algorithm": {
+			string(scheme.algorithm),
+		},
+		"digits": {
+			strconv.Itoa(scheme.digits),
+		},
+		"period": {
+			strconv.FormatInt(int64(scheme.period/time.Second), 10),
+		},
 	}
 	uri := url.URL{
 		Scheme:   "otpauth",

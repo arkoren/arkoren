@@ -4,9 +4,9 @@
 // served directly as an HTTP response. Construct with [New] and customize an
 // occurrence with [Details.Derive]; standard members have read-only accessors.
 //
-//	failure := problem.New(func(details *problem.Builder) {
-//		details.Status(http.StatusNotFound)
-//		details.Title("Order not found")
+//	failure := problem.New({
+//		Status: http.StatusNotFound,
+//		Title:  "Order not found",
 //	})
 //	_ = failure.Status()
 //
@@ -25,24 +25,29 @@
 // do not. Parameterized matches outrank otherwise equal unparameterized ranges.
 // Responses retain existing Vary tokens and add Accept unless already covered.
 //
-// # Immutability
+// # Options and immutability
 //
-// [New] and [Details.Derive] invoke callbacks directly, synchronously, once in
-// argument order on one temporary [Builder]. Omitted or expanded empty callback
-// slices supply no edits; supplied nil callbacks panic. Both publication and
-// derivation detach outer extension maps and header slices, so a retained builder
-// cannot edit published values. Arbitrary nested extension values remain shared.
+// [New] and [Details.Derive] take [Options] literals, called layers. Layers are
+// merged from first to last: each field a later layer sets replaces the same
+// field of an earlier one, and a field left at its zero value changes nothing.
+// A layer therefore cannot clear a cause, remove a header or remove an
+// extension; extensions and headers are replaced whole, never joined. To drop
+// them, derive from a base that never had them.
+//
+// Both functions copy the outer extension map and the header slices of every
+// layer, so editing a literal afterwards cannot change a published value. Nested
+// extension values and causes remain shared.
 //
 // Application code should define [Details] values as package-level variables
 // constructed with [New], then derive per-request instances with
-// [Details.Derive]. [Builder.Error] retains a cause without serializing it.
+// [Details.Derive]. [Options.Cause] retains a cause without serializing it.
 // [Details.Extension] distinguishes an absent member from a stored nil value;
 // [Details.Extensions] returns a copy of the outer map.
 //
 // # Defaults and decoding
 //
 // [New] resolves zero status to 500, empty type to about:blank, then an empty
-// title from the final status. [Details.Derive] preserves stored fields without
+// title from the final status of the merged layers. [Details.Derive] preserves stored fields without
 // normalization, including inherited titles when status changes. JSON decoding
 // preserves absent status as zero, replaces old state only on success, and clears
 // previous causes and headers on success. Plain encoding omits zero status;
@@ -57,8 +62,8 @@
 // and Title; Detail, extension members, headers and the wrapped cause are
 // ignored. See [Details.Is].
 //
-//	occurrence := ErrUserNotFound.Derive(func(details *problem.Builder) {
-//		details.Detail("no user 42")
+//	occurrence := ErrUserNotFound.Derive({
+//		Detail: "no user 42",
 //	})
 //	errors.Is(occurrence, ErrUserNotFound) // true
 //
@@ -66,9 +71,9 @@
 //
 // Middleware can attach a [ResponseContext] for client-facing RFC 9457
 // extension members and HTTP response headers. [Details.ServeHTTP] snapshots
-// it without modifying the original [Details] value. Explicit [Builder.Extension]
-// extension members and [Details] header builders take precedence over matching
-// response-context fields. Renderers always own Content-Type.
+// it without modifying the original [Details] value. Explicit [Options.Extensions]
+// members and [Options.Headers] take precedence over matching response-context
+// fields. Renderers always own Content-Type.
 // Snapshot independence applies to outer property maps and header slices, not
 // arbitrary nested property values. Coordinate nested mutation with encoding.
 //

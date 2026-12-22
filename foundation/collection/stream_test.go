@@ -516,7 +516,9 @@ func TestStrideTrySlidingMaxIntStepContinuesErrors(t *testing.T) {
 		events = append(events, window)
 	}
 
-	if !reflect.DeepEqual(events, [][]int{{1}, nil, nil}) {
+	if !reflect.DeepEqual(events, [][]int{{
+		1,
+	}, nil, nil}) {
 		t.Fatalf("events = %v, want [[1] error error]", events)
 	}
 }
@@ -1189,7 +1191,8 @@ func TestTryLazySliceChunkYieldsChunksAndErrors(t *testing.T) {
 
 	if !reflect.DeepEqual([][]int{
 		{
-			1, 2,
+			1,
+			2,
 		}, {
 			3,
 		},
@@ -1228,11 +1231,14 @@ func TestTryLazySliceSlidingYieldsWindowsAndErrors(t *testing.T) {
 
 	if !reflect.DeepEqual([][]int{
 		{
-			1, 2,
+			1,
+			2,
 		}, {
-			2, 3,
+			2,
+			3,
 		}, {
-			3, 4,
+			3,
+			4,
 		},
 	}, windows) {
 		t.Fatal("values differ")
@@ -1249,7 +1255,13 @@ func TestTryLazySliceSlidingStepLargerThanSize(t *testing.T) {
 	source := collection.NewSlice([]int{1, 2, 3, 4, 5, 6})
 
 	windows, errs := collectTryIntSlices(source.Try().Sliding(2, 3))
-	want := [][]int{{1, 2}, {4, 5}}
+	want := [][]int{{
+		1,
+		2,
+	}, {
+		4,
+		5,
+	}}
 
 	if !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
@@ -1283,7 +1295,13 @@ func TestTryLazySliceSlidingErrorsDoNotConsumeGap(t *testing.T) {
 
 	windows, errs := collectTryIntSlices(source.Sliding(2, 3))
 
-	if want := [][]int{{1, 2}, {4, 5}}; !reflect.DeepEqual(windows, want) {
+	if want := [][]int{{
+		1,
+		2,
+	}, {
+		4,
+		5,
+	}}; !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
 	}
 
@@ -1381,7 +1399,16 @@ func TestTryLazySliceSlidingWindowsAreDetached(t *testing.T) {
 
 	windows[0][1] = 99
 
-	if want := [][]int{{1, 99}, {2, 3}, {3, 4}}; !reflect.DeepEqual(windows, want) {
+	if want := [][]int{{
+		1,
+		99,
+	}, {
+		2,
+		3,
+	}, {
+		3,
+		4,
+	}}; !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
 	}
 }

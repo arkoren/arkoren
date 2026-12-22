@@ -18,29 +18,31 @@ the template. Import `arkoren.dev/foundation/problem` and the standard-library
 `net/http` package:
 
 ```go
-var ErrNotFound = problem.New(func(details *problem.Builder) {
-	details.Type("https://api.example.com/problems/not-found")
-	details.Title("Resource Not Found")
-	details.Status(http.StatusNotFound)
+var ErrNotFound = problem.New({
+	Type:   "https://api.example.com/problems/not-found",
+	Title:  "Resource Not Found",
+	Status: http.StatusNotFound,
 })
 
 func handler(w http.ResponseWriter, r *http.Request) {
-	ErrNotFound.Derive(func(details *problem.Builder) {
-		details.Extension("resource_id", "123")
+	ErrNotFound.Derive({
+		Extensions: {
+			"resource_id": "123",
+		},
 	}).ServeHTTP(w, r)
 }
 ```
 
-The handler serves HTTP 404 with a `resource_id` extension. Store or return
-construction callbacks as `problem.BuilderFunc`, an alias for
-`func(*problem.Builder)`. Both `New` and `Details.Derive` accept this type.
+The handler serves HTTP 404 with a `resource_id` extension. Both `New` and
+`Details.Derive` take any number of `problem.Options` literals, so a shared base
+literal can be refined by a later one.
 
 Only put client-safe text in titles, details, and extensions. Attach internal
-causes with `details.Error(err)` so `errors.Is` can inspect them without exposing
+causes with `Cause: err` so `errors.Is` can inspect them without exposing
 their text in the response.
 
 `New()` defaults status to 500, type to `about:blank`, and an empty title to the
-final status phrase after all callbacks. `Derive` inherits stored fields without
+final status phrase after all layers. `Derive` inherits stored fields without
 normalization: changing status does not replace an inherited title. Read standard
 members with `Type()`, `Title()`, `Status()`, `Detail()`, and `Instance()`.
 
@@ -48,12 +50,14 @@ When served, unset `Type`, `Status`, `Title`, and `Instance` members default to
 `"about:blank"`, `500`, its HTTP status text, and the request URL path,
 respectively. `Detail` is never inferred from a wrapped error.
 
-Callbacks run directly, once, synchronously, in order on one draft. Omitted or
-expanded nil/empty callback slices request no edits; a supplied nil callback
-panics. Retaining a builder cannot modify the published value. Outer extension
-maps and header slices are copied, but arbitrary nested extension values remain
-shared. `Extension(name)` returns a value and presence flag (including stored
-nil); `Extensions()` returns an independent outer map.
+Layers are merged from first to last: each field a later layer sets replaces the
+same field of an earlier one, and an unset (zero) field changes nothing. A layer
+cannot clear a cause, remove a header or remove an extension. `Extensions` and
+`Headers` replace the inherited ones whole, so copy the inherited entries into
+the new literal to add one, or derive from a base that never had them. Outer
+extension maps and header slices are copied, but arbitrary nested extension
+values remain shared. `Extension(name)` returns a value and presence flag
+(including stored nil); `Extensions()` returns an independent outer map.
 
 JSON decoding preserves missing status as zero and replaces the destination only
 on success, clearing old causes and headers. Plain JSON omits zero status; HTTP
@@ -88,14 +92,20 @@ func protected(w http.ResponseWriter, r *http.Request) {
 valid HTTP authentication challenge. It preserves that challenge in the
 `WWW-Authenticate` response header.
 
-Response headers are immutable, non-serialized response state. In a `Derive`
-callback, use `Header` to replace copied values, `AddHeader` to append a value,
-or `RemoveHeader` to remove it. `Header(name)` also removes it:
+Response headers are immutable, non-serialized response state. Set them with the
+`Headers` field, whose names are canonicalized and whose values are copied. A
+later layer replaces all inherited headers:
 
 ```go
-problem.BadRequest().Derive(func(details *problem.Builder) {
-	details.Header("Cache-Control", "no-store")
-	details.AddHeader("Vary", "Accept-Language")
+problem.BadRequest().Derive({
+	Headers: {
+		"Cache-Control": {
+			"no-store",
+		},
+		"Vary": {
+			"Accept-Language",
+		},
+	},
 })
 ```
 
@@ -161,17 +171,17 @@ mutex does not protect nested values. `Headers()` copies both the outer
 
 When served, standard RFC 9457 member names (`type`, `title`, `detail`,
 `status`, and `instance`) from a response context are ignored. Explicit
-`Builder.Extension` values take precedence over same-named context properties.
-Context headers are written first; `Builder.Header` and
-`Builder.AddHeader` replace every contextual value for the same field.
+`Options.Extensions` values take precedence over same-named context properties.
+Context headers are written first; `Options.Headers` replace every contextual
+value for the same field.
 `ServeHTTP` owns `Content-Type` and adds the required `Accept` variance after
 these replacements, so contextual or problem headers cannot disable either.
 
 ## Features
 
-- RFC 9457 standard members plus top-level extensions via `Builder.Extension`.
+- RFC 9457 standard members plus top-level extensions via `Options.Extensions`.
 - Immutable published values, allowing reusable package-level problem templates.
-- Wrapped native errors via `Builder.Error`, available through `errors.Is` and
+- Wrapped native errors via `Options.Cause`, available through `errors.Is` and
   `errors.As` but never serialized.
 - `errors.Is(err, template)` matches a problem with the same type, status and
   title as `template`, ignoring detail, members, headers and cause.
@@ -181,7 +191,7 @@ these replacements, so contextual or problem headers cannot disable either.
 
 ## Development
 
-Go 1.27 or later is required. Run the checks directly:
+Go 1.28 or later is required. Run the checks directly:
 
 ```sh
 go test -race ./...

@@ -18,8 +18,10 @@ func TestServeHTTPInvalidStatusUsesServerError(t *testing.T) {
 
 	for _, status := range []int{-1, 99, 1000} {
 		cause := errors.New("private upstream diagnostic")
-		failure := problem.New(func(details *problem.Builder) {
-			details.Type("urn:example:upstream").Status(status).Error(cause)
+		failure := problem.New({
+			Type:   "urn:example:upstream",
+			Status: status,
+			Cause:  cause,
 		})
 
 		recorder := serveDetails(failure, "/orders", "application/problem+json")
@@ -117,8 +119,13 @@ func TestServeHTTPDecodedInvalidStatusKeepsIdentity(t *testing.T) {
 func TestServeHTTPPreservesExistingAcceptVary(t *testing.T) {
 	t.Parallel()
 
-	failure := problem.NotFound().Derive(func(details *problem.Builder) {
-		details.Header("Vary", "Accept-Language, accept", "Origin")
+	failure := problem.NotFound().Derive({
+		Headers: {
+			"Vary": {
+				"Accept-Language, accept",
+				"Origin",
+			},
+		},
 	})
 
 	recorder := serveDetails(failure, "/orders", "application/json")
@@ -134,8 +141,13 @@ func TestServeHTTPPreservesExistingAcceptVary(t *testing.T) {
 func TestServeHTTPPreservesWildcardVary(t *testing.T) {
 	t.Parallel()
 
-	failure := problem.NotFound().Derive(func(details *problem.Builder) {
-		details.Header("Vary", "Origin", "*")
+	failure := problem.NotFound().Derive({
+		Headers: {
+			"Vary": {
+				"Origin",
+				"*",
+			},
+		},
 	})
 
 	recorder := serveDetails(failure, "/orders", "image/png")
@@ -223,8 +235,11 @@ func TestServeHTTPRejectsUnprovidedJSONProfile(t *testing.T) {
 func TestServeHTTPEncodingFailureDoesNotUseExcludedCharset(t *testing.T) {
 	t.Parallel()
 
-	failure := problem.BadRequest().Derive(func(details *problem.Builder) {
-		details.Detail("client-safe occurrence").Extension("unsupported", make(chan int))
+	failure := problem.BadRequest().Derive({
+		Detail: "client-safe occurrence",
+		Extensions: {
+			"unsupported": make(chan int),
+		},
 	})
 
 	recorder := serveDetails(failure, "/orders",

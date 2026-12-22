@@ -13,10 +13,10 @@ import (
 func TestBadRequestReturnsExpectedDetails(t *testing.T) {
 	t.Parallel()
 
-	assertProblemDetails(t, problem.BadRequest(), problem.New(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Bad Request")
-		details.Status(http.StatusBadRequest)
+	assertProblemDetails(t, problem.BadRequest(), problem.New({
+		Type:   "about:blank",
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
 	}))
 }
 
@@ -24,10 +24,10 @@ func TestBadRequestReturnsExpectedDetails(t *testing.T) {
 func TestForbiddenReturnsExpectedDetails(t *testing.T) {
 	t.Parallel()
 
-	assertProblemDetails(t, problem.Forbidden(), problem.New(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Forbidden")
-		details.Status(http.StatusForbidden)
+	assertProblemDetails(t, problem.Forbidden(), problem.New({
+		Type:   "about:blank",
+		Title:  "Forbidden",
+		Status: http.StatusForbidden,
 	}))
 }
 
@@ -35,10 +35,10 @@ func TestForbiddenReturnsExpectedDetails(t *testing.T) {
 func TestNotFoundReturnsExpectedDetails(t *testing.T) {
 	t.Parallel()
 
-	assertProblemDetails(t, problem.NotFound(), problem.New(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Not Found")
-		details.Status(http.StatusNotFound)
+	assertProblemDetails(t, problem.NotFound(), problem.New({
+		Type:   "about:blank",
+		Title:  "Not Found",
+		Status: http.StatusNotFound,
 	}))
 }
 
@@ -46,10 +46,10 @@ func TestNotFoundReturnsExpectedDetails(t *testing.T) {
 func TestUnprocessableContentReturnsExpectedDetails(t *testing.T) {
 	t.Parallel()
 
-	assertProblemDetails(t, problem.UnprocessableContent(), problem.New(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Unprocessable Content")
-		details.Status(http.StatusUnprocessableEntity)
+	assertProblemDetails(t, problem.UnprocessableContent(), problem.New({
+		Type:   "about:blank",
+		Title:  "Unprocessable Content",
+		Status: http.StatusUnprocessableEntity,
 	}))
 }
 
@@ -57,10 +57,10 @@ func TestUnprocessableContentReturnsExpectedDetails(t *testing.T) {
 func TestInternalServerErrorReturnsExpectedDetails(t *testing.T) {
 	t.Parallel()
 
-	assertProblemDetails(t, problem.InternalServerError(), problem.New(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Internal Server Error")
-		details.Status(http.StatusInternalServerError)
+	assertProblemDetails(t, problem.InternalServerError(), problem.New({
+		Type:   "about:blank",
+		Title:  "Internal Server Error",
+		Status: http.StatusInternalServerError,
 	}))
 }
 
@@ -88,10 +88,10 @@ func TestUnauthorizedServesAuthenticationChallenge(t *testing.T) {
 func TestConflictReturnsExpectedDetails(t *testing.T) {
 	t.Parallel()
 
-	assertProblemDetails(t, problem.Conflict(), problem.New(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Conflict")
-		details.Status(http.StatusConflict)
+	assertProblemDetails(t, problem.Conflict(), problem.New({
+		Type:   "about:blank",
+		Title:  "Conflict",
+		Status: http.StatusConflict,
 	}))
 }
 
@@ -100,11 +100,15 @@ func TestConflictReturnsExpectedDetails(t *testing.T) {
 func TestUnauthorizedReturnsExpectedDetails(t *testing.T) {
 	t.Parallel()
 
-	assertProblemDetails(t, problem.Unauthorized(`Basic realm="api"`), problem.New(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Unauthorized")
-		details.Status(http.StatusUnauthorized)
-		details.Header("WWW-Authenticate", `Basic realm="api"`)
+	assertProblemDetails(t, problem.Unauthorized(`Basic realm="api"`), problem.New({
+		Type:   "about:blank",
+		Title:  "Unauthorized",
+		Status: http.StatusUnauthorized,
+		Headers: {
+			"WWW-Authenticate": {
+				`Basic realm="api"`,
+			},
+		},
 	}))
 }
 
@@ -119,9 +123,9 @@ func TestStatusHelpersMatchEquivalentNew(t *testing.T) {
 		problem.Forbidden(), problem.NotFound(), problem.Conflict(),
 		problem.UnprocessableContent(), problem.InternalServerError(),
 	} {
-		expected := problem.New(func(details *problem.Builder) {
-			details.Status(template.Status())
-			details.Title(template.Title())
+		expected := problem.New({
+			Title:  template.Title(),
+			Status: template.Status(),
 		})
 
 		if !errors.Is(template, expected) || !errors.Is(expected, template) {

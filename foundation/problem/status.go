@@ -4,39 +4,39 @@ import "net/http"
 
 // badRequestProblem stores the canonical 400 identity, including about:blank
 // and the default status title, before any occurrence is derived or rendered.
-var badRequestProblem = New(func(details *Builder) {
-	details.Status(http.StatusBadRequest)
+var badRequestProblem = New({
+	Status: http.StatusBadRequest,
 })
 
 // unauthorizedProblem stores the canonical 401 identity without a challenge.
 // Unauthorized derives the caller's challenge without changing this template.
-var unauthorizedProblem = New(func(details *Builder) {
-	details.Status(http.StatusUnauthorized)
+var unauthorizedProblem = New({
+	Status: http.StatusUnauthorized,
 })
 
 // forbiddenProblem stores the canonical 403 identity with about:blank and the
 // default status title so matching does not depend on rendering defaults.
-var forbiddenProblem = New(func(details *Builder) {
-	details.Status(http.StatusForbidden)
+var forbiddenProblem = New({
+	Status: http.StatusForbidden,
 })
 
 // notFoundProblem stores the canonical 404 identity with about:blank and the
 // default status title, shared by independently constructed equivalent problems.
-var notFoundProblem = New(func(details *Builder) {
-	details.Status(http.StatusNotFound)
+var notFoundProblem = New({
+	Status: http.StatusNotFound,
 })
 
 // conflictProblem stores the canonical 409 identity with about:blank and the
 // default status title; occurrences inherit these stored identity members.
-var conflictProblem = New(func(details *Builder) {
-	details.Status(http.StatusConflict)
+var conflictProblem = New({
+	Status: http.StatusConflict,
 })
 
 // unprocessableContentProblem stores the canonical 422 identity and about:blank.
 // Its explicit title replaces the legacy HTTP phrase Unprocessable Entity.
-var unprocessableContentProblem = New(func(details *Builder) {
-	details.Title("Unprocessable Content")
-	details.Status(http.StatusUnprocessableEntity)
+var unprocessableContentProblem = New({
+	Title:  "Unprocessable Content",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // internalServerErrorProblem stores New's canonical defaults: about:blank,
@@ -64,8 +64,12 @@ func BadRequest() Details {
 //	failure := problem.Unauthorized(`Basic realm="api"`)
 //	_ = failure.Status() // 401
 func Unauthorized(challenge string) Details {
-	return unauthorizedProblem.Derive(func(details *Builder) {
-		details.Header("WWW-Authenticate", challenge)
+	return unauthorizedProblem.Derive({
+		Headers: http.Header{
+			"WWW-Authenticate": {
+				challenge,
+			},
+		},
 	})
 }
 
@@ -95,8 +99,8 @@ func NotFound() Details {
 //
 // Example:
 //
-//	return problem.Conflict().Derive(func(details *problem.Builder) {
-//		details.Detail("The group would have no members.")
+//	return problem.Conflict().Derive({
+//		Detail: "The group would have no members.",
 //	})
 func Conflict() Details {
 	return conflictProblem

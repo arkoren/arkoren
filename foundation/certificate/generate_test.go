@@ -180,7 +180,10 @@ func ExampleGenerateServer() {
 
 	cert := leaf.Bundle().Certificates()[0]
 
-	if _, err := cert.Verify(x509.VerifyOptions{Roots: pool, DNSName: "localhost"}); err != nil {
+	if _, err := cert.Verify(x509.VerifyOptions{
+		Roots:   pool,
+		DNSName: "localhost",
+	}); err != nil {
 		log.Fatal(err)
 	}
 
@@ -324,7 +327,10 @@ func TestGenerateServerVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = leaf.Bundle().Certificates()[0].Verify(x509.VerifyOptions{Roots: pool, DNSName: "localhost"})
+	_, err = leaf.Bundle().Certificates()[0].Verify(x509.VerifyOptions{
+		Roots:   pool,
+		DNSName: "localhost",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -410,8 +416,8 @@ func TestGenerateServerIPOnly(t *testing.T) {
 func TestGenerateServerDefaultClamps(t *testing.T) {
 	t.Parallel()
 
-	root, err := certificate.GenerateRoot("Example development", func(authority *certificate.RootBuilder) {
-		authority.Validity(time.Hour)
+	root, err := certificate.GenerateRoot("Example development", {
+		Validity: time.Hour,
 	})
 
 	if err != nil {
@@ -436,16 +442,16 @@ func TestGenerateServerDefaultClamps(t *testing.T) {
 func TestGenerateServerExplicitExcessiveValidity(t *testing.T) {
 	t.Parallel()
 
-	root, err := certificate.GenerateRoot("Example development", func(authority *certificate.RootBuilder) {
-		authority.Validity(time.Hour)
+	root, err := certificate.GenerateRoot("Example development", {
+		Validity: time.Hour,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = certificate.GenerateServer(root, []string{"localhost"}, func(leaf *certificate.ServerBuilder) {
-		leaf.Validity(2 * time.Hour)
+	_, err = certificate.GenerateServer(root, []string{"localhost"}, {
+		Validity: 2 * time.Hour,
 	})
 
 	if !errors.Is(err, certificate.ErrInvalid) {
@@ -459,8 +465,8 @@ func TestGenerateServerExpiredIssuer(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		root, err := certificate.GenerateRoot("Example development", func(authority *certificate.RootBuilder) {
-			authority.Validity(time.Second)
+		root, err := certificate.GenerateRoot("Example development", {
+			Validity: time.Second,
 		})
 
 		if err != nil {

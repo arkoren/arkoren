@@ -43,7 +43,10 @@ func main() {
 		log.Fatal(err)
 	}
 	cert := leaf.Bundle().Certificates()[0]
-	if _, err := cert.Verify(x509.VerifyOptions{Roots: pool, DNSName: "localhost"}); err != nil {
+	if _, err := cert.Verify(x509.VerifyOptions{
+		Roots:   pool,
+		DNSName: "localhost",
+	}); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println(cert.DNSNames[0])
@@ -59,7 +62,8 @@ Generation uses ECDSA P-256 and random positive serials of at most twenty bytes.
 Roots expire after `5*365` days by default, can sign certificates, and have
 `pathLen=0`, which prohibits intermediate CAs. Server leaves have only
 server-auth extended key usage and expire after 90 days, clamped to issuer expiry.
-`RootBuilder.Validity` and `ServerBuilder.Validity` set a different lifetime.
+`RootOptions.Validity` and `ServerOptions.Validity` set a different lifetime;
+the last non-zero value of several option literals wins.
 Zero restores the default; negative and positive subsecond durations fail with
 `ErrInvalid`. An explicit server lifetime exceeding issuer expiry also fails
 instead of being shortened.

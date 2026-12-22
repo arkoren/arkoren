@@ -20,8 +20,9 @@ var (
 var vectorTimes = []int64{59, 1111111109, 1111111111, 1234567890, 2000000000, 20000000000}
 
 func rfcScheme(algorithm totp.Algorithm) totp.Scheme {
-	return totp.New("Acme", func(scheme *totp.Builder) {
-		scheme.Algorithm(algorithm).Digits(8)
+	return totp.New("Acme", {
+		Algorithm: algorithm,
+		Digits:    8,
 	})
 }
 
@@ -106,9 +107,11 @@ func TestVerifyRejectsOutsideWindow(t *testing.T) {
 	}
 }
 
-func TestVerifyWindowZeroAcceptsOnlyCurrentStep(t *testing.T) {
+func TestVerifyWindowMinusOneAcceptsOnlyCurrentStep(t *testing.T) {
 	t.Parallel()
-	scheme := totp.New("Acme", func(scheme *totp.Builder) { scheme.Window(0) })
+	scheme := totp.New("Acme", {
+		Window: -1,
+	})
 	now := time.Unix(1111111111, 0)
 	previous, err := scheme.Generate(seedSHA1, now.Add(-30*time.Second))
 	if err != nil {
@@ -159,14 +162,28 @@ func TestEmptySecretIsRejected(t *testing.T) {
 
 func TestInvalidSettingsAreReported(t *testing.T) {
 	t.Parallel()
-	settings := []func(*totp.Builder){
-		func(scheme *totp.Builder) { scheme.Algorithm("MD5") },
-		func(scheme *totp.Builder) { scheme.Digits(5) },
-		func(scheme *totp.Builder) { scheme.Digits(9) },
-		func(scheme *totp.Builder) { scheme.Period(1500 * time.Millisecond) },
-		func(scheme *totp.Builder) { scheme.Period(0) },
-		func(scheme *totp.Builder) { scheme.Window(2) },
-		func(scheme *totp.Builder) { scheme.Window(-1) },
+	settings := []totp.Options{
+		{
+			Algorithm: "MD5",
+		},
+		{
+			Digits: 5,
+		},
+		{
+			Digits: 9,
+		},
+		{
+			Period: 1500 * time.Millisecond,
+		},
+		{
+			Period: -time.Second,
+		},
+		{
+			Window: 2,
+		},
+		{
+			Window: -2,
+		},
 	}
 	for index, setting := range settings {
 		scheme := totp.New("Acme", setting)
@@ -181,11 +198,42 @@ func TestInvalidSettingsAreReported(t *testing.T) {
 
 func TestFirstInvalidSettingWins(t *testing.T) {
 	t.Parallel()
-	scheme := totp.New("Acme", func(scheme *totp.Builder) {
-		scheme.Digits(3).Window(5).Digits(6)
+	scheme := totp.New("Acme", {
+		Digits: 3,
+		Window: 5,
 	})
-	if err := scheme.Err(); err == nil || !errors.Is(err, totp.ErrInvalidScheme) {
-		t.Fatalf("Err = %v", err)
+	if err := scheme.Err(); err == nil || !errors.Is(err, totp.ErrInvalidScheme) || !strings.Contains(err.Error(), "digits") {
+		t.Fatalf("Err = %v, want digits error first", err)
+	}
+}
+
+func TestLaterLayerWins(t *testing.T) {
+	t.Parallel()
+	base := totp.Options{
+		Digits: 8,
+		Period: 60 * time.Second,
+	}
+	scheme := totp.New("Acme", base, {
+		Digits: 7,
+	})
+	raw, err := scheme.URI("alice", seedSHA1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(raw, "digits=7") || !strings.Contains(raw, "period=60") {
+		t.Fatalf("uri = %s", raw)
+	}
+}
+
+func TestZeroOptionsSelectDefaults(t *testing.T) {
+	t.Parallel()
+	raw, err := totp.New("Acme", {}).URI("alice", seedSHA1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := totp.New("Acme").URI("alice", seedSHA1)
+	if err != nil || raw != want || !strings.Contains(raw, "algorithm=SHA1&digits=6") || !strings.Contains(raw, "period=30") {
+		t.Fatalf("uri = %s, err = %v", raw, err)
 	}
 }
 
@@ -237,8 +285,10 @@ func TestDecodeSecretRejectsInvalidInput(t *testing.T) {
 
 func TestURIWritesParameters(t *testing.T) {
 	t.Parallel()
-	scheme := totp.New("Example Co", func(scheme *totp.Builder) {
-		scheme.Algorithm(totp.SHA256).Digits(8).Period(60 * time.Second)
+	scheme := totp.New("Example Co", {
+		Algorithm: totp.SHA256,
+		Digits:    8,
+		Period:    60 * time.Second,
 	})
 	raw, err := scheme.URI("alice@example.com", seedSHA1)
 	if err != nil {
@@ -287,7 +337,9 @@ func TestInvalidIssuerIsReported(t *testing.T) {
 
 func TestInvalidIssuerIsReportedBeforeSettings(t *testing.T) {
 	t.Parallel()
-	scheme := totp.New("", func(scheme *totp.Builder) { scheme.Digits(3) })
+	scheme := totp.New("", {
+		Digits: 3,
+	})
 	if err := scheme.Err(); err == nil || !strings.Contains(err.Error(), "issuer") {
 		t.Fatalf("Err = %v, want issuer error first", err)
 	}

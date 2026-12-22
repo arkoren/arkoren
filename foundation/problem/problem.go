@@ -7,14 +7,14 @@ import (
 )
 
 // Details is an immutable RFC 9457 problem, an error, and an HTTP handler.
-// Construct with New and customize occurrences with Derive. The zero value is
+// Construct with [New] and customize occurrences with [Details.Derive]. The zero value is
 // usable for decoding and HTTP rendering, but has unspecified standard members.
 // Only owned outer maps and header slices are detached, not nested extensions.
 //
 // Example:
 //
-//	failure := problem.New(func(details *problem.Builder) {
-//		details.Status(http.StatusNotFound)
+//	failure := problem.New({
+//		Status: http.StatusNotFound,
 //	})
 //	_ = failure.Title()
 type Details struct {
@@ -151,8 +151,8 @@ func (problem Details) Error() string {
 //
 // Example:
 //
-//	failure := problem.New(func(details *problem.Builder) {
-//		details.Error(io.EOF)
+//	failure := problem.New({
+//		Cause: io.EOF,
 //	})
 //	_ = errors.Is(failure.Unwrap(), io.EOF)
 func (problem Details) Unwrap() error {
@@ -166,12 +166,15 @@ func (problem Details) Unwrap() error {
 //
 // Example:
 //
-//	var ErrUserNotFound = problem.NotFound().Derive(func(details *problem.Builder) {
-//		details.Title("User not found")
+//	var ErrUserNotFound = problem.NotFound().Derive({
+//		Title: "User not found",
 //	})
 //
-//	err := ErrUserNotFound.Derive(func(details *problem.Builder) {
-//		details.Detail("no user 42").Extension("id", 42)
+//	err := ErrUserNotFound.Derive({
+//		Detail: "no user 42",
+//		Extensions: {
+//			"id": 42,
+//		},
 //	})
 //	errors.Is(err, ErrUserNotFound) // true
 //	errors.Is(err, problem.NotFound()) // false: the title differs

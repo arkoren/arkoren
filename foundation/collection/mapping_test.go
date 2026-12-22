@@ -569,11 +569,14 @@ func TestLazyMapUniqueDeduplicatesByKeyKeepingFirstOccurrence(t *testing.T) {
 	source := collection.NewLazyMap(func(yield func(string, int) bool) {
 		for _, e := range [][2]any{
 			{
-				"a", 1,
+				"a",
+				1,
 			}, {
-				"b", 2,
+				"b",
+				2,
 			}, {
-				"a", 99,
+				"a",
+				99,
 			},
 		} {
 			if !yield(e[0].(string), e[1].(int)) {

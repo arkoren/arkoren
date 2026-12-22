@@ -180,9 +180,13 @@ func TestMapMergeCopiesBothOuterMaps(t *testing.T) {
 // does not deep-copy slices stored in values from either input.
 func TestMapMergeKeepsNestedValuesShared(t *testing.T) {
 	// receiver retains a slice whose backing storage must remain shared.
-	receiver := collection.NewMap(map[string][]int{"receiver": {1}})
+	receiver := collection.NewMap(map[string][]int{"receiver": {
+		1,
+	}})
 	// other retains a separate slice subject to the same shallow-copy rule.
-	other := collection.NewMap(map[string][]int{"other": {2}})
+	other := collection.NewMap(map[string][]int{"other": {
+		2,
+	}})
 	// merged owns its keys but keeps the input slices' backing storage.
 	merged := receiver.Merge(other)
 

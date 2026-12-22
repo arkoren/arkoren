@@ -867,9 +867,11 @@ func TestKeyByIndexesItemsByDerivedKey(t *testing.T) {
 
 	c := collection.NewSlice([]user{
 		{
-			ID: 1, Name: "alice",
+			ID:   1,
+			Name: "alice",
 		}, {
-			ID: 2, Name: "bob",
+			ID:   2,
+			Name: "bob",
 		},
 	})
 
@@ -879,10 +881,12 @@ func TestKeyByIndexesItemsByDerivedKey(t *testing.T) {
 
 	if !reflect.DeepEqual(map[int]user{
 		1: {
-			ID: 1, Name: "alice",
+			ID:   1,
+			Name: "alice",
 		},
 		2: {
-			ID: 2, Name: "bob",
+			ID:   2,
+			Name: "bob",
 		},
 	}, result.Items()) {
 		t.Fatal("values differ")
@@ -1470,9 +1474,18 @@ func TestChunkSplitsEvenlyIntoSubCollections(t *testing.T) {
 	chunks := c.Chunk(2)
 
 	requireSlicesEqual(t, [][]int{
-		{1, 2},
-		{3, 4},
-		{5, 6},
+		{
+			1,
+			2,
+		},
+		{
+			3,
+			4,
+		},
+		{
+			5,
+			6,
+		},
 	}, chunks)
 }
 
@@ -1583,9 +1596,18 @@ func TestSlidingReturnsWindowsWithDefaultStepOfOne(t *testing.T) {
 	windows := c.Sliding(2)
 
 	requireSlicesEqual(t, [][]int{
-		{1, 2},
-		{2, 3},
-		{3, 4},
+		{
+			1,
+			2,
+		},
+		{
+			2,
+			3,
+		},
+		{
+			3,
+			4,
+		},
 	}, windows)
 }
 

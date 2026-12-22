@@ -187,9 +187,9 @@ func TestNewWithCause(t *testing.T) {
 	t.Parallel()
 
 	err := errors.New("something failed")
-	p := problem.New(func(details *problem.Builder) {
-		details.Error(err)
-		details.Status(http.StatusBadRequest)
+	p := problem.New({
+		Status: http.StatusBadRequest,
+		Cause:  err,
 	})
 
 	if p.Status() != http.StatusBadRequest {
@@ -205,9 +205,9 @@ func TestNewWithCause(t *testing.T) {
 func TestNewNilCause(t *testing.T) {
 	t.Parallel()
 
-	p := problem.New(func(details *problem.Builder) {
-		details.Error(nil)
-		details.Status(http.StatusNotFound)
+	p := problem.New({
+		Status: http.StatusNotFound,
+		Cause:  nil,
 	})
 
 	if p.Status() != http.StatusNotFound {
@@ -219,16 +219,16 @@ func TestNewNilCause(t *testing.T) {
 	}
 }
 
-// TestBuilderType verifies the documented problem behavior.
-func TestBuilderType(t *testing.T) {
+// TestDeriveType verifies the documented problem behavior.
+func TestDeriveType(t *testing.T) {
 	t.Parallel()
 
 	original := problem.Details{
 		// Start with the zero-value problem details.
 	}
 
-	modified := original.Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/problems/custom")
+	modified := original.Derive({
+		Type: "https://example.com/problems/custom",
 	})
 
 	if modified.Type() != "https://example.com/problems/custom" {
@@ -240,16 +240,16 @@ func TestBuilderType(t *testing.T) {
 	}
 }
 
-// TestBuilderTitle verifies the documented problem behavior.
-func TestBuilderTitle(t *testing.T) {
+// TestDeriveTitle verifies the documented problem behavior.
+func TestDeriveTitle(t *testing.T) {
 	t.Parallel()
 
 	original := problem.Details{
 		// Start with the zero-value problem details.
 	}
 
-	modified := original.Derive(func(details *problem.Builder) {
-		details.Title("Custom Title")
+	modified := original.Derive({
+		Title: "Custom Title",
 	})
 
 	if modified.Title() != "Custom Title" {
@@ -261,16 +261,16 @@ func TestBuilderTitle(t *testing.T) {
 	}
 }
 
-// TestBuilderDetail verifies the documented problem behavior.
-func TestBuilderDetail(t *testing.T) {
+// TestDeriveDetail verifies the documented problem behavior.
+func TestDeriveDetail(t *testing.T) {
 	t.Parallel()
 
 	original := problem.Details{
 		// Start with the zero-value problem details.
 	}
 
-	modified := original.Derive(func(details *problem.Builder) {
-		details.Detail("The request could not be processed.")
+	modified := original.Derive({
+		Detail: "The request could not be processed.",
 	})
 
 	if modified.Detail() != "The request could not be processed." {
@@ -282,16 +282,16 @@ func TestBuilderDetail(t *testing.T) {
 	}
 }
 
-// TestBuilderStatus verifies the documented problem behavior.
-func TestBuilderStatus(t *testing.T) {
+// TestDeriveStatus verifies the documented problem behavior.
+func TestDeriveStatus(t *testing.T) {
 	t.Parallel()
 
 	original := problem.Details{
 		// Start with the zero-value problem details.
 	}
 
-	modified := original.Derive(func(details *problem.Builder) {
-		details.Status(http.StatusUnprocessableEntity)
+	modified := original.Derive({
+		Status: http.StatusUnprocessableEntity,
 	})
 
 	if modified.Status() != http.StatusUnprocessableEntity {
@@ -303,16 +303,16 @@ func TestBuilderStatus(t *testing.T) {
 	}
 }
 
-// TestBuilderInstance verifies the documented problem behavior.
-func TestBuilderInstance(t *testing.T) {
+// TestDeriveInstance verifies the documented problem behavior.
+func TestDeriveInstance(t *testing.T) {
 	t.Parallel()
 
 	original := problem.Details{
 		// Start with the zero-value problem details.
 	}
 
-	modified := original.Derive(func(details *problem.Builder) {
-		details.Instance("/problems/123")
+	modified := original.Derive({
+		Instance: "/problems/123",
 	})
 
 	if modified.Instance() != "/problems/123" {
@@ -328,12 +328,14 @@ func TestBuilderInstance(t *testing.T) {
 func TestAdditionalFound(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Status: http.StatusBadRequest,
 	})
 
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("key", "value")
+	p = p.Derive({
+		Extensions: {
+			"key": "value",
+		},
 	})
 
 	val, ok := p.Extensions()["key"]
@@ -351,8 +353,8 @@ func TestAdditionalFound(t *testing.T) {
 func TestAdditionalNotFound(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Status: http.StatusBadRequest,
 	})
 
 	val, ok := p.Extensions()["missing"]
@@ -385,16 +387,18 @@ func TestAdditionalNotFoundNilMap(t *testing.T) {
 	}
 }
 
-// TestBuilderNilMap verifies the documented problem behavior.
-func TestBuilderNilMap(t *testing.T) {
+// TestDeriveNilMap verifies the documented problem behavior.
+func TestDeriveNilMap(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Status: http.StatusBadRequest,
 	})
 
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("foo", "bar")
+	p = p.Derive({
+		Extensions: {
+			"foo": "bar",
+		},
 	})
 
 	val, ok := p.Extensions()["foo"]
@@ -408,34 +412,39 @@ func TestBuilderNilMap(t *testing.T) {
 	}
 }
 
-// TestBuilderExistingMap verifies the documented problem behavior.
-func TestBuilderExistingMap(t *testing.T) {
+// TestDeriveExistingMap verifies the documented problem behavior.
+func TestDeriveExistingMap(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-
-		details.Extension("first", 1)
-		details.Extension("second", 2)
+	p := (problem.Details{}).Derive({
+		Status: http.StatusBadRequest,
+		Extensions: {
+			"first":  1,
+			"second": 2,
+		},
 	})
 
 	assertAdditional(t, p, "first", 1)
 	assertAdditional(t, p, "second", 2)
 }
 
-// TestBuilderDoesNotMutateOriginal verifies the documented problem behavior.
-func TestBuilderDoesNotMutateOriginal(t *testing.T) {
+// TestDeriveDoesNotMutateOriginal verifies the documented problem behavior.
+func TestDeriveDoesNotMutateOriginal(t *testing.T) {
 	t.Parallel()
 
-	original := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
+	original := (problem.Details{}).Derive({
+		Status: http.StatusBadRequest,
 	})
-	original = original.Derive(func(details *problem.Builder) {
-		details.Extension("key", "original")
+	original = original.Derive({
+		Extensions: {
+			"key": "original",
+		},
 	})
 
-	modified := original.Derive(func(details *problem.Builder) {
-		details.Extension("key", "modified")
+	modified := original.Derive({
+		Extensions: {
+			"key": "modified",
+		},
 	})
 
 	val, _ := original.Extensions()["key"]
@@ -451,104 +460,20 @@ func TestBuilderDoesNotMutateOriginal(t *testing.T) {
 	}
 }
 
-// TestBuilderError verifies the documented problem behavior.
-func TestBuilderError(t *testing.T) {
+// TestDeriveError verifies the documented problem behavior.
+func TestDeriveError(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusInternalServerError)
+	p := (problem.Details{}).Derive({
+		Status: http.StatusInternalServerError,
 	})
 	err := errors.New("database error")
-	p = p.Derive(func(details *problem.Builder) {
-		details.Error(err)
+	p = p.Derive({
+		Cause: err,
 	})
 
 	if !errors.Is(p.Unwrap(), err) {
 		t.Fatalf("expected error %v, got %v", err, p.Unwrap())
-	}
-}
-
-// TestBuilderoutError verifies the documented problem behavior.
-func TestBuilderoutError(t *testing.T) {
-	t.Parallel()
-
-	err := errors.New("some error")
-	p := problem.New(func(details *problem.Builder) {
-		details.Error(err)
-		details.Status(http.StatusInternalServerError)
-	})
-
-	p = p.Derive(func(details *problem.Builder) {
-		details.Error(nil)
-	})
-
-	if p.Unwrap() != nil {
-		t.Fatalf("expected nil error, got %v", p.Unwrap())
-	}
-}
-
-// TestBuilderoutNilMap verifies the documented problem behavior.
-func TestBuilderoutNilMap(t *testing.T) {
-	t.Parallel()
-
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-	})
-
-	p = p.Derive(func(details *problem.Builder) {
-		details.RemoveExtension("nonexistent")
-	})
-
-	if p.Status() != http.StatusBadRequest {
-		t.Fatalf("expected status %d, got %d", http.StatusBadRequest, p.Status())
-	}
-}
-
-// TestBuilderoutExistingKey verifies the documented problem behavior.
-func TestBuilderoutExistingKey(t *testing.T) {
-	t.Parallel()
-
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-	})
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("key", "value")
-	})
-
-	p = p.Derive(func(details *problem.Builder) {
-		details.RemoveExtension("key")
-	})
-
-	_, ok := p.Extensions()["key"]
-
-	if ok {
-		t.Fatalf("expected key to be removed")
-	}
-}
-
-// TestBuilderoutDoesNotMutateOriginal verifies the documented problem behavior.
-func TestBuilderoutDoesNotMutateOriginal(t *testing.T) {
-	t.Parallel()
-
-	original := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-	})
-	original = original.Derive(func(details *problem.Builder) {
-		details.Extension("key", "value")
-	})
-
-	_ = original.Derive(func(details *problem.Builder) {
-		details.RemoveExtension("key")
-	})
-
-	val, ok := original.Extensions()["key"]
-
-	if !ok {
-		t.Fatalf("original was mutated: key was removed")
-	}
-
-	if val != "value" {
-		t.Fatalf("original was mutated: expected %q, got %v", "value", val)
 	}
 }
 
@@ -557,10 +482,10 @@ func TestErrorWithErr(t *testing.T) {
 	t.Parallel()
 
 	err := errors.New("something broke")
-	p := problem.New(func(details *problem.Builder) {
-		details.Error(err)
-		details.Status(http.StatusInternalServerError)
-		details.Title("Database Unavailable")
+	p := problem.New({
+		Title:  "Database Unavailable",
+		Status: http.StatusInternalServerError,
+		Cause:  err,
 	})
 
 	got := p.Error()
@@ -575,9 +500,9 @@ func TestErrorWithErr(t *testing.T) {
 func TestErrorWithoutErr(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusNotFound)
-		details.Title("Resource Not Found")
+	p := (problem.Details{}).Derive({
+		Title:  "Resource Not Found",
+		Status: http.StatusNotFound,
 	})
 
 	got := p.Error()
@@ -593,9 +518,9 @@ func TestUnwrap(t *testing.T) {
 	t.Parallel()
 
 	err := errors.New("test error")
-	p := problem.New(func(details *problem.Builder) {
-		details.Error(err)
-		details.Status(http.StatusBadRequest)
+	p := problem.New({
+		Status: http.StatusBadRequest,
+		Cause:  err,
 	})
 
 	if !errors.Is(p.Unwrap(), err) {
@@ -620,12 +545,12 @@ func TestUnwrapNil(t *testing.T) {
 func TestMarshalJSON(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/test")
-		details.Title("Test Error")
-		details.Detail("Something went wrong")
-		details.Status(http.StatusBadRequest)
-		details.Instance("/test/123")
+	p := (problem.Details{}).Derive({
+		Type:     "https://example.com/errors/test",
+		Title:    "Test Error",
+		Status:   http.StatusBadRequest,
+		Detail:   "Something went wrong",
+		Instance: "/test/123",
 	})
 	expected := map[string]any{
 		"type":     "https://example.com/errors/test",
@@ -642,14 +567,16 @@ func TestMarshalJSON(t *testing.T) {
 func TestMarshalJSONWithAdditional(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/test")
-		details.Title("Test")
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Type:   "https://example.com/errors/test",
+		Title:  "Test",
+		Status: http.StatusBadRequest,
 	})
 
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("custom_field", "custom_value")
+	p = p.Derive({
+		Extensions: {
+			"custom_field": "custom_value",
+		},
 	})
 
 	data, err := json.Marshal(p)
@@ -680,12 +607,12 @@ func TestUnmarshalJSON(t *testing.T) {
 		"status": 400,
 		"instance": "/test/123"
 	}`
-	expected := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/test")
-		details.Title("Test Error")
-		details.Detail("Something went wrong")
-		details.Status(http.StatusBadRequest)
-		details.Instance("/test/123")
+	expected := (problem.Details{}).Derive({
+		Type:     "https://example.com/errors/test",
+		Title:    "Test Error",
+		Status:   http.StatusBadRequest,
+		Detail:   "Something went wrong",
+		Instance: "/test/123",
 	})
 
 	assertStandardProblemDetails(t, unmarshalDetails(t, []byte(raw)), expected)
@@ -745,11 +672,11 @@ func TestDefaultedAllEmpty(t *testing.T) {
 
 	p = p.Defaulted(httptest.NewRequest(http.MethodGet, "/test/path", nil))
 
-	expected := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Internal Server Error")
-		details.Status(http.StatusInternalServerError)
-		details.Instance("/test/path")
+	expected := (problem.Details{}).Derive({
+		Type:     "about:blank",
+		Title:    "Internal Server Error",
+		Status:   http.StatusInternalServerError,
+		Instance: "/test/path",
 	})
 
 	assertStandardProblemDetails(t, p, expected)
@@ -759,11 +686,11 @@ func TestDefaultedAllEmpty(t *testing.T) {
 func TestDefaultedAllFilled(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/custom")
-		details.Title("Custom Title")
-		details.Status(http.StatusBadRequest)
-		details.Instance("/custom/instance")
+	p := (problem.Details{}).Derive({
+		Type:     "https://example.com/errors/custom",
+		Title:    "Custom Title",
+		Status:   http.StatusBadRequest,
+		Instance: "/custom/instance",
 	})
 	expected := p
 
@@ -776,16 +703,16 @@ func TestDefaultedAllFilled(t *testing.T) {
 func TestDefaultedPartialFilled(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusNotFound)
+	p := (problem.Details{}).Derive({
+		Status: http.StatusNotFound,
 	})
 	p = p.Defaulted(httptest.NewRequest(http.MethodGet, "/items/42", nil))
 
-	expected := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("about:blank")
-		details.Title("Not Found")
-		details.Status(http.StatusNotFound)
-		details.Instance("/items/42")
+	expected := (problem.Details{}).Derive({
+		Type:     "about:blank",
+		Title:    "Not Found",
+		Status:   http.StatusNotFound,
+		Instance: "/items/42",
 	})
 
 	assertStandardProblemDetails(t, p, expected)
@@ -795,11 +722,11 @@ func TestDefaultedPartialFilled(t *testing.T) {
 func TestServeHTTPProblemJSON(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/test")
-		details.Title("Test Error")
-		details.Detail("Details here")
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Type:   "https://example.com/errors/test",
+		Title:  "Test Error",
+		Status: http.StatusBadRequest,
+		Detail: "Details here",
 	})
 
 	recorder := serveDetails(p, "/test", "application/problem+json")
@@ -813,11 +740,11 @@ func TestServeHTTPProblemJSON(t *testing.T) {
 func TestServeHTTPJSON(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/test")
-		details.Title("Test Error")
-		details.Detail("Details here")
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Type:   "https://example.com/errors/test",
+		Title:  "Test Error",
+		Status: http.StatusBadRequest,
+		Detail: "Details here",
 	})
 
 	recorder := serveDetails(p, "/test", "application/json")
@@ -831,10 +758,10 @@ func TestServeHTTPJSON(t *testing.T) {
 func TestServeHTTPWithoutAcceptUsesProblemJSON(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Title("Test Error")
-		details.Detail("Something went wrong")
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Title:  "Test Error",
+		Status: http.StatusBadRequest,
+		Detail: "Something went wrong",
 	})
 
 	recorder := serveDetails(p, "/test", "")
@@ -852,10 +779,10 @@ func TestServeHTTPWithoutAcceptUsesProblemJSON(t *testing.T) {
 func TestServeHTTPUnsupportedAcceptReturnsNotAcceptable(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Title("Test Error")
-		details.Detail("Something went wrong")
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Title:  "Test Error",
+		Status: http.StatusBadRequest,
+		Detail: "Something went wrong",
 	})
 
 	recorder := serveDetails(p, "/test", "text/html")
@@ -873,8 +800,8 @@ func TestServeHTTPUnsupportedAcceptReturnsNotAcceptable(t *testing.T) {
 func TestHTTPStatus(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusTeapot)
+	p := (problem.Details{}).Derive({
+		Status: http.StatusTeapot,
 	})
 
 	if p.HTTPStatus() != http.StatusTeapot {
@@ -920,9 +847,9 @@ func TestServeHTTPDefaultsApplied(t *testing.T) {
 func TestServeHTTPProblemJSONPreferredOverJSON(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
+	p := (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/test", nil)
@@ -945,9 +872,9 @@ func TestServeHTTPProblemJSONPreferredOverJSON(t *testing.T) {
 func TestServeHTTPJSONPreferredOverProblemJSON(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
+	p := (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/test", nil)
@@ -970,10 +897,10 @@ func TestServeHTTPJSONPreferredOverProblemJSON(t *testing.T) {
 func TestServeHTTPAllExcludedReturnsNotAcceptable(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
-		details.Detail("Original problem body")
+	p := (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
+		Detail: "Original problem body",
 	})
 
 	recorder := serveDetails(p, "/test", "application/problem+json;q=0, application/json;q=0, text/plain;q=0")
@@ -991,9 +918,9 @@ func TestServeHTTPAllExcludedReturnsNotAcceptable(t *testing.T) {
 func TestServeHTTPExactExclusionOverridesFullWildcard(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
+	p := (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
 	})
 
 	recorder := serveDetails(p, "/test", "application/problem+json;q=0, */*;q=1")
@@ -1007,9 +934,9 @@ func TestServeHTTPExactExclusionOverridesFullWildcard(t *testing.T) {
 func TestServeHTTPSpecificRangeOverridesTypeWildcard(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
+	p := (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
 	})
 
 	recorder := serveDetails(p, "/test", "application/*;q=1, application/problem+json;q=0.1")
@@ -1023,9 +950,9 @@ func TestServeHTTPSpecificRangeOverridesTypeWildcard(t *testing.T) {
 func TestServeHTTPApplicationWildcardUsesServerOrder(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
+	p := (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
 	})
 
 	recorder := serveDetails(p, "/test", "application/*")
@@ -1053,14 +980,15 @@ func TestMarshalJSONEmpty(t *testing.T) {
 func TestMarshalUnmarshalRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	original := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/test")
-		details.Title("Test Error")
-		details.Detail("A detailed description")
-		details.Status(http.StatusConflict)
-		details.Instance("/resources/42")
-
-		details.Extension("trace_id", "abc123")
+	original := (problem.Details{}).Derive({
+		Type:     "https://example.com/errors/test",
+		Title:    "Test Error",
+		Status:   http.StatusConflict,
+		Detail:   "A detailed description",
+		Instance: "/resources/42",
+		Extensions: {
+			"trace_id": "abc123",
+		},
 	})
 
 	restored := unmarshalDetails(t, marshalDetails(t, original))
@@ -1076,9 +1004,9 @@ func TestMarshalUnmarshalRoundTrip(t *testing.T) {
 func TestProblemImplementsErrorInterface(t *testing.T) {
 	t.Parallel()
 
-	var err error = (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
+	var err error = (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
 	})
 
 	if err.Error() == "" {
@@ -1091,9 +1019,9 @@ func TestUnmarshalJSONPartialFields(t *testing.T) {
 	t.Parallel()
 
 	p := unmarshalDetails(t, []byte(`{"status": 422, "detail": "Validation failed"}`))
-	expected := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Detail("Validation failed")
-		details.Status(http.StatusUnprocessableEntity)
+	expected := (problem.Details{}).Derive({
+		Status: http.StatusUnprocessableEntity,
+		Detail: "Validation failed",
 	})
 
 	assertStandardProblemDetails(t, p, expected)
@@ -1103,28 +1031,38 @@ func TestUnmarshalJSONPartialFields(t *testing.T) {
 func TestMarshalJSONStandardFieldsCannotBeOverwritten(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/test")
-		details.Title("Test Error")
-		details.Detail("Real detail")
-		details.Status(http.StatusBadRequest)
-		details.Instance("/real/instance")
+	p := (problem.Details{}).Derive({
+		Type:     "https://example.com/errors/test",
+		Title:    "Test Error",
+		Status:   http.StatusBadRequest,
+		Detail:   "Real detail",
+		Instance: "/real/instance",
 	})
 
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("status", 999)
+	p = p.Derive({
+		Extensions: {
+			"status": 999,
+		},
 	})
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("type", "https://evil.com/hijack")
+	p = p.Derive({
+		Extensions: {
+			"type": "https://evil.com/hijack",
+		},
 	})
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("title", "Hijacked Title")
+	p = p.Derive({
+		Extensions: {
+			"title": "Hijacked Title",
+		},
 	})
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("detail", "Hijacked detail")
+	p = p.Derive({
+		Extensions: {
+			"detail": "Hijacked detail",
+		},
 	})
-	p = p.Derive(func(details *problem.Builder) {
-		details.Extension("instance", "/hijacked/instance")
+	p = p.Derive({
+		Extensions: {
+			"instance": "/hijacked/instance",
+		},
 	})
 
 	_, err := json.Marshal(p)
@@ -1138,11 +1076,11 @@ func TestMarshalJSONStandardFieldsCannotBeOverwritten(t *testing.T) {
 func TestServeHTTPWithAcceptWildcardReturnsJSON(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Type("https://example.com/errors/test")
-		details.Title("Test Error")
-		details.Detail("Details here")
-		details.Status(http.StatusBadRequest)
+	p := (problem.Details{}).Derive({
+		Type:   "https://example.com/errors/test",
+		Title:  "Test Error",
+		Status: http.StatusBadRequest,
+		Detail: "Details here",
 	})
 
 	recorder := serveDetails(p, "/test", "*/*")
@@ -1156,12 +1094,13 @@ func TestServeHTTPWithAcceptWildcardReturnsJSON(t *testing.T) {
 func TestServeHTTPUnserializableAdditionalUsesPlainFallback(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
-		details.Detail("JSON failed")
-
-		details.Extension("invalid", make(chan int))
+	p := (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
+		Detail: "JSON failed",
+		Extensions: {
+			"invalid": make(chan int),
+		},
 	})
 
 	recorder := serveDetails(p, "/test", "application/problem+json, text/plain")
@@ -1183,12 +1122,13 @@ func TestServeHTTPUnserializableAdditionalUsesPlainFallback(t *testing.T) {
 func TestServeHTTPUnserializableAdditionalWithoutPlainReturnsNotAcceptable(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Status(http.StatusBadRequest)
-		details.Title("Bad Request")
-		details.Detail("JSON failed")
-
-		details.Extension("invalid", make(chan int))
+	p := (problem.Details{}).Derive({
+		Title:  "Bad Request",
+		Status: http.StatusBadRequest,
+		Detail: "JSON failed",
+		Extensions: {
+			"invalid": make(chan int),
+		},
 	})
 
 	recorder := serveDetails(p, "/test", "application/problem+json")
@@ -1227,15 +1167,21 @@ func TestUnmarshalJSONWrongFieldTypes(t *testing.T) {
 func TestIsMatchesDerivedProblems(t *testing.T) {
 	t.Parallel()
 
-	template := problem.NotFound().Derive(func(details *problem.Builder) {
-		details.Type("urn:x")
+	template := problem.NotFound().Derive({
+		Type: "urn:x",
 	})
 
-	derived := template.Derive(func(details *problem.Builder) {
-		details.Error(errors.New("boom"))
-		details.Extension("k", "v")
-		details.Header("X-A", "problem")
-		details.Detail("d")
+	derived := template.Derive({
+		Detail: "d",
+		Cause:  errors.New("boom"),
+		Extensions: {
+			"k": "v",
+		},
+		Headers: {
+			"X-A": {
+				"problem",
+			},
+		},
 	})
 
 	if !errors.Is(derived, template) {
@@ -1254,14 +1200,14 @@ func TestIsRejectsDifferentProblems(t *testing.T) {
 	template := problem.NotFound()
 
 	for name, other := range map[string]error{
-		"status": template.Derive(func(details *problem.Builder) {
-			details.Status(http.StatusGone)
+		"status": template.Derive({
+			Status: http.StatusGone,
 		}),
-		"title": template.Derive(func(details *problem.Builder) {
-			details.Title("Other")
+		"title": template.Derive({
+			Title: "Other",
 		}),
-		"type": template.Derive(func(details *problem.Builder) {
-			details.Type("urn:x")
+		"type": template.Derive({
+			Type: "urn:x",
 		}),
 		"plain": errors.New("Not Found"),
 	} {
@@ -1276,16 +1222,22 @@ func TestIsRejectsDifferentProblems(t *testing.T) {
 func TestStatusHelperOccurrenceMatchesNewAndCause(t *testing.T) {
 	t.Parallel()
 
-	template := problem.New(func(details *problem.Builder) {
-		details.Status(http.StatusNotFound)
+	template := problem.New({
+		Status: http.StatusNotFound,
 	})
 	cause := errors.New("storage lookup failed")
-	occurrence := problem.NotFound().Derive(func(details *problem.Builder) {
-		details.Error(cause)
-		details.Detail("Order 42 was not found.")
-		details.Instance("/orders/42")
-		details.Extension("order_id", 42)
-		details.Header("X-Request-ID", "request-42")
+	occurrence := problem.NotFound().Derive({
+		Detail:   "Order 42 was not found.",
+		Instance: "/orders/42",
+		Cause:    cause,
+		Extensions: {
+			"order_id": 42,
+		},
+		Headers: {
+			"X-Request-ID": {
+				"request-42",
+			},
+		},
 	})
 
 	if !errors.Is(occurrence, template) {
@@ -1307,19 +1259,19 @@ func TestIsStillWalksCause(t *testing.T) {
 
 	cause := errors.New("boom")
 
-	if !errors.Is(problem.Conflict().Derive(func(details *problem.Builder) {
-		details.Error(cause)
+	if !errors.Is(problem.Conflict().Derive({
+		Cause: cause,
 	}), cause) {
 		t.Fatal("cause should be reachable")
 	}
 }
 
-// TestNewDefaultsFromFinalStatus prevents defaulting the title before callbacks.
+// TestNewDefaultsFromFinalStatus prevents defaulting the title before the layers are merged.
 func TestNewDefaultsFromFinalStatus(t *testing.T) {
 	t.Parallel()
 
-	p := problem.New(func(details *problem.Builder) {
-		details.Status(http.StatusNotFound)
+	p := problem.New({
+		Status: http.StatusNotFound,
 	})
 
 	if p.Status() != 404 || p.Title() != "Not Found" || p.Type() != "about:blank" {
@@ -1331,8 +1283,9 @@ func TestNewDefaultsFromFinalStatus(t *testing.T) {
 func TestNewKeepsExplicitTitle(t *testing.T) {
 	t.Parallel()
 
-	p := problem.New(func(details *problem.Builder) {
-		details.Title("Missing order").Status(404)
+	p := problem.New({
+		Title:  "Missing order",
+		Status: 404,
 	})
 
 	if p.Title() != "Missing order" {
@@ -1340,105 +1293,12 @@ func TestNewKeepsExplicitTitle(t *testing.T) {
 	}
 }
 
-// TestProblemCallbacksShareOneDraft verifies ordered, direct composition.
-func TestProblemCallbacksShareOneDraft(t *testing.T) {
-	t.Parallel()
-
-	var first *problem.Builder
-	var calls []string
-	p := problem.New(func(details *problem.Builder) {
-		calls = append(calls, "first")
-		first = details
-		details.Title("first")
-	}, func(details *problem.Builder) {
-		calls = append(calls, "second")
-
-		if details != first {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		details.Title("second")
-	})
-
-	if p.Title() != "second" {
-		t.Fatal(p.Title())
-	}
-
-	if !reflect.DeepEqual(calls, []string{"first", "second"}) {
-		t.Fatal(calls)
-	}
-}
-
-// TestProblemNilAndEmptyCallbackSlices verifies omission, not a nil entry.
-func TestProblemNilAndEmptyCallbackSlices(t *testing.T) {
-	t.Parallel()
-
-	var callbacks []func(*problem.Builder)
-
-	assertProblemDetails(t, problem.New(callbacks...), problem.New())
-	assertProblemDetails(t, problem.New([]func(*problem.Builder){}...), problem.New())
-	assertProblemDetails(t, problem.New(func(details *problem.Builder) {
-	}), problem.New())
-
-	base := problem.NotFound()
-
-	assertProblemDetails(t, base.Derive(callbacks...), base)
-	assertProblemDetails(t, base.Derive([]func(*problem.Builder){}...), base)
-}
-
-// TestProblemSuppliedNilCallbackPanics preserves the ordinary Go call contract.
-func TestProblemSuppliedNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	problem.New(nil)
-}
-
-// TestProblemCallbackPanicPropagates keeps application panics visible.
-func TestProblemCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "application" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-
-	problem.New(func(details *problem.Builder) {
-		panic("application")
-	})
-}
-
-// TestProblemBuilderReturnsReceiver checks every setting's fluent contract.
-func TestProblemBuilderReturnsReceiver(t *testing.T) {
-	t.Parallel()
-
-	problem.New(func(details *problem.Builder) {
-		returned := []*problem.Builder{
-			details.Type("urn:x"), details.Title("X"), details.Status(400), details.Detail("detail"), details.Instance("/x"),
-			details.Error(nil), details.Extension("x", nil), details.RemoveExtension("x"), details.Header("X", "1"),
-			details.AddHeader("X", "2"), details.RemoveHeader("X"),
-		}
-
-		for _, actual := range returned {
-			if actual != details {
-				t.Fatal("different receiver")
-			}
-		}
-	})
-}
-
 // TestDeriveStatusKeepsInheritedTitle prevents implicit presentation changes.
 func TestDeriveStatusKeepsInheritedTitle(t *testing.T) {
 	t.Parallel()
 
-	p := problem.New().Derive(func(details *problem.Builder) {
-		details.Status(404)
+	p := problem.New().Derive({
+		Status: 404,
 	})
 
 	if p.Title() != "Internal Server Error" || p.Status() != 404 {
@@ -1475,8 +1335,10 @@ func TestPlainJSONOmitsUnspecifiedStatus(t *testing.T) {
 func TestUnspecifiedStatusRejectsExtensionCollision(t *testing.T) {
 	t.Parallel()
 
-	p := (problem.Details{}).Derive(func(details *problem.Builder) {
-		details.Extension("status", 999)
+	p := (problem.Details{}).Derive({
+		Extensions: {
+			"status": 999,
+		},
 	})
 
 	if _, err := json.Marshal(p); err == nil {
@@ -1499,8 +1361,13 @@ func TestHTTPResponseIncludesEffectiveStatus(t *testing.T) {
 func TestDecodeClearsOldCauseAndHeaders(t *testing.T) {
 	t.Parallel()
 
-	p := problem.New(func(details *problem.Builder) {
-		details.Error(errors.New("old")).Header("X-Old", "old")
+	p := problem.New({
+		Cause: errors.New("old"),
+		Headers: {
+			"X-Old": {
+				"old",
+			},
+		},
 	})
 
 	if err := json.Unmarshal([]byte(`{"title":"Received"}`), &p); err != nil {
@@ -1520,8 +1387,15 @@ func TestDecodeClearsOldCauseAndHeaders(t *testing.T) {
 func TestDecodeFailureLeavesDestinationUnchanged(t *testing.T) {
 	t.Parallel()
 
-	p := problem.New(func(details *problem.Builder) {
-		details.Extension("old", 1).Header("X-Old", "old")
+	p := problem.New({
+		Extensions: {
+			"old": 1,
+		},
+		Headers: {
+			"X-Old": {
+				"old",
+			},
+		},
 	})
 	before := p
 
@@ -1536,8 +1410,10 @@ func TestDecodeFailureLeavesDestinationUnchanged(t *testing.T) {
 func TestDecodeDoesNotMutateExistingCopy(t *testing.T) {
 	t.Parallel()
 
-	p := problem.New(func(details *problem.Builder) {
-		details.Extension("old", 1)
+	p := problem.New({
+		Extensions: {
+			"old": 1,
+		},
 	})
 	copy := p
 
@@ -1552,46 +1428,16 @@ func TestDecodeDoesNotMutateExistingCopy(t *testing.T) {
 	}
 }
 
-// TestRetainedProblemBuilderCannotMutatePublishedDetails covers both publication boundaries.
-func TestRetainedProblemBuilderCannotMutatePublishedDetails(t *testing.T) {
-	t.Parallel()
-
-	var retained *problem.Builder
-	base := problem.New(func(details *problem.Builder) {
-		retained = details
-		details.Extension("x", 1).Header("X", "1")
-	})
-
-	retained.Extension("x", 2).AddHeader("X", "2").Title("changed")
-
-	assertAdditional(t, base, "x", 1)
-
-	if base.Title() != "Internal Server Error" {
-		t.Fatal(base.Title())
-	}
-
-	derived := base.Derive(func(details *problem.Builder) {
-		retained = details
-		details.Extension("x", 3).AddHeader("X", "3")
-	})
-
-	retained.RemoveExtension("x").RemoveHeader("X")
-
-	assertAdditional(t, derived, "x", 3)
-	assertAdditional(t, base, "x", 1)
-
-	if got := serveDetails(derived, "/", "").Header().Values("X"); !reflect.DeepEqual(got, []string{"1", "3"}) {
-		t.Fatal(got)
-	}
-}
-
 // TestExtensionsReturnsIndependentOuterMap preserves the documented shallow boundary.
 func TestExtensionsReturnsIndependentOuterMap(t *testing.T) {
 	t.Parallel()
 
 	nested := map[string]int{"value": 1}
-	p := problem.New(func(details *problem.Builder) {
-		details.Extension("nested", nested).Extension("x", 1)
+	p := problem.New({
+		Extensions: {
+			"nested": nested,
+			"x":      1,
+		},
 	})
 
 	values := p.Extensions()
@@ -1609,8 +1455,10 @@ func TestExtensionsReturnsIndependentOuterMap(t *testing.T) {
 func TestExtensionDistinguishesStoredNil(t *testing.T) {
 	t.Parallel()
 
-	p := problem.New(func(details *problem.Builder) {
-		details.Extension("nil", nil)
+	p := problem.New({
+		Extensions: {
+			"nil": nil,
+		},
 	})
 
 	if value, found := p.Extension("nil"); !found || value != nil {
@@ -1622,36 +1470,22 @@ func TestExtensionDistinguishesStoredNil(t *testing.T) {
 	}
 }
 
-// TestErrorNilClearsCause verifies explicit clearing during derivation.
-func TestErrorNilClearsCause(t *testing.T) {
-	t.Parallel()
-
-	base := problem.New(func(details *problem.Builder) {
-		details.Error(errors.New("cause"))
-	})
-
-	if base.Derive(func(details *problem.Builder) {
-		details.Error(nil)
-	}).Unwrap() != nil {
-		t.Fatal("cause retained")
-	}
-
-	if base.Unwrap() == nil {
-		t.Fatal("base changed")
-	}
-}
-
 // TestDerivedOccurrenceMatchesSentinelAndCause preserves both error-chain roles.
 func TestDerivedOccurrenceMatchesSentinelAndCause(t *testing.T) {
 	t.Parallel()
 
-	sentinel := problem.New(func(details *problem.Builder) {
-		details.Type("urn:example:missing").Status(404)
+	sentinel := problem.New({
+		Type:   "urn:example:missing",
+		Status: 404,
 	})
 	cause := errors.New("storage")
 
-	occurrence := sentinel.Derive(func(details *problem.Builder) {
-		details.Error(cause).Detail("No order").Extension("id", 42)
+	occurrence := sentinel.Derive({
+		Detail: "No order",
+		Cause:  cause,
+		Extensions: {
+			"id": 42,
+		},
 	})
 
 	if !errors.Is(occurrence, sentinel) || !errors.Is(occurrence, cause) {
@@ -1685,8 +1519,8 @@ func TestDerivedTypeChangesSentinelMatch(t *testing.T) {
 
 	base := problem.New()
 
-	if errors.Is(base.Derive(func(details *problem.Builder) {
-		details.Type("urn:other")
+	if errors.Is(base.Derive({
+		Type: "urn:other",
 	}), base) {
 		t.Fatal("matched changed type")
 	}
@@ -1698,8 +1532,8 @@ func TestDerivedStatusChangesSentinelMatch(t *testing.T) {
 
 	base := problem.New()
 
-	if errors.Is(base.Derive(func(details *problem.Builder) {
-		details.Status(404)
+	if errors.Is(base.Derive({
+		Status: 404,
 	}), base) {
 		t.Fatal("matched changed status")
 	}
@@ -1711,118 +1545,115 @@ func TestDerivedTitleChangesSentinelMatch(t *testing.T) {
 
 	base := problem.New()
 
-	if errors.Is(base.Derive(func(details *problem.Builder) {
-		details.Title("Other")
+	if errors.Is(base.Derive({
+		Title: "Other",
 	}), base) {
 		t.Fatal("matched changed title")
 	}
 }
 
-// TestDeriveCallbacksShareOneDraft verifies ordered occurrence edits independently
-// of constructor normalization and prevents callbacks from being reapplied.
-func TestDeriveCallbacksShareOneDraft(t *testing.T) {
+// TestNewLaterLayerWins verifies that each field of a later layer replaces the
+// same field of an earlier one, while fields it leaves unset are kept.
+func TestNewLaterLayerWins(t *testing.T) {
 	t.Parallel()
 
-	var first *problem.Builder
-	var calls []string
-	base := problem.New()
-
-	derived := base.Derive(func(details *problem.Builder) {
-		first = details
-		calls = append(calls, "first")
-		details.Extension("x", 1)
-	}, func(details *problem.Builder) {
-		if details != first {
-			t.Fatal("different drafts")
-		}
-
-		calls = append(calls, "second")
-		details.Extension("x", 2)
+	p := problem.New({
+		Title:  "first",
+		Detail: "kept",
+	}, {
+		Title: "second",
 	})
 
-	assertAdditional(t, derived, "x", 2)
-
-	if !reflect.DeepEqual(calls, []string{"first", "second"}) {
-		t.Fatal(calls)
-	}
-
-	if _, found := base.Extension("x"); found {
-		t.Fatal("base changed")
+	if p.Title() != "second" || p.Detail() != "kept" {
+		t.Fatal(p)
 	}
 }
 
-// TestDeriveSuppliedNilCallbackPanics checks misuse at the occurrence boundary.
-func TestDeriveSuppliedNilCallbackPanics(t *testing.T) {
+// TestDeriveLayersReplaceCollectionsWhole verifies that extensions and headers
+// of a later layer replace the earlier ones instead of joining them.
+func TestDeriveLayersReplaceCollectionsWhole(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	problem.New().Derive(nil)
-}
-
-// TestProblemCallbackPanicStopsLaterCallbacks ensures direct callback execution
-// does not recover and continue after application failure.
-func TestProblemCallbackPanicStopsLaterCallbacks(t *testing.T) {
-	t.Parallel()
-
-	later := false
-
-	defer func() {
-		if got := recover(); got != "application" {
-			t.Fatalf("panic = %v", got)
-		}
-
-		if later {
-			t.Fatal("later callback ran")
-		}
-	}()
-
-	problem.New(func(details *problem.Builder) {
-		panic("application")
-	}, func(details *problem.Builder) {
-		later = true
+	p := problem.BadRequest().Derive({
+		Extensions: {
+			"old": 1,
+		},
+		Headers: {
+			"X-Old": {
+				"1",
+			},
+		},
+	}, {
+		Extensions: {
+			"new": 2,
+		},
+		Headers: {
+			"X-New": {
+				"2",
+			},
+		},
 	})
+
+	assertAdditional(t, p, "new", 2)
+
+	if _, found := p.Extension("old"); found {
+		t.Fatal("extension was joined")
+	}
+
+	response := serveDetails(p, "/", "")
+
+	if response.Header().Get("X-Old") != "" || response.Header().Get("X-New") != "2" {
+		t.Fatal(response.Header())
+	}
 }
 
-// TestProblemTypedNilCallbackPanics distinguishes nil entries from nil slices.
-func TestProblemTypedNilCallbackPanics(t *testing.T) {
+// TestEmptyLayersChangeNothing verifies that omitted layers, empty literals and
+// empty collections neither replace nor clear stored members.
+func TestEmptyLayersChangeNothing(t *testing.T) {
 	t.Parallel()
 
-	var configure func(*problem.Builder)
+	var layers []problem.Options
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("typed nil callback did not panic")
-		}
-	}()
+	assertProblemDetails(t, problem.New(layers...), problem.New())
 
-	problem.New(configure)
-}
-
-// TestProblemNilCallbackStopsSequence preserves earlier side effects and never
-// executes a later callback after the ordinary nil-function panic.
-func TestProblemNilCallbackStopsSequence(t *testing.T) {
-	t.Parallel()
-
-	var calls []string
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-
-		if !reflect.DeepEqual(calls, []string{"first"}) {
-			t.Fatal(calls)
-		}
-	}()
-
-	problem.New(func(details *problem.Builder) {
-		calls = append(calls, "first")
-	}, nil, func(details *problem.Builder) {
-		calls = append(calls, "later")
+	base := problem.NotFound().Derive({
+		Extensions: {
+			"kept": 1,
+		},
 	})
+
+	assertProblemDetails(t, base.Derive(layers...), base)
+	assertProblemDetails(t, base.Derive({}), base)
+	assertProblemDetails(t, base.Derive({
+		Extensions: {},
+		Headers:    http.Header{},
+	}), base)
+}
+
+// TestLayerCollectionsAreCopiedOnInput verifies that editing a literal's map or
+// slice after publication cannot change the published problem.
+func TestLayerCollectionsAreCopiedOnInput(t *testing.T) {
+	t.Parallel()
+
+	extensions := map[string]any{
+		"x": 1,
+	}
+	headers := http.Header{
+		"X": {
+			"1",
+		},
+	}
+	p := problem.New({
+		Extensions: extensions,
+		Headers:    headers,
+	})
+
+	extensions["x"] = 2
+	headers["X"][0] = "2"
+
+	assertAdditional(t, p, "x", 1)
+
+	if got := serveDetails(p, "/", "").Header().Get("X"); got != "1" {
+		t.Fatal(got)
+	}
 }

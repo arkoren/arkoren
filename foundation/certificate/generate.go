@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"bytes"
+	"cmp"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -33,37 +34,35 @@ const clockSkew = 5 * time.Minute
 // The root has certificate-signing usage, valid CA constraints, and pathLen=0,
 // prohibiting intermediate CAs. No files or OS trust stores are changed.
 //
-// Callbacks run once in order before validation, including for invalid names;
-// nil entries panic and application panics propagate. Invalid settings return
-// ErrInvalid; cryptographic generation errors are returned to the caller.
+// layers are merged first to last, so the last non-zero Validity wins; see
+// [RootOptions]. Invalid settings return ErrInvalid; cryptographic generation
+// errors are returned to the caller.
 //
 // Example:
 //
-//	root, err := certificate.GenerateRoot("Example development")
+//	root, err := certificate.GenerateRoot("Example development", {
+//		Validity: 30 * 24 * time.Hour,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = root.Bundle().PEM() // Public material only; protect root.PrivatePEM().
-func GenerateRoot(name string, configure ...RootBuilderFunc) (Identity, error) {
-	authority := &RootBuilder{}
+func GenerateRoot(name string, layers ...RootOptions) (Identity, error) {
+	var settings RootOptions
 
-	for _, apply := range configure {
-		apply(authority)
+	for _, layer := range layers {
+		settings.Validity = cmp.Or(layer.Validity, settings.Validity)
 	}
 
-	if authority.err != nil {
-		return Identity{}, authority.err
+	if !validValidity(settings.Validity) {
+		return Identity{}, ErrInvalid
 	}
 
 	if err := validateName(name); err != nil {
 		return Identity{}, err
 	}
 
-	lifetime := authority.validity
-
-	if lifetime == 0 {
-		lifetime = rootLifetime
-	}
+	lifetime := cmp.Or(settings.Validity, rootLifetime)
 
 	now := time.Now().UTC().Truncate(time.Second)
 	template, err := newTemplate(now, lifetime)
@@ -99,8 +98,8 @@ func GenerateRoot(name string, configure ...RootBuilderFunc) (Identity, error) {
 // precedes the issuer. The returned chain is leaf then root. Issuance does not
 // install trust, write files, renew certificates, or validate DNS ownership.
 //
-// Callbacks run once in order before validation; nil entries and application
-// panics propagate. Invalid inputs return ErrInvalid; crypto errors propagate.
+// layers are merged first to last, so the last non-zero Validity wins; see
+// [ServerOptions]. Invalid inputs return ErrInvalid; crypto errors propagate.
 //
 // Example:
 //
@@ -108,20 +107,22 @@ func GenerateRoot(name string, configure ...RootBuilderFunc) (Identity, error) {
 //	if err != nil {
 //		return err
 //	}
-//	leaf, err := certificate.GenerateServer(root, []string{"localhost", "127.0.0.1", "::1"})
+//	leaf, err := certificate.GenerateServer(root, []string{"localhost", "127.0.0.1", "::1"}, {
+//		Validity: 24 * time.Hour,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = leaf.Bundle().Certificates()[0].DNSNames
-func GenerateServer(issuer Identity, hosts []string, configure ...ServerBuilderFunc) (Identity, error) {
-	leaf := &ServerBuilder{}
+func GenerateServer(issuer Identity, hosts []string, layers ...ServerOptions) (Identity, error) {
+	var settings ServerOptions
 
-	for _, apply := range configure {
-		apply(leaf)
+	for _, layer := range layers {
+		settings.Validity = cmp.Or(layer.Validity, settings.Validity)
 	}
 
-	if leaf.err != nil {
-		return Identity{}, leaf.err
+	if !validValidity(settings.Validity) {
+		return Identity{}, ErrInvalid
 	}
 
 	now := time.Now().UTC().Truncate(time.Second)
@@ -131,7 +132,7 @@ func GenerateServer(issuer Identity, hosts []string, configure ...ServerBuilderF
 		return Identity{}, err
 	}
 
-	template, err := serverTemplate(parent, now, leaf.validity)
+	template, err := serverTemplate(parent, now, settings.Validity)
 
 	if err != nil {
 		return Identity{}, err

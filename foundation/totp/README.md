@@ -35,12 +35,12 @@ The issuer is required, must be non-empty and cannot contain a colon; an invalid
 one is reported by `scheme.Err()` and by every method.
 
 Defaults match what authenticator apps support. SHA256 and SHA512, 7 or 8
-digits and other periods are available through `New` callbacks, but most apps
+digits and other periods are available through the `Options` literal of `New`, but most apps
 honor only the SHA1, 6-digit, 30-second profile; check your target apps before
 changing it.
 
 `Verify` accepts the current step and at most one step on each side
-(`Window(0)` accepts only the current step; larger windows are rejected). It
+(`Window: -1` accepts only the current step; larger windows are rejected). It
 returns the matched step. Because the package keeps no state, replay protection
 is yours: persist the highest accepted step per user and reject any code whose
 step is not greater. Also rate-limit attempts; a six-digit code is guessable

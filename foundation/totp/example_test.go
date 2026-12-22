@@ -41,8 +41,9 @@ func ExampleScheme_URI() {
 
 // Configure an eight-digit SHA-256 scheme.
 func ExampleNew() {
-	scheme := totp.New("Acme", func(scheme *totp.Builder) {
-		scheme.Algorithm(totp.SHA256).Digits(8)
+	scheme := totp.New("Acme", {
+		Algorithm: totp.SHA256,
+		Digits:    8,
 	})
 	code, err := scheme.Generate([]byte("12345678901234567890123456789012"), time.Unix(59, 0))
 	fmt.Println(code, err)
