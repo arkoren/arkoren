@@ -32,8 +32,14 @@ type Sentinel struct {
 
 // common are the sentinels every component reports by name.
 var common = []Sentinel{
-	{Err: context.Canceled, Name: "context.Canceled"},
-	{Err: context.DeadlineExceeded, Name: "context.DeadlineExceeded"},
+	{
+		Err:  context.Canceled,
+		Name: "context.Canceled",
+	},
+	{
+		Err:  context.DeadlineExceeded,
+		Name: "context.DeadlineExceeded",
+	},
 }
 
 // Of returns the name of err's class: the Name of the first matching
