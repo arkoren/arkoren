@@ -31,10 +31,17 @@ type note struct {
 func noteIndex() search.Index[note] {
 	return search.NewIndex(uniqueInstance(), func(note note) string {
 		return note.ID
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title", "body")
-		index.Filterable("tag")
-		index.Sortable("tag")
+	}, {
+		Searchable: {
+			"title",
+			"body",
+		},
+		Filterable: {
+			"tag",
+		},
+		Sortable: {
+			"tag",
+		},
 	})
 }
 
@@ -43,8 +50,10 @@ func notesEngine(t *testing.T) (*search.Engine, search.Index[note]) {
 	t.Helper()
 
 	index := noteIndex()
-	engine := search.New(migratedDriver(t, integration(t)), func(engine *search.Builder) {
-		engine.Indexes(index)
+	engine := search.New(migratedDriver(t, integration(t)), {
+		Indexes: {
+			index,
+		},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -215,28 +224,20 @@ func TestMistypedAndMissingFilterValuesMatchNothing(t *testing.T) {
 		return ids
 	}
 
-	if got := idsOf(search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.Where("tag", "!=", "hello")
-	})); len(got) != 0 {
+	if got := idsOf(search.NewQuery(index, "").Where("tag", "!=", "hello")); len(got) != 0 {
 		t.Errorf("tag != hello matched %v, want no document: the others hold other types or no value", got)
 	}
 
-	if got := idsOf(search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.Where("tag", 5)
-	})); !slices.Equal(got, []string{"num"}) {
+	if got := idsOf(search.NewQuery(index, "").Where("tag", 5)); !slices.Equal(got, []string{"num"}) {
 		t.Errorf("tag = 5 matched %v, want [num]", got)
 	}
 
-	if got := idsOf(search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.WhereNotIn[float64]("tag", 1, 2)
-	})); !slices.Equal(got, []string{"num"}) {
+	if got := idsOf(search.NewQuery(index, "").WhereNotIn[float64]("tag", 1, 2)); !slices.Equal(got, []string{"num"}) {
 		t.Errorf("tag not in numbers matched %v, want [num]", got)
 	}
 
 	// Numbers sort first, then strings, then booleans, then documents without a value.
-	if got := idsOf(search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.OrderBy("tag")
-	})); !slices.Equal(got, []string{"num", "str", "flag", "null"}) {
+	if got := idsOf(search.NewQuery(index, "").OrderBy("tag")); !slices.Equal(got, []string{"num", "str", "flag", "null"}) {
 		t.Errorf("order by tag = %v, want [num str flag null]", got)
 	}
 }
@@ -283,8 +284,10 @@ func TestSyncIsSafeInParallel(t *testing.T) {
 
 	engine, index := notesEngine(t)
 	driver := engine.Driver().(*postgressearch.Driver)
-	other := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(index)
+	other := search.New(driver, {
+		Indexes: {
+			index,
+		},
 	})
 
 	errs := make(chan error, 8)

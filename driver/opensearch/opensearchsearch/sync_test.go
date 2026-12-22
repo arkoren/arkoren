@@ -43,12 +43,14 @@ func TestSyncFailsWhenKeywordBecomesSearchable(t *testing.T) {
 
 	changed := search.NewIndex(index.Name(), func(item item) string {
 		return item.ID
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title", "value")
+	}, {
+		Searchable: []string{"title", "value"},
 	})
 
-	err := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(changed)
+	err := search.New(driver, {
+		Indexes: {
+			changed,
+		},
 	}).Sync(t.Context())
 
 	if err == nil || !strings.Contains(err.Error(), "drop the index") {
@@ -72,12 +74,14 @@ func TestSyncReindexesExistingDocuments(t *testing.T) {
 	_, index, driver := integrationEngine(t)
 	before := search.NewIndex(index.Name(), func(item item) string {
 		return item.ID
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title")
+	}, {
+		Searchable: []string{"title"},
 	})
 
-	engine := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(before)
+	engine := search.New(driver, {
+		Indexes: {
+			before,
+		},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -96,8 +100,10 @@ func TestSyncReindexesExistingDocuments(t *testing.T) {
 		t.Fatalf("Put: %v", err)
 	}
 
-	after := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(index)
+	after := search.New(driver, {
+		Indexes: {
+			index,
+		},
 	})
 
 	if err := after.Sync(t.Context()); err != nil {
@@ -108,9 +114,7 @@ func TestSyncReindexesExistingDocuments(t *testing.T) {
 		t.Fatalf("Check after Sync: %v", err)
 	}
 
-	if got := matching(t, after, search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.Where("value", "blue")
-	})); len(got) != 1 || got[0] != "a" {
+	if got := matching(t, after, search.NewQuery(index, "").Where("value", "blue")); len(got) != 1 || got[0] != "a" {
 		t.Fatalf("value = blue after Sync = %v, want [a]", got)
 	}
 }
@@ -170,7 +174,11 @@ func TestFailedReindexRemainsCheckableAndRetryable(t *testing.T) {
 
 	endpoint := &mappingEndpoint{meta: map[string]any{"arkoren_schema": map[string]any{"Name": "docs", "Searchable": []string{"title"}}}}
 	driver := protocolDriver(t, endpoint.ServeHTTP)
-	schemas := []search.Schema{{Name: "docs", Searchable: []string{"title"}, Filterable: []string{"category"}}}
+	schemas := []search.Schema{{
+		Name:       "docs",
+		Searchable: []string{"title"},
+		Filterable: []string{"category"},
+	}}
 
 	if err := driver.Sync(t.Context(), schemas); err == nil {
 		t.Fatal("Sync accepted a failed reindex")
@@ -245,14 +253,14 @@ func reindexDriver(t *testing.T, blocked *atomic.Bool) *opensearchsearch.Driver 
 		return base.RoundTrip(request)
 	})
 
-	driver, err := opensearchsearch.New(cmp.Or(os.Getenv("OPENSEARCH_URL"), testAddress), func(engine *opensearchsearch.Builder) {
-		engine.IndexPrefix("arkoren_retry_")
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New(cmp.Or(os.Getenv("OPENSEARCH_URL"), testAddress), {
+		IndexPrefix: "arkoren_retry_",
+		Client: func(config *opensearchapi.Config) {
 			config.Client.Transport = transport
 			config.Client.DisableRetry = true
 			config.Client.DiscoverNodesInterval = -1
 			config.Client.NodeStatsInterval = -1
-		})
+		},
 	})
 
 	if err != nil {
@@ -283,10 +291,10 @@ func TestScalarReindexFailureKeepsCheckpointAndRetryableKinds(t *testing.T) {
 	driver := reindexDriver(t, blocked)
 	index := search.NewIndex("it_"+strings.ToLower(rand.Text())[:16], func(document map[string]any) string {
 		return document["id"].(string)
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title")
-		index.Filterable("value")
-		index.Sortable("value")
+	}, {
+		Searchable: []string{"title"},
+		Filterable: []string{"value"},
+		Sortable:   []string{"value"},
 	})
 	t.Cleanup(func() {
 		if err := driver.Drop(context.Background(), index.Schema()); err != nil {
@@ -302,15 +310,26 @@ func TestScalarReindexFailureKeepsCheckpointAndRetryableKinds(t *testing.T) {
 	}
 
 	if err := driver.Put(t.Context(), before, []search.Document{
-		{ID: "number", Source: []byte(`{"id":"number","title":"doc","value":15}`)},
-		{ID: "string", Source: []byte(`{"id":"string","title":"doc","value":"true"}`)},
-		{ID: "boolean", Source: []byte(`{"id":"boolean","title":"doc","value":true}`)},
+		{
+			ID:     "number",
+			Source: []byte(`{"id":"number","title":"doc","value":15}`),
+		},
+		{
+			ID:     "string",
+			Source: []byte(`{"id":"string","title":"doc","value":"true"}`),
+		},
+		{
+			ID:     "boolean",
+			Source: []byte(`{"id":"boolean","title":"doc","value":true}`),
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	native := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(index)
+	native := search.New(driver, {
+		Indexes: {
+			index,
+		},
 	})
 
 	if err := native.Sync(t.Context()); err == nil {
@@ -348,8 +367,10 @@ func TestScalarReindexFailureKeepsCheckpointAndRetryableKinds(t *testing.T) {
 func checkReindexedScalars(t *testing.T, native *search.Engine, index search.Index[map[string]any]) {
 	t.Helper()
 
-	memory := search.New(memorysearch.New(), func(engine *search.Builder) {
-		engine.Indexes(index)
+	memory := search.New(memorysearch.New(), {
+		Indexes: {
+			index,
+		},
 	})
 
 	if err := memory.Sync(t.Context()); err != nil {

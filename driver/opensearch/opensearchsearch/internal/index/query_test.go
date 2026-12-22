@@ -31,17 +31,17 @@ func compact(t *testing.T, value any) string {
 	return string(encoded)
 }
 
-// specOf builds the spec of a query over testSchema's fields.
-func specOf(text string, configure func(*search.QueryBuilder)) search.Spec {
+// specOf starts a query over testSchema's fields for the test to refine.
+func specOf(text string) search.Query[map[string]any] {
 	index := search.NewIndex("products", func(document map[string]any) string {
 		return ""
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("description", "title")
-		index.Filterable("category", "price", "title")
-		index.Sortable("price")
+	}, {
+		Searchable: []string{"description", "title"},
+		Filterable: []string{"category", "price", "title"},
+		Sortable:   []string{"price"},
 	})
 
-	return search.NewQuery(index, text, configure).Inspect()
+	return search.NewQuery(index, text)
 }
 
 // TestSearchBodyTextAndOrder verifies the clauses of text terms, the sort of an
@@ -49,9 +49,7 @@ func specOf(text string, configure func(*search.QueryBuilder)) search.Spec {
 func TestSearchBodyTextAndOrder(t *testing.T) {
 	t.Parallel()
 
-	spec := specOf(`red "running shoes" -boots soc`, func(query *search.QueryBuilder) {
-		query.OrderByDesc("price")
-	})
+	spec := specOf(`red "running shoes" -boots soc`).OrderByDesc("price").Inspect()
 
 	got := compact(t, opensearchsearch.SearchBody(testSchema, spec, 20, 40))
 
@@ -77,8 +75,7 @@ func TestSearchBodyWithoutPositiveTermIsFilterOnly(t *testing.T) {
 	t.Parallel()
 
 	for _, text := range []string{"", "-red"} {
-		spec := specOf(text, func(query *search.QueryBuilder) {
-		})
+		spec := specOf(text).Inspect()
 
 		got := compact(t, opensearchsearch.SearchBody(testSchema, spec, 10, 0))
 
@@ -93,13 +90,13 @@ func TestSearchBodyWithoutPositiveTermIsFilterOnly(t *testing.T) {
 func TestSearchBodyConditions(t *testing.T) {
 	t.Parallel()
 
-	spec := specOf("", func(query *search.QueryBuilder) {
-		query.Where("category", "Shoes")
-		query.Where("price", "<=", 100)
-		query.Where("title", "!=", "x")
-		query.OrWhere("category", true)
-		query.WhereIn("price", 1, 2)
-	})
+	spec := specOf("").
+		Where("category", "Shoes").
+		Where("price", "<=", 100).
+		Where("title", "!=", "x").
+		OrWhere("category", true).
+		WhereIn("price", 1, 2).
+		Inspect()
 
 	got := compact(t, opensearchsearch.SearchBody(testSchema, spec, 10, 0))
 
@@ -124,13 +121,32 @@ func TestMixedNotInCannotMatchAnyScalar(t *testing.T) {
 	t.Parallel()
 
 	for _, values := range [][]any{
-		{float64(1), "red"}, {"red", float64(1)},
-		{true, "red"}, {"red", true},
-		{float64(1), true}, {true, float64(1)},
+		{
+			float64(1),
+			"red",
+		},
+		{
+			"red",
+			float64(1),
+		},
+		{
+			true,
+			"red",
+		},
+		{
+			"red",
+			true,
+		},
+		{
+			float64(1),
+			true,
+		},
+		{
+			true,
+			float64(1),
+		},
 	} {
-		spec := specOf("", func(query *search.QueryBuilder) {
-			query.WhereNotIn("category", values...)
-		})
+		spec := specOf("").WhereNotIn("category", values...).Inspect()
 
 		body := compact(t, opensearchsearch.SearchBody(testSchema, spec, 10, 0))
 
@@ -145,9 +161,7 @@ func TestMixedNotInCannotMatchAnyScalar(t *testing.T) {
 func TestNumericNotInRequiresNumericPresence(t *testing.T) {
 	t.Parallel()
 
-	spec := specOf("", func(query *search.QueryBuilder) {
-		query.WhereNotIn("price", 1, 2)
-	})
+	spec := specOf("").WhereNotIn("price", 1, 2).Inspect()
 
 	body := compact(t, opensearchsearch.SearchBody(testSchema, spec, 10, 0))
 

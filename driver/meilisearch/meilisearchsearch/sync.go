@@ -25,7 +25,9 @@ import (
 //
 // Example:
 //
-//	if err := driver.Sync(ctx, []search.Schema{Products.Schema()}); err != nil {
+//	if err := driver.Sync(ctx, {
+//		Products.Schema(),
+//	}); err != nil {
 //		return err
 //	}
 func (driver *Driver) Sync(ctx context.Context, schemas []search.Schema) error {
@@ -95,7 +97,9 @@ func (driver *Driver) settings(ctx context.Context, uid string) (index.Settings,
 //
 // Example:
 //
-//	if err := driver.Check(ctx, []search.Schema{Products.Schema()}); err != nil {
+//	if err := driver.Check(ctx, {
+//		Products.Schema(),
+//	}); err != nil {
 //		return err // Synchronize or investigate incompatible native metadata.
 //	}
 func (driver *Driver) Check(ctx context.Context, schemas []search.Schema) error {

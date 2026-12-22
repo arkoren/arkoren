@@ -7,124 +7,38 @@ import (
 	"time"
 )
 
-// Builder edits optional pool limits during New or NewFrom. Its zero value
-// leaves native limits unchanged. Constructors copy completed settings, so
-// retaining this draft cannot change the published driver. Callbacks run once
-// in order; supplied nil callbacks panic, while nil slice expansion omits edits.
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value leaves the database/sql setting unconfigured. When a constructor
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value (see [options.Merge]). New rejects negative values with
+// [ErrInvalidConfig]; NewFrom applies only positive values.
 //
 // Example:
 //
-//	driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver, err := mysqldatabase.New(dsn, {
+//		MaxOpenConns: 10,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-type Builder struct {
-	// config is the draft's private scalar pool policy.
-	config settings
+type Options struct {
+	// MaxOpenConns limits open connections when positive. Zero leaves the
+	// database/sql setting unconfigured.
+	MaxOpenConns int
+
+	// MaxIdleConns limits idle connections when positive. Zero leaves the
+	// database/sql setting unconfigured.
+	MaxIdleConns int
+
+	// ConnMaxLifetime limits connection reuse when positive. Zero leaves it
+	// unconfigured.
+	ConnMaxLifetime time.Duration
+
+	// ConnMaxIdleTime limits connection idle time when positive. Zero leaves it
+	// unconfigured.
+	ConnMaxIdleTime time.Duration
 }
-
-// configureSettings applies policies directly to one fresh draft and returns
-// an independent value. Application panics and nil callback misuse propagate.
-func configureSettings(configure []BuilderFunc) settings {
-	connection := &Builder{}
-
-	for _, configure := range configure {
-		configure(connection)
-	}
-
-	return connection.config
-}
-
-// MaxOpenConns replaces the open connection limit and returns this draft.
-// Zero leaves the native limit unchanged; New rejects negative limits.
-//
-// Example:
-//
-//	driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-//		connection.MaxOpenConns(10)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) MaxOpenConns(value int) *Builder {
-	connection.config.MaxOpenConns = value
-
-	return connection
-}
-
-// MaxIdleConns replaces the idle connection limit and returns this draft.
-// Only positive values apply to a supplied pool; New rejects negative values.
-//
-// Example:
-//
-//	driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-//		connection.MaxIdleConns(2)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) MaxIdleConns(value int) *Builder {
-	connection.config.MaxIdleConns = value
-
-	return connection
-}
-
-// ConnMaxLifetime replaces the maximum connection age and returns this draft.
-// Zero preserves the native limit; New rejects negative durations.
-//
-// Example:
-//
-//	driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-//		connection.ConnMaxLifetime(time.Hour)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) ConnMaxLifetime(value time.Duration) *Builder {
-	connection.config.ConnMaxLifetime = value
-
-	return connection
-}
-
-// ConnMaxIdleTime replaces the idle connection age and returns this draft.
-// Only positive values apply to a supplied pool; New rejects negative values.
-//
-// Example:
-//
-//	driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-//		connection.ConnMaxIdleTime(time.Minute)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) ConnMaxIdleTime(value time.Duration) *Builder {
-	connection.config.ConnMaxIdleTime = value
-
-	return connection
-}
-
-// BuilderFunc edits a fresh construction draft supplied to New or NewFrom.
-// Policies run synchronously once in order; nil entries panic, and retaining the
-// draft does not let a caller change completed driver settings.
-//
-// Example:
-//
-//	policy := mysqldatabase.BuilderFunc(func(connection *mysqldatabase.Builder) {
-//		connection.MaxOpenConns(10)
-//	})
-//	driver, err := mysqldatabase.New(dsn, policy)
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-type BuilderFunc = func(*Builder)
 
 // invalidDSNError gives native parse failures a credential-safe message while
 // preserving their original cause for deliberate errors.Is/errors.As inspection.
@@ -152,37 +66,17 @@ func (*invalidDSNError) Is(target error) bool {
 	return target == ErrInvalidConfig
 }
 
-// settings holds the optional MySQL pool settings. The required DSN is a
-// positional argument of [New], not a field here.
-type settings struct {
-	// MaxOpenConns limits open connections when positive. The default is zero, which
-	// leaves the database/sql setting unconfigured.
-	MaxOpenConns int
-
-	// MaxIdleConns limits idle connections when positive. The default is zero, which
-	// leaves the database/sql setting unconfigured.
-	MaxIdleConns int
-
-	// ConnMaxLifetime limits connection reuse when positive. The default is zero, which
-	// leaves it unconfigured.
-	ConnMaxLifetime time.Duration
-
-	// ConnMaxIdleTime limits connection idle time when positive. The default is zero, which
-	// leaves it unconfigured.
-	ConnMaxIdleTime time.Duration
-}
-
 // validate rejects a blank dsn and negative pool limits.
-func validate(dsn string, config settings) error {
+func validate(dsn string, settings Options) error {
 	if strings.TrimSpace(dsn) == "" {
 		return fmt.Errorf("%w: data source name cannot be blank", ErrInvalidConfig)
 	}
 
-	if min(config.MaxOpenConns, config.MaxIdleConns) < 0 {
+	if min(settings.MaxOpenConns, settings.MaxIdleConns) < 0 {
 		return fmt.Errorf("%w: pool limits cannot be negative", ErrInvalidConfig)
 	}
 
-	if min(config.ConnMaxLifetime, config.ConnMaxIdleTime) < 0 {
+	if min(settings.ConnMaxLifetime, settings.ConnMaxIdleTime) < 0 {
 		return fmt.Errorf("%w: pool limits cannot be negative", ErrInvalidConfig)
 	}
 
@@ -191,21 +85,21 @@ func validate(dsn string, config settings) error {
 
 // newFrom applies completed pool settings without replaying caller policies.
 // It takes ownership of pool; only positive settings replace native limits.
-func newFrom(pool *sql.DB, config settings) *Driver {
-	if config.MaxOpenConns > 0 {
-		pool.SetMaxOpenConns(config.MaxOpenConns)
+func newFrom(pool *sql.DB, settings Options) *Driver {
+	if settings.MaxOpenConns > 0 {
+		pool.SetMaxOpenConns(settings.MaxOpenConns)
 	}
 
-	if config.MaxIdleConns > 0 {
-		pool.SetMaxIdleConns(config.MaxIdleConns)
+	if settings.MaxIdleConns > 0 {
+		pool.SetMaxIdleConns(settings.MaxIdleConns)
 	}
 
-	if config.ConnMaxLifetime > 0 {
-		pool.SetConnMaxLifetime(config.ConnMaxLifetime)
+	if settings.ConnMaxLifetime > 0 {
+		pool.SetConnMaxLifetime(settings.ConnMaxLifetime)
 	}
 
-	if config.ConnMaxIdleTime > 0 {
-		pool.SetConnMaxIdleTime(config.ConnMaxIdleTime)
+	if settings.ConnMaxIdleTime > 0 {
+		pool.SetConnMaxIdleTime(settings.ConnMaxIdleTime)
 	}
 
 	return &Driver{

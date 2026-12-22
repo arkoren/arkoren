@@ -48,7 +48,14 @@ func (driver *Driver) Search(ctx context.Context, schema search.Schema, spec sea
 		return search.Matches{}, err
 	}
 
-	params := url.Values{"preference": {searchPreference}, "allow_partial_search_results": {"false"}}
+	params := url.Values{
+		"preference": {
+			searchPreference,
+		},
+		"allow_partial_search_results": {
+			"false",
+		},
+	}
 	reply, err := driver.doJSON(ctx, http.MethodPost, "/"+name+"/_search", params, index.SearchBody(schema, spec, limit, offset))
 
 	if err != nil {

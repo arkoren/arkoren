@@ -8,11 +8,12 @@ import (
 	"regexp"
 	"strings"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/search"
 )
 
 const (
-	// maxPrefixLength bounds [Config.IndexPrefix]. A uid holds at most 400
+	// maxPrefixLength bounds [Options.IndexPrefix]. A uid holds at most 400
 	// bytes and an index name at most 64.
 	maxPrefixLength = 100
 
@@ -50,8 +51,8 @@ type Driver struct {
 	// host is the server URL without a trailing slash.
 	host string
 
-	// config holds the API key and index prefix.
-	config Config
+	// options holds the API key and index prefix.
+	options Options
 }
 
 var _ search.Driver = (*Driver)(nil)
@@ -64,20 +65,18 @@ var _ search.Driver = (*Driver)(nil)
 // serves a server behind a reverse proxy. Queries and fragments are rejected.
 // The native default transport is cloned; an application-installed transport
 // wrapper remains shared, including its idle-connection cleanup behavior.
-// Policies set [Builder.APIKey] and
-// [Builder.IndexPrefix] directly once in order before validation. Nil entries
-// panic; expanded nil/empty slices omit edits. Published settings detach from
-// retained drafts. New returns an error for an invalid host or prefix.
+// The [Options] layers merge in order before validation. New returns an error
+// for an invalid host or prefix.
 //
-//	driver, err := meilisearchsearch.New("http://localhost:7700", func(engine *meilisearchsearch.Builder) {
-//		engine.APIKey(os.Getenv("MEILI_MASTER_KEY"))
+//	driver, err := meilisearchsearch.New("http://localhost:7700", {
+//		APIKey: os.Getenv("MEILI_MASTER_KEY"),
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-func New(host string, configure ...BuilderFunc) (*Driver, error) {
-	config := configureSettings(configure)
+func New(host string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	// transport clones the native pool; application wrappers remain shared.
 	transport := http.DefaultTransport
@@ -90,27 +89,29 @@ func New(host string, configure ...BuilderFunc) (*Driver, error) {
 		Transport: transport,
 	}
 
-	return newFrom(client, host, config)
+	return newFrom(client, host, settings)
 }
 
 // NewFrom creates a [Driver] that sends requests with a caller-owned client,
 // for custom transports, timeouts, or proxies. It validates host and the
-// settings like [New], and every builder setting applies. The client needs no timeout:
+// settings like [New], and every option applies. The client needs no timeout:
 // every call is bounded by its context.
 //
-//	driver, err := meilisearchsearch.NewFrom(&http.Client{Timeout: time.Minute},
+//	driver, err := meilisearchsearch.NewFrom(&http.Client{
+//		Timeout: time.Minute,
+//	},
 //		"https://search.internal:7700")
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-func NewFrom(client *http.Client, host string, configure ...BuilderFunc) (*Driver, error) {
-	return newFrom(client, host, configureSettings(configure))
+func NewFrom(client *http.Client, host string, layers ...Options) (*Driver, error) {
+	return newFrom(client, host, options.Merge(layers))
 }
 
-// newFrom validates the completed settings and host without replaying policies.
+// newFrom validates the merged settings and host.
 // It retains the supplied client without copying or changing its transport.
-func newFrom(client *http.Client, host string, config Config) (*Driver, error) {
+func newFrom(client *http.Client, host string, settings Options) (*Driver, error) {
 	address, err := url.Parse(host)
 
 	if err != nil {
@@ -127,14 +128,14 @@ func newFrom(client *http.Client, host string, config Config) (*Driver, error) {
 		return nil, fmt.Errorf("meilisearch host: query strings and fragments are not supported")
 	}
 
-	if !validPrefix.MatchString(config.IndexPrefix) {
-		return nil, fmt.Errorf("meilisearch index prefix %q: want at most %d bytes of A-Z, a-z, 0-9, _, and -", config.IndexPrefix, maxPrefixLength)
+	if !validPrefix.MatchString(settings.IndexPrefix) {
+		return nil, fmt.Errorf("meilisearch index prefix %q: want at most %d bytes of A-Z, a-z, 0-9, _, and -", settings.IndexPrefix, maxPrefixLength)
 	}
 
 	return &Driver{
-		client: client,
-		host:   strings.TrimRight(address.String(), "/"),
-		config: config,
+		client:  client,
+		host:    strings.TrimRight(address.String(), "/"),
+		options: settings,
 	}, nil
 }
 
@@ -201,7 +202,7 @@ func (driver *Driver) Stop(context.Context) error {
 
 // uid returns the Meilisearch index uid of schema: the prefix plus the name.
 func (driver *Driver) uid(schema search.Schema) string {
-	return driver.config.IndexPrefix + schema.Name
+	return driver.options.IndexPrefix + schema.Name
 }
 
 // notFound maps the index_not_found error of Meilisearch to an error

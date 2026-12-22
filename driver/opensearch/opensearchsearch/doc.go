@@ -18,12 +18,14 @@
 // where the application deploys:
 //
 //	err := app.Run(ctx, func(compose *application.Composer) {
-//		driver := compose.Must(opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-//			engine.IndexPrefix("shop_")
+//		driver := compose.Must(opensearchsearch.New("http://localhost:9200", {
+//			IndexPrefix: "shop_",
 //		}))
 //		compose.Cleanup(driver.Stop)
-//		engine := search.New(driver, func(engine *search.Builder) {
-//			engine.Indexes(Products)
+//		engine := search.New(driver, {
+//			Indexes: {
+//				Products,
+//			},
 //		})
 //		compose.Startup(driver.Start)
 //		compose.Startup(engine.Sync)
@@ -107,12 +109,11 @@
 //     disables indices.id_field_data.enabled rejects these searches. Fielddata
 //     loads IDs into heap; assess the cluster's capacity and policy.
 //
-// # Construction policies
+// # Construction options
 //
-// New and NewFrom apply Builder policies directly once in order before
-// validation. Nil entries panic; nil or empty slice expansions omit edits.
-// Owned node lists detach from inputs and retained drafts. New invokes Client's
-// native configuration hook directly once after base settings and basic
+// New and NewFrom merge their Options layers in order before validation; a
+// non-zero field of a later layer replaces an earlier one. Owned node lists are
+// copied. New invokes Client's native configuration hook once after base settings and basic
 // validation, before publication; Start never replays it. The completed native
 // configuration's containers and scalar pointers are copied, not native objects,
 // functions, or their captures. Keep hooks free of lifecycle I/O. NewFrom only

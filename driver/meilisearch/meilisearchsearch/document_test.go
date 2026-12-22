@@ -54,7 +54,8 @@ func TestPutRejectsRankingScoreCollision(t *testing.T) {
 	t.Parallel()
 
 	err := offlineDriver(t).Put(t.Context(), search.Schema{Name: "docs"}, []search.Document{{
-		ID: "a", Source: []byte(`{"title":"x","_rankingScore":"application value"}`),
+		ID:     "a",
+		Source: []byte(`{"title":"x","_rankingScore":"application value"}`),
 	}})
 
 	if !errors.Is(err, search.ErrUnsupported) {

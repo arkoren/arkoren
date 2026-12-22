@@ -84,8 +84,8 @@ func TestSessionUsesOneConnection(t *testing.T) {
 func TestScopedPingUsesReservedConnection(t *testing.T) {
 	t.Parallel()
 
-	driver, err := sqlite.New(filepath.Join(t.TempDir(), "session.db"), func(databaseClient *sqlite.Builder) {
-		databaseClient.MaxOpenConns(1)
+	driver, err := sqlite.New(filepath.Join(t.TempDir(), "session.db"), {
+		MaxOpenConns: 1,
 	})
 
 	if err != nil {
@@ -259,8 +259,8 @@ func migrationTestContext(t *testing.T) context.Context {
 func newMigrationFileDatabase(t *testing.T, path string) (*database.Database, *sql.DB) {
 	t.Helper()
 
-	driver, err := sqlite.New(path, func(databaseClient *sqlite.Builder) {
-		databaseClient.MaxOpenConns(1)
+	driver, err := sqlite.New(path, {
+		MaxOpenConns: 1,
 	})
 
 	if err != nil {
@@ -285,29 +285,35 @@ func TestMigratePinsOneConnectionAcrossTransactionBoundaries(t *testing.T) {
 	db, pool := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
 	migrator := migrate.New(db)
 	add(t, migrator,
-		migrate.NewMigration("marker", func(migration *migrate.MigrationBuilder) {
-			migration.Up(func(ctx context.Context, db *database.Database) error {
+		migrate.NewMigration("marker", {
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
 				if pool.Stats().InUse != 1 {
 					t.Error("migration does not retain its physical connection")
 				}
 
-				return migrate.Exec(query.Raw("CREATE TEMP TABLE migration_marker (value INTEGER)"),
-					query.Raw("INSERT INTO migration_marker VALUES (7)"))(ctx, db)
-			})
-			migration.WithoutTransaction()
+				_, err := db.Exec(ctx, query.Raw("CREATE TEMP TABLE migration_marker (value INTEGER)"))
+
+				if err != nil {
+					return err
+				}
+
+				_, err = db.Exec(ctx, query.Raw("INSERT INTO migration_marker VALUES (7)"))
+
+				return err
+			}),
+		}, {
+			DisableTransaction: true,
 		}),
-		migrate.NewMigration("transactional", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Exec(
-				query.Raw("CREATE TABLE persisted AS SELECT value FROM migration_marker")))
+		migrate.NewMigration("transactional", {
+			query.Raw("CREATE TABLE persisted AS SELECT value FROM migration_marker"),
 		}),
-		migrate.NewMigration("autocommit", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Exec(
-				query.Raw("INSERT INTO persisted SELECT value FROM migration_marker")))
-			migration.WithoutTransaction()
+		migrate.NewMigration("autocommit", {
+			query.Raw("INSERT INTO persisted SELECT value FROM migration_marker"),
+		}, {
+			DisableTransaction: true,
 		}),
-		migrate.NewMigration("last", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Exec(
-				query.Raw("INSERT INTO persisted SELECT value FROM migration_marker")))
+		migrate.NewMigration("last", {
+			query.Raw("INSERT INTO persisted SELECT value FROM migration_marker"),
 		}),
 	)
 	ctx := migrationTestContext(t)
@@ -352,8 +358,8 @@ func TestMigrateLockTimeoutIncludesNativePoolWait(t *testing.T) {
 		}
 	})
 
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.LockTimeout(20 * time.Millisecond)
+	migrator := migrate.New(db, {
+		LockTimeout: 20 * time.Millisecond,
 	})
 
 	_, err = migrator.Status(migrationTestContext(t))
@@ -379,8 +385,8 @@ func TestMigrateJoinsIncomingTransactionRollback(t *testing.T) {
 
 	db, _ := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
 	migrator := migrate.New(db)
-	add(t, migrator, create("a"), create("b", func(migration *migrate.MigrationBuilder) {
-		migration.WithoutTransaction()
+	add(t, migrator, create("a"), create("b", {
+		DisableTransaction: true,
 	}))
 	ctx := migrationTestContext(t)
 
@@ -414,8 +420,8 @@ func TestMigrateCancellationKeepsEarlierCommitAndReleasesSession(t *testing.T) {
 	defer cancel()
 
 	migrator := migrate.New(db)
-	add(t, migrator, create("a"), migrate.NewMigration("b", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(ctx context.Context, db *database.Database) error {
+	add(t, migrator, create("a"), migrate.NewMigration("b", {
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
 			if _, err := db.Exec(ctx, query.Raw("CREATE TABLE b (x INTEGER)")); err != nil {
 				return err
 			}
@@ -423,7 +429,7 @@ func TestMigrateCancellationKeepsEarlierCommitAndReleasesSession(t *testing.T) {
 			cancel()
 
 			return ctx.Err()
-		})
+		}),
 	}), create("c"))
 
 	err := migrator.Up(ctx)
@@ -451,14 +457,14 @@ func TestMigratePanicKeepsEarlierCommitAndReleasesSession(t *testing.T) {
 
 	db, _ := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
 	migrator := migrate.New(db)
-	add(t, migrator, create("a"), migrate.NewMigration("b", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(ctx context.Context, db *database.Database) error {
+	add(t, migrator, create("a"), migrate.NewMigration("b", {
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
 			if _, err := db.Exec(ctx, query.Raw("CREATE TABLE b (x INTEGER)")); err != nil {
 				return err
 			}
 
 			panic(errBoom)
-		})
+		}),
 	}), create("c"))
 
 	func() {
@@ -489,79 +495,6 @@ func TestMigratePanicKeepsEarlierCommitAndReleasesSession(t *testing.T) {
 	up(t, remaining)
 }
 
-// TestMigrateSeparatePoolsSerializeUpAndRollback holds an Up callback while a
-// second pool starts Rollback. The latter must plan from the newly committed
-// history, not revert the earlier batch from a stale pre-lock snapshot.
-func TestMigrateSeparatePoolsSerializeUpAndRollback(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "migrations.db")
-	firstDB, _ := newMigrationFileDatabase(t, path)
-	secondDB, _ := newMigrationFileDatabase(t, path)
-	first := migrate.New(firstDB)
-	add(t, first, create("a"))
-
-	up(t, first)
-
-	entered := make(chan struct{})
-	release := make(chan struct{})
-	add(t, first, migrate.NewMigration("b", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(ctx context.Context, db *database.Database) error {
-			close(entered)
-
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-
-			_, err := db.Exec(ctx, query.Raw("CREATE TABLE b (x INTEGER)"))
-
-			return err
-		})
-		migration.Down(migrate.Exec(query.Raw("DROP TABLE b")))
-	}))
-	second := migrate.New(secondDB)
-	add(t, second, create("a"), create("b"))
-	ctx := migrationTestContext(t)
-	upDone := make(chan error, 1)
-
-	go func() {
-		upDone <- first.Up(ctx)
-	}()
-
-	select {
-	case <-entered:
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-
-	rollbackDone := make(chan error, 1)
-	rollbackStarted := make(chan struct{})
-
-	go func() {
-		close(rollbackStarted)
-		rollbackDone <- second.Rollback(ctx)
-	}()
-
-	<-rollbackStarted
-	close(release)
-
-	if err := <-upDone; err != nil {
-		t.Fatal(err)
-	}
-
-	if err := <-rollbackDone; err != nil {
-		t.Fatal(err)
-	}
-
-	statuses := status(t, second)
-
-	if !hasTable(t, firstDB, "a") || hasTable(t, firstDB, "b") || !statuses[0].Ran || statuses[1].Ran {
-		t.Fatalf("serialized statuses = %+v", statuses)
-	}
-}
-
 // TestMigrateSeparatePoolsApplyOnce guards session-scoped exclusion across two
 // independent one-connection pools. The schema and ledger must contain exactly
 // one execution, not merely end with a duplicate-record error.
@@ -572,14 +505,14 @@ func TestMigrateSeparatePoolsApplyOnce(t *testing.T) {
 	firstDB, _ := newMigrationFileDatabase(t, path)
 	secondDB, _ := newMigrationFileDatabase(t, path)
 	var runs atomic.Int32
-	definition := migrate.NewMigration("once", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(ctx context.Context, db *database.Database) error {
+	definition := migrate.NewMigration("once", {
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
 			runs.Add(1)
 
 			_, err := db.Exec(ctx, query.Raw("CREATE TABLE once (x INTEGER)"))
 
 			return err
-		})
+		}),
 	})
 	first, second := migrate.New(firstDB), migrate.New(secondDB)
 	add(t, first, definition)
@@ -613,20 +546,20 @@ func TestMigrateCommittedHookFailureKeepsAppliedEvent(t *testing.T) {
 
 	db, _ := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
 	bus, seen := migrationEvents(t)
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Events(bus)
+	migrator := migrate.New(db, {
+		Events: bus,
 	})
-	add(t, migrator, migrate.NewMigration("a", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(query.Raw("CREATE TABLE a (x INTEGER)")),
-			func(ctx context.Context, db *database.Database) error {
-				return db.AfterCommit(ctx, func(ctx context.Context) error {
-					if _, err := db.Exec(ctx, query.Raw("INSERT INTO a VALUES (1)")); err != nil {
-						return err
-					}
+	add(t, migrator, migrate.NewMigration("a", {
+		query.Raw("CREATE TABLE a (x INTEGER)"),
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
+			return db.AfterCommit(ctx, func(ctx context.Context) error {
+				if _, err := db.Exec(ctx, query.Raw("INSERT INTO a VALUES (1)")); err != nil {
+					return err
+				}
 
-					return errBoom
-				})
+				return errBoom
 			})
+		}),
 	}), create("b"))
 
 	err := migrator.Up(migrationTestContext(t))
@@ -651,48 +584,20 @@ func TestMigrateCallbackAfterCommitMarkerStillRollsBack(t *testing.T) {
 
 	db, _ := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
 	bus, seen := migrationEvents(t)
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Events(bus)
+	migrator := migrate.New(db, {
+		Events: bus,
 	})
-	add(t, migrator, migrate.NewMigration("a", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(query.Raw("CREATE TABLE a (x INTEGER)")),
-			func(context.Context, *database.Database) error {
-				return database.ErrAfterCommit
-			})
+	add(t, migrator, migrate.NewMigration("a", {
+		query.Raw("CREATE TABLE a (x INTEGER)"),
+		migrate.Run(func(context.Context, *database.Database) error {
+			return database.ErrAfterCommit
+		}),
 	}))
 
 	err := migrator.Up(migrationTestContext(t))
 
 	if !errors.Is(err, database.ErrAfterCommit) || !slices.Equal(*seen, []string{"database.migration.failed a"}) || hasTable(t, db, "a") || status(t, migrator)[0].Ran {
 		t.Fatalf("error = %v, events = %v", err, *seen)
-	}
-}
-
-// TestMigrateRollbackFailureKeepsEarlierDownCommit protects downward partial
-// progress. The completed later migration stays reverted while the failing
-// earlier migration retains both its schema and bookkeeping row.
-func TestMigrateRollbackFailureKeepsEarlierDownCommit(t *testing.T) {
-	t.Parallel()
-
-	db, _ := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
-	migrator := migrate.New(db)
-	add(t, migrator, migrate.NewMigration("a", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(query.Raw("CREATE TABLE a (x INTEGER)")))
-		migration.Down(
-			migrate.Exec(query.Raw("DROP TABLE a")), func(context.Context, *database.Database) error {
-				return errBoom
-			})
-	}), create("b"))
-	up(t, migrator)
-
-	if err := migrator.Rollback(migrationTestContext(t)); !errors.Is(err, errBoom) {
-		t.Fatalf("error = %v", err)
-	}
-
-	statuses := status(t, migrator)
-
-	if !hasTable(t, db, "a") || hasTable(t, db, "b") || !statuses[0].Ran || statuses[1].Ran {
-		t.Fatalf("statuses = %+v", statuses)
 	}
 }
 
@@ -704,8 +609,8 @@ func TestMigrateNontransactionalFailureKeepsUnrecordedDDL(t *testing.T) {
 
 	db, _ := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
 	migrator := migrate.New(db)
-	add(t, migrator, create("a"), failing("b", func(migration *migrate.MigrationBuilder) {
-		migration.WithoutTransaction()
+	add(t, migrator, create("a"), failing("b", {
+		DisableTransaction: true,
 	}), create("c"))
 
 	if err := migrator.Up(migrationTestContext(t)); !errors.Is(err, errBoom) {
@@ -715,43 +620,6 @@ func TestMigrateNontransactionalFailureKeepsUnrecordedDDL(t *testing.T) {
 	statuses := status(t, migrator)
 
 	if !hasTable(t, db, "a") || !hasTable(t, db, "b") || hasTable(t, db, "c") || !statuses[0].Ran || statuses[1].Ran || statuses[2].Ran {
-		t.Fatalf("statuses = %+v", statuses)
-	}
-}
-
-// TestMigrateRollbackHookFailureKeepsRolledBackEvent checks the downward
-// post-commit outcome against persistent schema and ledger, including stopping
-// before the next target instead of replaying a committed Down callback.
-func TestMigrateRollbackHookFailureKeepsRolledBackEvent(t *testing.T) {
-	t.Parallel()
-
-	db, _ := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
-	bus, seen := migrationEvents(t)
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Events(bus)
-	})
-	add(t, migrator, create("a"), migrate.NewMigration("b", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(query.Raw("CREATE TABLE b (x INTEGER)")))
-		migration.Down(
-			migrate.Exec(query.Raw("DROP TABLE b")), func(ctx context.Context, db *database.Database) error {
-				return db.AfterCommit(ctx, func(context.Context) error {
-					return errBoom
-				})
-			})
-	}))
-	up(t, migrator)
-
-	err := migrator.Rollback(migrationTestContext(t))
-
-	if !errors.Is(err, database.ErrAfterCommit) || !errors.Is(err, errBoom) || !slices.Equal(*seen, []string{
-		"database.migration.applied a", "database.migration.applied b", "database.migration.rolled-back b",
-	}) {
-		t.Fatalf("error = %v, events = %v", err, *seen)
-	}
-
-	statuses := status(t, migrator)
-
-	if !hasTable(t, db, "a") || hasTable(t, db, "b") || !statuses[0].Ran || statuses[1].Ran {
 		t.Fatalf("statuses = %+v", statuses)
 	}
 }
@@ -782,14 +650,14 @@ func TestMigrateEventListenerUsesLivePinnedSession(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Events(bus)
+	migrator := migrate.New(db, {
+		Events: bus,
 	})
-	add(t, migrator, migrate.NewMigration("marker", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(
-			query.Raw("CREATE TEMP TABLE event_marker (value INTEGER)"),
-			query.Raw("INSERT INTO event_marker VALUES (1)")))
-		migration.WithoutTransaction()
+	add(t, migrator, migrate.NewMigration("marker", {
+		query.Raw("CREATE TEMP TABLE event_marker (value INTEGER)"),
+		query.Raw("INSERT INTO event_marker VALUES (1)"),
+	}, {
+		DisableTransaction: true,
 	}), create("a"))
 	ctx := migrationTestContext(t)
 

@@ -1,189 +1,129 @@
 package redisbroadcast
 
 import (
+	"cmp"
 	"crypto/tls"
 	"log/slog"
 )
 
-// Builder configures one construction draft. New and NewFrom invoke supplied
-// callbacks directly, once, in order; a nil callback panics. An expanded nil
-// callback slice makes no changes. Retaining this draft does not permit changes
-// to the constructed driver. Native clients, TLS configurations, loggers and
-// SDK option captures retain their existing shared ownership.
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value selects the default documented on the field. When a constructor
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value (see [options.Merge]). [NewFrom] applies only Prefix and
+// Logger. Formatting and slog methods redact Password, so logging an Options
+// value never prints the secret. Native TLS values remain shared rather than
+// deep-cloned.
 //
 // Example:
 //
-//	var configure redisbroadcast.BuilderFunc = func(broker *redisbroadcast.Builder) {
-//		broker.Network("tcp")
-//	}
-//	driver := redisbroadcast.New(configure)
+//	driver := redisbroadcast.New({
+//		Prefix:   "billing:",
+//		Password: "example",
+//	})
 //	_ = driver.Client()
-type Builder struct {
-	// config holds draft settings, never the driver's published root.
-	config Config
+type Options struct {
+	// Network is the network type passed to the Redis client.
+	// New defaults to "tcp"; "unix" uses Addr as a socket path.
+	//
+	// Example:
+	//
+	//	record := redisbroadcast.Options{
+	//		Network: "tcp",
+	//	}
+	//	_ = record.Network
+	Network string
+
+	// Addr is the Redis server address. New defaults to "localhost:6379".
+	//
+	// Example:
+	//
+	//	record := redisbroadcast.Options{
+	//		Addr: "events.internal:6379",
+	//	}
+	//	_ = record.Addr
+	Addr string
+
+	// Username is the optional ACL username. New defaults to an empty username.
+	//
+	// Example:
+	//
+	//	record := redisbroadcast.Options{
+	//		Username: "billing",
+	//	}
+	//	_ = record.Username
+	Username string
+
+	// Password is the optional ACL password. Empty sends no password. Formatting
+	// the complete record redacts it; reading this field returns the secret.
+	//
+	// Example:
+	//
+	//	record := redisbroadcast.Options{
+	//		Password: "example",
+	//	}
+	//	_ = record.String() // Contains [REDACTED], not the password.
+	Password string
+
+	// DB is the Redis connection's logical database number; New defaults to zero.
+	// Pub/Sub ignores it: it does not isolate channels or subscription delivery.
+	//
+	// Example:
+	//
+	//	record := redisbroadcast.Options{
+	//		DB: 0,
+	//	}
+	//	_ = record.DB
+	DB int
+
+	// TLS enables TLS for the connection when non-nil, for example a
+	// *tls.Config with MinVersion and RootCAs set. The default, nil, connects
+	// without TLS. [New] passes it to the client as is; [NewFrom] ignores it
+	// because the supplied client carries its own.
+	//
+	// Example:
+	//
+	//	record := redisbroadcast.Options{
+	//		TLS: &tls.Config{
+	//			MinVersion: tls.VersionTLS12,
+	//		},
+	//	}
+	//	_ = record.TLS.MinVersion
+	TLS *tls.Config
+
+	// Prefix is prepended literally to channel names, including Redis glob
+	// metacharacters. It defaults to "arkoren." when empty. Consume rejects
+	// envelopes whose names differ from the actual channel suffix; Subscribe
+	// delivers raw bytes and requires non-overlapping application namespaces.
+	// Redis Pub/Sub ignores DB. Use broker channel ACLs or separate instances
+	// for authorization, not prefixes alone. Prefixes "billing:" and "shipping:"
+	// select disjoint namespaces.
+	//
+	// Example:
+	//
+	//	record := redisbroadcast.Options{
+	//		Prefix: "billing:",
+	//	}
+	//	_ = record.Prefix
+	Prefix string
+
+	// Logger records recovered handler panics. Nil uses slog.Default.
+	// The logger remains shared; construction does not clone it.
+	//
+	// Example:
+	//
+	//	record := redisbroadcast.Options{
+	//		Logger: slog.Default(),
+	//	}
+	//	_ = record.Logger
+	Logger *slog.Logger
 }
 
-// BuilderFunc edits one New or NewFrom construction draft. Policies run once,
-// synchronously in order; supplied nil entries panic. NewFrom applies only Prefix
-// and Logger. Retained drafts cannot change the published scalar settings.
-//
-// Example:
-//
-//	var configure redisbroadcast.BuilderFunc = func(broker *redisbroadcast.Builder) {
-//		broker.Prefix("billing:")
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-type BuilderFunc = func(*Builder)
+// withDefaults fills the settings omitted from settings with their defaults:
+// TCP, localhost:6379 and the "arkoren." prefix.
+func (settings Options) withDefaults() Options {
+	settings.Network = cmp.Or(settings.Network, "tcp")
+	settings.Addr = cmp.Or(settings.Addr, "localhost:6379")
+	settings.Prefix = cmp.Or(settings.Prefix, "arkoren.")
 
-// configureDriver applies construction policies before validation. It returns
-// a detached value so a retained draft cannot mutate published settings.
-func configureDriver(configure ...BuilderFunc) Config {
-	broadcast := &Builder{
-		config: defaultConfig(),
-	}
-
-	for _, configure := range configure {
-		configure(broadcast)
-	}
-
-	return broadcast.config
-}
-
-// Network replaces the connection network and returns the same draft. Empty
-// selects "tcp" after callbacks; "unix" uses Addr as a socket path. NewFrom
-// ignores this setting and preserves the native client's configuration.
-//
-// Example:
-//
-//	configure := func(broker *redisbroadcast.Builder) {
-//		broker.Network("tcp")
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-func (broker *Builder) Network(network string) *Builder {
-	broker.config.Network = network
-
-	return broker
-}
-
-// Addr replaces the server address and returns the same draft. Empty selects
-// "localhost:6379" after callbacks. New reports connection failures at first I/O;
-// NewFrom ignores this setting rather than mutating a borrowed client.
-//
-// Example:
-//
-//	configure := func(broker *redisbroadcast.Builder) {
-//		broker.Addr("localhost:6379")
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-func (broker *Builder) Addr(addr string) *Builder {
-	broker.config.Addr = addr
-
-	return broker
-}
-
-// Username replaces the draft's Username setting and returns the same draft.
-// Defaults and validation are applied by the constructor after all callbacks.
-// Native values remain shared; this method does not clone their internals.
-//
-// Example:
-//
-//	configure := func(broker *redisbroadcast.Builder) {
-//		broker.Username("billing")
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-func (broker *Builder) Username(username string) *Builder {
-	broker.config.Username = username
-
-	return broker
-}
-
-// Password replaces the draft's Password setting and returns the same draft.
-// Defaults and validation are applied by the constructor after all callbacks.
-// Native values remain shared; this method does not clone their internals.
-//
-// Example:
-//
-//	configure := func(broker *redisbroadcast.Builder) {
-//		broker.Password("example-password")
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-func (broker *Builder) Password(password string) *Builder {
-	broker.config.Password = password
-
-	return broker
-}
-
-// TLS replaces the draft's TLS setting and returns the same draft.
-// Defaults and validation are applied by the constructor after all callbacks.
-// Native values remain shared; this method does not clone their internals.
-//
-// Example:
-//
-//	configure := func(broker *redisbroadcast.Builder) {
-//		broker.TLS(&tls.Config{
-//			MinVersion: tls.VersionTLS12,
-//		})
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-func (broker *Builder) TLS(tlsConfig *tls.Config) *Builder {
-	broker.config.TLS = tlsConfig
-
-	return broker
-}
-
-// DB replaces the native logical database number and returns the same draft.
-// Omission selects zero; NewFrom ignores the setting. Redis Pub/Sub ignores
-// database numbers, so use disjoint prefixes and ACLs for channel separation.
-//
-// Example:
-//
-//	configure := func(broker *redisbroadcast.Builder) {
-//		broker.DB(1)
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-func (broker *Builder) DB(db int) *Builder {
-	broker.config.DB = db
-
-	return broker
-}
-
-// Prefix replaces the draft's Prefix setting and returns the same draft.
-// Defaults and validation are applied by the constructor after all callbacks.
-// Native values remain shared; this method does not clone their internals.
-//
-// Example:
-//
-//	configure := func(broker *redisbroadcast.Builder) {
-//		broker.Prefix("billing")
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-func (broker *Builder) Prefix(prefix string) *Builder {
-	broker.config.Prefix = prefix
-
-	return broker
-}
-
-// Logger replaces the draft's Logger setting and returns the same draft.
-// Defaults and validation are applied by the constructor after all callbacks.
-// Native values remain shared; this method does not clone their internals.
-//
-// Example:
-//
-//	configure := func(broker *redisbroadcast.Builder) {
-//		broker.Logger(slog.Default())
-//	}
-//	driver := redisbroadcast.New(configure)
-//	_ = driver.Client()
-func (broker *Builder) Logger(logger *slog.Logger) *Builder {
-	broker.config.Logger = logger
-
-	return broker
+	return settings
 }

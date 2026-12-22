@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,7 +17,6 @@ import (
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/core/service/database/migrate"
 	postgres "arkoren.dev/driver/postgres/postgresdatabase"
-	"arkoren.dev/driver/postgres/postgressearch"
 	"arkoren.dev/foundation/query"
 )
 
@@ -26,8 +26,8 @@ import (
 func boundedDriver(t *testing.T, capacity int) *postgres.Driver {
 	t.Helper()
 
-	driver, err := postgres.New(integrationDSN(t), func(databaseClient *postgres.Builder) {
-		databaseClient.MaxOpenConns(capacity)
+	driver, err := postgres.New(integrationDSN(t), {
+		MaxOpenConns: capacity,
 	})
 
 	if err != nil {
@@ -601,23 +601,27 @@ func TestExpiredTransactionLockCannotReacquire(t *testing.T) {
 	}
 }
 
-// TestMigrationRollbackStopsAfterSessionLoss protects transactional migrations
-// from executing a stale destructive plan after their exclusion session dies.
-func TestMigrationRollbackStopsAfterSessionLoss(t *testing.T) {
+// TestMigrationUpStopsAfterSessionLoss protects transactional migrations from
+// continuing on a fresh connection after their exclusion session dies.
+func TestMigrationUpStopsAfterSessionLoss(t *testing.T) {
 	testMigrationSessionLoss(t, false)
 }
 
-// TestNontransactionalMigrationStopsAfterSessionLoss exercises the same physical
-// session guarantee without relying on transactional DDL to undo later work.
-func TestNontransactionalMigrationStopsAfterSessionLoss(t *testing.T) {
+// TestNontransactionalMigrationUpStopsAfterSessionLoss exercises the same
+// physical session guarantee for migrations that run without a transaction, so
+// nothing but the session check can stop their later steps.
+func TestNontransactionalMigrationUpStopsAfterSessionLoss(t *testing.T) {
 	testMigrationSessionLoss(t, true)
 }
 
-// testMigrationSessionLoss uses unique search-driver instances and bookkeeping
-// tables. The only terminated backend is atomically checked against this test's
-// unique application_name and granted advisory lock; no shared schema is dropped.
-// A Go barrier pauses an earlier harmless Down before the shipped indexes DROP,
-// so relation-lock ordering cannot hide stale execution on a fresh connection.
+// testMigrationSessionLoss uses unique tables and bookkeeping. The only
+// terminated backend is atomically checked against this test's unique
+// application_name and granted advisory lock; no shared schema is dropped.
+// A Go barrier pauses the first migrator inside its first harmless migration.
+// The test terminates that migrator's lock-holding backend, lets a second
+// migrator apply every migration, then resumes the first. The first migrator
+// must fail, and its later migration must have run exactly once, by the
+// second migrator, not again on a fresh connection.
 func testMigrationSessionLoss(t *testing.T, nontransactional bool) {
 	t.Helper()
 
@@ -656,63 +660,56 @@ func testMigrationSessionLoss(t *testing.T, nontransactional bool) {
 
 	second := boundedDriver(t, 2)
 	firstDB, secondDB := database.New(first), database.New(second)
-	instance := uniqueName(t, "search")
-
-	search, err := postgressearch.NewFrom(firstDB, func(engine *postgressearch.Builder) {
-		engine.Instance(instance)
-	})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	bookkeeping, lockName := uniqueName(t, "migration_book"), uniqueName(t, "migration_lock")
-	unrelated := uniqueName(t, "earlier_down")
-	indexes, documents := instance+"_search_indexes", instance+"_search_documents"
-	dropTables(t, secondDB, unrelated, indexes, documents, bookkeeping)
+	earlierTable, laterTable := uniqueName(t, "earlier_up"), uniqueName(t, "later_up")
+	dropTables(t, secondDB, earlierTable, laterTable, bookkeeping)
 
 	reached, resume := make(chan int, 1), make(chan struct{})
+	var paused atomic.Bool
+	var laterRuns atomic.Int32
 
-	earlier := migrate.NewMigration("earlier-harmless-down", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(
-			query.Raw("CREATE TABLE " + unrelated + " (value integer)"),
-		))
-		migration.Down(
-			func(ctx context.Context, db *database.Database) error {
-				pid, err := db.Find[int](ctx, query.Raw("SELECT pg_backend_pid()"))
+	earlier := migrate.NewMigration("earlier-harmless-up", {
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
+			if !paused.CompareAndSwap(false, true) {
+				return nil
+			}
 
-				if err != nil {
-					return err
-				}
+			pid, err := db.Find[int](ctx, query.Raw("SELECT pg_backend_pid()"))
 
-				reached <- pid
+			if err != nil {
+				return err
+			}
 
-				select {
-				case <-resume:
-					return nil
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-			},
-			migrate.Exec(query.Raw("DROP TABLE "+unrelated)),
-		)
+			reached <- pid
 
-		if nontransactional {
-			migration.WithoutTransaction()
-		}
+			select {
+			case <-resume:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}),
+		query.Raw("CREATE TABLE IF NOT EXISTS " + earlierTable + " (value integer)"),
+	}, {
+		DisableTransaction: nontransactional,
 	})
-	definitions := append(search.Migrations(), earlier)
-	firstMigrator := newMigrator(t, firstDB, bookkeeping, lockName, definitions...)
+	later := migrate.NewMigration("later-must-not-run-stale", {
+		migrate.Run(func(context.Context, *database.Database) error {
+			laterRuns.Add(1)
 
-	if err := firstMigrator.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
+			return nil
+		}),
+		query.Raw("CREATE TABLE IF NOT EXISTS " + laterTable + " (value integer)"),
+	}, {
+		DisableTransaction: nontransactional,
+	})
+	firstMigrator := newMigrator(t, firstDB, bookkeeping, lockName, earlier, later)
 
 	result := make(chan error, 1)
 	var group sync.WaitGroup
 
 	group.Go(func() {
-		result <- firstMigrator.Rollback(ctx, migrate.Steps(2))
+		result <- firstMigrator.Up(ctx)
 	})
 
 	var release sync.Once
@@ -752,12 +749,7 @@ AND l.locktype = 'advisory' AND l.granted)`, lockPID, application))
 		t.Fatalf("terminate owned backend %d = %v, %v", lockPID, terminated, err)
 	}
 
-	appended := migrate.NewMigration("concurrent-index-column", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(
-			query.Raw("ALTER TABLE " + indexes + " ADD COLUMN preserved text"),
-		))
-	})
-	secondMigrator := newMigrator(t, secondDB, bookkeeping, lockName, append(definitions, appended)...)
+	secondMigrator := newMigrator(t, secondDB, bookkeeping, lockName, earlier, later)
 
 	if err := secondMigrator.Up(ctx); err != nil {
 		t.Fatal(err)
@@ -768,31 +760,20 @@ AND l.locktype = 'advisory' AND l.granted)`, lockPID, application))
 	})
 
 	if err := <-result; err == nil {
-		t.Fatal("first rollback succeeded after its exclusion session was terminated")
+		t.Fatal("first migrator succeeded after its exclusion session was terminated")
 	}
 
-	if !tableExists(t, secondDB, indexes) {
-		t.Fatalf("stale rollback dropped protected search table (lock PID %d, execution PID %d)", lockPID, executionPID)
+	if runs := laterRuns.Load(); runs != 1 {
+		t.Fatalf("later migration ran %d times, want once by the second migrator (lock PID %d, execution PID %d)", runs, lockPID, executionPID)
 	}
 
-	if !tableExists(t, secondDB, unrelated) {
-		t.Fatal("terminated migration continued its earlier Down on another session")
-	}
-
-	for _, id := range []string{earlier.ID(), appended.ID()} {
+	for _, id := range []string{earlier.ID(), later.ID()} {
 		count, err := secondDB.Find[int](ctx,
 			query.Raw("SELECT count(*) FROM "+bookkeeping+" WHERE id = ?", id))
 
 		if err != nil || count != 1 {
 			t.Fatalf("history %s = %d, %v", id, count, err)
 		}
-	}
-
-	columns, err := secondDB.Find[int](ctx, query.Raw(
-		"SELECT count(*) FROM information_schema.columns WHERE table_name = ? AND column_name = 'preserved'", indexes))
-
-	if err != nil || columns != 1 {
-		t.Fatal(fmt.Errorf("concurrent schema was not preserved: columns %d: %w", columns, err))
 	}
 }
 

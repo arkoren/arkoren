@@ -10,6 +10,7 @@ import (
 	"github.com/opensearch-project/opensearch-go/v5"
 	"github.com/opensearch-project/opensearch-go/v5/opensearchapi"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/search"
 )
 
@@ -62,84 +63,86 @@ var _ search.Driver = (*Driver)(nil)
 // [Driver.Stop] closes it and retires native background work. New fails when
 // address is empty or the prefix is invalid. Native configuration errors,
 // including malformed URLs and certificates, are reported by Start instead.
-// Policies run directly once in order on one fresh draft before validation.
-// Nil entries panic; expanded nil/empty slices omit edits. Owned node lists
-// detach from retained drafts. The native Client hook runs directly once here,
-// after basic validation and base settings, never again at Start. Its completed
-// configuration containers are copied, not live native objects or captures.
+// The [Options] layers merge in order before validation, and the node list is
+// copied. The native Client hook runs once here, after basic validation and
+// base settings, never again at Start. Its completed configuration containers
+// are copied, not live native objects or captures.
 //
-//	driver, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-//		engine.IndexPrefix("shop_")
-//		engine.Username("search")
-//		engine.Password(os.Getenv("OPENSEARCH_PASSWORD"))
+//	driver, err := opensearchsearch.New("http://localhost:9200", {
+//		IndexPrefix: "shop_",
+//		Username:    "search",
+//		Password:    os.Getenv("OPENSEARCH_PASSWORD"),
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	compose.Cleanup(driver.Stop)
 //	compose.Startup(driver.Start)
-func New(address string, configure ...BuilderFunc) (*Driver, error) {
-	config := configureSettings(configure)
+func New(address string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if address == "" {
 		return nil, errors.New("opensearch: address is required")
 	}
 
-	if err := checkPrefix(config.IndexPrefix); err != nil {
+	if err := checkPrefix(settings.IndexPrefix); err != nil {
 		return nil, err
 	}
 
 	clientConfig := opensearchapi.Config{
 		Client: opensearch.Config{
-			Addresses: append([]string{address}, config.Nodes...),
-			Username:  config.Username,
-			Password:  config.Password,
+			Addresses: append([]string{address}, settings.Nodes...),
+			Username:  settings.Username,
+			Password:  settings.Password,
 			// Discovery is opt-in; all SDK construction waits until Start.
 			DiscoverNodesOnStart: new(false),
 		},
 	}
 
-	if config.Client != nil {
-		config.Client(&clientConfig)
+	if settings.Client != nil {
+		settings.Client(&clientConfig)
 	}
 
 	return &Driver{
 		config:    snapshotConfig(clientConfig),
 		lifecycle: make(chan struct{}, 1),
-		prefix:    config.IndexPrefix,
+		prefix:    settings.IndexPrefix,
 		owned:     true,
 	}, nil
 }
 
 // NewFrom creates a Driver that sends its requests with client, which the
 // caller built and remains responsible for: [Driver.Stop] does not close it.
-// Only [Builder.IndexPrefix] applies; other settings configure the client
-// that [New] builds. NewFrom fails when the prefix is invalid.
-// Its policies have New's direct once-only ordering, nil-entry panic, and
-// detached publication semantics; the native Client hook is never invoked.
+// Only [Options.IndexPrefix] applies; other settings configure the client
+// that [New] builds, and the native Client hook is never invoked. NewFrom fails
+// when the prefix is invalid.
 //
 //	client, err := opensearchapi.NewClient(opensearchapi.Config{
-//		Client: opensearch.Config{Addresses: []string{"https://search.internal:9200"}},
+//		Client: opensearch.Config{
+//			Addresses: {
+//				"https://search.internal:9200",
+//			},
+//		},
 //	})
 //	if err != nil {
 //		return err
 //	}
-//	driver, err := opensearchsearch.NewFrom(client, func(engine *opensearchsearch.Builder) {
-//		engine.IndexPrefix("shop_")
+//	driver, err := opensearchsearch.NewFrom(client, {
+//		IndexPrefix: "shop_",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-func NewFrom(client *opensearchapi.Client, configure ...BuilderFunc) (*Driver, error) {
-	config := configureSettings(configure)
+func NewFrom(client *opensearchapi.Client, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
-	if err := checkPrefix(config.IndexPrefix); err != nil {
+	if err := checkPrefix(settings.IndexPrefix); err != nil {
 		return nil, err
 	}
 
 	driver := &Driver{
-		prefix: config.IndexPrefix,
+		prefix: settings.IndexPrefix,
 	}
 
 	driver.client.Store(client)

@@ -1,15 +1,14 @@
 package redisbroadcast
 
 import (
-	"cmp"
 	"context"
-	"crypto/tls"
 	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"strings"
 	"sync"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/broadcast"
 
 	"github.com/redis/go-redis/v9"
@@ -29,8 +28,8 @@ type rawHandler = func([]byte)
 //
 // Example:
 //
-//	driver := redisbroadcast.New(func(broker *redisbroadcast.Builder) {
-//		broker.Prefix("billing:")
+//	driver := redisbroadcast.New({
+//		Prefix: "billing:",
 //	})
 //	publisher := broadcast.NewPublisher(driver)
 //	if err := publisher.Publish(ctx, broadcast.NewTopic[string]("invoice.paid"), "invoice-123"); err != nil {
@@ -69,108 +68,8 @@ func (driver *Driver) Client() *redis.Client {
 	return driver.client
 }
 
-// Config is a diagnostic Redis broadcast record. Formatting and slog redact
-// Password. It is not accepted by constructors; use Builder settings instead.
-// Native TLS objects remain shared values under their existing ownership.
-//
-// Example:
-//
-//	record := redisbroadcast.Config{
-//		Prefix:   "billing:",
-//		Password: "example",
-//	}
-//	slog.Info("Redis broadcast configuration", "config", record)
-type Config struct {
-	// Network is the network type passed to the Redis client.
-	// New defaults to "tcp"; "unix" uses Addr as a socket path.
-	//
-	// Example:
-	//
-	//	record := redisbroadcast.Config{Network: "tcp"}
-	//	_ = record.Network
-	Network string
-
-	// Addr is the Redis server address. New defaults to "localhost:6379".
-	//
-	// Example:
-	//
-	//	record := redisbroadcast.Config{Addr: "events.internal:6379"}
-	//	_ = record.Addr
-	Addr string
-
-	// Username is the optional ACL username. New defaults to an empty username.
-	//
-	// Example:
-	//
-	//	record := redisbroadcast.Config{Username: "billing"}
-	//	_ = record.Username
-	Username string
-
-	// Password is the optional ACL password. Empty sends no password. Formatting
-	// the complete record redacts it; reading this field returns the secret.
-	//
-	// Example:
-	//
-	//	record := redisbroadcast.Config{Password: "example"}
-	//	_ = record.String() // Contains [REDACTED], not the password.
-	Password string
-
-	// DB is the Redis connection's logical database number; New defaults to zero.
-	// Pub/Sub ignores it: it does not isolate channels or subscription delivery.
-	//
-	// Example:
-	//
-	//	record := redisbroadcast.Config{DB: 0}
-	//	_ = record.DB
-	DB int
-
-	// TLS enables TLS for the connection when non-nil, for example a
-	// *tls.Config with MinVersion and RootCAs set. The default, nil, connects
-	// without TLS. [New] passes it to the client as is; [NewFrom] ignores it
-	// because the supplied client carries its own.
-	//
-	// Example:
-	//
-	//	record := redisbroadcast.Config{TLS: &tls.Config{MinVersion: tls.VersionTLS12}}
-	//	_ = record.TLS.MinVersion
-	TLS *tls.Config
-
-	// Prefix is prepended literally to channel names, including Redis glob
-	// metacharacters. It defaults to "arkoren." when empty. Consume rejects
-	// envelopes whose names differ from the actual channel suffix; Subscribe
-	// delivers raw bytes and requires non-overlapping application namespaces.
-	// Redis Pub/Sub ignores DB. Use broker channel ACLs or separate instances
-	// for authorization, not prefixes alone. Prefixes "billing:" and "shipping:"
-	// select disjoint namespaces.
-	//
-	// Example:
-	//
-	//	record := redisbroadcast.Config{Prefix: "billing:"}
-	//	_ = record.Prefix
-	Prefix string
-
-	// Logger records recovered handler panics. Nil uses slog.Default.
-	// The logger remains shared; construction does not clone it.
-	//
-	// Example:
-	//
-	//	record := redisbroadcast.Config{Logger: slog.Default()}
-	//	_ = record.Logger
-	Logger *slog.Logger
-}
-
-// defaultConfig returns the default Redis event broker configuration.
-func defaultConfig() Config {
-	return Config{
-		Network: "tcp",
-		Addr:    "localhost:6379",
-		Prefix:  "arkoren.",
-	}
-}
-
-// New creates a Driver with the given configuration. It performs no network
+// New creates a Driver from the merged [Options] layers. It performs no network
 // I/O: [Driver.Start] connects to Redis.
-// Callbacks run once in order on a fresh draft; nil entries panic.
 // Empty Network, Addr, and Prefix select "tcp", "localhost:6379", and "arkoren.";
 // database zero, empty ACL credentials, and no TLS are the remaining defaults.
 // The created client honors operation deadlines during ordinary command I/O.
@@ -178,55 +77,37 @@ func defaultConfig() Config {
 //
 // Example:
 //
-//	driver := redisbroadcast.New(func(broker *redisbroadcast.Builder) {
-//		broker.Prefix("billing:")
+//	driver := redisbroadcast.New({
+//		Prefix: "billing:",
 //	})
 //	_ = driver.Client()
-func New(configure ...BuilderFunc) *Driver {
-	config := configureDriver(configure...)
-	config = config.withDefaults()
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers).withDefaults()
 
 	client := redis.NewClient(&redis.Options{
-		Network:               config.Network,
-		Addr:                  config.Addr,
-		Username:              config.Username,
-		Password:              config.Password,
-		DB:                    config.DB,
-		TLSConfig:             config.TLS,
+		Network:               settings.Network,
+		Addr:                  settings.Addr,
+		Username:              settings.Username,
+		Password:              settings.Password,
+		DB:                    settings.DB,
+		TLSConfig:             settings.TLS,
 		ContextTimeoutEnabled: true,
 	})
 
 	return &Driver{
 		client: client,
 		owned:  true,
-		prefix: config.Prefix,
-		logger: brokerLogger(config.Logger),
+		prefix: settings.Prefix,
+		logger: brokerLogger(settings.Logger),
 	}
-}
-
-// withDefaults fills empty configuration fields with broker defaults.
-func (config Config) withDefaults() Config {
-	if config.Network == "" {
-		config.Network = defaultConfig().Network
-	}
-
-	if config.Addr == "" {
-		config.Addr = defaultConfig().Addr
-	}
-
-	if config.Prefix == "" {
-		config.Prefix = defaultConfig().Prefix
-	}
-
-	return config
 }
 
 // NewFrom wraps an existing redis.Client as a
 // Driver, allowing reuse of a pre-configured client. The caller retains
 // ownership of client. An empty prefix uses the default.
 //
-// Only Builder.Prefix and Builder.Logger apply. Callbacks still run directly
-// once in order; connection settings are ignored without mutating client.
+// Only [Options.Prefix] and [Options.Logger] apply; connection settings are
+// ignored without mutating client.
 // Set native ContextTimeoutEnabled before construction if operation deadlines
 // must bound ordinary command socket I/O. Stop waits for subscriptions but never
 // closes this borrowed client; stop consumers before its owner closes it.
@@ -236,17 +117,17 @@ func (config Config) withDefaults() Config {
 //	client := redis.NewClient(&redis.Options{
 //		Addr: "localhost:6379",
 //	})
-//	driver := redisbroadcast.NewFrom(client, func(broker *redisbroadcast.Builder) {
-//		broker.Prefix("billing:")
+//	driver := redisbroadcast.NewFrom(client, {
+//		Prefix: "billing:",
 //	})
 //	_ = driver.Client()
-func NewFrom(client *redis.Client, configure ...BuilderFunc) *Driver {
-	config := configureDriver(configure...)
+func NewFrom(client *redis.Client, layers ...Options) *Driver {
+	settings := options.Merge(layers).withDefaults()
 
 	return &Driver{
 		client: client,
-		prefix: cmp.Or(config.Prefix, defaultConfig().Prefix),
-		logger: brokerLogger(config.Logger),
+		prefix: settings.Prefix,
+		logger: brokerLogger(settings.Logger),
 	}
 }
 

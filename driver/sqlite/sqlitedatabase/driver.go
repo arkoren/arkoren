@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/foundation/query"
 
@@ -62,10 +63,9 @@ var _ database.Driver = (*Driver)(nil)
 //
 // dsn is the SQLite data source name. It is required and has no default; a
 // blank dsn returns an error wrapping [ErrInvalidConfig] naming the data
-// source name, as does a negative pool limit. Policies edit [Builder] directly
-// once in order before validation; nil entries panic. No database opens until
-// [Driver.Start] or the first operation. Completed settings detach from retained drafts. Use
-// [NewFrom] to wrap a pool the caller already opened.
+// source name, as does a negative pool limit. The [Options] layers merge in
+// order before validation. No database opens until [Driver.Start] or the first
+// operation. Use [NewFrom] to wrap a pool the caller already opened.
 //
 // New adds _time_format=sqlite unless the native query parameters already set
 // _time_format. Filename text does not select this policy. The default emits
@@ -79,23 +79,23 @@ var _ database.Driver = (*Driver)(nil)
 //
 // Example:
 //
-//	driver, err := sqlitedatabase.New(dsn, func(connection *sqlitedatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver, err := sqlitedatabase.New(dsn, {
+//		MaxOpenConns: 10,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-func New(dsn string, configure ...BuilderFunc) (*Driver, error) {
-	config := configureSettings(configure)
+func New(dsn string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
-	if err := validate(dsn, config); err != nil {
+	if err := validate(dsn, settings); err != nil {
 		return nil, err
 	}
 
 	// Evaluated against the caller's dsn, before withTimeFormat rewrites it.
-	if config.MaxOpenConns == 0 && memoryDSN(dsn) {
-		config.MaxOpenConns = 1
+	if settings.MaxOpenConns == 0 && memoryDSN(dsn) {
+		settings.MaxOpenConns = 1
 	}
 
 	pool, err := sql.Open("sqlite", withTimeFormat(dsn))
@@ -104,31 +104,29 @@ func New(dsn string, configure ...BuilderFunc) (*Driver, error) {
 		return nil, err
 	}
 
-	return newFrom(pool, config), nil
+	return newFrom(pool, settings), nil
 }
 
 // NewFrom wraps a SQLite pool the caller opened, for example with
 // [database/sql.Open] and the "sqlite" driver. The driver takes ownership:
 // [Driver.Stop] closes the pool.
 //
-// Only positive [Builder] pool limits apply, on top of the
+// Only positive [Options] pool limits apply, on top of the
 // limits already set on pool. New's in-memory single-connection rule and its
 // time format are not applied to a pool opened elsewhere.
 // Native connections must implement database/sql/driver.ConnBeginTx, as the
 // pinned modernc driver does, so BEGIN uses its caller context without an
 // independent sql.Tx rollback worker. Other native profiles fail transactions
 // with an error matching errors.ErrUnsupported rather than dropping cancellation.
-// Policies run once in order on one draft; nil entries panic and expanded nil
-// or empty slices omit edits. Retained drafts cannot change the pool later.
 //
 // Example:
 //
-//	driver := sqlitedatabase.NewFrom(pool, func(connection *sqlitedatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver := sqlitedatabase.NewFrom(pool, {
+//		MaxOpenConns: 10,
 //	})
 //	return driver.Stop(ctx)
-func NewFrom(pool *sql.DB, configure ...BuilderFunc) *Driver {
-	return newFrom(pool, configureSettings(configure))
+func NewFrom(pool *sql.DB, layers ...Options) *Driver {
+	return newFrom(pool, options.Merge(layers))
 }
 
 // Dialect reports [query.SQLite] for roots and callback handles alike. Use it

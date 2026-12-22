@@ -423,8 +423,16 @@ func TestMySQLCanceledTransactionDiscardsAfterAutomaticRollback(t *testing.T) {
 			t.Fatalf("canceled transaction = %v", err)
 		}
 
-		if driver.SQL().Stats().InUse != 0 {
-			t.Fatal("cancellation leaked a retained connection")
+		// database/sql hands a canceled connection back asynchronously, so a
+		// leak shows as a connection that stays in use past the bounded wait.
+		deadline := time.Now().Add(5 * time.Second)
+
+		for driver.SQL().Stats().InUse != 0 {
+			if time.Now().After(deadline) {
+				t.Fatal("cancellation leaked a retained connection")
+			}
+
+			time.Sleep(10 * time.Millisecond)
 		}
 
 		assertMySQLLockFree(t, observer, name)
@@ -738,121 +746,6 @@ func killMySQLMigrationSession(t *testing.T, admin *sql.DB, ctx context.Context,
 	return owner.Int64
 }
 
-// TestMySQLMigrationSessionLossStopsStaleRollback pauses an earlier harmless
-// Down before its bookkeeping deletion. A second migrator adds a column after
-// the first lock session dies. The first must not resume its stale target plan
-// on another session and drop that table or delete either prior history row.
-func TestMySQLMigrationSessionLossStopsStaleRollback(t *testing.T) {
-	t.Parallel()
-
-	first, second, admin := boundedMySQL(t, 2), boundedMySQL(t, 2), boundedMySQL(t, 1)
-	db, other := database.New(first), database.New(second)
-	ctx := testContext(t)
-	bookkeeping, table, name := uniqueName(t, "loss_history"), uniqueName(t, "loss_base"), uniqueName(t, "loss_lock")
-	dropTables(t, other, bookkeeping, table)
-	paused, resume := make(chan int64, 1), make(chan struct{})
-	var resumeOnce sync.Once
-
-	base := migrate.NewMigration("base", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Schema(schema.Create(table, func(table *schema.Table) {
-			table.Integer("x")
-		})))
-		migration.Down(migrate.Schema(schema.Drop(table)))
-	})
-	harmless := migrate.NewMigration("harmless", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(query.Raw("SELECT 1")))
-		migration.Down(func(ctx context.Context, db *database.Database) error {
-			id, err := db.Find[int64](ctx, query.Raw("SELECT CONNECTION_ID()"))
-
-			if err != nil {
-				return err
-			}
-
-			paused <- id
-
-			select {
-			case <-resume:
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		})
-	})
-	initial := newMigrator(t, db, bookkeeping, name, base, harmless)
-
-	if err := initial.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-
-	result := make(chan error, 1)
-	var group sync.WaitGroup
-
-	group.Go(func() {
-		result <- initial.Rollback(ctx, migrate.Steps(2))
-	})
-
-	t.Cleanup(func() {
-		resumeOnce.Do(func() {
-			close(resume)
-		})
-		group.Wait()
-	})
-
-	var executionID int64
-
-	select {
-	case executionID = <-paused:
-	case err := <-result:
-		t.Fatalf("rollback ended before barrier: %v", err)
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-
-	owner := killMySQLMigrationSession(t, admin.SQL(), ctx, name)
-	future := migrate.NewMigration("future", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(query.Raw(
-			fmt.Sprintf("ALTER TABLE %s ADD COLUMN future_value INT NULL", table))))
-	})
-
-	if err := newMigrator(t, other, bookkeeping, name, base, harmless, future).Up(ctx); err != nil {
-		t.Fatalf("second migrator after session loss: %v", err)
-	}
-
-	resumeOnce.Do(func() {
-		close(resume)
-	})
-	group.Wait()
-
-	if err := <-result; err == nil {
-		t.Error("first migrator succeeded after losing its session")
-	}
-
-	if owner != executionID {
-		t.Errorf("migration SQL used session %d but lock used %d", executionID, owner)
-	}
-
-	var columns int
-
-	if err := admin.Find(ctx, `SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = ? AND column_name = 'future_value'`, &columns, table); err != nil {
-		t.Fatal(err)
-	}
-
-	if columns != 1 {
-		t.Error("stale rollback removed the second migrator's schema")
-	}
-
-	var records int
-
-	if err := admin.Find(ctx, "SELECT COUNT(*) FROM "+bookkeeping, &records); err != nil {
-		t.Fatal(err)
-	}
-
-	if records != 3 {
-		t.Fatalf("history rows = %d, want unchanged base, harmless, and future rows", records)
-	}
-}
-
 // TestMySQLNontransactionalMigrationSessionLossPreservesOnlyEarlierDDL shows
 // the honest MySQL boundary: committed DDL before session loss remains, but
 // later SQL and bookkeeping from the stale runner must never use a new session.
@@ -869,32 +762,31 @@ func TestMySQLNontransactionalMigrationSessionLossPreservesOnlyEarlierDDL(t *tes
 	dropTables(t, other, bookkeeping, earlier, later, future)
 	paused, resume := make(chan int64, 1), make(chan struct{})
 	var resumeOnce sync.Once
-	definition := migrate.NewMigration("partial", func(migration *migrate.MigrationBuilder) {
-		migration.WithoutTransaction()
-		migration.Up(
-			migrate.Schema(schema.Create(earlier, func(table *schema.Table) {
-				table.Integer("x")
-			})),
-			func(ctx context.Context, db *database.Database) error {
-				id, err := db.Find[int64](ctx, query.Raw("SELECT CONNECTION_ID()"))
+	definition := migrate.NewMigration("partial", {
+		schema.Create(earlier, func(table *schema.Table) {
+			table.Integer("x")
+		}),
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
+			id, err := db.Find[int64](ctx, query.Raw("SELECT CONNECTION_ID()"))
 
-				if err != nil {
-					return err
-				}
+			if err != nil {
+				return err
+			}
 
-				paused <- id
+			paused <- id
 
-				select {
-				case <-resume:
-					return nil
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-			},
-			migrate.Schema(schema.Create(later, func(table *schema.Table) {
-				table.Integer("x")
-			})),
-		)
+			select {
+			case <-resume:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}),
+		schema.Create(later, func(table *schema.Table) {
+			table.Integer("x")
+		}),
+	}, {
+		DisableTransaction: true,
 	})
 	initial := newMigrator(t, db, bookkeeping, name, definition)
 	result := make(chan error, 1)
@@ -922,11 +814,10 @@ func TestMySQLNontransactionalMigrationSessionLossPreservesOnlyEarlierDDL(t *tes
 	}
 
 	owner := killMySQLMigrationSession(t, admin.SQL(), ctx, name)
-	next := migrate.NewMigration("future", func(migration *migrate.MigrationBuilder) {
-		migration.Up(
-			migrate.Schema(schema.Create(future, func(table *schema.Table) {
-				table.Integer("x")
-			})))
+	next := migrate.NewMigration("future", {
+		schema.Create(future, func(table *schema.Table) {
+			table.Integer("x")
+		}),
 	})
 
 	if err := newMigrator(t, other, bookkeeping, name, next).Up(ctx); err != nil {
@@ -1061,19 +952,16 @@ func tableExists(t *testing.T, db *database.Database, table string) bool {
 // countingMigration creates a table, counts its runs, and sleeps briefly so
 // concurrent runners overlap if the lock fails.
 func countingMigration(table string, runs *atomic.Int32) migrate.Definition {
-	return migrate.NewMigration(table, func(migration *migrate.MigrationBuilder) {
-		migration.Up(
-			func(context.Context, *database.Database) error {
-				runs.Add(1)
-				time.Sleep(20 * time.Millisecond)
+	return migrate.NewMigration(table, {
+		migrate.Run(func(context.Context, *database.Database) error {
+			runs.Add(1)
+			time.Sleep(20 * time.Millisecond)
 
-				return nil
-			},
-			migrate.Schema(schema.Create(table, func(table *schema.Table) {
-				table.Integer("x")
-			})),
-		)
-		migration.Down(migrate.Schema(schema.Drop(table)))
+			return nil
+		}),
+		schema.Create(table, func(table *schema.Table) {
+			table.Integer("x")
+		}),
 	})
 }
 
@@ -1081,10 +969,10 @@ func countingMigration(table string, runs *atomic.Int32) migrate.Definition {
 func newMigrator(t *testing.T, db *database.Database, bookkeeping, lockName string, migrations ...migrate.Definition) *migrate.Migrator {
 	t.Helper()
 
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Table(bookkeeping)
-	}, func(migrator *migrate.Builder) {
-		migrator.LockName(lockName)
+	migrator := migrate.New(db, {
+		Table: bookkeeping,
+	}, {
+		LockName: lockName,
 	})
 
 	if err := migrator.Add(migrations...); err != nil {
@@ -1259,33 +1147,6 @@ func TestMySQLMigrateUpTwiceAppliesOnce(t *testing.T) {
 	}
 }
 
-// TestMySQLMigrateRollbackDropsTable exercises a migration's reverse schema step.
-// After Up succeeds, Rollback must remove the application table it created.
-func TestMySQLMigrateRollbackDropsTable(t *testing.T) {
-	dsn := integrationDSN(t)
-	t.Parallel()
-
-	db := openPool(t, dsn)
-	table, bookkeeping := uniqueName(t, "mig_users"), uniqueName(t, "mig_book")
-	dropTables(t, db, table, bookkeeping)
-
-	var runs atomic.Int32
-
-	migrator := newMigrator(t, db, bookkeeping, uniqueName(t, "lock"), countingMigration(table, &runs))
-
-	if err := migrator.Up(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if tableExists(t, db, table) {
-		t.Fatalf("table %s still exists after Rollback", table)
-	}
-}
-
 // TestMySQLMigrateConcurrentUpAppliesEachMigrationOnce checks migration locking.
 // Independent pools sharing a ledger and lock must execute each step only once.
 func TestMySQLMigrateConcurrentUpAppliesEachMigrationOnce(t *testing.T) {
@@ -1345,19 +1206,17 @@ func TestMySQLMigrateIdempotentMigrationRetriesAfterFailure(t *testing.T) {
 
 	var attempts atomic.Int32
 
-	flaky := migrate.NewMigration(table, func(migration *migrate.MigrationBuilder) {
-		migration.Up(
-			migrate.Schema(schema.CreateIfNotExists(table, func(table *schema.Table) {
-				table.Integer("x")
-			})),
-			func(context.Context, *database.Database) error {
-				if attempts.Add(1) == 1 {
-					return errPlanned
-				}
+	flaky := migrate.NewMigration(table, {
+		schema.CreateIfNotExists(table, func(table *schema.Table) {
+			table.Integer("x")
+		}),
+		migrate.Run(func(context.Context, *database.Database) error {
+			if attempts.Add(1) == 1 {
+				return errPlanned
+			}
 
-				return nil
-			},
-		)
+			return nil
+		}),
 	})
 	migrator := newMigrator(t, db, bookkeeping, uniqueName(t, "lock"), flaky)
 
@@ -1396,13 +1255,13 @@ func TestMySQLMigrateLockTimeoutWhileAnotherPoolHoldsLock(t *testing.T) {
 	})
 
 	migrator := migrate.New(waiter,
-		func(migrator *migrate.Builder) {
-			migrator.Table(uniqueName(t, "mig_book"))
-		}, func(migrator *migrate.Builder) {
-			migrator.LockName(lockName)
+		{
+			Table: uniqueName(t, "mig_book"),
+		}, {
+			LockName: lockName,
 		},
-		func(migrator *migrate.Builder) {
-			migrator.LockTimeout(shortWait)
+		{
+			LockTimeout: shortWait,
 		})
 
 	if err := migrator.Up(t.Context()); !errors.Is(err, migrate.ErrLockTimeout) {
@@ -1421,10 +1280,10 @@ func TestMySQLLedgerNativeNeedsNoAlterPrivilege(t *testing.T) {
 	dsn := fmt.Sprintf("%s:ledger-fixture-only@tcp(localhost:3306)/%s?parseTime=true", user, schema)
 	db := openPool(t, dsn)
 	migrator := newMigrator(t, db, "history", uniqueName(t, "lock"),
-		migrate.NewMigration("without-alter", func(migration *migrate.MigrationBuilder) {
-			migration.Up(func(context.Context, *database.Database) error {
+		migrate.NewMigration("without-alter", {
+			migrate.Run(func(context.Context, *database.Database) error {
 				return nil
-			})
+			}),
 		}))
 
 	if err := migrator.Up(t.Context()); err != nil {
@@ -1450,12 +1309,12 @@ func TestMySQLLedgerNativeInspectionPreservesServerCause(t *testing.T) {
 	schema := createLedgerSchema(t, root)
 	db := database.New(disappearingLedgerDriver{Driver: root.Driver(), table: ledgerSQL(schema)})
 	migrator := newMigrator(t, db, schema+".history", uniqueName(t, "lock"),
-		migrate.NewMigration("not-started", func(migration *migrate.MigrationBuilder) {
-			migration.Up(func(context.Context, *database.Database) error {
+		migrate.NewMigration("not-started", {
+			migrate.Run(func(context.Context, *database.Database) error {
 				t.Fatal("metadata failure started Up")
 
 				return nil
-			})
+			}),
 		}))
 
 	err := migrator.Up(t.Context())

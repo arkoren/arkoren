@@ -3,7 +3,6 @@ package redisbroadcast
 import (
 	"crypto/tls"
 	"log/slog"
-	"reflect"
 	"testing"
 
 	"github.com/redis/go-redis/v9"
@@ -15,8 +14,8 @@ func TestNewFromUsesLogger(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
-	driver := NewFrom(nil, func(broker *Builder) {
-		broker.Logger(logger)
+	driver := NewFrom(nil, {
+		Logger: logger,
 	})
 
 	if driver.logger != logger {
@@ -24,30 +23,27 @@ func TestNewFromUsesLogger(t *testing.T) {
 	}
 }
 
-// TestNewPublishesDetachedPrefix proves retained draft edits cannot redirect
-// published traffic, even though native objects remain shared.
-func TestNewPublishesDetachedPrefix(t *testing.T) {
+// TestNewLaterLayerReplacesPrefix checks that a later literal replaces only the
+// fields it sets.
+func TestNewLaterLayerReplacesPrefix(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
-	driver := New(func(broker *Builder) {
-		retained = broker
-		calls++
-		broker.Prefix("billing:")
+	driver := New({
+		Prefix: "billing:",
+		DB:     3,
+	}, {
+		Prefix: "shipping:",
 	})
 	t.Cleanup(func() {
 		_ = driver.Client().Close()
 	})
 
-	retained.Prefix("shipping:")
-
-	if calls != 1 || driver.prefix != "billing:" {
-		t.Fatal("construction replayed callbacks or retained its draft")
+	if driver.prefix != "shipping:" || driver.Client().Options().DB != 3 {
+		t.Fatalf("prefix = %q, DB = %d", driver.prefix, driver.Client().Options().DB)
 	}
 }
 
-// TestNewFromAppliesOnlyBorrowedClientSettings checks connection policy is
+// TestNewFromAppliesOnlyBorrowedClientSettings checks connection settings are
 // ignored and the caller remains the client's owner without network I/O.
 func TestNewFromAppliesOnlyBorrowedClientSettings(t *testing.T) {
 	t.Parallel()
@@ -59,16 +55,14 @@ func TestNewFromAppliesOnlyBorrowedClientSettings(t *testing.T) {
 		_ = client.Close()
 	})
 
-	calls := 0
-	driver := NewFrom(client, func(broker *Builder) {
-		calls++
-		broker.Addr("localhost:6381")
-		broker.DB(9)
-		broker.Prefix("billing:")
+	driver := NewFrom(client, {
+		Addr:   "localhost:6381",
+		DB:     9,
+		Prefix: "billing:",
 	})
 
-	if calls != 1 || driver.owned || driver.Client() != client {
-		t.Fatal("borrowed client ownership or callback execution changed")
+	if driver.owned || driver.Client() != client {
+		t.Fatal("borrowed client ownership changed")
 	}
 
 	if driver.prefix != "billing:" || client.Options().Addr != "localhost:6380" {
@@ -80,16 +74,16 @@ func TestNewFromAppliesOnlyBorrowedClientSettings(t *testing.T) {
 	}
 }
 
-// TestBuilderTLSReachesClientOptions verifies the TLS setting is passed to the
+// TestOptionsTLSReachesClientOptions verifies the TLS setting is passed to the
 // go-redis client without connecting.
-func TestBuilderTLSReachesClientOptions(t *testing.T) {
+func TestOptionsTLSReachesClientOptions(t *testing.T) {
 	t.Parallel()
 
 	tlsConfig := &tls.Config{
 		MinVersion: tls.VersionTLS13,
 	}
-	driver := New(func(broker *Builder) {
-		broker.TLS(tlsConfig)
+	driver := New({
+		TLS: tlsConfig,
 	})
 	t.Cleanup(func() {
 		_ = driver.Client().Close()
@@ -100,119 +94,29 @@ func TestBuilderTLSReachesClientOptions(t *testing.T) {
 	}
 }
 
-// TestBuilderMethodsReturnReceiver checks every setting's mutable-draft contract.
-// Zero arguments are used only to check method shape, not domain validity.
-func TestBuilderMethodsReturnReceiver(t *testing.T) {
+// TestEmptyOptionsSelectDefaults checks that omitted and empty literals select
+// TCP at localhost:6379, database zero, no TLS and the "arkoren." prefix, for
+// New and for the borrowed-client constructor's prefix.
+func TestEmptyOptionsSelectDefaults(t *testing.T) {
 	t.Parallel()
 
-	broadcast := &Builder{}
-	receiver := reflect.ValueOf(broadcast)
+	for _, layers := range [][]Options{
+		nil,
+		{
+			{},
+		},
+	} {
+		driver := New(layers...)
+		options := driver.Client().Options()
 
-	for index := range receiver.NumMethod() {
-		method := receiver.Method(index)
-		argument := reflect.Zero(method.Type().In(0))
-		var result []reflect.Value
-
-		if method.Type().IsVariadic() {
-			result = method.CallSlice([]reflect.Value{argument})
-		} else {
-			result = method.Call([]reflect.Value{argument})
+		if options.Network != "tcp" || options.Addr != "localhost:6379" || options.DB != 0 || options.TLSConfig != nil {
+			t.Fatalf("defaults = %q %q %d %v", options.Network, options.Addr, options.DB, options.TLSConfig)
 		}
 
-		if result[0].Interface() != broadcast {
-			t.Fatal("setting returned another draft")
+		if driver.prefix != "arkoren." || NewFrom(driver.Client(), layers...).prefix != "arkoren." {
+			t.Fatalf("prefix = %q", driver.prefix)
 		}
+
+		_ = driver.Client().Close()
 	}
-}
-
-// TestBuilderCallbacksShareOneFreshDraft verifies ordered, once-only execution
-// and that a later construction starts from independent defaults.
-func TestBuilderCallbacksShareOneFreshDraft(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	calls := 0
-
-	configureDriver(func(broker *Builder) {
-		retained = broker
-		calls++
-	}, func(broker *Builder) {
-		if broker != retained || calls != 1 {
-			t.Fatal("callbacks did not share an ordered draft")
-		}
-
-		calls++
-	})
-
-	if calls != 2 {
-		t.Fatalf("callbacks ran %d times", calls)
-	}
-
-	configureDriver(func(broker *Builder) {
-		if broker == retained {
-			t.Fatal("construction reused the previous draft")
-		}
-	})
-}
-
-// TestBuilderEmptyCallbacksPreserveDefaults distinguishes omitted callbacks
-// from an explicitly supplied nil entry, which is programmer misuse.
-func TestBuilderEmptyCallbacksPreserveDefaults(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*Builder)
-	expected := defaultConfig()
-
-	if got := configureDriver(omitted...); !reflect.DeepEqual(got, expected) {
-		t.Fatalf("nil slice changed defaults: %#v", got)
-	}
-
-	if got := configureDriver([]func(*Builder){}...); !reflect.DeepEqual(got, expected) {
-		t.Fatalf("empty slice changed defaults: %#v", got)
-	}
-}
-
-// TestBuilderNilCallbackPanics verifies misuse is not filtered or converted
-// into a configuration error.
-func TestBuilderNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_ = New(nil)
-}
-
-// TestBuilderCallbackPanicPropagates preserves the exact application panic.
-func TestBuilderCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := new(int)
-
-	defer func() {
-		if got := recover(); got != marker {
-			t.Fatalf("panic = %v, want application marker", got)
-		}
-	}()
-
-	_ = New(func(broker *Builder) {
-		panic(marker)
-	})
-}
-
-// TestNewFromNilCallbackPanics verifies borrowed-client construction does not
-// silently discard supplied nil policies, even for a nil native client.
-func TestNewFromNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_ = NewFrom(nil, nil)
 }

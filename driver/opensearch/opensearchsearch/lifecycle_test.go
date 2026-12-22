@@ -51,12 +51,12 @@ func TestStopWaitsForCanceledStart(t *testing.T) {
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Header: make(http.Header)}, nil
 		})
 
-		driver, err := opensearchsearch.New("http://lifecycle.invalid", func(engine *opensearchsearch.Builder) {
-			engine.Client(func(config *opensearchapi.Config) {
+		driver, err := opensearchsearch.New("http://lifecycle.invalid", {
+			Client: func(config *opensearchapi.Config) {
 				config.Client.Transport = transport
 				config.Client.DisableRetry = true
 				config.Client.HealthCheckMaxRetries = -1
-			})
+			},
 		})
 
 		if err != nil {
@@ -122,14 +122,14 @@ func TestStopCancelsInitialNativeDiscovery(t *testing.T) {
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Header: make(http.Header)}, nil
 		})
 
-		driver, err := opensearchsearch.New("http://lifecycle.invalid", func(engine *opensearchsearch.Builder) {
-			engine.Client(func(config *opensearchapi.Config) {
+		driver, err := opensearchsearch.New("http://lifecycle.invalid", {
+			Client: func(config *opensearchapi.Config) {
 				config.Client.Transport = transport
 				config.Client.DisableRetry = true
 				config.Client.DiscoverNodesOnStart = new(true)
 				config.Client.DiscoverNodesInterval = -1
 				config.Client.HealthCheckMaxRetries = -1
-			})
+			},
 		})
 
 		if err != nil {
@@ -185,10 +185,10 @@ func TestOwnedStartReusesClient(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	driver, err := opensearchsearch.New(server.URL, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New(server.URL, {
+		Client: func(config *opensearchapi.Config) {
 			config.Client.DisableRetry = true
-		})
+		},
 	})
 
 	if err != nil {
@@ -231,11 +231,11 @@ func TestOwnedStopReleasesClientAndCanRestart(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	hookCalls := 0
-	driver, err := opensearchsearch.New(server.URL, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New(server.URL, {
+		Client: func(config *opensearchapi.Config) {
 			hookCalls++
 			config.Client.DisableRetry = true
-		})
+		},
 	})
 
 	if err != nil {
@@ -306,10 +306,10 @@ func TestAdministrationBeforeStartDoesNotAcquire(t *testing.T) {
 	t.Parallel()
 
 	transport := &constructionTransport{}
-	driver, err := opensearchsearch.New("http://constructor.invalid", func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New("http://constructor.invalid", {
+		Client: func(config *opensearchapi.Config) {
 			config.Client.Transport = transport
-		})
+		},
 	})
 
 	if err != nil {
@@ -352,10 +352,10 @@ func TestDocumentsBeforeStartDoNotAcquire(t *testing.T) {
 	t.Parallel()
 
 	transport := &constructionTransport{}
-	driver, err := opensearchsearch.New("http://constructor.invalid", func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New("http://constructor.invalid", {
+		Client: func(config *opensearchapi.Config) {
 			config.Client.Transport = transport
-		})
+		},
 	})
 
 	if err != nil {
@@ -387,13 +387,15 @@ func TestDocumentsBeforeStartDoNotAcquire(t *testing.T) {
 func TestFailedStartWorkersRemainOwnedUntilStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		transport := &constructionTransport{}
-		driver, err := opensearchsearch.New("http://first.invalid", func(engine *opensearchsearch.Builder) {
-			engine.Nodes("http://second.invalid")
-			engine.Client(func(config *opensearchapi.Config) {
+		driver, err := opensearchsearch.New("http://first.invalid", {
+			Nodes: {
+				"http://second.invalid",
+			},
+			Client: func(config *opensearchapi.Config) {
 				config.Client.Transport = transport
 				config.Client.DisableRetry = true
 				config.Client.HealthCheckMaxRetries = -1
-			})
+			},
 		})
 
 		if err != nil {
@@ -441,12 +443,16 @@ func TestStartSnapshotsNativeAddressesAndHeaders(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	var retained *opensearchapi.Config
-	driver, err := opensearchsearch.New(server.URL, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New(server.URL, {
+		Client: func(config *opensearchapi.Config) {
 			retained = config
-			config.Client.Header = http.Header{"X-Snapshot": {"original"}}
+			config.Client.Header = http.Header{
+				"X-Snapshot": {
+					"original",
+				},
+			}
 			config.Client.DisableRetry = true
-		})
+		},
 	})
 
 	if err != nil {
@@ -483,8 +489,8 @@ func TestStartSnapshotsNativeRetryStatuses(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	var retained *opensearchapi.Config
-	driver, err := opensearchsearch.New(server.URL, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New(server.URL, {
+		Client: func(config *opensearchapi.Config) {
 			retained = config
 			config.Client.RetryOnStatus = []int{http.StatusTooManyRequests}
 			config.Client.MaxRetries = 1
@@ -493,7 +499,7 @@ func TestStartSnapshotsNativeRetryStatuses(t *testing.T) {
 			}
 			config.Client.DiscoverNodesInterval = -1
 			config.Client.NodeStatsInterval = -1
-		})
+		},
 	})
 
 	if err != nil {
@@ -547,12 +553,12 @@ func TestStartSnapshotsNativeDiscoveryPolicy(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	var retained *opensearchapi.Config
-	driver, err := opensearchsearch.New(server.URL, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New(server.URL, {
+		Client: func(config *opensearchapi.Config) {
 			retained = config
 			config.Client.DiscoverNodesInterval = -1
 			config.Client.NodeStatsInterval = -1
-		})
+		},
 	})
 
 	if err != nil {
@@ -586,11 +592,11 @@ func TestStartSnapshotsNativeCertificateBytes(t *testing.T) {
 	t.Parallel()
 
 	var retained *opensearchapi.Config
-	driver, err := opensearchsearch.New("https://constructor.invalid", func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New("https://constructor.invalid", {
+		Client: func(config *opensearchapi.Config) {
 			retained = config
 			config.Client.CACert = []byte("not a PEM certificate")
-		})
+		},
 	})
 
 	if err != nil {
@@ -615,10 +621,10 @@ func TestConcurrentLifecycleAndNativeAccess(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	driver, err := opensearchsearch.New(server.URL, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New(server.URL, {
+		Client: func(config *opensearchapi.Config) {
 			config.Client.DisableRetry = true
-		})
+		},
 	})
 
 	if err != nil {
@@ -681,10 +687,10 @@ func TestBorrowedLifecycleLeavesNativeClientUsable(t *testing.T) {
 		}
 	})
 
-	driver, err := opensearchsearch.NewFrom(client, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(*opensearchapi.Config) {
+	driver, err := opensearchsearch.NewFrom(client, {
+		Client: func(*opensearchapi.Config) {
 			t.Error("borrowed driver invoked the native hook")
-		})
+		},
 	})
 
 	if err != nil {

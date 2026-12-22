@@ -2,83 +2,16 @@ package rediscache
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"math"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 
 	"github.com/redis/go-redis/v9"
 )
-
-// Config is a diagnostic Redis connection record. Its formatting and slog
-// methods redact Password. It is not a constructor input: use Builder settings
-// to configure New. Native TLS values remain shared rather than deep-cloned.
-//
-// Example:
-//
-//	record := rediscache.Config{
-//		Addr:     "localhost:6379",
-//		Password: "example",
-//	}
-//	slog.Info("Redis configuration", "config", record)
-type Config struct {
-	// Network is the network type passed to the Redis client.
-	// New defaults to "tcp"; "unix" selects a Unix-domain socket.
-	//
-	// Example:
-	//
-	//	record := rediscache.Config{Network: "tcp"}
-	//	_ = record.Network
-	Network string
-
-	// Addr is the Redis server address. New defaults to "localhost:6379";
-	// for Network "unix", supply the socket's filesystem path instead.
-	//
-	// Example:
-	//
-	//	record := rediscache.Config{Addr: "cache.internal:6379"}
-	//	_ = record.Addr
-	Addr string
-
-	// Username is the optional ACL username; New defaults to an empty username.
-	//
-	// Example:
-	//
-	//	record := rediscache.Config{Username: "billing"}
-	//	_ = record.Username
-	Username string
-
-	// Password is the optional ACL password. Empty sends no password. Formatting
-	// the complete record redacts it; reading this field returns the secret.
-	//
-	// Example:
-	//
-	//	record := rediscache.Config{Password: "example"}
-	//	_ = record.String() // Contains [REDACTED], not the password.
-	Password string
-
-	// DB is the Redis logical database number. New defaults to database zero.
-	//
-	// Example:
-	//
-	//	record := rediscache.Config{DB: 1}
-	//	_ = record.DB
-	DB int
-
-	// TLS enables TLS for the connection when non-nil, for example a
-	// *tls.Config with MinVersion and RootCAs set. The default, nil, connects
-	// without TLS. [New] passes it to the client as is; [NewFrom] ignores it
-	// because the supplied client carries its own.
-	//
-	// Example:
-	//
-	//	record := rediscache.Config{TLS: &tls.Config{MinVersion: tls.VersionTLS12}}
-	//	_ = record.TLS.MinVersion
-	TLS *tls.Config
-}
 
 // Driver implements [cache.Driver] using a standalone Redis client. Create it
 // with New or transfer a native client through NewFrom; Stop closes either one.
@@ -87,8 +20,8 @@ type Config struct {
 //
 // Example:
 //
-//	driver := rediscache.New(func(store *rediscache.Builder) {
-//		store.Addr("cache.internal:6379")
+//	driver := rediscache.New({
+//		Addr: "cache.internal:6379",
 //	})
 //	store := cache.New(driver)
 //	_ = store.Driver()
@@ -110,17 +43,8 @@ func (driver *Driver) Client() *redis.Client {
 	return (*redis.Client)(driver)
 }
 
-// defaultConfig returns the default Redis cache configuration.
-func defaultConfig() Config {
-	return Config{
-		Network: "tcp",
-		Addr:    "localhost:6379",
-	}
-}
-
-// New creates a Driver without network I/O. Construction callbacks run once,
-// in order on one fresh draft; nil entries panic. Empty connection settings use
-// TCP and localhost:6379 are the connection defaults; database zero, empty ACL
+// New creates a Driver without network I/O. The [Options] layers merge in
+// order. Empty connection settings use TCP and localhost:6379 as the defaults; database zero, empty ACL
 // credentials, and no TLS are selected unless configured. TLS configurations
 // remain shared native values. The created client honors operation deadlines
 // during socket I/O; ordinary native retry policy is unchanged. Guarded writes
@@ -128,37 +52,22 @@ func defaultConfig() Config {
 //
 // Example:
 //
-//	driver := rediscache.New(func(store *rediscache.Builder) {
-//		store.Addr("localhost:6379")
+//	driver := rediscache.New({
+//		Addr: "localhost:6379",
 //	})
 //	_ = driver.Client()
-func New(configure ...BuilderFunc) *Driver {
-	config := configureDriver(configure...).withDefaults()
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers).withDefaults()
 
 	return NewFrom(redis.NewClient(&redis.Options{
-		Network:               config.Network,
-		Addr:                  config.Addr,
-		Username:              config.Username,
-		Password:              config.Password,
-		DB:                    config.DB,
-		TLSConfig:             config.TLS,
+		Network:               settings.Network,
+		Addr:                  settings.Addr,
+		Username:              settings.Username,
+		Password:              settings.Password,
+		DB:                    settings.DB,
+		TLSConfig:             settings.TLS,
 		ContextTimeoutEnabled: true,
 	}))
-}
-
-// withDefaults fills connection settings omitted from Config.
-func (config Config) withDefaults() Config {
-	defaults := defaultConfig()
-
-	if config.Network == "" {
-		config.Network = defaults.Network
-	}
-
-	if config.Addr == "" {
-		config.Addr = defaults.Addr
-	}
-
-	return config
 }
 
 // NewFrom transfers ownership of a preconfigured standalone redis.Client to the
@@ -171,7 +80,8 @@ func (config Config) withDefaults() Config {
 // Example:
 //
 //	client := redis.NewClient(&redis.Options{
-//		Addr: "cache.internal:6379", ContextTimeoutEnabled: true,
+//		Addr:                  "cache.internal:6379",
+//		ContextTimeoutEnabled: true,
 //	})
 //	driver := rediscache.NewFrom(client)
 //	return driver.Stop(ctx) // Also closes client.

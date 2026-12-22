@@ -105,19 +105,16 @@ func tableExists(t *testing.T, db *database.Database, table string) bool {
 // countingMigration creates a table, counts its runs, and sleeps briefly so
 // concurrent runners overlap if the lock fails.
 func countingMigration(table string, runs *atomic.Int32) migrate.Definition {
-	return migrate.NewMigration(table, func(migration *migrate.MigrationBuilder) {
-		migration.Up(
-			func(context.Context, *database.Database) error {
-				runs.Add(1)
-				time.Sleep(20 * time.Millisecond)
+	return migrate.NewMigration(table, {
+		migrate.Run(func(context.Context, *database.Database) error {
+			runs.Add(1)
+			time.Sleep(20 * time.Millisecond)
 
-				return nil
-			},
-			migrate.Schema(schema.Create(table, func(table *schema.Table) {
-				table.Integer("x")
-			})),
-		)
-		migration.Down(migrate.Schema(schema.Drop(table)))
+			return nil
+		}),
+		schema.Create(table, func(table *schema.Table) {
+			table.Integer("x")
+		}),
 	})
 }
 
@@ -125,10 +122,10 @@ func countingMigration(table string, runs *atomic.Int32) migrate.Definition {
 func newMigrator(t *testing.T, db *database.Database, bookkeeping, lockName string, migrations ...migrate.Definition) *migrate.Migrator {
 	t.Helper()
 
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Table(bookkeeping)
-	}, func(migrator *migrate.Builder) {
-		migrator.LockName(lockName)
+	migrator := migrate.New(db, {
+		Table: bookkeeping,
+	}, {
+		LockName: lockName,
 	})
 
 	if err := migrator.Add(migrations...); err != nil {
@@ -305,34 +302,6 @@ func TestPostgresMigrateUpTwiceAppliesOnce(t *testing.T) {
 	}
 }
 
-// TestPostgresMigrateRollbackDropsTable exercises a migration's reverse schema step.
-// After Up succeeds, Rollback must remove the application table it created.
-func TestPostgresMigrateRollbackDropsTable(t *testing.T) {
-	dsn := integrationDSN(t)
-
-	t.Parallel()
-
-	db := openPool(t, dsn)
-	table, bookkeeping := uniqueName(t, "mig_users"), uniqueName(t, "mig_book")
-	dropTables(t, db, table, bookkeeping)
-
-	var runs atomic.Int32
-
-	migrator := newMigrator(t, db, bookkeeping, uniqueName(t, "lock"), countingMigration(table, &runs))
-
-	if err := migrator.Up(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if tableExists(t, db, table) {
-		t.Fatalf("table %s still exists after Rollback", table)
-	}
-}
-
 // TestPostgresMigrateConcurrentUpAppliesEachMigrationOnce checks migration locking.
 // Independent pools sharing a ledger and lock must execute each step only once.
 func TestPostgresMigrateConcurrentUpAppliesEachMigrationOnce(t *testing.T) {
@@ -392,15 +361,13 @@ func TestPostgresMigrateTransactionalFailureRollsBackDDL(t *testing.T) {
 	table, bookkeeping := uniqueName(t, "mig_fail"), uniqueName(t, "mig_book")
 	dropTables(t, db, table, bookkeeping)
 
-	failing := migrate.NewMigration(table, func(migration *migrate.MigrationBuilder) {
-		migration.Up(
-			migrate.Schema(schema.Create(table, func(table *schema.Table) {
-				table.Integer("x")
-			})),
-			func(context.Context, *database.Database) error {
-				return errPlanned
-			},
-		)
+	failing := migrate.NewMigration(table, {
+		schema.Create(table, func(table *schema.Table) {
+			table.Integer("x")
+		}),
+		migrate.Run(func(context.Context, *database.Database) error {
+			return errPlanned
+		}),
 	})
 	migrator := newMigrator(t, db, bookkeeping, uniqueName(t, "lock"), failing)
 
@@ -436,13 +403,13 @@ func TestPostgresMigrateLockTimeoutWhileAnotherPoolHoldsLock(t *testing.T) {
 	})
 
 	migrator := migrate.New(waiter,
-		func(migrator *migrate.Builder) {
-			migrator.Table(uniqueName(t, "mig_book"))
-		}, func(migrator *migrate.Builder) {
-			migrator.LockName(lockName)
+		{
+			Table: uniqueName(t, "mig_book"),
+		}, {
+			LockName: lockName,
 		},
-		func(migrator *migrate.Builder) {
-			migrator.LockTimeout(shortWait)
+		{
+			LockTimeout: shortWait,
 		})
 
 	if err := migrator.Up(t.Context()); !errors.Is(err, migrate.ErrLockTimeout) {

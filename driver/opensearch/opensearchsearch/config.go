@@ -2,190 +2,124 @@ package opensearchsearch
 
 import (
 	"fmt"
-	"slices"
+	"log/slog"
 
 	"github.com/opensearch-project/opensearch-go/v5/opensearchapi"
 
 	"arkoren.dev/core/service/search"
 )
 
-// BuilderFunc is an ordinary alias for reusable construction policies. Policies
-// run once in order before validation; native Client hooks run only in New.
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value selects the default documented on the field. When a constructor
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value (see [options.Merge]); a non-empty Nodes list replaces the whole
+// earlier list. [NewFrom] uses only IndexPrefix: the client it wraps is already
+// configured. Formatting an Options value never reveals a nonempty Password.
 //
 // Example:
 //
-//	var catalog opensearchsearch.BuilderFunc = func(engine *opensearchsearch.Builder) {
-//		engine.IndexPrefix("shop_")
-//	}
-//	driver, err := opensearchsearch.New("http://localhost:9200", catalog)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-type BuilderFunc = func(*Builder)
-
-// Builder configures New and NewFrom before publishing a driver. NewFrom uses
-// only IndexPrefix and never invokes Client. Callbacks run directly once in
-// order, including on invalid inputs; nil entries panic, nil slices omit edits.
-// Completed settings and owned node lists detach from retained drafts.
-//
-// Example:
-//
-//	driver, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-//		engine.IndexPrefix("shop_")
+//	driver, err := opensearchsearch.New("http://localhost:9200", {
+//		IndexPrefix: "shop_",
+//		Username:    "search",
+//		Password:    os.Getenv("OPENSEARCH_PASSWORD"),
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-type Builder struct {
-	// config owns node lists, but borrows native hooks and their captures.
-	config settings
-}
-
-// configureSettings invokes policies on a fresh draft and detaches owned nodes.
-// Native hook functions remain shared and are not invoked by this step.
-func configureSettings(configure []BuilderFunc) settings {
-	search := &Builder{}
-
-	for _, configure := range configure {
-		configure(search)
-	}
-
-	config := search.config
-	config.Nodes = slices.Clone(config.Nodes)
-
-	return config
-}
-
-// IndexPrefix replaces the index prefix and returns this draft. Empty uses bare
-// names; constructors require at most 64 bytes of [a-z0-9_] otherwise.
-//
-// Example:
-//
-//	driver, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-//		engine.IndexPrefix("shop_")
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (engine *Builder) IndexPrefix(value string) *Builder {
-	engine.config.IndexPrefix = value
-
-	return engine
-}
-
-// Nodes replaces additional cluster addresses and returns this draft. It copies
-// the input slice; NewFrom ignores nodes because its client is already built.
-//
-// Example:
-//
-//	driver, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-//		engine.Nodes("http://os2:9200", "http://os3:9200")
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (engine *Builder) Nodes(values ...string) *Builder {
-	engine.config.Nodes = slices.Clone(values)
-
-	return engine
-}
-
-// Username replaces the HTTP basic-auth username and returns this draft.
-// Empty sends no username; NewFrom ignores client connection settings.
-//
-// Example:
-//
-//	driver, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-//		engine.Username("search")
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (engine *Builder) Username(value string) *Builder {
-	engine.config.Username = value
-
-	return engine
-}
-
-// Password replaces the HTTP basic-auth password and returns this draft.
-// The native client retains it; NewFrom ignores client connection settings.
-//
-// Example:
-//
-//	driver, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-//		engine.Password(os.Getenv("OPENSEARCH_PASSWORD"))
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (engine *Builder) Password(value string) *Builder {
-	engine.config.Password = value
-
-	return engine
-}
-
-// Client replaces the native construction hook and returns this draft. New
-// invokes it directly once after base settings and basic validation, then
-// snapshots the completed configuration. Start constructs the client later and
-// never replays the hook. Nil disables it. NewFrom never invokes it. Native
-// objects and hook captures are shared; owned containers and scalar pointers
-// detach from retained hook drafts. Hooks must not perform lifecycle I/O.
-//
-// Example:
-//
-//	driver, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-//		engine.Client(func(config *opensearchapi.Config) {
-//			config.Client.DisableRetry = true
-//		})
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (engine *Builder) Client(configure func(*opensearchapi.Config)) *Builder {
-	engine.config.Client = configure
-
-	return engine
-}
-
-// maxPrefixLength is the longest [Builder.IndexPrefix], in bytes. With the
-// longest index name, 64 bytes, the result stays far below OpenSearch's limit
-// of 255 bytes.
-const maxPrefixLength = 64
-
-// settings configures the OpenSearch [Driver] built by [New].
-//
-// [NewFrom] uses only IndexPrefix: the client it wraps is already configured.
-type settings struct {
+type Options struct {
 	// IndexPrefix is put in front of every index name, so several
 	// applications or environments can share a cluster: the index "products"
 	// of an engine with the prefix "shop_" is the OpenSearch index
 	// "shop_products". It is 1 to 64 bytes of [a-z0-9_], or empty (the
-	// default) for no prefix. Without a prefix, an index name that starts with
-	// an underscore is rejected, because OpenSearch forbids it.
+	// default) for no prefix; anything else makes the constructor fail.
+	// Without a prefix, an index name that starts with an underscore is
+	// rejected, because OpenSearch forbids it.
 	IndexPrefix string
 
 	// Nodes lists further node addresses, such as "http://os2:9200", beside
 	// the address passed to [New]. The client spreads requests over all of
-	// them. The default is none. [NewFrom] ignores it.
+	// them. The default is none. New copies the list. [NewFrom] ignores it.
 	Nodes []string
 
-	// Username and Password enable HTTP basic authentication. The default,
-	// empty, sends no credentials. [NewFrom] ignores them.
-	Username, Password string
+	// Username enables HTTP basic authentication. The default, empty, sends
+	// no username. [NewFrom] ignores it.
+	Username string
 
-	// Client adjusts the client configuration after the settings above are
-	// applied and before the client is built. Use it for what the driver does
-	// not cover: a CA certificate, an API key, request signing, retries, or
-	// node discovery. A nil function changes nothing. [NewFrom] ignores it.
+	// Password is the HTTP basic-auth password. The default, empty, sends no
+	// password. The native client retains it. It is never printed by
+	// [Options.String], [Options.GoString], or [Options.LogValue]. [NewFrom]
+	// ignores it.
+	Password string
+
+	// Client adjusts the native client configuration after the settings above
+	// are applied and before the client is built. Use it for what the driver
+	// does not cover: a CA certificate, an API key, request signing, retries,
+	// or node discovery. [New] invokes it once; [Driver.Start] never replays
+	// it. Keep it free of lifecycle I/O. A nil function, the default, changes
+	// nothing; a later layer's hook replaces an earlier one rather than
+	// chaining. [NewFrom] ignores it.
 	Client func(*opensearchapi.Config)
 }
+
+// redacted replaces a non-empty password when [Options] is formatted.
+const redacted = "[REDACTED]"
+
+// plainOptions has the fields of [Options] but none of its methods, so
+// formatting it cannot call [Options.String] again.
+type plainOptions Options
+
+// redact returns a copy of settings whose Password is replaced by a
+// placeholder when it is set.
+func (settings Options) redact() plainOptions {
+	if settings.Password != "" {
+		settings.Password = redacted
+	}
+
+	return plainOptions(settings)
+}
+
+// String formats settings with Password replaced by "[REDACTED]" when set, so
+// %v and %+v never print the secret.
+//
+// Example:
+//
+//	settings := opensearchsearch.Options{
+//		Password: "secret",
+//	}
+//	fmt.Println(settings.String())
+func (settings Options) String() string {
+	return fmt.Sprintf("%+v", settings.redact())
+}
+
+// GoString formats settings like [Options.String] for %#v.
+//
+// Example:
+//
+//	settings := opensearchsearch.Options{
+//		Password: "secret",
+//	}
+//	fmt.Println(settings.GoString())
+func (settings Options) GoString() string {
+	return fmt.Sprintf("%#v", settings.redact())
+}
+
+// LogValue implements [slog.LogValuer] with the redacted form of settings.
+//
+// Example:
+//
+//	settings := opensearchsearch.Options{
+//		Password: "secret",
+//	}
+//	fmt.Println(settings.LogValue().String())
+func (settings Options) LogValue() slog.Value {
+	return slog.StringValue(settings.String())
+}
+
+// maxPrefixLength is the longest [Options.IndexPrefix], in bytes. With the
+// longest index name, 64 bytes, the result stays far below OpenSearch's limit
+// of 255 bytes.
+const maxPrefixLength = 64
 
 // checkPrefix reports whether prefix is empty or 1 to [maxPrefixLength] bytes
 // of [a-z0-9_]. The error wraps [search.ErrInvalidName].

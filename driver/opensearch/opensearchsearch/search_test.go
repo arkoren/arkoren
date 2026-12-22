@@ -24,12 +24,14 @@ func TestMultiwordTermMatchesAcrossSearchableFields(t *testing.T) {
 	_, original, driver := integrationEngine(t)
 	index := search.NewIndex(original.Name(), func(record item) string {
 		return record.ID
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title", "value")
+	}, {
+		Searchable: []string{"title", "value"},
 	})
 
-	engine := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(index)
+	engine := search.New(driver, {
+		Indexes: {
+			index,
+		},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -52,8 +54,10 @@ func TestMixedNotInIgnoresOperandOrder(t *testing.T) {
 	t.Parallel()
 
 	engine, index, _ := integrationEngine(t)
-	inMemory := search.New(memorysearch.New(), func(engine *search.Builder) {
-		engine.Indexes(index)
+	inMemory := search.New(memorysearch.New(), {
+		Indexes: {
+			index,
+		},
 	})
 
 	for _, engine := range []*search.Engine{inMemory, engine} {
@@ -65,17 +69,13 @@ func TestMixedNotInIgnoresOperandOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		query := search.NewQuery(index, "", func(query *search.QueryBuilder) {
-			query.WhereNotIn("value", []any{float64(1), "red"}...)
-		})
+		query := search.NewQuery(index, "").WhereNotIn("value", []any{float64(1), "red"}...)
 
 		if got := matching(t, engine, query); len(got) != 0 {
 			t.Fatalf("number-first NOT IN matched %v; want none", got)
 		}
 
-		reversed := search.NewQuery(index, "", func(query *search.QueryBuilder) {
-			query.WhereNotIn("value", []any{"red", float64(1)}...)
-		})
+		reversed := search.NewQuery(index, "").WhereNotIn("value", []any{"red", float64(1)}...)
 
 		if got := matching(t, engine, reversed); len(got) != 0 {
 			t.Fatalf("string-first NOT IN matched %v; want none", got)
@@ -98,10 +98,17 @@ func TestMixedBooleanStringNotInMatchesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, values := range [][]any{{true, "red"}, {"red", true}} {
-		query := search.NewQuery(index, "", func(query *search.QueryBuilder) {
-			query.WhereNotIn("value", values...)
-		})
+	for _, values := range [][]any{
+		{
+			true,
+			"red",
+		},
+		{
+			"red",
+			true,
+		},
+	} {
+		query := search.NewQuery(index, "").WhereNotIn("value", values...)
 
 		if got := matching(t, engine, query); len(got) != 0 {
 			t.Fatalf("NOT IN %v matched %v; want none", values, got)
@@ -124,9 +131,7 @@ func TestNumericNotInDoesNotMatchStrings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	query := search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.WhereNotIn("value", 1, 2)
-	})
+	query := search.NewQuery(index, "").WhereNotIn("value", 1, 2)
 
 	if got := matching(t, engine, query); len(got) != 0 {
 		t.Fatalf("numeric NOT IN matched %v; want none", got)
@@ -150,9 +155,9 @@ type item struct {
 func itemIndex(name string) search.Index[item] {
 	return search.NewIndex(name, func(item item) string {
 		return item.ID
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title")
-		index.Filterable("value")
+	}, {
+		Searchable: []string{"title"},
+		Filterable: []string{"value"},
 	})
 }
 
@@ -165,13 +170,15 @@ func integrationEngine(t *testing.T) (*search.Engine, search.Index[item], *opens
 		t.Skip("needs the OpenSearch service of compose.yaml")
 	}
 
-	driver := newTestDriver(t, func(engine *opensearchsearch.Builder) {
-		engine.IndexPrefix("arkoren_extra_")
+	driver := newTestDriver(t, {
+		IndexPrefix: "arkoren_extra_",
 	})
 
 	index := itemIndex("it_" + strings.ToLower(rand.Text())[:16])
-	engine := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(index)
+	engine := search.New(driver, {
+		Indexes: {
+			index,
+		},
 	})
 	t.Cleanup(func() {
 		if err := engine.Drop(context.WithoutCancel(t.Context()), index); err != nil {
@@ -234,19 +241,16 @@ func TestMistypedConditionsMatchNothing(t *testing.T) {
 		t.Fatalf("Put: %v", err)
 	}
 
-	number := search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.Where("value", 5)
-		query.Where("value", "!=", 9)
-		query.Where("value", ">", 1)
-	})
+	number := search.NewQuery(index, "").
+		Where("value", 5).
+		Where("value", "!=", 9).
+		Where("value", ">", 1)
 
 	if got := matching(t, engine, number); len(got) != 0 {
 		t.Errorf("number conditions matched %v, want nothing", got)
 	}
 
-	if got := matching(t, engine, search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.Where("value", "!=", 99)
-	})); len(got) != 1 || got[0] != "num" {
+	if got := matching(t, engine, search.NewQuery(index, "").Where("value", "!=", 99)); len(got) != 1 || got[0] != "num" {
 		t.Errorf("number != matched %v, want only num", got)
 	}
 }
@@ -276,8 +280,19 @@ func TestMixedNotInCompilesToMatchNone(t *testing.T) {
 		}
 	})
 
-	_, err := driver.Search(t.Context(), search.Schema{Name: "docs", Searchable: []string{"title"}, Filterable: []string{"category"}}, search.Spec{
-		Where: []search.Condition{{Field: "category", Operator: search.OpNotIn, Values: []any{float64(1), "red"}}},
+	_, err := driver.Search(t.Context(), search.Schema{
+		Name:       "docs",
+		Searchable: []string{"title"},
+		Filterable: []string{"category"},
+	}, search.Spec{
+		Where: []search.ConditionSpec{{
+			Field:    "category",
+			Operator: search.OpNotIn,
+			Values: []any{
+				float64(1),
+				"red",
+			},
+		}},
 	}, 10, 0)
 
 	if err != nil {
@@ -350,8 +365,17 @@ func TestSearchConjoinsWordsAcrossFieldAlternatives(t *testing.T) {
 		}
 	})
 
-	_, err := driver.Search(t.Context(), search.Schema{Name: "docs", Searchable: []string{"title", "category"}}, search.Spec{
-		Text: []search.Term{{Value: "red-shoes", Prefix: true}},
+	_, err := driver.Search(t.Context(), search.Schema{
+		Name: "docs",
+		Searchable: []string{
+			"title",
+			"category",
+		},
+	}, search.Spec{
+		Text: []search.Term{{
+			Value:  "red-shoes",
+			Prefix: true,
+		}},
 	}, 10, 0)
 
 	if err != nil {
@@ -376,22 +400,27 @@ func scalarEngines(t *testing.T, docs ...map[string]any) ([]*search.Engine, sear
 		t.Skip("needs the OpenSearch service of compose.yaml")
 	}
 
-	driver := newTestDriver(t, func(engine *opensearchsearch.Builder) {
-		engine.IndexPrefix("arkoren_scalar_")
+	driver := newTestDriver(t, {
+		IndexPrefix: "arkoren_scalar_",
 	})
 
 	index := search.NewIndex("it_"+strings.ToLower(rand.Text())[:16], func(document map[string]any) string {
 		return document["id"].(string)
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title")
-		index.Filterable("value")
-		index.Sortable("value")
+	}, {
+		Searchable: []string{"title"},
+		Filterable: []string{"value"},
+		Sortable:   []string{"value"},
 	})
 
-	register := func(engine *search.Builder) {
-		engine.Indexes(index)
+	register := search.Options{
+		Indexes: {
+			index,
+		},
 	}
-	engines := []*search.Engine{search.New(memorysearch.New(), register), search.New(driver, register)}
+	engines := []*search.Engine{
+		search.New(memorysearch.New(), register),
+		search.New(driver, register),
+	}
 
 	for _, engine := range engines {
 		t.Cleanup(func() {
@@ -415,16 +444,16 @@ func scalarEngines(t *testing.T, docs ...map[string]any) ([]*search.Engine, sear
 // scalarQuery exercises every public comparison entry point with normalized
 // facade operands. Membership must not bypass the same kind checks as Where.
 func scalarQuery(index search.Index[map[string]any], operator search.Operator, value any) search.Query[map[string]any] {
-	return search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		switch operator {
-		case search.OpIn:
-			query.WhereIn("value", value)
-		case search.OpNotIn:
-			query.WhereNotIn("value", value)
-		default:
-			query.Where("value", operator, value)
-		}
-	})
+	query := search.NewQuery(index, "")
+
+	switch operator {
+	case search.OpIn:
+		return query.WhereIn("value", value)
+	case search.OpNotIn:
+		return query.WhereNotIn("value", value)
+	default:
+		return query.Where("value", operator, value)
+	}
 }
 
 // requireScalarMatches checks exact ordered IDs in both backends, including
@@ -570,16 +599,23 @@ func TestScalarMixedMembershipKeepsTypedConjunctionAndDisjunction(t *testing.T) 
 		map[string]any{"id": "boolean", "title": "doc", "value": true},
 	)
 
-	for _, values := range [][]any{{15, "blue", true}, {true, "blue", 15}} {
-		query := search.NewQuery(index, "", func(query *search.QueryBuilder) {
-			query.WhereNotIn("value", values...)
-		})
+	for _, values := range [][]any{
+		{
+			15,
+			"blue",
+			true,
+		},
+		{
+			true,
+			"blue",
+			15,
+		},
+	} {
+		query := search.NewQuery(index, "").WhereNotIn("value", values...)
 
 		requireScalarMatches(t, engines, query, nil)
 
-		query = search.NewQuery(index, "", func(query *search.QueryBuilder) {
-			query.WhereIn("value", values...)
-		})
+		query = search.NewQuery(index, "").WhereIn("value", values...)
 
 		requireScalarMatches(t, engines, query, []string{"boolean", "number", "string"})
 	}
@@ -596,15 +632,11 @@ func TestScalarBooleanSortKeepsFalseAndMissingDistinct(t *testing.T) {
 		map[string]any{"id": "absent", "title": "doc"},
 	)
 
-	query := search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.OrderBy("value")
-	})
+	query := search.NewQuery(index, "").OrderBy("value")
 
 	requireScalarMatches(t, engines, query, []string{"no", "yes", "absent"})
 
-	query = search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.OrderByDesc("value")
-	})
+	query = search.NewQuery(index, "").OrderByDesc("value")
 
 	requireScalarMatches(t, engines, query, []string{"yes", "no", "absent"})
 }
@@ -628,7 +660,10 @@ func TestRawSourceRoundTripsWithoutReservedNames(t *testing.T) {
  "value.n":"user", "title.keyword":"user", "strings.value":"user"
  } `)
 
-	if err := driver.Put(t.Context(), index.Schema(), []search.Document{{ID: "native-id", Source: source}}); err != nil {
+	if err := driver.Put(t.Context(), index.Schema(), []search.Document{{
+		ID:     "native-id",
+		Source: source,
+	}}); err != nil {
 		t.Fatal(err)
 	}
 

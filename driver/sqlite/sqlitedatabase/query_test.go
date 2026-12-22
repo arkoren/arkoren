@@ -46,12 +46,9 @@ func newScopeDatabase(t *testing.T) *database.Database {
 // scopedEmailUsers uses trusted SQL text and bound values to find either
 // address while requiring tenant 7 for both branches of the disjunction.
 func scopedEmailUsers() query.Query {
-	return query.Table("users", func(statement *query.Builder) {
-		statement.WhereRaw("lower(email) = ? OR lower(backup_email) = ?", "match", "match")
-		statement.Scope(func(predicate *query.PredicateBuilder) {
-			predicate.Where("tenant_id", 7)
-		})
-	})
+	return query.Table("users").
+		WhereRaw("lower(email) = ? OR lower(backup_email) = ?", "match", "match").
+		Scope(query.Where("tenant_id", 7))
 }
 
 // TestRawScopeSelectTenantIsolation executes the original bypass shape and
@@ -61,10 +58,9 @@ func TestRawScopeSelectTenantIsolation(t *testing.T) {
 
 	databaseClient := newScopeDatabase(t)
 
-	rows, err := databaseClient.Select[sqliteRecord](sqliteTestContext(t), scopedEmailUsers().Derive(func(statement *query.Builder) {
-		statement.Select("id", "name")
-		statement.OrderBy("id")
-	}))
+	rows, err := databaseClient.Select[sqliteRecord](sqliteTestContext(t), scopedEmailUsers().
+		Select("id", "name").
+		OrderBy("id"))
 
 	if err != nil {
 		t.Fatal(err)
@@ -94,18 +90,15 @@ func TestRawScopeUpdateTenantIsolation(t *testing.T) {
 	databaseClient := newScopeDatabase(t)
 	ctx := sqliteTestContext(t)
 
-	affected, err := databaseClient.Exec(ctx, scopedEmailUsers().Derive(func(statement *query.Builder) {
-		statement.Update(map[string]any{"name": "changed"})
-	}))
+	affected, err := databaseClient.Exec(ctx, scopedEmailUsers().Update(map[string]any{"name": "changed"}))
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	rows, err := databaseClient.Select[sqliteRecord](ctx, query.Table("users", func(statement *query.Builder) {
-		statement.Select("id", "name")
-		statement.OrderBy("id")
-	}))
+	rows, err := databaseClient.Select[sqliteRecord](ctx, query.Table("users").
+		Select("id", "name").
+		OrderBy("id"))
 
 	if err != nil {
 		t.Fatal(err)
@@ -147,18 +140,15 @@ func TestRawScopeDeleteTenantIsolation(t *testing.T) {
 	databaseClient := newScopeDatabase(t)
 	ctx := sqliteTestContext(t)
 
-	affected, err := databaseClient.Exec(ctx, scopedEmailUsers().Derive(func(statement *query.Builder) {
-		statement.Delete()
-	}))
+	affected, err := databaseClient.Exec(ctx, scopedEmailUsers().Delete())
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	rows, err := databaseClient.Select[sqliteRecord](ctx, query.Table("users", func(statement *query.Builder) {
-		statement.Select("id", "name")
-		statement.OrderBy("id")
-	}))
+	rows, err := databaseClient.Select[sqliteRecord](ctx, query.Table("users").
+		Select("id", "name").
+		OrderBy("id"))
 
 	if err != nil {
 		t.Fatal(err)
@@ -344,17 +334,13 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 	for _, row := range want {
 		row.Cache = "not stored"
 
-		if _, err := databaseClient.Exec(ctx, query.Table("profiles", func(statement *query.Builder) {
-			statement.Insert(query.Values(row))
-		})); err != nil {
+		if _, err := databaseClient.Exec(ctx, query.Table("profiles").Insert(query.Values(row))); err != nil {
 			t.Fatalf("insert %d: %v", row.ID, err)
 		}
 	}
 
 	// Cache is skipped on write, so it reads back empty.
-	selected, err := databaseClient.Select[profile](ctx, query.Table("profiles", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}))
+	selected, err := databaseClient.Select[profile](ctx, query.Table("profiles").OrderBy("id"))
 
 	if err != nil {
 		t.Fatalf("Select() error = %v", err)
@@ -364,9 +350,7 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 		t.Fatalf("Select() = %#v, want %#v", got, want)
 	}
 
-	found, err := databaseClient.Find[profile](ctx, query.Table("profiles", func(statement *query.Builder) {
-		statement.Where("id", 1)
-	}))
+	found, err := databaseClient.Find[profile](ctx, query.Table("profiles").Where("id", 1))
 
 	if err != nil {
 		t.Fatalf("Find() error = %v", err)
@@ -376,9 +360,7 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 		t.Fatalf("Find() = %#v, want %#v", got, want[0])
 	}
 
-	streamed, err := databaseClient.Cursor[profile](ctx, query.Table("profiles", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})).Items()
+	streamed, err := databaseClient.Cursor[profile](ctx, query.Table("profiles").OrderBy("id")).Items()
 
 	if err != nil {
 		t.Fatalf("Cursor() error = %v", err)
@@ -406,9 +388,7 @@ func TestValuesDrivesNamedUpdate(t *testing.T) {
 		},
 	}
 
-	if _, err := databaseClient.Exec(ctx, query.Table("profiles", func(statement *query.Builder) {
-		statement.Insert(query.Values(row))
-	})); err != nil {
+	if _, err := databaseClient.Exec(ctx, query.Table("profiles").Insert(query.Values(row))); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
 
@@ -421,10 +401,9 @@ func TestValuesDrivesNamedUpdate(t *testing.T) {
 		t.Fatalf("Exec() = %d, %v, want 1 row", affected, err)
 	}
 
-	name, err := databaseClient.Find[string](ctx, query.Table("profiles", func(statement *query.Builder) {
-		statement.Select("displayname")
-		statement.Where("id", 1)
-	}))
+	name, err := databaseClient.Find[string](ctx, query.Table("profiles").
+		Select("displayname").
+		Where("id", 1))
 
 	if err != nil || name != "Ada Lovelace" {
 		t.Fatalf("Find() = %q, %v, want the updated name", name, err)
@@ -468,17 +447,14 @@ func TestCursorPaginateReadsKeysWithSharedRules(t *testing.T) {
 			},
 		}
 
-		if _, err := databaseClient.Exec(ctx, query.Table("profiles", func(statement *query.Builder) {
-			statement.Insert(query.Values(row))
-		})); err != nil {
+		if _, err := databaseClient.Exec(ctx, query.Table("profiles").Insert(query.Values(row))); err != nil {
 			t.Fatalf("insert: %v", err)
 		}
 	}
 
-	builder := query.Table("profiles", func(statement *query.Builder) {
-		statement.OrderBy("created_at")
-		statement.OrderBy("id")
-	})
+	builder := query.Table("profiles").
+		OrderBy("created_at").
+		OrderBy("id")
 
 	first, err := databaseClient.CursorPaginate[profile](ctx, builder, pagination.CursorParams{
 		PerPage: 2,
@@ -553,24 +529,20 @@ func newPageDatabase(t *testing.T) *database.Database {
 			grp = "b"
 		}
 
-		_, err := databaseClient.Exec(ctx, query.Table("items", func(statement *query.Builder) {
-			statement.Insert(map[string]any{
-				"id":         id,
-				"grp":        grp,
-				"score":      id % 3,
-				"created_at": pageBase.Add(time.Duration(id) * time.Hour),
-			})
+		_, err := databaseClient.Exec(ctx, query.Table("items").Insert(map[string]any{
+			"id":         id,
+			"grp":        grp,
+			"score":      id % 3,
+			"created_at": pageBase.Add(time.Duration(id) * time.Hour),
 		}))
 
 		if err != nil {
 			t.Fatalf("insert item: %v", err)
 		}
 
-		_, err = databaseClient.Exec(ctx, query.Table("owners", func(statement *query.Builder) {
-			statement.Insert(map[string]any{
-				"item_id": id,
-				"label":   "owner",
-			})
+		_, err = databaseClient.Exec(ctx, query.Table("owners").Insert(map[string]any{
+			"item_id": id,
+			"label":   "owner",
 		}))
 
 		if err != nil {
@@ -631,9 +603,7 @@ func TestSQLitePaginatePages(t *testing.T) {
 
 	databaseClient := newPageDatabase(t)
 	ctx := sqliteTestContext(t)
-	b := query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	b := query.Table("items").OrderBy("id")
 
 	page, err := databaseClient.Paginate[pageRow](ctx, b, pagination.PageParams{
 		Page:    2,
@@ -666,12 +636,11 @@ func TestSQLitePaginateGroupBy(t *testing.T) {
 	}
 
 	databaseClient := newPageDatabase(t)
-	b := query.Table("items", func(statement *query.Builder) {
-		statement.Select("grp")
-		statement.SelectRaw("COUNT(*) AS n")
-		statement.GroupBy("grp")
-		statement.OrderBy("grp")
-	})
+	b := query.Table("items").
+		Select("grp").
+		SelectRaw("COUNT(*) AS n").
+		GroupBy("grp").
+		OrderBy("grp")
 
 	page, err := databaseClient.Paginate[groupRow](sqliteTestContext(t), b, pagination.PageParams{
 		PerPage: 1,
@@ -705,11 +674,26 @@ func TestSQLiteCursorWalk(t *testing.T) {
 
 	databaseClient := newPageDatabase(t)
 
-	windows := walkCursor(t, databaseClient, query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}), 4)
+	windows := walkCursor(t, databaseClient, query.Table("items").OrderBy("id"), 4)
 
-	want := [][]int{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10}}
+	want := [][]int{
+		{
+			1,
+			2,
+			3,
+			4,
+		},
+		{
+			5,
+			6,
+			7,
+			8,
+		},
+		{
+			9,
+			10,
+		},
+	}
 
 	if !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
@@ -723,11 +707,24 @@ func TestSQLiteCursorExactMultiple(t *testing.T) {
 
 	databaseClient := newPageDatabase(t)
 
-	windows := walkCursor(t, databaseClient, query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}), 5)
+	windows := walkCursor(t, databaseClient, query.Table("items").OrderBy("id"), 5)
 
-	want := [][]int{{1, 2, 3, 4, 5}, {6, 7, 8, 9, 10}}
+	want := [][]int{
+		{
+			1,
+			2,
+			3,
+			4,
+			5,
+		},
+		{
+			6,
+			7,
+			8,
+			9,
+			10,
+		},
+	}
 
 	if !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
@@ -739,10 +736,9 @@ func TestSQLiteCursorEmpty(t *testing.T) {
 	t.Parallel()
 
 	databaseClient := newPageDatabase(t)
-	b := query.Table("items", func(statement *query.Builder) {
-		statement.Where("id", ">", 100)
-		statement.OrderBy("id")
-	})
+	b := query.Table("items").
+		Where("id", ">", 100).
+		OrderBy("id")
 
 	result, err := databaseClient.CursorPaginate[pageRow](sqliteTestContext(t), b, pagination.CursorParams{})
 
@@ -762,9 +758,7 @@ func TestSQLiteCursorPrevRoundTrip(t *testing.T) {
 
 	databaseClient := newPageDatabase(t)
 	ctx := sqliteTestContext(t)
-	b := query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	b := query.Table("items").OrderBy("id")
 
 	first, err := databaseClient.CursorPaginate[pageRow](ctx, b, pagination.CursorParams{
 		PerPage: 3,
@@ -820,9 +814,7 @@ func TestSQLiteCursorPrevHasMore(t *testing.T) {
 
 	databaseClient := newPageDatabase(t)
 	ctx := sqliteTestContext(t)
-	b := query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	b := query.Table("items").OrderBy("id")
 
 	last, err := databaseClient.CursorPaginate[pageRow](ctx, b, pagination.CursorParams{
 		Cursor:  mustCursorAfter(t, databaseClient, b, 2, 2),
@@ -881,12 +873,30 @@ func TestSQLiteCursorTies(t *testing.T) {
 
 	databaseClient := newPageDatabase(t)
 
-	windows := walkCursor(t, databaseClient, query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("score")
-		statement.OrderBy("id")
-	}), 3)
+	windows := walkCursor(t, databaseClient, query.Table("items").
+		OrderBy("score").
+		OrderBy("id"), 3)
 
-	want := [][]int{{3, 6, 9}, {1, 4, 7}, {10, 2, 5}, {8}}
+	want := [][]int{
+		{
+			3,
+			6,
+			9,
+		},
+		{
+			1,
+			4,
+			7,
+		},
+		{
+			10,
+			2,
+			5,
+		},
+		{
+			8,
+		},
+	}
 
 	if !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
@@ -899,12 +909,28 @@ func TestSQLiteCursorMixedDirections(t *testing.T) {
 
 	databaseClient := newPageDatabase(t)
 
-	windows := walkCursor(t, databaseClient, query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("score")
-		statement.OrderByDesc("id")
-	}), 4)
+	windows := walkCursor(t, databaseClient, query.Table("items").
+		OrderBy("score").
+		OrderByDesc("id"), 4)
 
-	want := [][]int{{9, 6, 3, 10}, {7, 4, 1, 8}, {5, 2}}
+	want := [][]int{
+		{
+			9,
+			6,
+			3,
+			10,
+		},
+		{
+			7,
+			4,
+			1,
+			8,
+		},
+		{
+			5,
+			2,
+		},
+	}
 
 	if !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
@@ -917,12 +943,28 @@ func TestSQLiteCursorTimeKeys(t *testing.T) {
 
 	databaseClient := newPageDatabase(t)
 
-	windows := walkCursor(t, databaseClient, query.Table("items", func(statement *query.Builder) {
-		statement.OrderByDesc("created_at")
-		statement.OrderBy("id")
-	}), 4)
+	windows := walkCursor(t, databaseClient, query.Table("items").
+		OrderByDesc("created_at").
+		OrderBy("id"), 4)
 
-	want := [][]int{{10, 9, 8, 7}, {6, 5, 4, 3}, {2, 1}}
+	want := [][]int{
+		{
+			10,
+			9,
+			8,
+			7,
+		},
+		{
+			6,
+			5,
+			4,
+			3,
+		},
+		{
+			2,
+			1,
+		},
+	}
 
 	if !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
@@ -935,15 +977,29 @@ func TestSQLiteCursorFromRawJoin(t *testing.T) {
 	t.Parallel()
 
 	databaseClient := newPageDatabase(t)
-	b := query.FromRaw(query.Raw("SELECT i.id AS id, i.grp AS grp, i.score AS score, i.created_at AS created_at "+
-		"FROM items i JOIN owners o ON o.item_id = i.id"), func(statement *query.Builder) {
-		statement.OrderBy("score")
-		statement.OrderBy("id")
-	})
+	b := query.FromRaw(query.Raw("SELECT i.id AS id, i.grp AS grp, i.score AS score, i.created_at AS created_at " +
+		"FROM items i JOIN owners o ON o.item_id = i.id")).
+		OrderBy("score").
+		OrderBy("id")
 
 	windows := walkCursor(t, databaseClient, b, 5)
 
-	want := [][]int{{3, 6, 9, 1, 4}, {7, 10, 2, 5, 8}}
+	want := [][]int{
+		{
+			3,
+			6,
+			9,
+			1,
+			4,
+		},
+		{
+			7,
+			10,
+			2,
+			5,
+			8,
+		},
+	}
 
 	if !reflect.DeepEqual(windows, want) {
 		t.Fatalf("windows = %v, want %v", windows, want)
@@ -955,9 +1011,7 @@ func TestSQLiteCursorTampered(t *testing.T) {
 	t.Parallel()
 
 	databaseClient := newPageDatabase(t)
-	b := query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	b := query.Table("items").OrderBy("id")
 
 	_, err := databaseClient.CursorPaginate[pageRow](sqliteTestContext(t), b, pagination.CursorParams{
 		Cursor: "not-a-cursor",
@@ -976,9 +1030,7 @@ func TestSQLiteCursorOtherOrder(t *testing.T) {
 	databaseClient := newPageDatabase(t)
 	ctx := sqliteTestContext(t)
 
-	first, err := databaseClient.CursorPaginate[pageRow](ctx, query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}), pagination.CursorParams{
+	first, err := databaseClient.CursorPaginate[pageRow](ctx, query.Table("items").OrderBy("id"), pagination.CursorParams{
 		PerPage: 2,
 	})
 
@@ -986,9 +1038,7 @@ func TestSQLiteCursorOtherOrder(t *testing.T) {
 		t.Fatalf("CursorPaginate() error = %v", err)
 	}
 
-	_, err = databaseClient.CursorPaginate[pageRow](ctx, query.Table("items", func(statement *query.Builder) {
-		statement.OrderByDesc("id")
-	}), pagination.CursorParams{
+	_, err = databaseClient.CursorPaginate[pageRow](ctx, query.Table("items").OrderByDesc("id"), pagination.CursorParams{
 		Cursor: first.NextCursor,
 	})
 
@@ -1004,10 +1054,9 @@ func TestSQLiteEachBatches(t *testing.T) {
 	databaseClient := newPageDatabase(t)
 	var ids []int
 
-	for item, err := range databaseClient.Each[pageRow](sqliteTestContext(t), query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("score")
-		statement.OrderBy("id")
-	}), 3).Iter() {
+	for item, err := range databaseClient.Each[pageRow](sqliteTestContext(t), query.Table("items").
+		OrderBy("score").
+		OrderBy("id"), 3).Iter() {
 		if err != nil {
 			t.Fatalf("Each() error = %v", err)
 		}
@@ -1029,9 +1078,7 @@ func TestSQLiteEachEarlyBreak(t *testing.T) {
 	databaseClient := newPageDatabase(t)
 	var ids []int
 
-	for item, err := range databaseClient.Each[pageRow](sqliteTestContext(t), query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}), 2).Iter() {
+	for item, err := range databaseClient.Each[pageRow](sqliteTestContext(t), query.Table("items").OrderBy("id"), 2).Iter() {
 		if err != nil {
 			t.Fatalf("Each() error = %v", err)
 		}
@@ -1056,9 +1103,7 @@ func TestSQLiteEachFreshBuilder(t *testing.T) {
 	databaseClient := newPageDatabase(t)
 	var ids []int
 
-	for item, err := range databaseClient.Each[pageRow](sqliteTestContext(t), query.Table("items", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}), 4).Iter() {
+	for item, err := range databaseClient.Each[pageRow](sqliteTestContext(t), query.Table("items").OrderBy("id"), 4).Iter() {
 		if err != nil {
 			t.Fatalf("Each() error = %v", err)
 		}

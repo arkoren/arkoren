@@ -29,8 +29,8 @@ func TestPingBeforeMigratingNamesMigrations(t *testing.T) {
 
 	t.Parallel()
 
-	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance(uniqueInstance())
+	driver, err := postgressearch.NewFrom(db, {
+		Instance: uniqueInstance(),
 	})
 
 	if err != nil {
@@ -46,15 +46,17 @@ func TestPingBeforeMigratingNamesMigrations(t *testing.T) {
 	}
 }
 
-// TestMigrationsCreateAndDropTheTables exercises both directions of driver DDL.
-// Readiness must succeed after Up and report missing tables after Rollback.
-func TestMigrationsCreateAndDropTheTables(t *testing.T) {
+// TestMigrationsCreateTheTables exercises the driver DDL. Readiness must fail
+// before Up and succeed after it.
+func TestMigrationsCreateTheTables(t *testing.T) {
 	db := integration(t)
 
 	t.Parallel()
 
-	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance(uniqueInstance())
+	instance := uniqueInstance()
+
+	driver, err := postgressearch.NewFrom(db, {
+		Instance: instance,
 	})
 
 	if err != nil {
@@ -62,6 +64,11 @@ func TestMigrationsCreateAndDropTheTables(t *testing.T) {
 	}
 
 	migrator := newMigrator(t, db, driver)
+	dropInstanceTables(t, db, instance)
+
+	if err := driver.Ping(t.Context()); !errors.Is(err, search.ErrNotFound) {
+		t.Fatalf("Ping before Up error = %v, want ErrNotFound", err)
+	}
 
 	if err := migrator.Up(t.Context()); err != nil {
 		t.Fatalf("Up: %v", err)
@@ -71,25 +78,20 @@ func TestMigrationsCreateAndDropTheTables(t *testing.T) {
 		t.Fatalf("Ping after Up: %v", err)
 	}
 
-	if err := migrator.Rollback(t.Context()); err != nil {
-		t.Fatalf("Rollback: %v", err)
-	}
-
-	if err := driver.Ping(t.Context()); !errors.Is(err, search.ErrNotFound) {
-		t.Fatalf("Ping after Rollback error = %v, want ErrNotFound", err)
-	}
 }
 
-// TestDigitLeadingInstanceMigrationsRoundTrip runs both shipped migration
-// directions through the public migrator on PostgreSQL. Readiness names both
-// missing tables after rollback; a second cycle also catches leftover objects.
-func TestDigitLeadingInstanceMigrationsRoundTrip(t *testing.T) {
+// TestDigitLeadingInstanceMigrationsCreateTables runs the shipped migrations
+// through the public migrator on PostgreSQL. After the tables are dropped by
+// hand, readiness names both of them.
+func TestDigitLeadingInstanceMigrationsCreateTables(t *testing.T) {
 	db := integration(t)
 
 	t.Parallel()
 
-	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance("0_" + uniqueInstance())
+	instance := "0_" + uniqueInstance()
+
+	driver, err := postgressearch.NewFrom(db, {
+		Instance: instance,
 	})
 
 	if err != nil {
@@ -97,34 +99,28 @@ func TestDigitLeadingInstanceMigrationsRoundTrip(t *testing.T) {
 	}
 
 	migrator := newMigrator(t, db, driver)
-	t.Cleanup(func() {
-		if err := migrator.Rollback(context.Background()); err != nil {
-			t.Errorf("cleanup Rollback: %v", err)
-		}
-	})
+	dropInstanceTables(t, db, instance)
 
-	for range 2 {
-		if err := migrator.Up(t.Context()); err != nil {
-			t.Fatalf("Up: %v", err)
-		}
+	if err := migrator.Up(t.Context()); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
 
-		if err := driver.Ping(t.Context()); err != nil {
-			t.Fatalf("Ping after Up: %v", err)
-		}
+	if err := driver.Ping(t.Context()); err != nil {
+		t.Fatalf("Ping after Up: %v", err)
+	}
 
-		if err := migrator.Rollback(t.Context()); err != nil {
-			t.Fatalf("Rollback: %v", err)
-		}
+	if _, err := db.Exec(t.Context(), query.Raw("DROP TABLE "+query.Postgres.Quote(instance+"_search_documents")+", "+query.Postgres.Quote(instance+"_search_indexes"))); err != nil {
+		t.Fatal(err)
+	}
 
-		err := driver.Ping(t.Context())
+	err = driver.Ping(t.Context())
 
-		if !errors.Is(err, search.ErrNotFound) {
-			t.Fatalf("Ping after Rollback = %v, want ErrNotFound", err)
-		}
+	if !errors.Is(err, search.ErrNotFound) {
+		t.Fatalf("Ping after drop = %v, want ErrNotFound", err)
+	}
 
-		if !strings.Contains(err.Error(), "search_documents") || !strings.Contains(err.Error(), "search_indexes") {
-			t.Fatalf("Ping after Rollback = %v, want both tables missing", err)
-		}
+	if !strings.Contains(err.Error(), "search_documents") || !strings.Contains(err.Error(), "search_indexes") {
+		t.Fatalf("Ping after drop = %v, want both tables missing", err)
 	}
 }
 
@@ -137,8 +133,8 @@ func TestPingNamesOnlyTheMissingTable(t *testing.T) {
 
 	instance := uniqueInstance()
 
-	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance(instance)
+	driver, err := postgressearch.NewFrom(db, {
+		Instance: instance,
 	})
 
 	if err != nil {
@@ -175,16 +171,18 @@ func TestInstancesLiveSideBySide(t *testing.T) {
 
 	t.Parallel()
 
-	first, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance(uniqueInstance())
+	firstInstance, secondInstance := uniqueInstance(), uniqueInstance()
+
+	first, err := postgressearch.NewFrom(db, {
+		Instance: firstInstance,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance(uniqueInstance())
+	second, err := postgressearch.NewFrom(db, {
+		Instance: secondInstance,
 	})
 
 	if err != nil {
@@ -192,16 +190,12 @@ func TestInstancesLiveSideBySide(t *testing.T) {
 	}
 
 	migrator := newMigrator(t, db, first, second)
+	dropInstanceTables(t, db, firstInstance)
+	dropInstanceTables(t, db, secondInstance)
 
 	if err := migrator.Up(t.Context()); err != nil {
 		t.Fatalf("Up: %v", err)
 	}
-
-	t.Cleanup(func() {
-		if err := migrator.Rollback(context.Background()); err != nil {
-			t.Errorf("Rollback: %v", err)
-		}
-	})
 
 	schema := search.Schema{
 		Name:       "shared_name",
@@ -240,8 +234,8 @@ func TestDigitLeadingInstanceEmitsValidSQL(t *testing.T) {
 
 	db := identifierDatabase(t)
 
-	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance("0")
+	driver, err := postgressearch.NewFrom(db, {
+		Instance: "0",
 	})
 
 	if err != nil {
@@ -268,7 +262,12 @@ func TestDigitLeadingInstanceEmitsValidSQL(t *testing.T) {
 		t.Fatalf("Sync: %v", err)
 	}
 
-	if err := driver.Put(t.Context(), schema, []search.Document{{ID: "p1", Source: []byte(`{"title":"red shoes"}`)}}); err != nil {
+	if err := driver.Put(t.Context(), schema, []search.Document{
+		{
+			ID:     "p1",
+			Source: []byte(`{"title":"red shoes"}`),
+		},
+	}); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 
@@ -293,8 +292,10 @@ func TestDigitLeadingInstanceStoresDocuments(t *testing.T) {
 
 	t.Parallel()
 
-	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance("0_" + uniqueInstance())
+	instance := "0_" + uniqueInstance()
+
+	driver, err := postgressearch.NewFrom(db, {
+		Instance: instance,
 	})
 
 	if err != nil {
@@ -302,16 +303,11 @@ func TestDigitLeadingInstanceStoresDocuments(t *testing.T) {
 	}
 
 	migrator := newMigrator(t, db, driver)
+	dropInstanceTables(t, db, instance)
 
 	if err := migrator.Up(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-
-	t.Cleanup(func() {
-		if err := migrator.Rollback(context.Background()); err != nil {
-			t.Error(err)
-		}
-	})
 
 	if err := driver.Ping(t.Context()); err != nil {
 		t.Fatal(err)
@@ -323,7 +319,12 @@ func TestDigitLeadingInstanceStoresDocuments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := driver.Put(t.Context(), schema, []search.Document{{ID: "p1", Source: []byte(`{"title":"red shoes"}`)}}); err != nil {
+	if err := driver.Put(t.Context(), schema, []search.Document{
+		{
+			ID:     "p1",
+			Source: []byte(`{"title":"red shoes"}`),
+		},
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -466,7 +467,12 @@ func identifierSQLReply(backend *pgproto3.Backend, statement string, invalid *re
 	}
 
 	if strings.Contains(upper, "EXISTS") || strings.Contains(upper, "ADVISORY") {
-		backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{{Name: []byte("value"), DataTypeOID: 16}}})
+		backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+			{
+				Name:        []byte("value"),
+				DataTypeOID: 16,
+			},
+		}})
 		backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("t")}})
 		backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
 
@@ -474,7 +480,12 @@ func identifierSQLReply(backend *pgproto3.Backend, statement string, invalid *re
 	}
 
 	if strings.Contains(upper, "COUNT(*)") {
-		backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{{Name: []byte("count"), DataTypeOID: 20}}})
+		backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+			{
+				Name:        []byte("count"),
+				DataTypeOID: 20,
+			},
+		}})
 		backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("0")}})
 		backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
 

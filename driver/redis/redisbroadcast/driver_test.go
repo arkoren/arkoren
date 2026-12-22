@@ -42,9 +42,9 @@ func TestConformance(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		driver := redisbroadcast.New(func(broker *redisbroadcast.Builder) {
-			broker.Addr(redisTestEndpoint())
-			broker.Prefix("conformance" + hex.EncodeToString(id) + ".")
+		driver := redisbroadcast.New({
+			Addr:   redisTestEndpoint(),
+			Prefix: "conformance" + hex.EncodeToString(id) + ".",
 		})
 
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -70,8 +70,8 @@ func TestConformance(t *testing.T) {
 func TestPublishCancellationPrecedesInvalidName(t *testing.T) {
 	t.Parallel()
 
-	driver := redisbroadcast.New(func(broker *redisbroadcast.Builder) {
-		broker.Addr("127.0.0.1:1")
+	driver := redisbroadcast.New({
+		Addr: "127.0.0.1:1",
 	})
 	t.Cleanup(func() {
 		if err := driver.Stop(context.Background()); err != nil {
@@ -95,8 +95,8 @@ func TestOwnedClientHonorsPingDeadline(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		driver := redisbroadcast.New(func(broker *redisbroadcast.Builder) {
-			broker.Addr("127.0.0.1:1")
+		driver := redisbroadcast.New({
+			Addr: "127.0.0.1:1",
 		})
 		redistest.DelayPing(t, driver.Client())
 		t.Cleanup(func() {
@@ -125,7 +125,10 @@ func TestNewFromStopPreservesBorrowedClient(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", ContextTimeoutEnabled: true})
+		client := redis.NewClient(&redis.Options{
+			Addr:                  "127.0.0.1:1",
+			ContextTimeoutEnabled: true,
+		})
 		redistest.DelayPing(t, client)
 		t.Cleanup(func() {
 			if err := client.Close(); err != nil {
@@ -436,9 +439,9 @@ func newIsolationDriver(t *testing.T, prefix string) *redisbroadcast.Driver {
 		ClientName: "sec004-" + rand.Text(),
 	})
 	driver := redisbroadcast.NewFrom(client,
-		func(broker *redisbroadcast.Builder) {
-			broker.Prefix(prefix)
-			broker.Logger(slog.New(slog.DiscardHandler))
+		{
+			Prefix: prefix,
+			Logger: slog.New(slog.DiscardHandler),
 		},
 	)
 	t.Cleanup(func() {

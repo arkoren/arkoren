@@ -12,13 +12,15 @@
 // # Wiring
 //
 //	err := app.Run(ctx, func(compose *application.Composer) {
-//		driver := compose.Must(meilisearchsearch.New("http://localhost:7700", func(engine *meilisearchsearch.Builder) {
-//			engine.APIKey(os.Getenv("MEILI_MASTER_KEY"))
-//			engine.IndexPrefix("shop_")
+//		driver := compose.Must(meilisearchsearch.New("http://localhost:7700", {
+//			APIKey:      os.Getenv("MEILI_MASTER_KEY"),
+//			IndexPrefix: "shop_",
 //		}))
 //		compose.Cleanup(driver.Stop)
-//		engine := search.New(driver, func(engine *search.Builder) {
-//			engine.Indexes(Products)
+//		engine := search.New(driver, {
+//			Indexes: {
+//				Products,
+//			},
 //		})
 //		compose.Startup(driver.Start)
 //		compose.Startup(engine.Sync)
@@ -62,13 +64,13 @@
 // backend. Keep operand types aligned; this is not permission from the core's
 // type-sensitive comparison contract.
 //
-// # Construction policies
+// # Construction options
 //
-// New and NewFrom apply Builder policies directly once in order before
-// validation. Nil entries panic; nil or empty slice expansions omit edits.
-// Both APIKey and IndexPrefix apply to a supplied HTTP client; the client stays
-// caller-owned, while Stop closes its idle connections. Completed scalar
-// settings detach from retained drafts. Config remains a redacted record only.
+// New and NewFrom merge their Options layers in order before validation; a
+// non-zero field of a later layer replaces an earlier one. Both APIKey and
+// IndexPrefix apply to a supplied HTTP client; the client stays caller-owned,
+// while Stop closes its idle connections. Formatting an Options value redacts
+// the API key.
 // New clones a native default HTTP transport but shares application wrappers.
 // Base URLs can have path prefixes, not query strings or fragments. Check also
 // validates the required primary key; native administration must be serialized

@@ -5,10 +5,9 @@
 // for typed topics, portable wildcard listeners, and facade telemetry. Start
 // verifies connectivity; Stop waits for subscriptions and closes only an owned
 // client. NewFrom leaves client ownership with the caller.
-// Construction callbacks run directly once in order on a fresh Builder; nil
-// entries panic and expanded nil slices make no edits. NewFrom applies only
-// Prefix and Logger. Retained drafts cannot change published settings; native
-// clients, loggers and TLS objects remain shared.
+// New and NewFrom merge their Options layers in order; a non-zero field of a
+// later layer replaces an earlier one. NewFrom applies only Prefix and Logger.
+// Native clients, loggers and TLS objects remain shared.
 // New defaults to TCP at localhost:6379, database zero, no credentials, no TLS,
 // and the literal prefix "arkoren.". Its native command client honors operation
 // deadlines. NewFrom retains its client's settings; configure native
@@ -21,8 +20,8 @@
 // For example, configure a disjoint namespace before wiring the lifecycle:
 //
 //	err := app.Run(ctx, func(compose *application.Composer) {
-//		driver := redisbroadcast.New(func(broker *redisbroadcast.Builder) {
-//			broker.Prefix("billing:")
+//		driver := redisbroadcast.New({
+//			Prefix: "billing:",
 //		})
 //		compose.Cleanup(driver.Stop)
 //		compose.Startup(driver.Start)

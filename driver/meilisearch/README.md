@@ -23,12 +23,14 @@ import (
 )
 
 err := app.Run(ctx, func(compose *application.Composer) {
-	driver := compose.Must(meilisearchsearch.New("http://localhost:17700", func(engine *meilisearchsearch.Builder) {
-		engine.APIKey(os.Getenv("MEILI_MASTER_KEY"))
+	driver := compose.Must(meilisearchsearch.New("http://localhost:17700", {
+		APIKey: os.Getenv("MEILI_MASTER_KEY"),
 	}))
 	compose.Cleanup(driver.Stop)
-	engine := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(Products)
+	engine := search.New(driver, {
+		Indexes: {
+			Products,
+		},
 	})
 	compose.Startup(driver.Start)
 	compose.Startup(engine.Sync)
@@ -40,20 +42,18 @@ The existing `app` completes composition before startup. Startup connects the
 driver before synchronizing indexes; cleanup also runs if composition or startup
 fails. Pass `engine` to your application services inside the callback.
 
-Index callbacks edit one draft; the published definition is immutable. Field
-lists accumulate, and `Schema()` returns sorted, deduplicated copies. Supply
-at least one searchable field. `Products.Err()` and engine operations report
+Index definitions are immutable. `Schema()` returns sorted, deduplicated
+copies of the field lists. Supply at least one searchable field. `Products.Err()` and engine operations report
 invalid definitions before sending a request.
 
-`New(host, configure...)` validates the server URL and does no I/O. Path prefixes
+`New(host, layers...)` validates the server URL and does no I/O. Path prefixes
 are supported; query strings and fragments are rejected. A native default HTTP
 transport is cloned, while application-installed wrappers remain shared.
-`NewFrom(client, host, configure...)` sends requests with an `*http.Client` you
-configured; both `APIKey` and `IndexPrefix` apply. `Builder.IndexPrefix` puts
-indexes of several applications on one server. Policies run directly once in
-order on one fresh draft, before validation. Nil entries panic; expanded nil or
-empty slices omit edits. Retained drafts cannot change published settings.
-`Config` remains a redacted record, not constructor input. `Stop` closes idle
+`NewFrom(client, host, layers...)` sends requests with an `*http.Client` you
+configured; both `APIKey` and `IndexPrefix` apply. `Options.IndexPrefix` puts
+indexes of several applications on one server. The `Options` layers merge in
+order before validation, and a non-zero field of a later layer wins.
+Formatting an `Options` value redacts the API key. `Stop` closes idle
 HTTP connections but does not take ownership of a supplied client.
 
 `Sync` creates each index with the primary key `arkoren_id` and sets its

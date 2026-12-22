@@ -1,152 +1,99 @@
 package rediscache
 
-import "crypto/tls"
+import (
+	"cmp"
+	"crypto/tls"
+)
 
-// Builder configures one construction draft. New invokes supplied
-// callbacks directly, once, in order; a nil callback panics. An expanded nil
-// callback slice makes no changes. Retaining this draft does not permit changes
-// to the constructed driver. Native clients, TLS configurations, loggers and
-// SDK option captures retain their existing shared ownership.
+// Options configures [New]. Every field is optional and its zero value selects
+// the default documented on the field. When New receives several literals, each
+// non-zero field of a later one replaces the earlier value (see [options.Merge]).
+// [NewFrom] takes no options: the supplied client carries its own settings.
+// Formatting and slog methods redact Password, so logging an Options value never
+// prints the secret. Native TLS values remain shared rather than deep-cloned.
 //
 // Example:
 //
-//	var configure rediscache.BuilderFunc = func(store *rediscache.Builder) {
-//		store.Network("tcp")
-//	}
-//	driver := rediscache.New(configure)
+//	driver := rediscache.New({
+//		Addr:     "localhost:6379",
+//		Password: "example",
+//	})
 //	_ = driver.Client()
-type Builder struct {
-	// config holds draft settings, never the driver's published root.
-	config Config
+type Options struct {
+	// Network is the network type passed to the Redis client.
+	// New defaults to "tcp"; "unix" selects a Unix-domain socket.
+	//
+	// Example:
+	//
+	//	record := rediscache.Options{
+	//		Network: "tcp",
+	//	}
+	//	_ = record.Network
+	Network string
+
+	// Addr is the Redis server address. New defaults to "localhost:6379";
+	// for Network "unix", supply the socket's filesystem path instead.
+	//
+	// Example:
+	//
+	//	record := rediscache.Options{
+	//		Addr: "cache.internal:6379",
+	//	}
+	//	_ = record.Addr
+	Addr string
+
+	// Username is the optional ACL username; New defaults to an empty username.
+	//
+	// Example:
+	//
+	//	record := rediscache.Options{
+	//		Username: "billing",
+	//	}
+	//	_ = record.Username
+	Username string
+
+	// Password is the optional ACL password. Empty sends no password. Formatting
+	// the complete record redacts it; reading this field returns the secret.
+	//
+	// Example:
+	//
+	//	record := rediscache.Options{
+	//		Password: "example",
+	//	}
+	//	_ = record.String() // Contains [REDACTED], not the password.
+	Password string
+
+	// DB is the Redis logical database number. New defaults to database zero.
+	//
+	// Example:
+	//
+	//	record := rediscache.Options{
+	//		DB: 1,
+	//	}
+	//	_ = record.DB
+	DB int
+
+	// TLS enables TLS for the connection when non-nil, for example a
+	// *tls.Config with MinVersion and RootCAs set. The default, nil, connects
+	// without TLS. [New] passes it to the client as is; [NewFrom] ignores it
+	// because the supplied client carries its own.
+	//
+	// Example:
+	//
+	//	record := rediscache.Options{
+	//		TLS: &tls.Config{
+	//			MinVersion: tls.VersionTLS12,
+	//		},
+	//	}
+	//	_ = record.TLS.MinVersion
+	TLS *tls.Config
 }
 
-// BuilderFunc edits one New construction draft. Policies run synchronously once
-// in order; supplied nil entries panic. A retained draft cannot change the
-// published driver, while native TLS objects remain shared.
-//
-// Example:
-//
-//	var configure rediscache.BuilderFunc = func(store *rediscache.Builder) {
-//		store.DB(1)
-//	}
-//	driver := rediscache.New(configure)
-//	_ = driver.Client()
-type BuilderFunc = func(*Builder)
+// withDefaults fills the connection settings omitted from settings with their
+// defaults: TCP and localhost:6379.
+func (settings Options) withDefaults() Options {
+	settings.Network = cmp.Or(settings.Network, "tcp")
+	settings.Addr = cmp.Or(settings.Addr, "localhost:6379")
 
-// configureDriver applies construction policies before validation. It returns
-// a detached value so a retained draft cannot mutate published settings.
-func configureDriver(configure ...BuilderFunc) Config {
-	cache := &Builder{
-		config: defaultConfig(),
-	}
-
-	for _, configure := range configure {
-		configure(cache)
-	}
-
-	return cache.config
-}
-
-// Network replaces the connection network and returns the same draft. Empty
-// selects "tcp" after callbacks; "unix" uses Addr as a socket path. Native
-// connection errors are reported when connecting, not during this scalar edit.
-//
-// Example:
-//
-//	configure := func(store *rediscache.Builder) {
-//		store.Network("tcp")
-//	}
-//	driver := rediscache.New(configure)
-//	_ = driver.Client()
-func (store *Builder) Network(network string) *Builder {
-	store.config.Network = network
-
-	return store
-}
-
-// Addr replaces the server address and returns the same draft. Empty selects
-// "localhost:6379" after callbacks. New creates no connection; Start or the first
-// command reports dial and authentication errors.
-//
-// Example:
-//
-//	configure := func(store *rediscache.Builder) {
-//		store.Addr("localhost:6379")
-//	}
-//	driver := rediscache.New(configure)
-//	_ = driver.Client()
-func (store *Builder) Addr(addr string) *Builder {
-	store.config.Addr = addr
-
-	return store
-}
-
-// Username replaces the draft's Username setting and returns the same draft.
-// Defaults and validation are applied by the constructor after all callbacks.
-// Native values remain shared; this method does not clone their internals.
-//
-// Example:
-//
-//	configure := func(store *rediscache.Builder) {
-//		store.Username("billing")
-//	}
-//	driver := rediscache.New(configure)
-//	_ = driver.Client()
-func (store *Builder) Username(username string) *Builder {
-	store.config.Username = username
-
-	return store
-}
-
-// Password replaces the draft's Password setting and returns the same draft.
-// Defaults and validation are applied by the constructor after all callbacks.
-// Native values remain shared; this method does not clone their internals.
-//
-// Example:
-//
-//	configure := func(store *rediscache.Builder) {
-//		store.Password("example-password")
-//	}
-//	driver := rediscache.New(configure)
-//	_ = driver.Client()
-func (store *Builder) Password(password string) *Builder {
-	store.config.Password = password
-
-	return store
-}
-
-// TLS replaces the draft's TLS setting and returns the same draft.
-// Defaults and validation are applied by the constructor after all callbacks.
-// Native values remain shared; this method does not clone their internals.
-//
-// Example:
-//
-//	configure := func(store *rediscache.Builder) {
-//		store.TLS(&tls.Config{
-//			MinVersion: tls.VersionTLS12,
-//		})
-//	}
-//	driver := rediscache.New(configure)
-//	_ = driver.Client()
-func (store *Builder) TLS(tlsConfig *tls.Config) *Builder {
-	store.config.TLS = tlsConfig
-
-	return store
-}
-
-// DB replaces the Redis logical database number and returns the same draft.
-// Omission selects database zero. The server validates availability when the
-// client connects; this is not a Redis Cluster client.
-//
-// Example:
-//
-//	configure := func(store *rediscache.Builder) {
-//		store.DB(1)
-//	}
-//	driver := rediscache.New(configure)
-//	_ = driver.Client()
-func (store *Builder) DB(db int) *Builder {
-	store.config.DB = db
-
-	return store
+	return settings
 }

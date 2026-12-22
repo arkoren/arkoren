@@ -7,9 +7,8 @@
 // not replayed after uncertain transport failures, even with native retries
 // enabled. Atomicity does not guarantee Redis persistence or failover durability.
 //
-// New applies callbacks directly once in order on a fresh Builder. Nil entries
-// panic; an expanded nil or empty callback slice makes no edits. NewFrom is a
-// settings-free native conversion and Stop closes that client's connection too.
+// New merges its Options layers in order; a non-zero field of a later layer
+// replaces an earlier one. NewFrom is a settings-free native conversion and Stop closes that client's connection too.
 // Arrange one shutdown owner when sharing a client. TLS objects remain shared.
 // New defaults to TCP at localhost:6379, database zero, empty credentials, and
 // no TLS. Its client honors operation deadlines during socket I/O. NewFrom keeps
@@ -26,8 +25,8 @@
 //
 // Example:
 //
-//	driver := rediscache.New(func(store *rediscache.Builder) {
-//		store.Addr("localhost:6379")
+//	driver := rediscache.New({
+//		Addr: "localhost:6379",
 //	})
 //	store := cache.New(driver)
 //	_ = store.Driver()

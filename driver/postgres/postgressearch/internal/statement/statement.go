@@ -123,7 +123,7 @@ func writeTSQuery(statement *statement, terms []search.Term) {
 // writeConditions writes a filter sequence as SQL. SQL gives AND the same
 // higher precedence as the contract, so the sequence is written flat and
 // only groups are parenthesized.
-func writeConditions(statement *statement, conditions []search.Condition) {
+func writeConditions(statement *statement, conditions []search.ConditionSpec) {
 	for i, condition := range conditions {
 		if i > 0 && condition.Or {
 			statement.write(" OR ")
@@ -150,7 +150,7 @@ func writeConditions(statement *statement, conditions []search.Condition) {
 // field with each value, joined by join. A document whose field is missing,
 // null, or of another type compares as NULL with every value, so neither form
 // matches it.
-func writeMembership(statement *statement, condition search.Condition, operator, join string) {
+func writeMembership(statement *statement, condition search.ConditionSpec, operator, join string) {
 	statement.write("(")
 
 	for i, value := range condition.Values {

@@ -29,9 +29,9 @@ const (
 func newDriver(t *testing.T, prefix string) *meilisearchsearch.Driver {
 	t.Helper()
 
-	driver, err := meilisearchsearch.New(serverURL, func(engine *meilisearchsearch.Builder) {
-		engine.APIKey(masterKey)
-		engine.IndexPrefix(prefix)
+	driver, err := meilisearchsearch.New(serverURL, {
+		APIKey:      masterKey,
+		IndexPrefix: prefix,
 	})
 
 	if err != nil {
@@ -97,13 +97,15 @@ func newNoteFixture(t *testing.T, prefix string) noteFixture {
 
 	index := search.NewIndex("notes_"+strings.ToLower(rand.Text())[:12], func(note note) string {
 		return note.ID
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title")
-		index.Filterable("kind", "size")
-		index.Sortable("size")
+	}, {
+		Searchable: []string{"title"},
+		Filterable: []string{"kind", "size"},
+		Sortable:   []string{"size"},
 	})
-	engine := search.New(newDriver(t, prefix), func(engine *search.Builder) {
-		engine.Indexes(index)
+	engine := search.New(newDriver(t, prefix), {
+		Indexes: {
+			index,
+		},
 	})
 	t.Cleanup(func() {
 		_ = engine.Drop(t.Context(), index) // Best-effort test cleanup.
@@ -167,8 +169,10 @@ func TestIndexPrefixSeparatesIndexes(t *testing.T) {
 
 	fx := newNoteFixture(t, "one_")
 
-	other := search.New(newDriver(t, "two_"), func(engine *search.Builder) {
-		engine.Indexes(fx.index)
+	other := search.New(newDriver(t, "two_"), {
+		Indexes: {
+			fx.index,
+		},
 	})
 
 	if err := other.Check(t.Context()); !errors.Is(err, search.ErrNotFound) {
@@ -212,9 +216,9 @@ func TestNewSupportsWrappedDefaultTransport(t *testing.T) {
 	}
 }
 
-// TestBuilderPoliciesRunOnceInOrder checks delegation does not replay policies
-// and a retained draft cannot change the published authorization or prefix.
-func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
+// TestOptionsLayersReachRequests checks that the later layer replaces the
+// authorization and prefix it sets, and that the merged values reach the wire.
+func TestOptionsLayersReachRequests(t *testing.T) {
 	t.Parallel()
 
 	requests := make(chan [2]string, 1)
@@ -228,24 +232,12 @@ func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	var retained *meilisearchsearch.Builder
-	calls := 0
-	driver, err := meilisearchsearch.New(server.URL, func(engine *meilisearchsearch.Builder) {
-		calls++
-		retained = engine
-
-		if engine.APIKey("first") != engine || engine.IndexPrefix("first_") != engine {
-			t.Fatal("settings did not return the draft")
-		}
-	}, func(engine *meilisearchsearch.Builder) {
-		calls++
-
-		if engine != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		engine.APIKey("final")
-		engine.IndexPrefix("shop_")
+	driver, err := meilisearchsearch.New(server.URL, {
+		APIKey:      "first",
+		IndexPrefix: "first_",
+	}, {
+		APIKey:      "final",
+		IndexPrefix: "shop_",
 	})
 
 	if err != nil {
@@ -258,8 +250,6 @@ func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
 		}
 	})
 
-	retained.APIKey("changed").IndexPrefix("changed_")
-
 	if err := driver.Drop(t.Context(), search.Schema{
 		Name: "products",
 	}); err != nil {
@@ -268,110 +258,67 @@ func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
 
 	request := <-requests
 
-	if calls != 2 || request != [2]string{"/indexes/shop_products", "Bearer final"} {
-		t.Fatalf("calls=%d request=%q", calls, request)
+	if request != [2]string{"/indexes/shop_products", "Bearer final"} {
+		t.Fatalf("request=%q", request)
 	}
 }
 
-// TestNewFromBuilderUsesBorrowedClient checks the supplied HTTP client is kept
-// and policies run only once; both APIKey and IndexPrefix apply to this wrapper.
-func TestNewFromBuilderUsesBorrowedClient(t *testing.T) {
+// TestNewFromOptionsUseBorrowedClient checks the supplied HTTP client is kept;
+// both APIKey and IndexPrefix apply to this wrapper.
+func TestNewFromOptionsUseBorrowedClient(t *testing.T) {
 	t.Parallel()
 
 	client := &http.Client{}
-	calls := 0
-	driver, err := meilisearchsearch.NewFrom(client, "https://search.example", func(engine *meilisearchsearch.Builder) {
-		calls++
-		engine.APIKey("key")
-		engine.IndexPrefix("shop_")
+	driver, err := meilisearchsearch.NewFrom(client, "https://search.example", {
+		APIKey:      "key",
+		IndexPrefix: "shop_",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if driver.Client() != client || calls != 1 {
-		t.Fatal("NewFrom changed the client or replayed policies")
+	if driver.Client() != client {
+		t.Fatal("NewFrom changed the client")
 	}
 }
 
-// TestBuilderPoliciesRunOnInvalidHost verifies callbacks precede ordinary host
-// validation and run exactly once even when construction returns an error.
-func TestBuilderPoliciesRunOnInvalidHost(t *testing.T) {
+// TestEmptyOptionsKeepDefaults checks that an omitted and an empty literal
+// send no API key and leave index names unchanged.
+func TestEmptyOptionsKeepDefaults(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	_, err := meilisearchsearch.New("", func(engine *meilisearchsearch.Builder) {
-		calls++
-		engine.IndexPrefix("shop_")
-	})
+	requests := make(chan [2]string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requests <- [2]string{request.URL.Path, request.Header.Get("Authorization")}
+		writer.WriteHeader(http.StatusNotFound)
 
-	if calls != 1 || err == nil {
-		t.Fatalf("calls=%d error=%v", calls, err)
-	}
-}
-
-// TestBuilderNilPolicyPanics checks a supplied nil entry is misuse rather than
-// an omitted policy, including when required host validation would fail.
-func TestBuilderNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
+		if _, err := writer.Write([]byte(`{"code":"index_not_found","message":"missing"}`)); err != nil {
+			t.Error(err)
 		}
-	}()
+	}))
+	t.Cleanup(server.Close)
 
-	_, _ = meilisearchsearch.New("", nil)
-}
-
-// TestBuilderPanicPropagates checks callbacks fail before host validation with
-// their original panic, and no later callback executes.
-func TestBuilderPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := new(int)
-	defer func() {
-		if recover() != marker {
-			t.Fatal("constructor changed the callback panic")
-		}
-	}()
-
-	_, _ = meilisearchsearch.New("", func(*meilisearchsearch.Builder) {
-		panic(marker)
-	}, func(*meilisearchsearch.Builder) {
-		t.Fatal("callback ran after panic")
-	})
-}
-
-// TestNewFromNilPolicyPanics checks wrapper policies have the same direct nil
-// callback semantics without touching a native client or making a request.
-func TestNewFromNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = meilisearchsearch.NewFrom(nil, "", nil)
-}
-
-// TestBuilderEmptyPoliciesKeepDefaults checks nil and empty slice expansions
-// preserve the ordinary zero authentication and prefix policy on fresh drafts.
-func TestBuilderEmptyPoliciesKeepDefaults(t *testing.T) {
-	t.Parallel()
-
-	for _, configure := range [][]func(*meilisearchsearch.Builder){nil, {}} {
-		driver, err := meilisearchsearch.New("http://localhost:7700", configure...)
+	for _, layers := range [][]meilisearchsearch.Options{
+		nil,
+		{
+			{},
+		},
+	} {
+		driver, err := meilisearchsearch.New(server.URL, layers...)
 
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if err := driver.Stop(t.Context()); err != nil {
+		if err := driver.Drop(t.Context(), search.Schema{
+			Name: "products",
+		}); err != nil {
 			t.Fatal(err)
+		}
+
+		if request := <-requests; request != [2]string{"/indexes/products", ""} {
+			t.Fatalf("request=%q", request)
 		}
 	}
 }
@@ -437,15 +384,15 @@ func TestNewRejectsInvalidIndexPrefixes(t *testing.T) {
 	t.Parallel()
 
 	for _, prefix := range []string{"has space", "slash/", "dot.", "café", strings.Repeat("x", 101)} {
-		if _, err := meilisearchsearch.New("http://localhost:7700", func(engine *meilisearchsearch.Builder) {
-			engine.IndexPrefix(prefix)
+		if _, err := meilisearchsearch.New("http://localhost:7700", {
+			IndexPrefix: prefix,
 		}); err == nil {
 			t.Errorf("New with prefix %q succeeded, want an error", prefix)
 		}
 	}
 
-	if _, err := meilisearchsearch.New("http://localhost:7700", func(engine *meilisearchsearch.Builder) {
-		engine.IndexPrefix("Shop_prod-1_")
+	if _, err := meilisearchsearch.New("http://localhost:7700", {
+		IndexPrefix: "Shop_prod-1_",
 	}); err != nil {
 		t.Fatalf("New with a valid prefix: %v", err)
 	}
@@ -456,8 +403,8 @@ func TestStartSendsTheAPIKey(t *testing.T) {
 	t.Parallel()
 
 	var authorization string
-	driver, err := meilisearchsearch.New(versionServer(t, "1.55.0", &authorization), func(engine *meilisearchsearch.Builder) {
-		engine.APIKey("key-1")
+	driver, err := meilisearchsearch.New(versionServer(t, "1.55.0", &authorization), {
+		APIKey: "key-1",
 	})
 
 	if err != nil {

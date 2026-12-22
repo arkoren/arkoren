@@ -12,117 +12,18 @@ import (
 	"arkoren.dev/foundation/query"
 )
 
-// TestBuilderPoliciesRunOnceInOrder verifies fresh shared drafts, ordered edits,
-// and publication independent of a retained builder, without opening a socket.
-func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
+// TestEmptyOptionsKeepDefaults verifies omitted and empty literals both create
+// zero settings rather than carrying previous construction.
+func TestEmptyOptionsKeepDefaults(t *testing.T) {
 	t.Parallel()
 
-	var retained *mysql.Builder
-	calls := 0
-
-	driver, err := mysql.New("user@tcp(127.0.0.1:1)/db", func(databaseClient *mysql.Builder) {
-		calls++
-		retained = databaseClient
-		databaseClient.MaxOpenConns(1)
-	}, func(databaseClient *mysql.Builder) {
-		calls++
-
-		if databaseClient != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		databaseClient.MaxOpenConns(2)
-	})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() {
-		if err := driver.Stop(context.Background()); err != nil {
-			t.Error(err)
-		}
-	})
-
-	retained.MaxOpenConns(9)
-
-	if calls != 2 || driver.SQL().Stats().MaxOpenConnections != 2 {
-		t.Fatalf("calls = %d, pool = %+v", calls, driver.SQL().Stats())
-	}
-}
-
-// TestBuilderCallbacksRunBeforeValidation verifies that invalid required inputs
-// still receive each policy once before the normal configuration error.
-func TestBuilderCallbacksRunBeforeValidation(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-
-	_, err := mysql.New("", func(databaseClient *mysql.Builder) {
-		calls++
-		databaseClient.MaxOpenConns(2)
-	})
-
-	if err == nil || calls != 1 {
-		t.Fatalf("error = %v, calls = %d", err, calls)
-	}
-}
-
-// TestBuilderNilCallbackPanics distinguishes a supplied nil policy from a nil
-// expanded callback slice, which supplies no callbacks.
-func TestBuilderNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = mysql.New("", nil)
-}
-
-// TestBuilderPanicPropagates checks application panic identity and that later
-// policies are not invoked after a failed construction callback.
-func TestBuilderPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := new(int)
-
-	defer func() {
-		if recover() != marker {
-			t.Fatal("constructor changed the callback panic")
-		}
-	}()
-
-	_, _ = mysql.New("", func(*mysql.Builder) {
-		panic(marker)
-	}, func(*mysql.Builder) {
-		t.Fatal("callback ran after panic")
-	})
-}
-
-// TestNewFromNilCallbackPanics checks wrapper callbacks are called directly,
-// before a nil native pool could be inspected or used.
-func TestNewFromNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	mysql.NewFrom(nil, nil)
-}
-
-// TestBuilderEmptyPoliciesKeepDefaults verifies omitted, nil and empty policies
-// all create fresh zero settings rather than carrying previous construction.
-func TestBuilderEmptyPoliciesKeepDefaults(t *testing.T) {
-	t.Parallel()
-
-	for _, configure := range [][]func(*mysql.Builder){nil, {}} {
-		driver, err := mysql.New("user@tcp(127.0.0.1:1)/db", configure...)
+	for _, layers := range [][]mysql.Options{
+		nil,
+		{
+			{},
+		},
+	} {
+		driver, err := mysql.New("user@tcp(127.0.0.1:1)/db", layers...)
 
 		if err != nil {
 			t.Fatal(err)
@@ -152,11 +53,11 @@ func TestNewFromOwnsPoolAndKeepsNonpositiveLimits(t *testing.T) {
 
 	pool.SetMaxOpenConns(3)
 
-	driver := mysql.NewFrom(pool, func(databaseClient *mysql.Builder) {
-		databaseClient.MaxOpenConns(-1)
-		databaseClient.MaxIdleConns(-1)
-		databaseClient.ConnMaxLifetime(-1)
-		databaseClient.ConnMaxIdleTime(-1)
+	driver := mysql.NewFrom(pool, {
+		MaxOpenConns:    -1,
+		MaxIdleConns:    -1,
+		ConnMaxLifetime: -1,
+		ConnMaxIdleTime: -1,
 	})
 
 	if pool.Stats().MaxOpenConnections != 3 {
@@ -186,21 +87,21 @@ func TestNewRejectsBlankDSN(t *testing.T) {
 func TestNewRejectsNegativePoolLimits(t *testing.T) {
 	t.Parallel()
 
-	for _, configure := range []func(*mysql.Builder){
-		func(databaseClient *mysql.Builder) {
-			databaseClient.MaxOpenConns(-1)
+	for _, layer := range []mysql.Options{
+		{
+			MaxOpenConns: -1,
 		},
-		func(databaseClient *mysql.Builder) {
-			databaseClient.MaxIdleConns(-1)
+		{
+			MaxIdleConns: -1,
 		},
-		func(databaseClient *mysql.Builder) {
-			databaseClient.ConnMaxLifetime(-time.Nanosecond)
+		{
+			ConnMaxLifetime: -time.Nanosecond,
 		},
-		func(databaseClient *mysql.Builder) {
-			databaseClient.ConnMaxIdleTime(-time.Nanosecond)
+		{
+			ConnMaxIdleTime: -time.Nanosecond,
 		},
 	} {
-		if _, err := mysql.New("user@tcp(127.0.0.1:1)/db", configure); !errors.Is(err, mysql.ErrInvalidConfig) {
+		if _, err := mysql.New("user@tcp(127.0.0.1:1)/db", layer); !errors.Is(err, mysql.ErrInvalidConfig) {
 			t.Errorf("New() error = %v, want ErrInvalidConfig", err)
 		}
 	}
@@ -211,8 +112,8 @@ func TestNewRejectsNegativePoolLimits(t *testing.T) {
 func TestNewConnectsLazily(t *testing.T) {
 	t.Parallel()
 
-	driver, err := mysql.New("user@tcp(127.0.0.1:1)/db", func(databaseClient *mysql.Builder) {
-		databaseClient.MaxOpenConns(3)
+	driver, err := mysql.New("user@tcp(127.0.0.1:1)/db", {
+		MaxOpenConns: 3,
 	})
 
 	if err != nil {
@@ -244,13 +145,8 @@ func TestNewFromWrapsPool(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	calls := 0
-	var retained *mysql.Builder
-
-	driver := mysql.NewFrom(pool, func(databaseClient *mysql.Builder) {
-		calls++
-		retained = databaseClient
-		databaseClient.MaxOpenConns(2)
+	driver := mysql.NewFrom(pool, {
+		MaxOpenConns: 2,
 	})
 
 	t.Cleanup(func() {
@@ -261,12 +157,6 @@ func TestNewFromWrapsPool(t *testing.T) {
 
 	if driver.SQL() != pool {
 		t.Fatal("SQL() is not the pool passed to NewFrom")
-	}
-
-	retained.MaxOpenConns(9)
-
-	if calls != 1 {
-		t.Fatalf("callbacks = %d, want 1", calls)
 	}
 
 	if got := pool.Stats().MaxOpenConnections; got != 2 {

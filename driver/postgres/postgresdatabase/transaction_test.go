@@ -618,7 +618,11 @@ func (wire *finalizerWire) respond(backend *pgproto3.Backend, statement string) 
 	} else {
 		if reply.value != "" {
 			backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
-				{Name: []byte("value"), DataTypeOID: 16, DataTypeSize: 1},
+				{
+					Name:         []byte("value"),
+					DataTypeOID:  16,
+					DataTypeSize: 1,
+				},
 			}})
 			backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte(reply.value)}})
 		}

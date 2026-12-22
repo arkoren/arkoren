@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/foundation/query"
 
@@ -63,24 +64,24 @@ var _ database.Driver = (*Driver)(nil)
 //
 // dsn is the MySQL data source name. It is required and has no default; a
 // blank or malformed dsn returns an error matching [ErrInvalidConfig] without
-// printing supplied DSN values, as does a negative pool limit. Policies edit [Builder] directly
-// once in order before validation; nil entries panic. No network I/O happens
-// until [Driver.Start] or the first operation. Completed settings detach from retained drafts. Use
-// [NewFrom] to wrap a pool the caller already opened.
+// printing supplied DSN values, as does a negative pool limit. The [Options]
+// layers merge in order before validation. No network I/O happens until
+// [Driver.Start] or the first operation. Use [NewFrom] to wrap a pool the
+// caller already opened.
 //
 // Example:
 //
-//	driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver, err := mysqldatabase.New(dsn, {
+//		MaxOpenConns: 10,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-func New(dsn string, configure ...BuilderFunc) (*Driver, error) {
-	config := configureSettings(configure)
+func New(dsn string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
-	if err := validate(dsn, config); err != nil {
+	if err := validate(dsn, settings); err != nil {
 		return nil, err
 	}
 
@@ -90,28 +91,26 @@ func New(dsn string, configure ...BuilderFunc) (*Driver, error) {
 		return nil, &invalidDSNError{cause: err}
 	}
 
-	return newFrom(pool, config), nil
+	return newFrom(pool, settings), nil
 }
 
 // NewFrom wraps a MySQL pool the caller opened, for example with
 // [database/sql.Open] and the "mysql" driver. The driver takes ownership:
 // [Driver.Stop] closes the pool.
 //
-// Only positive [Builder] pool limits apply, on top of the
+// Only positive [Options] pool limits apply, on top of the
 // limits already set on pool. New's parseTime default is not applied to a
 // pool opened elsewhere, so set parseTime=true in its DSN to scan DATETIME
 // columns into [time.Time].
-// Policies run once in order on one draft; nil entries panic and expanded nil
-// or empty slices omit edits. Retained drafts cannot change the pool later.
 //
 // Example:
 //
-//	driver := mysqldatabase.NewFrom(pool, func(connection *mysqldatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver := mysqldatabase.NewFrom(pool, {
+//		MaxOpenConns: 10,
 //	})
 //	return driver.Stop(ctx)
-func NewFrom(pool *sql.DB, configure ...BuilderFunc) *Driver {
-	return newFrom(pool, configureSettings(configure))
+func NewFrom(pool *sql.DB, layers ...Options) *Driver {
+	return newFrom(pool, options.Merge(layers))
 }
 
 // Dialect reports [query.MySQL] for roots and callback handles alike. Use it to

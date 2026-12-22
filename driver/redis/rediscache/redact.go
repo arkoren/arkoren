@@ -5,52 +5,58 @@ import (
 	"log/slog"
 )
 
-// redacted replaces non-empty secrets when a [Config] is formatted.
+// redacted replaces non-empty secrets when a [Options] is formatted.
 const redacted = "[REDACTED]"
 
-// plainConfig has the fields of [Config] but none of its methods, so
-// formatting it cannot call [Config.String] again.
-type plainConfig Config
+// plainOptions has the fields of [Options] but none of its methods, so
+// formatting it cannot call [Options.String] again.
+type plainOptions Options
 
-// redact returns a copy of config whose Password is replaced by a placeholder
+// redact returns a copy of settings whose Password is replaced by a placeholder
 // when it is set.
-func (config Config) redact() plainConfig {
-	if config.Password != "" {
-		config.Password = redacted
+func (settings Options) redact() plainOptions {
+	if settings.Password != "" {
+		settings.Password = redacted
 	}
 
-	return plainConfig(config)
+	return plainOptions(settings)
 }
 
-// String formats config with Password replaced by "[REDACTED]" when set, so
+// String formats settings with Password replaced by "[REDACTED]" when set, so
 // %v and %+v never print the secret.
 //
 // Example:
 //
-//	record := rediscache.Config{Password: "example"}
+//	record := rediscache.Options{
+//		Password: "example",
+//	}
 //	_ = record.String()
-func (config Config) String() string {
-	return fmt.Sprintf("%+v", config.redact())
+func (settings Options) String() string {
+	return fmt.Sprintf("%+v", settings.redact())
 }
 
-// GoString formats config like [Config.String] for %#v.
+// GoString formats settings like [Options.String] for %#v.
 // It changes only formatting, not the retained password or native TLS objects.
 //
 // Example:
 //
-//	record := rediscache.Config{Password: "example"}
+//	record := rediscache.Options{
+//		Password: "example",
+//	}
 //	_ = fmt.Sprintf("%#v", record)
-func (config Config) GoString() string {
-	return fmt.Sprintf("%#v", config.redact())
+func (settings Options) GoString() string {
+	return fmt.Sprintf("%#v", settings.redact())
 }
 
-// LogValue implements [slog.LogValuer] with the redacted form of config.
+// LogValue implements [slog.LogValuer] with the redacted form of settings.
 // It retains the same password-hiding behavior as String.
 //
 // Example:
 //
-//	record := rediscache.Config{Password: "example"}
+//	record := rediscache.Options{
+//		Password: "example",
+//	}
 //	_ = record.LogValue().String()
-func (config Config) LogValue() slog.Value {
-	return slog.StringValue(config.String())
+func (settings Options) LogValue() slog.Value {
+	return slog.StringValue(settings.String())
 }

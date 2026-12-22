@@ -21,8 +21,10 @@ import (
 err := app.Run(ctx, func(compose *application.Composer) {
 	driver := compose.Must(opensearchsearch.New("http://127.0.0.1:19200"))
 	compose.Cleanup(driver.Stop)
-	engine := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(Products)
+	engine := search.New(driver, {
+		Indexes: {
+			Products,
+		},
 	})
 	compose.Startup(driver.Start)
 	compose.Startup(engine.Sync)
@@ -55,10 +57,10 @@ context; it cannot forcibly interrupt native construction or lifecycle
 serialization. An already canceled startup context prevents acquisition. Request
 methods never implicitly create a client; before startup, requests fail as not started.
 
-`Builder.IndexPrefix` lets several applications share a cluster. Policies run
-directly once in order on one fresh draft before validation; nil entries panic
-and expanded nil or empty slices omit edits. Owned node slices are copied on
-input and publication; retained drafts cannot change the driver. `New` invokes
+`Options.IndexPrefix` lets several applications share a cluster. The `Options`
+layers merge in order before validation, and a non-zero field of a later layer
+wins. Owned node slices are copied. Formatting an `Options` value redacts the
+password. `New` invokes
 the native `Client` hook directly once after base settings and basic validation,
 before publication; `Start` never replays it. Native configuration containers
 and scalar pointers are copied, while native objects and functions remain

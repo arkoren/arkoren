@@ -26,8 +26,8 @@ func TestOwnedClientHonorsPingDeadline(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		driver := rediscache.New(func(store *rediscache.Builder) {
-			store.Addr("127.0.0.1:1")
+		driver := rediscache.New({
+			Addr: "127.0.0.1:1",
 		})
 		redistest.DelayPing(t, driver.Client())
 		t.Cleanup(func() {
@@ -54,7 +54,9 @@ func TestOwnedClientHonorsPingDeadline(t *testing.T) {
 func TestNewFromStopClosesTransferredClient(t *testing.T) {
 	t.Parallel()
 
-	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+	client := redis.NewClient(&redis.Options{
+		Addr: "127.0.0.1:1",
+	})
 	driver := rediscache.NewFrom(client)
 
 	if err := driver.Stop(t.Context()); err != nil {
@@ -71,8 +73,8 @@ func TestNewFromStopClosesTransferredClient(t *testing.T) {
 func TestPutCancellationPrecedesInvalidTTL(t *testing.T) {
 	t.Parallel()
 
-	driver := rediscache.New(func(store *rediscache.Builder) {
-		store.Addr("127.0.0.1:1")
+	driver := rediscache.New({
+		Addr: "127.0.0.1:1",
 	})
 	t.Cleanup(func() {
 		if err := driver.Stop(context.Background()); err != nil {
@@ -93,8 +95,8 @@ func TestPutCancellationPrecedesInvalidTTL(t *testing.T) {
 func TestAddCancellationPrecedesInvalidTTL(t *testing.T) {
 	t.Parallel()
 
-	driver := rediscache.New(func(store *rediscache.Builder) {
-		store.Addr("127.0.0.1:1")
+	driver := rediscache.New({
+		Addr: "127.0.0.1:1",
 	})
 	t.Cleanup(func() {
 		if err := driver.Stop(context.Background()); err != nil {
@@ -117,8 +119,8 @@ func TestAddCancellationPrecedesInvalidTTL(t *testing.T) {
 func TestTryLockCancellationPrecedesInvalidTTL(t *testing.T) {
 	t.Parallel()
 
-	driver := rediscache.New(func(store *rediscache.Builder) {
-		store.Addr("127.0.0.1:1")
+	driver := rediscache.New({
+		Addr: "127.0.0.1:1",
 	})
 	t.Cleanup(func() {
 		if err := driver.Stop(context.Background()); err != nil {
@@ -141,8 +143,8 @@ func TestTryLockCancellationPrecedesInvalidTTL(t *testing.T) {
 func TestExtendLockCancellationPrecedesInvalidTTL(t *testing.T) {
 	t.Parallel()
 
-	driver := rediscache.New(func(store *rediscache.Builder) {
-		store.Addr("127.0.0.1:1")
+	driver := rediscache.New({
+		Addr: "127.0.0.1:1",
 	})
 	t.Cleanup(func() {
 		if err := driver.Stop(context.Background()); err != nil {
@@ -165,8 +167,8 @@ func TestExtendLockCancellationPrecedesInvalidTTL(t *testing.T) {
 func TestCounterCancellationPrecedesInvalidTTL(t *testing.T) {
 	t.Parallel()
 
-	driver := rediscache.New(func(store *rediscache.Builder) {
-		store.Addr("127.0.0.1:1")
+	driver := rediscache.New({
+		Addr: "127.0.0.1:1",
 	})
 	t.Cleanup(func() {
 		if err := driver.Stop(context.Background()); err != nil {
@@ -197,8 +199,8 @@ func TestRedisTypedNamespaceRawInterop(t *testing.T) {
 	client, ctx := newRedisDriver(t)
 	store := cache.New(client)
 	name := redisTestKey(t) + ":literal space"
-	space := cache.NewNamespace[string](name, func(namespace *cache.NamespaceBuilder) {
-		namespace.Separator("/")
+	space := cache.NewNamespace[string](name, {
+		Separator: "/",
 	})
 	key := space.Key("entry.with:punctuation")
 	exact := name + "/entry.with:punctuation"
@@ -245,8 +247,8 @@ func TestRedisTypedKeyTTLInheritanceAndDerive(t *testing.T) {
 
 	client, ctx := newRedisDriver(t)
 	store := cache.New(client)
-	space := cache.NewNamespace[string](redisTestKey(t), func(namespace *cache.NamespaceBuilder) {
-		namespace.TTL(2 * time.Minute)
+	space := cache.NewNamespace[string](redisTestKey(t), {
+		TTL: 2 * time.Minute,
 	})
 	inherited := space.Key("inherited")
 
@@ -255,8 +257,8 @@ func TestRedisTypedKeyTTLInheritanceAndDerive(t *testing.T) {
 	}
 
 	original := space.Key("derived")
-	derived := original.Derive(func(entry *cache.KeyBuilder) {
-		entry.TTL(5 * time.Minute)
+	derived := original.Derive({
+		TTL: 5 * time.Minute,
 	})
 	cleanupTypedRedisKeys(t, client, inherited.Name(), derived.Name())
 
@@ -550,8 +552,8 @@ func newRedisDriver(t *testing.T) (*rediscache.Driver, context.Context) {
 	ctx, cancel := context.WithTimeout(t.Context(), redisOperationTimeout)
 	t.Cleanup(cancel)
 
-	client := rediscache.New(func(store *rediscache.Builder) {
-		store.Addr(redisTestEndpoint())
+	client := rediscache.New({
+		Addr: redisTestEndpoint(),
 	})
 	redisClient := (*redis.Client)(client)
 	t.Cleanup(func() {
@@ -635,5 +637,7 @@ func TestRedisConformance(t *testing.T) {
 		client, _ := newRedisDriver(t)
 
 		return client
-	}, cachetest.WithExternalClock())
+	}, {
+		ExternalClock: true,
+	})
 }

@@ -8,142 +8,38 @@ import (
 	"time"
 )
 
-// Builder edits optional pool limits during New or NewFrom. Zero leaves native
-// limits unchanged, except New's single-connection in-memory default. Completed
-// settings are copied; retained drafts cannot change a driver. Callbacks run
-// once in order; supplied nil callbacks panic, nil slice expansion omits edits.
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value leaves the database/sql setting unconfigured, except that [New] limits
+// an in-memory database to one connection when MaxOpenConns is zero. When a
+// constructor receives several literals, each non-zero field of a later one
+// replaces the earlier value (see [options.Merge]). New rejects negative values
+// with [ErrInvalidConfig]; NewFrom applies only positive values.
 //
 // Example:
 //
-//	driver, err := sqlitedatabase.New("app.db", func(connection *sqlitedatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver, err := sqlitedatabase.New("app.db", {
+//		MaxOpenConns: 10,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-type Builder struct {
-	// config is the draft's private scalar pool policy.
-	config settings
-}
-
-// configureSettings applies policies directly once to one fresh draft.
-// Its returned scalar settings are independent of retained builder mutations.
-func configureSettings(configure []BuilderFunc) settings {
-	connection := &Builder{}
-
-	for _, configure := range configure {
-		configure(connection)
-	}
-
-	return connection.config
-}
-
-// MaxOpenConns replaces the open connection limit and returns this draft.
-// Zero keeps native defaults; New rejects negative limits.
-//
-// Example:
-//
-//	driver, err := sqlitedatabase.New("app.db", func(connection *sqlitedatabase.Builder) {
-//		connection.MaxOpenConns(10)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) MaxOpenConns(value int) *Builder {
-	connection.config.MaxOpenConns = value
-
-	return connection
-}
-
-// MaxIdleConns replaces the idle connection limit and returns this draft.
-// Only positive values apply to supplied pools; New rejects negative limits.
-//
-// Example:
-//
-//	driver, err := sqlitedatabase.New("app.db", func(connection *sqlitedatabase.Builder) {
-//		connection.MaxIdleConns(2)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) MaxIdleConns(value int) *Builder {
-	connection.config.MaxIdleConns = value
-
-	return connection
-}
-
-// ConnMaxLifetime replaces the connection age limit and returns this draft.
-// Zero preserves the native limit; New rejects negative durations.
-//
-// Example:
-//
-//	driver, err := sqlitedatabase.New("app.db", func(connection *sqlitedatabase.Builder) {
-//		connection.ConnMaxLifetime(time.Hour)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) ConnMaxLifetime(value time.Duration) *Builder {
-	connection.config.ConnMaxLifetime = value
-
-	return connection
-}
-
-// ConnMaxIdleTime replaces the idle connection age and returns this draft.
-// Only positive values apply to supplied pools; New rejects negative durations.
-//
-// Example:
-//
-//	driver, err := sqlitedatabase.New("app.db", func(connection *sqlitedatabase.Builder) {
-//		connection.ConnMaxIdleTime(time.Minute)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) ConnMaxIdleTime(value time.Duration) *Builder {
-	connection.config.ConnMaxIdleTime = value
-
-	return connection
-}
-
-// BuilderFunc edits a fresh construction draft supplied to New or NewFrom.
-// Policies run synchronously once in order; nil entries panic, and retaining the
-// draft does not let a caller change completed driver settings.
-//
-// Example:
-//
-//	policy := sqlitedatabase.BuilderFunc(func(connection *sqlitedatabase.Builder) {
-//		connection.MaxOpenConns(1)
-//	})
-//	driver, err := sqlitedatabase.New(":memory:", policy)
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-type BuilderFunc = func(*Builder)
-
-// settings holds the optional SQLite pool settings. The required DSN is a
-// positional argument of [New], not a field here.
-type settings struct {
-	// MaxOpenConns limits open connections when positive. The default is zero, which
-	// leaves the database/sql setting unconfigured.
+type Options struct {
+	// MaxOpenConns limits open connections when positive. Zero leaves the
+	// database/sql setting unconfigured; [New] then uses one connection for
+	// in-memory databases.
 	MaxOpenConns int
 
-	// MaxIdleConns limits idle connections when positive. The default is zero, which
-	// leaves the database/sql setting unconfigured.
+	// MaxIdleConns limits idle connections when positive. Zero leaves the
+	// database/sql setting unconfigured.
 	MaxIdleConns int
 
-	// ConnMaxLifetime limits connection reuse when positive. The default is zero, which
-	// leaves it unconfigured.
+	// ConnMaxLifetime limits connection reuse when positive. Zero leaves it
+	// unconfigured.
 	ConnMaxLifetime time.Duration
 
-	// ConnMaxIdleTime limits connection idle time when positive. The default is zero, which
-	// leaves it unconfigured.
+	// ConnMaxIdleTime limits connection idle time when positive. Zero leaves it
+	// unconfigured.
 	ConnMaxIdleTime time.Duration
 }
 
@@ -177,16 +73,16 @@ func memoryDSN(dsn string) bool {
 }
 
 // validate rejects a blank dsn and negative pool limits.
-func validate(dsn string, config settings) error {
+func validate(dsn string, settings Options) error {
 	if strings.TrimSpace(dsn) == "" {
 		return fmt.Errorf("%w: data source name cannot be blank", ErrInvalidConfig)
 	}
 
-	if min(config.MaxOpenConns, config.MaxIdleConns) < 0 {
+	if min(settings.MaxOpenConns, settings.MaxIdleConns) < 0 {
 		return fmt.Errorf("%w: pool limits cannot be negative", ErrInvalidConfig)
 	}
 
-	if min(config.ConnMaxLifetime, config.ConnMaxIdleTime) < 0 {
+	if min(settings.ConnMaxLifetime, settings.ConnMaxIdleTime) < 0 {
 		return fmt.Errorf("%w: pool limits cannot be negative", ErrInvalidConfig)
 	}
 
@@ -195,21 +91,21 @@ func validate(dsn string, config settings) error {
 
 // newFrom applies completed settings without replaying caller policies.
 // It takes ownership of pool and does not alter its DSN or memory policy.
-func newFrom(pool *sql.DB, config settings) *Driver {
-	if config.MaxOpenConns > 0 {
-		pool.SetMaxOpenConns(config.MaxOpenConns)
+func newFrom(pool *sql.DB, settings Options) *Driver {
+	if settings.MaxOpenConns > 0 {
+		pool.SetMaxOpenConns(settings.MaxOpenConns)
 	}
 
-	if config.MaxIdleConns > 0 {
-		pool.SetMaxIdleConns(config.MaxIdleConns)
+	if settings.MaxIdleConns > 0 {
+		pool.SetMaxIdleConns(settings.MaxIdleConns)
 	}
 
-	if config.ConnMaxLifetime > 0 {
-		pool.SetConnMaxLifetime(config.ConnMaxLifetime)
+	if settings.ConnMaxLifetime > 0 {
+		pool.SetConnMaxLifetime(settings.ConnMaxLifetime)
 	}
 
-	if config.ConnMaxIdleTime > 0 {
-		pool.SetConnMaxIdleTime(config.ConnMaxIdleTime)
+	if settings.ConnMaxIdleTime > 0 {
+		pool.SetConnMaxIdleTime(settings.ConnMaxIdleTime)
 	}
 
 	return &Driver{

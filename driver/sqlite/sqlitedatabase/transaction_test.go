@@ -147,8 +147,8 @@ func TestFailedNativeBeginKeepsEnclosingSessionUsable(t *testing.T) {
 		}
 	})
 
-	blocker, err := sqlite.New(path, func(connection *sqlite.Builder) {
-		connection.MaxOpenConns(1)
+	blocker, err := sqlite.New(path, {
+		MaxOpenConns: 1,
 	})
 
 	if err != nil {
@@ -217,38 +217,27 @@ func newDB(t *testing.T) *database.Database {
 	return database.New(driver)
 }
 
-// create returns a migration that creates and drops a table named id. Optional
-// callbacks apply local policy after the shared steps on the same draft.
-func create(id string, configure ...func(*migrate.MigrationBuilder)) migrate.Definition {
-	return migrate.NewMigration(id, func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Schema(schema.Create(id, func(table *schema.Table) {
+// create returns a migration that creates a table named id. Optional option
+// literals apply local policy after the shared ones.
+func create(id string, layers ...migrate.MigrationOptions) migrate.Definition {
+	return migrate.NewMigration(id, {
+		schema.Create(id, func(table *schema.Table) {
 			table.Integer("x")
-		})))
-		migration.Down(migrate.Schema(schema.Drop(id)))
-
-		for _, configure := range configure {
-			configure(migration)
-		}
-	})
+		}),
+	}, layers...)
 }
 
 // failing returns a migration that creates a table and then fails. Optional
-// callbacks apply local policy without replacing the failure steps.
-func failing(id string, configure ...func(*migrate.MigrationBuilder)) migrate.Definition {
-	return migrate.NewMigration(id, func(migration *migrate.MigrationBuilder) {
-		migration.Up(
-			migrate.Schema(schema.Create(id, func(table *schema.Table) {
-				table.Integer("x")
-			})),
-			func(context.Context, *database.Database) error {
-				return errBoom
-			},
-		)
-
-		for _, configure := range configure {
-			configure(migration)
-		}
-	})
+// option literals apply local policy without replacing the failure steps.
+func failing(id string, layers ...migrate.MigrationOptions) migrate.Definition {
+	return migrate.NewMigration(id, {
+		schema.Create(id, func(table *schema.Table) {
+			table.Integer("x")
+		}),
+		migrate.Run(func(context.Context, *database.Database) error {
+			return errBoom
+		}),
+	}, layers...)
 }
 
 // add registers migrations or fails the test.
@@ -278,10 +267,9 @@ func hasTable(t *testing.T, db *database.Database, name string) bool {
 	rows, err := db.Select[struct {
 		// Name is the table identifier read from SQLite's schema catalog.
 		Name string `db:"name"`
-	}](migrationTestContext(t), query.Table("sqlite_master", func(statement *query.Builder) {
-		statement.Select("name")
-		statement.Where("name", name)
-	}))
+	}](migrationTestContext(t), query.Table("sqlite_master").
+		Select("name").
+		Where("name", name))
 
 	if err != nil {
 		t.Fatal(err)
@@ -431,8 +419,8 @@ func TestMigrateWithoutTransactionKeepsDDLOnFailure(t *testing.T) {
 
 	db := newDB(t)
 	migrator := migrate.New(db)
-	add(t, migrator, failing("b", func(migration *migrate.MigrationBuilder) {
-		migration.WithoutTransaction()
+	add(t, migrator, failing("b", {
+		DisableTransaction: true,
 	}))
 
 	if err := migrator.Up(context.Background()); !errors.Is(err, errBoom) {
@@ -454,8 +442,8 @@ func TestMigrateWithoutTransactionRecordsSuccess(t *testing.T) {
 	t.Parallel()
 
 	migrator := migrate.New(newDB(t))
-	add(t, migrator, create("a", func(migration *migrate.MigrationBuilder) {
-		migration.WithoutTransaction()
+	add(t, migrator, create("a", {
+		DisableTransaction: true,
 	}))
 
 	up(t, migrator)
@@ -471,12 +459,12 @@ func TestMigrateNestedTransactionInMigrationJoins(t *testing.T) {
 	t.Parallel()
 
 	migrator := migrate.New(newDB(t))
-	add(t, migrator, migrate.NewMigration("a", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(ctx context.Context, db *database.Database) error {
+	add(t, migrator, migrate.NewMigration("a", {
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
 			return db.WithTransaction(ctx, func(context.Context) error {
 				return nil
 			})
-		})
+		}),
 	}))
 
 	if err := migrator.Up(context.Background()); err != nil {
@@ -490,7 +478,7 @@ func TestMigrateNestedTransactionInMigrationJoins(t *testing.T) {
 
 // outOfOrderSetup applies b, then adds a before it in a fresh migrator that
 // shares the database.
-func outOfOrderSetup(t *testing.T, opts ...func(*migrate.Builder)) *migrate.Migrator {
+func outOfOrderSetup(t *testing.T, layers ...migrate.Options) *migrate.Migrator {
 	t.Helper()
 
 	db := newDB(t)
@@ -499,7 +487,7 @@ func outOfOrderSetup(t *testing.T, opts ...func(*migrate.Builder)) *migrate.Migr
 
 	up(t, first)
 
-	second := migrate.New(db, opts...)
+	second := migrate.New(db, layers...)
 	add(t, second, create("a"), create("b"))
 
 	return second
@@ -512,8 +500,8 @@ func TestMigrateOutOfOrderWarnLogsAndRuns(t *testing.T) {
 
 	var buffer bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buffer, nil))
-	migrator := outOfOrderSetup(t, func(migrator *migrate.Builder) {
-		migrator.Logger(logger)
+	migrator := outOfOrderSetup(t, {
+		Logger: logger,
 	})
 
 	up(t, migrator)
@@ -530,10 +518,10 @@ func TestMigrateOutOfOrderAllowRunsSilently(t *testing.T) {
 
 	var buffer bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buffer, nil))
-	migrator := outOfOrderSetup(t, func(migrator *migrate.Builder) {
-		migrator.Logger(logger)
-	}, func(migrator *migrate.Builder) {
-		migrator.OutOfOrder(migrate.OutOfOrderAllow)
+	migrator := outOfOrderSetup(t, {
+		Logger: logger,
+	}, {
+		OutOfOrder: migrate.OutOfOrderAllow,
 	})
 
 	up(t, migrator)
@@ -548,8 +536,8 @@ func TestMigrateOutOfOrderAllowRunsSilently(t *testing.T) {
 func TestMigrateOutOfOrderErrorFailsBeforeRunning(t *testing.T) {
 	t.Parallel()
 
-	migrator := outOfOrderSetup(t, func(migrator *migrate.Builder) {
-		migrator.OutOfOrder(migrate.OutOfOrderError)
+	migrator := outOfOrderSetup(t, {
+		OutOfOrder: migrate.OutOfOrderError,
 	})
 	add(t, migrator, create("c"))
 
@@ -598,168 +586,14 @@ func TestMigrateStatusReportsMissing(t *testing.T) {
 	}
 }
 
-// TestMigrateRollbackRevertsLastBatch checks the default rollback boundary.
-// The newest batch loses its tables and records while the earlier batch remains.
-func TestMigrateRollbackRevertsLastBatch(t *testing.T) {
-	t.Parallel()
-
-	db := newDB(t)
-	migrator := migrate.New(db)
-	add(t, migrator, create("a"))
-
-	up(t, migrator)
-
-	add(t, migrator, create("b"), create("c"))
-
-	up(t, migrator)
-
-	if err := migrator.Rollback(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
-	if !hasTable(t, db, "a") || hasTable(t, db, "b") || hasTable(t, db, "c") {
-		t.Fatal("unexpected tables after rollback")
-	}
-
-	if statuses := status(t, migrator); !statuses[0].Ran || statuses[1].Ran || statuses[2].Ran {
-		t.Fatalf("statuses = %+v", statuses)
-	}
-}
-
-// TestMigrateRollbackStepsRevertsLastN checks an explicit rollback step count.
-// Reverting two definitions must preserve the first definition and its table.
-func TestMigrateRollbackStepsRevertsLastN(t *testing.T) {
-	t.Parallel()
-
-	db := newDB(t)
-	migrator := migrate.New(db)
-	add(t, migrator, create("a"), create("b"), create("c"))
-
-	up(t, migrator)
-
-	if err := migrator.Rollback(context.Background(), migrate.Steps(2)); err != nil {
-		t.Fatal(err)
-	}
-
-	if !hasTable(t, db, "a") || hasTable(t, db, "b") || hasTable(t, db, "c") {
-		t.Fatal("unexpected tables after rollback")
-	}
-}
-
-// TestMigrateRollbackThenUpReappliesMigration checks reuse after history removal.
-// A fully rolled-back definition must apply again as the first batch.
-func TestMigrateRollbackThenUpReappliesMigration(t *testing.T) {
-	t.Parallel()
-
-	migrator := migrate.New(newDB(t))
-	add(t, migrator, create("a"))
-
-	up(t, migrator)
-
-	if err := migrator.Rollback(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
-	up(t, migrator)
-
-	if got := status(t, migrator)[0]; !got.Ran || got.Batch != 1 {
-		t.Fatalf("status = %+v", got)
-	}
-}
-
-// TestMigrateRollbackWithoutRecordsIsNoOp checks rollback before any Up call.
-// Registered but unapplied definitions must not cause an error.
-func TestMigrateRollbackWithoutRecordsIsNoOp(t *testing.T) {
-	t.Parallel()
-
-	migrator := migrate.New(newDB(t))
-	add(t, migrator, create("a"))
-
-	if err := migrator.Rollback(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// TestMigrateRollbackIrreversibleFailsBeforeRunning checks rollback prevalidation.
-// Missing Down steps must preserve every applied table rather than partly revert.
-func TestMigrateRollbackIrreversibleFailsBeforeRunning(t *testing.T) {
-	t.Parallel()
-
-	db := newDB(t)
-	migrator := migrate.New(db)
-	add(t, migrator, create("a"), migrate.NewMigration("b", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Schema(schema.Create("b", func(table *schema.Table) {
-			table.Integer("x")
-		})))
-	}))
-
-	up(t, migrator)
-
-	err := migrator.Rollback(context.Background())
-
-	if !errors.Is(err, migrate.ErrIrreversible) {
-		t.Fatalf("err = %v", err)
-	}
-
-	if !hasTable(t, db, "a") || !hasTable(t, db, "b") {
-		t.Fatal("rollback ran despite validation failure")
-	}
-}
-
-// TestMigrateRollbackUnknownMigrationFails checks missing registered definitions.
-// Persisted history alone cannot provide Down steps and must report the sentinel.
-func TestMigrateRollbackUnknownMigrationFails(t *testing.T) {
-	t.Parallel()
-
-	db := newDB(t)
-	first := migrate.New(db)
-	add(t, first, create("a"))
-
-	up(t, first)
-
-	err := migrate.New(db).Rollback(context.Background())
-
-	if !errors.Is(err, migrate.ErrUnknownMigration) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-// TestMigrateRollbackFailureKeepsRecord checks ledger consistency after a failed Down.
-// The original step error remains discoverable and the migration stays applied.
-func TestMigrateRollbackFailureKeepsRecord(t *testing.T) {
-	t.Parallel()
-
-	migrator := migrate.New(newDB(t))
-	add(t, migrator, migrate.NewMigration("a", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Schema(schema.Create("a", func(table *schema.Table) {
-			table.Integer("x")
-		})))
-		migration.Down(func(context.Context, *database.Database) error {
-			return errBoom
-		})
-	}))
-
-	up(t, migrator)
-
-	err := migrator.Rollback(context.Background())
-
-	if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), "migrate down a: step 1: ") {
-		t.Fatalf("err = %v", err)
-	}
-
-	if !status(t, migrator)[0].Ran {
-		t.Fatal("record was deleted")
-	}
-}
-
 // TestMigrateUsesCustomTable checks the configured bookkeeping-table name.
 // Applying work must create the custom ledger without creating the default one.
 func TestMigrateUsesCustomTable(t *testing.T) {
 	t.Parallel()
 
 	db := newDB(t)
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Table("custom_migrations")
+	migrator := migrate.New(db, {
+		Table: "custom_migrations",
 	})
 	add(t, migrator, create("a"))
 
@@ -778,15 +612,15 @@ func TestMigrateConcurrentUpAppliesEachOnce(t *testing.T) {
 	db := newDB(t)
 	counter := 0
 	var counterMu sync.Mutex
-	counting := migrate.NewMigration("a", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(context.Context, *database.Database) error {
+	counting := migrate.NewMigration("a", {
+		migrate.Run(func(context.Context, *database.Database) error {
 			counterMu.Lock()
 			defer counterMu.Unlock()
 
 			counter++
 
 			return nil
-		})
+		}),
 	})
 
 	errs := make(chan error, 2)
@@ -829,10 +663,10 @@ func TestMigrateLockTimeoutFailsWithErrLockTimeout(t *testing.T) {
 		}
 	})
 
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.LockName("timeout-held")
-	}, func(migrator *migrate.Builder) {
-		migrator.LockTimeout(50 * time.Millisecond)
+	migrator := migrate.New(db, {
+		LockName: "timeout-held",
+	}, {
+		LockTimeout: 50 * time.Millisecond,
 	})
 	add(t, migrator, create("timeout_users"))
 
@@ -865,8 +699,8 @@ func TestMigrateCanceledContextIsNotLockTimeout(t *testing.T) {
 		}
 	})
 
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.LockName("cancel-held")
+	migrator := migrate.New(db, {
+		LockName: "cancel-held",
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -896,43 +730,14 @@ func TestMigrateStatusLockTimeoutFailsWithErrLockTimeout(t *testing.T) {
 		}
 	})
 
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.LockName("status-held")
-	}, func(migrator *migrate.Builder) {
-		migrator.LockTimeout(50 * time.Millisecond)
+	migrator := migrate.New(db, {
+		LockName: "status-held",
+	}, {
+		LockTimeout: 50 * time.Millisecond,
 	})
 
 	if _, err := migrator.Status(context.Background()); !errors.Is(err, migrate.ErrLockTimeout) {
 		t.Fatalf("Status() error = %v, want ErrLockTimeout", err)
-	}
-}
-
-// TestMigrateRollbackLockTimeoutFailsWithErrLockTimeout checks locked rollback entry.
-// Rollback must honor the configured acquisition bound before running Down steps.
-func TestMigrateRollbackLockTimeoutFailsWithErrLockTimeout(t *testing.T) {
-	t.Parallel()
-
-	db := newDB(t)
-	unlock, err := db.Lock(context.Background(), "rollback-held")
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() {
-		if err := unlock(context.Background()); err != nil {
-			t.Error(err)
-		}
-	})
-
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.LockName("rollback-held")
-	}, func(migrator *migrate.Builder) {
-		migrator.LockTimeout(50 * time.Millisecond)
-	})
-
-	if err := migrator.Rollback(context.Background()); !errors.Is(err, migrate.ErrLockTimeout) {
-		t.Fatalf("Rollback() error = %v, want ErrLockTimeout", err)
 	}
 }
 
@@ -960,8 +765,8 @@ func TestMigrateGroupAppendedMigrationIsNotOutOfOrder(t *testing.T) {
 
 	up(t, first)
 
-	second := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.OutOfOrder(migrate.OutOfOrderError)
+	second := migrate.New(db, {
+		OutOfOrder: migrate.OutOfOrderError,
 	})
 	add(t, second, queue("p1", "p2")...)
 	add(t, second, create("a"))
@@ -988,8 +793,8 @@ func TestMigrateGroupDetectsOutOfOrderWithinGroup(t *testing.T) {
 
 	up(t, first)
 
-	second := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.OutOfOrder(migrate.OutOfOrderError)
+	second := migrate.New(db, {
+		OutOfOrder: migrate.OutOfOrderError,
 	})
 	add(t, second, queue("p1", "p2")...)
 
@@ -1018,8 +823,8 @@ func TestMigrateGroupEventsCarryFullID(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	migrator := migrate.New(newDB(t), func(migrator *migrate.Builder) {
-		migrator.Events(bus)
+	migrator := migrate.New(newDB(t), {
+		Events: bus,
 	})
 	add(t, migrator, queue("p1")...)
 
@@ -1037,7 +842,7 @@ func migrationEvents(t *testing.T) (*event.Bus, *[]string) {
 	bus := event.New()
 	var seen []string
 
-	for _, topic := range []event.Topic[migrate.MigrationEvent]{migrate.Applied, migrate.RolledBack, migrate.Failed} {
+	for _, topic := range []event.Topic[migrate.MigrationEvent]{migrate.Applied, migrate.Failed} {
 		if _, err := bus.Listen(topic, func(_ context.Context, payload migrate.MigrationEvent) error {
 			seen = append(seen, topic.Name()+" "+payload.ID)
 
@@ -1050,28 +855,22 @@ func migrationEvents(t *testing.T) (*event.Bus, *[]string) {
 	return bus, &seen
 }
 
-// TestMigratePublishesAppliedAndRolledBack checks event order across both directions.
+// TestMigratePublishesApplied checks the event order for applied migrations.
 // Apply events follow declaration order and rollback events reverse that order.
-func TestMigratePublishesAppliedAndRolledBack(t *testing.T) {
+func TestMigratePublishesApplied(t *testing.T) {
 	t.Parallel()
 
 	bus, seen := migrationEvents(t)
-	migrator := migrate.New(newDB(t), func(migrator *migrate.Builder) {
-		migrator.Events(bus)
+	migrator := migrate.New(newDB(t), {
+		Events: bus,
 	})
 	add(t, migrator, create("first"), create("second"))
 
 	up(t, migrator)
 
-	if err := migrator.Rollback(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
 	want := []string{
 		"database.migration.applied first",
 		"database.migration.applied second",
-		"database.migration.rolled-back second",
-		"database.migration.rolled-back first",
 	}
 
 	if len(*seen) != len(want) {
@@ -1091,8 +890,8 @@ func TestMigratePublishesFailed(t *testing.T) {
 	t.Parallel()
 
 	bus, seen := migrationEvents(t)
-	migrator := migrate.New(newDB(t), func(migrator *migrate.Builder) {
-		migrator.Events(bus)
+	migrator := migrate.New(newDB(t), {
+		Events: bus,
 	})
 	add(t, migrator, create("first"), failing("second"))
 

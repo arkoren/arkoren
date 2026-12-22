@@ -16,29 +16,19 @@ import (
 	"arkoren.dev/foundation/query"
 )
 
-// TestBuilderPoliciesRunOnceInOrder checks one fresh draft, native pool settings,
-// ignored MaxIdleConns symmetry, and isolation from a retained draft.
-func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
+// TestOptionsLayersReplaceNonZeroFields checks native pool settings, the ignored
+// MaxIdleConns symmetry, and that a later literal replaces only the fields it
+// sets, without connecting to any database.
+func TestOptionsLayersReplaceNonZeroFields(t *testing.T) {
 	t.Parallel()
 
-	var retained *postgres.Builder
-	calls := 0
-
-	driver, err := postgres.New("postgres://localhost/db", func(databaseClient *postgres.Builder) {
-		calls++
-		retained = databaseClient
-		databaseClient.MaxOpenConns(1)
-	}, func(databaseClient *postgres.Builder) {
-		calls++
-
-		if databaseClient != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		databaseClient.MaxOpenConns(2)
-		databaseClient.MaxIdleConns(8)
-		databaseClient.ConnMaxLifetime(time.Minute)
-		databaseClient.ConnMaxIdleTime(time.Second)
+	driver, err := postgres.New("postgres://localhost/db", {
+		MaxOpenConns: 1,
+		MaxIdleConns: 8,
+	}, {
+		MaxOpenConns:    2,
+		ConnMaxLifetime: time.Minute,
+		ConnMaxIdleTime: time.Second,
 	})
 
 	if err != nil {
@@ -51,12 +41,10 @@ func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
 		}
 	})
 
-	retained.MaxOpenConns(9)
-
 	config := driver.DB().Config()
 
-	if calls != 2 || config.MaxConns != 2 {
-		t.Fatalf("calls = %d, MaxConns = %d", calls, config.MaxConns)
+	if config.MaxConns != 2 {
+		t.Fatalf("MaxConns = %d, want 2", config.MaxConns)
 	}
 
 	if config.MaxConnLifetime != time.Minute || config.MaxConnIdleTime != time.Second {
@@ -64,64 +52,18 @@ func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
 	}
 }
 
-// TestBuilderCallbacksRunBeforeValidation checks callbacks on invalid required
-// input without creating a pool or connecting to any database.
-func TestBuilderCallbacksRunBeforeValidation(t *testing.T) {
+// TestEmptyOptionsKeepDefaults compares omitted and empty literals with native
+// pgx defaults without making a connection.
+func TestEmptyOptionsKeepDefaults(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-
-	_, err := postgres.New("", func(databaseClient *postgres.Builder) {
-		calls++
-		databaseClient.MaxOpenConns(2)
-	})
-
-	if err == nil || calls != 1 {
-		t.Fatalf("error = %v, calls = %d", err, calls)
-	}
-}
-
-// TestBuilderNilCallbackPanics distinguishes nil entries from omission, even
-// when required arguments would otherwise produce a configuration error.
-func TestBuilderNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = postgres.New("", nil)
-}
-
-// TestBuilderPanicPropagates checks callback panics retain their identity and
-// stop the remaining policies before any pool can be created.
-func TestBuilderPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := new(int)
-
-	defer func() {
-		if recover() != marker {
-			t.Fatal("constructor changed the callback panic")
-		}
-	}()
-
-	_, _ = postgres.New("", func(*postgres.Builder) {
-		panic(marker)
-	}, func(*postgres.Builder) {
-		t.Fatal("callback ran after panic")
-	})
-}
-
-// TestBuilderEmptyPoliciesKeepDefaults compares nil and empty callback slices
-// with native pgx defaults without making a connection.
-func TestBuilderEmptyPoliciesKeepDefaults(t *testing.T) {
-	t.Parallel()
-
-	for _, configure := range [][]func(*postgres.Builder){nil, {}} {
-		driver, err := postgres.New("postgres://localhost/db", configure...)
+	for _, layers := range [][]postgres.Options{
+		nil,
+		{
+			{},
+		},
+	} {
+		driver, err := postgres.New("postgres://localhost/db", layers...)
 
 		if err != nil {
 			t.Fatal(err)
@@ -186,21 +128,21 @@ func TestNewRejectsUnparsableDSN(t *testing.T) {
 func TestNewRejectsNegativePoolLimits(t *testing.T) {
 	t.Parallel()
 
-	for _, configure := range []func(*postgres.Builder){
-		func(databaseClient *postgres.Builder) {
-			databaseClient.MaxOpenConns(-1)
+	for _, layer := range []postgres.Options{
+		{
+			MaxOpenConns: -1,
 		},
-		func(databaseClient *postgres.Builder) {
-			databaseClient.MaxIdleConns(-1)
+		{
+			MaxIdleConns: -1,
 		},
-		func(databaseClient *postgres.Builder) {
-			databaseClient.ConnMaxLifetime(-time.Nanosecond)
+		{
+			ConnMaxLifetime: -time.Nanosecond,
 		},
-		func(databaseClient *postgres.Builder) {
-			databaseClient.ConnMaxIdleTime(-time.Nanosecond)
+		{
+			ConnMaxIdleTime: -time.Nanosecond,
 		},
 	} {
-		if _, err := postgres.New("postgres://localhost/db", configure); !errors.Is(err, postgres.ErrInvalidConfig) {
+		if _, err := postgres.New("postgres://localhost/db", layer); !errors.Is(err, postgres.ErrInvalidConfig) {
 			t.Errorf("New() error = %v, want ErrInvalidConfig", err)
 		}
 	}
@@ -211,8 +153,8 @@ func TestNewRejectsNegativePoolLimits(t *testing.T) {
 func TestNewConnectsLazily(t *testing.T) {
 	t.Parallel()
 
-	driver, err := postgres.New("postgres://nobody@127.0.0.1:1/db", func(databaseClient *postgres.Builder) {
-		databaseClient.MaxOpenConns(3)
+	driver, err := postgres.New("postgres://nobody@127.0.0.1:1/db", {
+		MaxOpenConns: 3,
 	})
 
 	if err != nil {
@@ -375,21 +317,5 @@ func TestNewRejectsNonpositiveHealthCheckPeriod(t *testing.T) {
 		if !errors.Is(err, postgres.ErrInvalidConfig) {
 			t.Errorf("health period %q = %v, want ErrInvalidConfig", period, err)
 		}
-	}
-}
-
-// TestBuilderAcceptsConnectionSettings checks all pool setters on a zero draft.
-// MaxIdleConns remains accepted for symmetry, without a native pgx setting.
-func TestBuilderAcceptsConnectionSettings(t *testing.T) {
-	t.Parallel()
-
-	databaseClient := &postgres.Builder{}
-
-	if databaseClient.MaxOpenConns(2) != databaseClient || databaseClient.MaxIdleConns(1) != databaseClient {
-		t.Fatal("connection limit setters changed the draft")
-	}
-
-	if databaseClient.ConnMaxLifetime(time.Minute) != databaseClient || databaseClient.ConnMaxIdleTime(time.Second) != databaseClient {
-		t.Fatal("connection age setters changed the draft")
 	}
 }

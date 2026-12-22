@@ -5,9 +5,8 @@
 // root pool. SQL returns that root pool even on a scoped driver: native calls
 // bypass transaction routing and retained-session safety.
 //
-// New and NewFrom accept Builder policies, applied once in order before
-// validation. Nil entries panic; nil or empty slice expansions omit edits.
-// Completed scalar settings detach from retained drafts. NewFrom applies only
+// New and NewFrom merge their Options layers in order before validation; a
+// non-zero field of a later layer replaces an earlier one. NewFrom applies only
 // positive pool limits and takes ownership; Stop closes the supplied pool.
 // New recognizes parseTime only in the native DSN parameter list; credential
 // text cannot suppress its default, and explicit parseTime=false stays disabled.
@@ -16,8 +15,8 @@
 //
 // Use database.New for typed queries and context-routed scopes:
 //
-//	driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver, err := mysqldatabase.New(dsn, {
+//		MaxOpenConns: 10,
 //	})
 //	if err != nil {
 //		return err

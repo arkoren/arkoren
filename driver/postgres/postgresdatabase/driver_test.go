@@ -170,9 +170,7 @@ func TestPostgresTransactionCommits(t *testing.T) {
 	}
 
 	err := databaseClient.WithTransaction(operationContext, func(txCtx context.Context) error {
-		_, err := databaseClient.Exec(txCtx, query.Table(table, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"id": record.ID, "name": record.Name})
-		}))
+		_, err := databaseClient.Exec(txCtx, query.Table(table).Insert(map[string]any{"id": record.ID, "name": record.Name}))
 
 		return err
 	})
@@ -214,9 +212,7 @@ func TestPostgresTransactionRollsBackReturnedError(t *testing.T) {
 	rollback := errors.New("rollback transaction")
 
 	err := databaseClient.WithTransaction(operationContext, func(txCtx context.Context) error {
-		_, err := databaseClient.Exec(txCtx, query.Table(table, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"id": record.ID, "name": record.Name})
-		}))
+		_, err := databaseClient.Exec(txCtx, query.Table(table).Insert(map[string]any{"id": record.ID, "name": record.Name}))
 
 		if err != nil {
 			return err

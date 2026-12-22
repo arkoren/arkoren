@@ -25,7 +25,10 @@ import (
 //
 // Example:
 //
-//	docs := []search.Document{{ID: "p1", Source: []byte(`{"title":"red shoes"}`)}}
+//	docs := []search.Document{{
+//		ID:     "p1",
+//		Source: []byte(`{"title":"red shoes"}`),
+//	}}
 //	if err := driver.Put(ctx, Products.Schema(), docs); err != nil {
 //		return err
 //	}
@@ -76,7 +79,9 @@ func (driver *Driver) Put(ctx context.Context, schema search.Schema, docs []sear
 //
 // Example:
 //
-//	if err := driver.Delete(ctx, Products.Schema(), []string{"p1"}); err != nil {
+//	if err := driver.Delete(ctx, Products.Schema(), {
+//		"p1",
+//	}); err != nil {
 //		return err
 //	}
 func (driver *Driver) Delete(ctx context.Context, schema search.Schema, ids []string) error {

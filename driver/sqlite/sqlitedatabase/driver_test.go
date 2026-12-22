@@ -21,19 +21,30 @@ import (
 	"arkoren.dev/foundation/query"
 )
 
-// TestBuilderAcceptsConnectionSettings checks all pool setters on a zero draft.
-// Construction copies these scalar settings before the draft can be reused.
-func TestBuilderAcceptsConnectionSettings(t *testing.T) {
+// TestOptionsLayerReplacesNonZeroFields checks that a later literal replaces
+// only the fields it sets, observed through the pool of a memory driver.
+func TestOptionsLayerReplacesNonZeroFields(t *testing.T) {
 	t.Parallel()
 
-	databaseClient := &sqlite.Builder{}
+	driver, err := sqlite.New(":memory:", {
+		MaxOpenConns: 2,
+		MaxIdleConns: 1,
+	}, {
+		MaxOpenConns: 3,
+	})
 
-	if databaseClient.MaxOpenConns(2) != databaseClient || databaseClient.MaxIdleConns(1) != databaseClient {
-		t.Fatal("connection limit setters changed the draft")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if databaseClient.ConnMaxLifetime(time.Minute) != databaseClient || databaseClient.ConnMaxIdleTime(time.Second) != databaseClient {
-		t.Fatal("connection age setters changed the draft")
+	t.Cleanup(func() {
+		if err := driver.Stop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+
+	if got := driver.SQL().Stats().MaxOpenConnections; got != 3 {
+		t.Fatalf("MaxOpenConnections = %d, want 3", got)
 	}
 }
 
@@ -109,12 +120,10 @@ func TestSQLiteQueryBuilderRoundTrip(t *testing.T) {
 	databaseClient, _, table := newSQLiteDatabase(t)
 	operationContext := sqliteTestContext(t)
 
-	inserted, err := databaseClient.Exec(operationContext, query.Table(table, func(statement *query.Builder) {
-		statement.InsertRows(
-			map[string]any{"id": 1, "name": "first"},
-			map[string]any{"id": 2, "name": "second"},
-		)
-	}))
+	inserted, err := databaseClient.Exec(operationContext, query.Table(table).InsertRows(
+		map[string]any{"id": 1, "name": "first"},
+		map[string]any{"id": 2, "name": "second"},
+	))
 
 	if err != nil {
 		t.Fatalf("Exec() error = %v", err)
@@ -124,11 +133,10 @@ func TestSQLiteQueryBuilderRoundTrip(t *testing.T) {
 		t.Fatalf("Exec() = %d, want 2", inserted)
 	}
 
-	records, err := databaseClient.Select[sqliteRecord](operationContext, query.Table(table, func(statement *query.Builder) {
-		statement.Select("id", "name")
-		statement.WhereIn("id", 1, 2)
-		statement.OrderByDesc("id")
-	}))
+	records, err := databaseClient.Select[sqliteRecord](operationContext, query.Table(table).
+		Select("id", "name").
+		WhereIn("id", 1, 2).
+		OrderByDesc("id"))
 
 	if err != nil {
 		t.Fatalf("Select() error = %v", err)
@@ -201,9 +209,7 @@ func TestSQLiteTransactionCommits(t *testing.T) {
 	}
 
 	err := databaseClient.WithTransaction(operationContext, func(txCtx context.Context) error {
-		_, err := databaseClient.Exec(txCtx, query.Table(table, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"id": record.ID, "name": record.Name})
-		}))
+		_, err := databaseClient.Exec(txCtx, query.Table(table).Insert(map[string]any{"id": record.ID, "name": record.Name}))
 
 		return err
 	})
@@ -240,9 +246,7 @@ func TestSQLiteTransactionRollsBackReturnedError(t *testing.T) {
 	rollback := errors.New("rollback transaction")
 
 	err := databaseClient.WithTransaction(operationContext, func(txCtx context.Context) error {
-		_, err := databaseClient.Exec(txCtx, query.Table(table, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"id": record.ID, "name": record.Name})
-		}))
+		_, err := databaseClient.Exec(txCtx, query.Table(table).Insert(map[string]any{"id": record.ID, "name": record.Name}))
 
 		if err != nil {
 			return err
@@ -284,9 +288,9 @@ func newSQLiteDatabase(t *testing.T) (*database.Database, sqliteConnection, stri
 func newSQLiteDriver(t *testing.T) (*sqlite.Driver, sqliteConnection) {
 	t.Helper()
 
-	driver, err := sqlite.New(":memory:", func(databaseClient *sqlite.Builder) {
-		databaseClient.MaxIdleConns(1)
-		databaseClient.MaxOpenConns(1)
+	driver, err := sqlite.New(":memory:", {
+		MaxIdleConns: 1,
+		MaxOpenConns: 1,
 	})
 
 	if err != nil {
@@ -547,21 +551,21 @@ func TestNewRejectsBlankDSN(t *testing.T) {
 func TestNewRejectsNegativePoolLimits(t *testing.T) {
 	t.Parallel()
 
-	for _, configure := range []func(*sqlite.Builder){
-		func(databaseClient *sqlite.Builder) {
-			databaseClient.MaxOpenConns(-1)
+	for _, layer := range []sqlite.Options{
+		{
+			MaxOpenConns: -1,
 		},
-		func(databaseClient *sqlite.Builder) {
-			databaseClient.MaxIdleConns(-1)
+		{
+			MaxIdleConns: -1,
 		},
-		func(databaseClient *sqlite.Builder) {
-			databaseClient.ConnMaxLifetime(-time.Nanosecond)
+		{
+			ConnMaxLifetime: -time.Nanosecond,
 		},
-		func(databaseClient *sqlite.Builder) {
-			databaseClient.ConnMaxIdleTime(-time.Nanosecond)
+		{
+			ConnMaxIdleTime: -time.Nanosecond,
 		},
 	} {
-		if _, err := sqlite.New(":memory:", configure); !errors.Is(err, sqlite.ErrInvalidConfig) {
+		if _, err := sqlite.New(":memory:", layer); !errors.Is(err, sqlite.ErrInvalidConfig) {
 			t.Errorf("New() error = %v, want ErrInvalidConfig", err)
 		}
 	}
@@ -578,13 +582,8 @@ func TestNewFromWrapsPool(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	calls := 0
-	var retained *sqlite.Builder
-
-	driver := sqlite.NewFrom(pool, func(databaseClient *sqlite.Builder) {
-		calls++
-		retained = databaseClient
-		databaseClient.MaxOpenConns(1)
+	driver := sqlite.NewFrom(pool, {
+		MaxOpenConns: 1,
 	})
 	t.Cleanup(func() {
 		if err := driver.Stop(context.Background()); err != nil {
@@ -598,12 +597,6 @@ func TestNewFromWrapsPool(t *testing.T) {
 
 	if driver.Dialect() != query.SQLite {
 		t.Fatalf("Dialect() = %v, want SQLite", driver.Dialect())
-	}
-
-	retained.MaxOpenConns(9)
-
-	if calls != 1 {
-		t.Fatalf("callbacks = %d, want 1", calls)
 	}
 
 	if got := pool.Stats().MaxOpenConnections; got != 1 {
@@ -728,117 +721,18 @@ func TestTimestampDefaultIgnoresFileName(t *testing.T) {
 	}
 }
 
-// TestBuilderPoliciesRunOnceInOrder verifies same-draft ordered callbacks,
-// private completed-settings delegation, and independence from retained drafts.
-func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
+// TestEmptyOptionsKeepDefaults verifies that no literal and an empty literal
+// keep the in-memory single-connection default on each fresh construction.
+func TestEmptyOptionsKeepDefaults(t *testing.T) {
 	t.Parallel()
 
-	var retained *sqlite.Builder
-	calls := 0
-
-	driver, err := sqlite.New(":memory:", func(databaseClient *sqlite.Builder) {
-		calls++
-		retained = databaseClient
-		databaseClient.MaxOpenConns(1)
-	}, func(databaseClient *sqlite.Builder) {
-		calls++
-
-		if databaseClient != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		databaseClient.MaxOpenConns(2)
-	})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() {
-		if err := driver.Stop(context.Background()); err != nil {
-			t.Error(err)
-		}
-	})
-
-	retained.MaxOpenConns(9)
-
-	if calls != 2 || driver.SQL().Stats().MaxOpenConnections != 2 {
-		t.Fatalf("calls = %d, pool = %+v", calls, driver.SQL().Stats())
-	}
-}
-
-// TestBuilderCallbacksRunBeforeValidation verifies invalid required inputs still
-// receive policies, before New returns the ordinary configuration error.
-func TestBuilderCallbacksRunBeforeValidation(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-
-	_, err := sqlite.New("", func(databaseClient *sqlite.Builder) {
-		calls++
-		databaseClient.MaxOpenConns(2)
-	})
-
-	if err == nil || calls != 1 {
-		t.Fatalf("error = %v, calls = %d", err, calls)
-	}
-}
-
-// TestBuilderNilCallbackPanics checks that nil entries remain misuse even when
-// required inputs are invalid; omission is tested separately.
-func TestBuilderNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = sqlite.New("", nil)
-}
-
-// TestBuilderPanicPropagates checks callback panics propagate unchanged and
-// construction never invokes a later policy after the panic.
-func TestBuilderPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := new(int)
-
-	defer func() {
-		if recover() != marker {
-			t.Fatal("constructor changed the callback panic")
-		}
-	}()
-
-	_, _ = sqlite.New("", func(*sqlite.Builder) {
-		panic(marker)
-	}, func(*sqlite.Builder) {
-		t.Fatal("callback ran after panic")
-	})
-}
-
-// TestNewFromNilCallbackPanics checks NewFrom does not filter nil policies or
-// conflate them with nil callback slice expansion.
-func TestNewFromNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	sqlite.NewFrom(nil, nil)
-}
-
-// TestBuilderEmptyPoliciesKeepDefaults verifies nil and empty expansions keep
-// the existing in-memory single-connection default on each fresh construction.
-func TestBuilderEmptyPoliciesKeepDefaults(t *testing.T) {
-	t.Parallel()
-
-	for _, configure := range [][]func(*sqlite.Builder){nil, {}} {
-		driver, err := sqlite.New(":memory:", configure...)
+	for _, layers := range [][]sqlite.Options{
+		nil,
+		{
+			{},
+		},
+	} {
+		driver, err := sqlite.New(":memory:", layers...)
 
 		if err != nil {
 			t.Fatal(err)
@@ -867,11 +761,11 @@ func TestNewFromOwnsPoolAndKeepsNonpositiveLimits(t *testing.T) {
 
 	pool.SetMaxOpenConns(3)
 
-	driver := sqlite.NewFrom(pool, func(databaseClient *sqlite.Builder) {
-		databaseClient.MaxOpenConns(-1)
-		databaseClient.MaxIdleConns(-1)
-		databaseClient.ConnMaxLifetime(-1)
-		databaseClient.ConnMaxIdleTime(-1)
+	driver := sqlite.NewFrom(pool, {
+		MaxOpenConns:    -1,
+		MaxIdleConns:    -1,
+		ConnMaxLifetime: -1,
+		ConnMaxIdleTime: -1,
 	})
 
 	if pool.Stats().MaxOpenConnections != 3 {

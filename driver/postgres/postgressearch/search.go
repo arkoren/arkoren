@@ -107,7 +107,9 @@ func (driver *Driver) requireIndex(ctx context.Context, name string) error {
 //
 // Example:
 //
-//	if err := driver.Sync(ctx, []search.Schema{Products.Schema()}); err != nil {
+//	if err := driver.Sync(ctx, {
+//		Products.Schema(),
+//	}); err != nil {
 //		return err
 //	}
 func (driver *Driver) Sync(ctx context.Context, schemas []search.Schema) error {
@@ -174,7 +176,9 @@ func (driver *Driver) Sync(ctx context.Context, schemas []search.Schema) error {
 //
 // Example:
 //
-//	if err := driver.Check(ctx, []search.Schema{Products.Schema()}); err != nil {
+//	if err := driver.Check(ctx, {
+//		Products.Schema(),
+//	}); err != nil {
 //		return err
 //	}
 func (driver *Driver) Check(ctx context.Context, schemas []search.Schema) error {
@@ -250,7 +254,9 @@ func (driver *Driver) Put(ctx context.Context, schema search.Schema, docs []sear
 //
 // Example:
 //
-//	if err := driver.Delete(ctx, Products.Schema(), []string{"p1"}); err != nil {
+//	if err := driver.Delete(ctx, Products.Schema(), {
+//		"p1",
+//	}); err != nil {
 //		return err
 //	}
 func (driver *Driver) Delete(ctx context.Context, schema search.Schema, ids []string) error {

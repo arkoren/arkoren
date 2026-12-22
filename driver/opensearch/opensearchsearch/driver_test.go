@@ -29,7 +29,7 @@ const testAddress = "http://127.0.0.1:19200"
 // newTestDriver returns a started driver for the compose service that stops
 // with the test. Node discovery is off because the node publishes its
 // container address, which the host cannot reach.
-func newTestDriver(t *testing.T, configure ...func(*opensearchsearch.Builder)) *opensearchsearch.Driver {
+func newTestDriver(t *testing.T, layers ...opensearchsearch.Options) *opensearchsearch.Driver {
 	t.Helper()
 
 	address := testAddress
@@ -38,15 +38,15 @@ func newTestDriver(t *testing.T, configure ...func(*opensearchsearch.Builder)) *
 		address = env
 	}
 
-	configure = append(configure, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	layers = append(layers, opensearchsearch.Options{
+		Client: func(config *opensearchapi.Config) {
 			config.Client.DiscoverNodesOnStart = new(false)
 			config.Client.DiscoverNodesInterval = -1
 			config.Client.NodeStatsInterval = -1
-		})
+		},
 	})
 
-	driver, err := opensearchsearch.New(address, configure...)
+	driver, err := opensearchsearch.New(address, layers...)
 
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -73,8 +73,8 @@ func TestConformance(t *testing.T) {
 	}
 
 	searchtest.Run(t, func(t *testing.T) search.Driver {
-		return newTestDriver(t, func(engine *opensearchsearch.Builder) {
-			engine.IndexPrefix("arkoren_test_")
+		return newTestDriver(t, {
+			IndexPrefix: "arkoren_test_",
 		})
 	})
 }
@@ -102,11 +102,11 @@ func TestNewMakesNoNativeRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		transport := &constructionTransport{}
 		hookCalls := 0
-		driver, err := opensearchsearch.New("http://constructor.invalid:9200", func(engine *opensearchsearch.Builder) {
-			engine.Client(func(config *opensearchapi.Config) {
+		driver, err := opensearchsearch.New("http://constructor.invalid:9200", {
+			Client: func(config *opensearchapi.Config) {
 				hookCalls++
 				config.Client.Transport = transport
-			})
+			},
 		})
 
 		if err != nil {
@@ -141,11 +141,13 @@ func TestNewMakesNoNativeRequests(t *testing.T) {
 func TestNewWithMultipleNodesMakesNoNativeRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		transport := &constructionTransport{}
-		driver, err := opensearchsearch.New("http://constructor.invalid:9200", func(engine *opensearchsearch.Builder) {
-			engine.Nodes("http://second-constructor.invalid:9200")
-			engine.Client(func(config *opensearchapi.Config) {
+		driver, err := opensearchsearch.New("http://constructor.invalid:9200", {
+			Nodes: {
+				"http://second-constructor.invalid:9200",
+			},
+			Client: func(config *opensearchapi.Config) {
 				config.Client.Transport = transport
-			})
+			},
 		})
 
 		if err != nil {
@@ -172,10 +174,10 @@ func TestStartValidatesNativeURLs(t *testing.T) {
 	t.Parallel()
 
 	hookCalls := 0
-	driver, err := opensearchsearch.New("http://[malformed", func(engine *opensearchsearch.Builder) {
-		engine.Client(func(*opensearchapi.Config) {
+	driver, err := opensearchsearch.New("http://[malformed", {
+		Client: func(*opensearchapi.Config) {
 			hookCalls++
-		})
+		},
 	})
 
 	if err != nil {
@@ -204,10 +206,10 @@ func TestStartValidatesNativeURLs(t *testing.T) {
 func TestStartValidatesNativeCertificates(t *testing.T) {
 	t.Parallel()
 
-	driver, err := opensearchsearch.New("https://constructor.invalid:9200", func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New("https://constructor.invalid:9200", {
+		Client: func(config *opensearchapi.Config) {
 			config.Client.CACert = []byte("not a PEM certificate")
-		})
+		},
 	})
 
 	if err != nil {
@@ -232,12 +234,12 @@ func TestStartValidatesNativeCertificates(t *testing.T) {
 // service and leaves the native accessor empty.
 func ExampleNew() {
 	hookCalls := 0
-	driver, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-		engine.IndexPrefix("shop_")
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New("http://localhost:9200", {
+		IndexPrefix: "shop_",
+		Client: func(config *opensearchapi.Config) {
 			hookCalls++
 			config.Client.DisableRetry = true
-		})
+		},
 	})
 
 	if err != nil {
@@ -285,38 +287,29 @@ func TestIndexPrefixIsApplied(t *testing.T) {
 	}
 }
 
-// TestBuilderPoliciesAndNativeHookOrder checks same-draft once-only policies,
-// copied node input, and native hook invocation after all base settings.
-func TestBuilderPoliciesAndNativeHookOrder(t *testing.T) {
+// TestOptionsLayersAndNativeHookOrder checks that later layers replace the
+// fields they set, the node input is copied, and the native hook runs once
+// after all base settings.
+func TestOptionsLayersAndNativeHookOrder(t *testing.T) {
 	t.Parallel()
 
 	nodes := []string{"http://os2:9200"}
-	var retained *opensearchsearch.Builder
 	var addresses []string
-	calls, hookCalls := 0, 0
-	driver, err := opensearchsearch.New("http://os1:9200", func(engine *opensearchsearch.Builder) {
-		calls++
-		retained = engine
-		engine.Nodes(nodes...)
-		nodes[0] = "http://changed:9200"
-		engine.Username("reader")
-		engine.Password("password")
-		engine.Client(func(config *opensearchapi.Config) {
+	hookCalls := 0
+	driver, err := opensearchsearch.New("http://os1:9200", {
+		Nodes:    nodes,
+		Username: "reader",
+		Password: "password",
+		Client: func(config *opensearchapi.Config) {
 			hookCalls++
 			addresses = slices.Clone(config.Client.Addresses)
 
 			if config.Client.Username != "reader" || config.Client.Password != "password" {
 				t.Fatal("native hook ran before base settings")
 			}
-		})
-	}, func(engine *opensearchsearch.Builder) {
-		calls++
-
-		if engine != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		engine.IndexPrefix("shop_")
+		},
+	}, {
+		IndexPrefix: "shop_",
 	})
 
 	if err != nil {
@@ -329,10 +322,10 @@ func TestBuilderPoliciesAndNativeHookOrder(t *testing.T) {
 		}
 	})
 
-	retained.Nodes("http://later:9200")
+	nodes[0] = "http://changed:9200"
 
-	if calls != 2 || hookCalls != 1 {
-		t.Fatalf("policy calls=%d hook calls=%d", calls, hookCalls)
+	if hookCalls != 1 {
+		t.Fatalf("hook calls=%d", hookCalls)
 	}
 
 	if !slices.Equal(addresses, []string{"http://os1:9200", "http://os2:9200"}) {
@@ -341,7 +334,7 @@ func TestBuilderPoliciesAndNativeHookOrder(t *testing.T) {
 }
 
 // TestNewFromOnlyAppliesPrefix checks native hooks are not executed for a
-// borrowed client and retained drafts cannot change the final request prefix.
+// borrowed client and that the merged prefix reaches requests.
 func TestNewFromOnlyAppliesPrefix(t *testing.T) {
 	t.Parallel()
 
@@ -372,25 +365,19 @@ func TestNewFromOnlyAppliesPrefix(t *testing.T) {
 		}
 	})
 
-	var retained *opensearchsearch.Builder
-	calls := 0
-	driver, err := opensearchsearch.NewFrom(client, func(engine *opensearchsearch.Builder) {
-		calls++
-		retained = engine
-		engine.IndexPrefix("shop_")
-		engine.Nodes("not a URL")
-		engine.Username("ignored")
-		engine.Password("ignored")
-		engine.Client(func(*opensearchapi.Config) {
+	driver, err := opensearchsearch.NewFrom(client, {
+		IndexPrefix: "shop_",
+		Nodes:       []string{"not a URL"},
+		Username:    "ignored",
+		Password:    "ignored",
+		Client: func(*opensearchapi.Config) {
 			t.Fatal("NewFrom executed native construction hook")
-		})
+		},
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	retained.IndexPrefix("changed_")
 
 	if err := driver.Drop(t.Context(), search.Schema{
 		Name: "products",
@@ -400,8 +387,8 @@ func TestNewFromOnlyAppliesPrefix(t *testing.T) {
 
 	path := <-paths
 
-	if calls != 1 || path != "/shop_products" || driver.Client() != client {
-		t.Fatalf("calls=%d path=%q", calls, path)
+	if path != "/shop_products" || driver.Client() != client {
+		t.Fatalf("path=%q", path)
 	}
 
 	if err := driver.Stop(t.Context()); err != nil {
@@ -409,98 +396,34 @@ func TestNewFromOnlyAppliesPrefix(t *testing.T) {
 	}
 }
 
-// TestBuilderSettersReturnDraft verifies every setting returns the same zero
-// draft; nil Client is a valid disabled native hook, not callback misuse.
-func TestBuilderSettersReturnDraft(t *testing.T) {
+// TestNewRejectsAddressBeforeNativeHook verifies an invalid address is reported
+// with no native client hook invocation.
+func TestNewRejectsAddressBeforeNativeHook(t *testing.T) {
 	t.Parallel()
 
-	engine := &opensearchsearch.Builder{}
-
-	if engine.IndexPrefix("") != engine || engine.Nodes() != engine {
-		t.Fatal("index settings changed draft")
-	}
-
-	if engine.Username("") != engine || engine.Password("") != engine {
-		t.Fatal("authentication settings changed draft")
-	}
-
-	if engine.Client(nil) != engine {
-		t.Fatal("native hook setting changed draft")
-	}
-}
-
-// TestBuilderPoliciesRunBeforeAddressValidation verifies invalid addresses are
-// reported after callbacks, with no native client hook invocation.
-func TestBuilderPoliciesRunBeforeAddressValidation(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	_, err := opensearchsearch.New("", func(engine *opensearchsearch.Builder) {
-		calls++
-		engine.Client(func(*opensearchapi.Config) {
+	_, err := opensearchsearch.New("", {
+		Client: func(*opensearchapi.Config) {
 			t.Fatal("native hook ran despite invalid address")
-		})
+		},
 	})
 
-	if calls != 1 || err == nil {
-		t.Fatalf("calls=%d error=%v", calls, err)
+	if err == nil {
+		t.Fatal("empty address was accepted")
 	}
 }
 
-// TestBuilderNilPolicyPanics checks a supplied nil entry is not filtered, even
-// when normal address validation would return an error.
-func TestBuilderNilPolicyPanics(t *testing.T) {
+// TestEmptyOptionsKeepDefaults verifies omitted and empty literals create fresh
+// default settings without invoking native hooks or doing I/O.
+func TestEmptyOptionsKeepDefaults(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = opensearchsearch.New("", nil)
-}
-
-// TestBuilderPanicPropagates checks application panics bypass address validation
-// unchanged and stop policy execution before native client construction.
-func TestBuilderPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := new(int)
-	defer func() {
-		if recover() != marker {
-			t.Fatal("constructor changed the callback panic")
-		}
-	}()
-
-	_, _ = opensearchsearch.New("", func(*opensearchsearch.Builder) {
-		panic(marker)
-	}, func(*opensearchsearch.Builder) {
-		t.Fatal("callback ran after panic")
-	})
-}
-
-// TestNewFromNilPolicyPanics checks nil wrapper policies are invoked directly;
-// NewFrom does not filter them or execute any native Client hook.
-func TestNewFromNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = opensearchsearch.NewFrom(nil, nil)
-}
-
-// TestBuilderEmptyPoliciesKeepDefaults verifies nil and empty slice expansions
-// create fresh default settings without invoking native hooks or doing I/O.
-func TestBuilderEmptyPoliciesKeepDefaults(t *testing.T) {
-	t.Parallel()
-
-	for _, configure := range [][]func(*opensearchsearch.Builder){nil, {}} {
-		driver, err := opensearchsearch.New("http://localhost:9200", configure...)
+	for _, layers := range [][]opensearchsearch.Options{
+		nil,
+		{
+			{},
+		},
+	} {
+		driver, err := opensearchsearch.New("http://localhost:9200", layers...)
 
 		if err != nil {
 			t.Fatal(err)
@@ -508,6 +431,28 @@ func TestBuilderEmptyPoliciesKeepDefaults(t *testing.T) {
 
 		if err := driver.Stop(t.Context()); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// TestOptionsNeverPrintThePassword checks the redaction of every way an
+// Options value is formatted.
+func TestOptionsNeverPrintThePassword(t *testing.T) {
+	t.Parallel()
+
+	settings := opensearchsearch.Options{
+		IndexPrefix: "p_",
+		Password:    "s3cret",
+	}
+
+	for _, text := range []string{
+		fmt.Sprint(settings),
+		fmt.Sprintf("%+v", settings),
+		fmt.Sprintf("%#v", settings),
+		settings.LogValue().String(),
+	} {
+		if strings.Contains(text, "s3cret") || !strings.Contains(text, "[REDACTED]") || !strings.Contains(text, "p_") {
+			t.Errorf("formatted options = %q, want the password redacted and the prefix shown", text)
 		}
 	}
 }
@@ -539,16 +484,16 @@ func TestIndexPrefixValidation(t *testing.T) {
 	})
 
 	for _, prefix := range []string{"Shop_", "shop-", "shop.", "shöp", strings.Repeat("a", 65)} {
-		_, err := opensearchsearch.New("http://localhost:9200", func(engine *opensearchsearch.Builder) {
-			engine.IndexPrefix(prefix)
+		_, err := opensearchsearch.New("http://localhost:9200", {
+			IndexPrefix: prefix,
 		})
 
 		if !errors.Is(err, search.ErrInvalidName) {
 			t.Errorf("New with prefix %q error = %v, want ErrInvalidName", prefix, err)
 		}
 
-		_, err = opensearchsearch.NewFrom(client, func(engine *opensearchsearch.Builder) {
-			engine.IndexPrefix(prefix)
+		_, err = opensearchsearch.NewFrom(client, {
+			IndexPrefix: prefix,
 		})
 
 		if !errors.Is(err, search.ErrInvalidName) {
@@ -574,8 +519,8 @@ func TestNewFromDoesNotOwnTheClient(t *testing.T) {
 		}
 	})
 
-	driver, err := opensearchsearch.NewFrom(client, func(engine *opensearchsearch.Builder) {
-		engine.IndexPrefix("shop_")
+	driver, err := opensearchsearch.NewFrom(client, {
+		IndexPrefix: "shop_",
 	})
 
 	if err != nil {
@@ -620,12 +565,12 @@ func TestUnderscoreIndexNeedsAPrefix(t *testing.T) {
 func TestNewDisablesStartupDiscovery(t *testing.T) {
 	t.Parallel()
 
-	driver, err := opensearchsearch.New("http://127.0.0.1:1", func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New("http://127.0.0.1:1", {
+		Client: func(config *opensearchapi.Config) {
 			if config.Client.DiscoverNodesOnStart == nil || *config.Client.DiscoverNodesOnStart {
 				t.Fatal("native defaults enable on-start discovery")
 			}
-		})
+		},
 	})
 
 	if err != nil {

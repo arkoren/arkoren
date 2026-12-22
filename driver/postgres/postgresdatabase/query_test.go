@@ -117,7 +117,11 @@ func servePostgres(conn net.Conn) error {
 // The connection stays readable until Terminate so real pgx cleanup can finish.
 func sendPostgresRows(backend *pgproto3.Backend, statement string) error {
 	backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
-		{Name: []byte("value"), DataTypeOID: 23, DataTypeSize: 4},
+		{
+			Name:         []byte("value"),
+			DataTypeOID:  23,
+			DataTypeSize: 4,
+		},
 	}})
 
 	if !strings.Contains(statement, "false") {
@@ -362,17 +366,13 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 	for _, row := range want {
 		row.Cache = "not stored"
 
-		if _, err := databaseClient.Exec(ctx, query.Table(table, func(statement *query.Builder) {
-			statement.Insert(query.Values(row))
-		})); err != nil {
+		if _, err := databaseClient.Exec(ctx, query.Table(table).Insert(query.Values(row))); err != nil {
 			t.Fatalf("insert %d: %v", row.ID, err)
 		}
 	}
 
 	// Cache is skipped on write, so it reads back empty.
-	selected, err := databaseClient.Select[profile](ctx, query.Table(table, func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}))
+	selected, err := databaseClient.Select[profile](ctx, query.Table(table).OrderBy("id"))
 
 	if err != nil {
 		t.Fatalf("Select() error = %v", err)
@@ -382,9 +382,7 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 		t.Fatalf("Select() = %#v, want %#v", got, want)
 	}
 
-	found, err := databaseClient.Find[profile](ctx, query.Table(table, func(statement *query.Builder) {
-		statement.Where("id", 1)
-	}))
+	found, err := databaseClient.Find[profile](ctx, query.Table(table).Where("id", 1))
 
 	if err != nil {
 		t.Fatalf("Find() error = %v", err)
@@ -394,9 +392,7 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 		t.Fatalf("Find() = %#v, want %#v", got, want[0])
 	}
 
-	streamed, err := databaseClient.Cursor[profile](ctx, query.Table(table, func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})).Items()
+	streamed, err := databaseClient.Cursor[profile](ctx, query.Table(table).OrderBy("id")).Items()
 
 	if err != nil {
 		t.Fatalf("Cursor() error = %v", err)

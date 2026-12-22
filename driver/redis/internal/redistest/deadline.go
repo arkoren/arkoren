@@ -4,7 +4,9 @@
 //
 // Example:
 //
-//	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+//	client := redis.NewClient(&redis.Options{
+//		Addr: "127.0.0.1:1",
+//	})
 //	redistest.DelayPing(t, client)
 //	t.Cleanup(func() {
 //		if err := client.Close(); err != nil {
@@ -63,7 +65,9 @@ func (pipeHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.Proces
 //
 // Example:
 //
-//	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+//	client := redis.NewClient(&redis.Options{
+//		Addr: "127.0.0.1:1",
+//	})
 //	redistest.DelayPing(t, client)
 //	t.Cleanup(func() {
 //		if err := client.Close(); err != nil {

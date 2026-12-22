@@ -93,7 +93,7 @@ func excludedTerm(term search.Term, termWords []string) (string, error) {
 // AND binds tighter than OR, as in the contract; the output spells the
 // grouping out with parentheses rather than relying on Meilisearch's own
 // precedence.
-func filterExpression(conditions []search.Condition) string {
+func filterExpression(conditions []search.ConditionSpec) string {
 	var groups [][]string
 
 	for i, condition := range conditions {
@@ -119,7 +119,7 @@ func filterExpression(conditions []search.Condition) string {
 // Meilisearch's != and NOT IN also match documents where the field is missing
 // or null, while the contract says such documents match no comparison, so
 // those two operators are paired with a check that the field has a value.
-func filterCondition(condition search.Condition) string {
+func filterCondition(condition search.ConditionSpec) string {
 	if len(condition.Group) > 0 {
 		return "(" + filterExpression(condition.Group) + ")"
 	}
@@ -150,7 +150,7 @@ func literals(values []any) string {
 	return strings.Join(parts, ", ")
 }
 
-// literal writes a [search.Condition] value as a Meilisearch filter value:
+// literal writes a [search.ConditionSpec] value as a Meilisearch filter value:
 // a quoted string, a decimal number, or true or false.
 func literal(value any) string {
 	switch value := value.(type) {

@@ -26,7 +26,9 @@ import (
 //
 // Example:
 //
-//	if err := driver.Sync(ctx, []search.Schema{Products.Schema()}); err != nil {
+//	if err := driver.Sync(ctx, {
+//		Products.Schema(),
+//	}); err != nil {
 //		return err
 //	}
 func (driver *Driver) Sync(ctx context.Context, schemas []search.Schema) error {
@@ -105,9 +107,15 @@ func (driver *Driver) update(ctx context.Context, name string, schema search.Sch
 	}
 
 	params := url.Values{
-		"conflicts":           {"proceed"},
-		"refresh":             {"true"},
-		"wait_for_completion": {"true"},
+		"conflicts": {
+			"proceed",
+		},
+		"refresh": {
+			"true",
+		},
+		"wait_for_completion": {
+			"true",
+		},
 	}
 	reply, err = driver.do(ctx, http.MethodPost, "/"+name+"/_update_by_query", params, "", nil)
 
@@ -147,7 +155,9 @@ func (driver *Driver) applyMapping(ctx context.Context, name string, mapping map
 //
 // Example:
 //
-//	if err := driver.Check(ctx, []search.Schema{Products.Schema()}); err != nil {
+//	if err := driver.Check(ctx, {
+//		Products.Schema(),
+//	}); err != nil {
 //		return err
 //	}
 func (driver *Driver) Check(ctx context.Context, schemas []search.Schema) error {

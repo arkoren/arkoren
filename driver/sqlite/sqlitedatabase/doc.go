@@ -1,18 +1,18 @@
 // Package sqlitedatabase provides a SQLite [database.Driver] on database/sql.
 // Constructors configure a lazily opened pool and never run schema DDL. NewFrom
 // takes ownership of the supplied pool, which the root Driver.Stop closes.
-// New and NewFrom apply Builder policies directly once in order before
-// validation. Nil entries panic; nil or empty slice expansions omit edits.
-// Completed settings detach from retained drafts. NewFrom only applies positive
-// pool limits, not New's DSN rewriting or in-memory single-connection default.
+// New and NewFrom merge their [Options] layers in order before validation; a
+// non-zero field of a later layer replaces an earlier one. NewFrom only applies
+// positive pool limits, not New's DSN rewriting or in-memory single-connection
+// default.
 // Memory DSNs include :memory: with parameters, file::memory:, and file URIs
 // whose mode parameter is memory. New defaults them to one connection unless
 // a positive MaxOpenConns is supplied; private memory connections do not share
 // contents. Closing the last connection destroys the memory database.
 // Only native query parameters select _time_format; filename substrings do not.
 //
-//	driver, err := sqlitedatabase.New(":memory:", func(connection *sqlitedatabase.Builder) {
-//		connection.MaxOpenConns(1)
+//	driver, err := sqlitedatabase.New(":memory:", {
+//		MaxOpenConns: 1,
 //	})
 //	if err != nil {
 //		return err

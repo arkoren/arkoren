@@ -75,9 +75,7 @@ func TestEqualOrdersBreakTiesByRelevance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "red", func(query *search.QueryBuilder) {
-		query.OrderBy("size")
-	})), "c", "b", "a")
+	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "red").OrderBy("size")), "c", "b", "a")
 }
 
 // TestNegationNeverMatchesMissingOrNullValues checks the contract's rule that
@@ -107,12 +105,8 @@ func TestNegationNeverMatchesMissingOrNullValues(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "", func(query *search.QueryBuilder) {
-		query.Where("kind", "!=", "x")
-	})), "b")
-	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "", func(query *search.QueryBuilder) {
-		query.WhereNotIn[string]("kind", "x")
-	})), "b")
+	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "").Where("kind", "!=", "x")), "b")
+	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "").WhereNotIn[string]("kind", "x")), "b")
 }
 
 // TestFilterValuesCannotInjectConditions checks that quotes in a value stay
@@ -138,12 +132,8 @@ func TestFilterValuesCannotInjectConditions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "", func(query *search.QueryBuilder) {
-		query.Where("kind", `x" OR "kind" != "nothing`)
-	})), "a")
-	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "", func(query *search.QueryBuilder) {
-		query.Where("kind", `x" OR "kind`)
-	})))
+	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "").Where("kind", `x" OR "kind" != "nothing`)), "a")
+	wantIDs(t, fx.ids(t, search.NewQuery(fx.index, "").Where("kind", `x" OR "kind`)))
 }
 
 // TestExclusionsMayComeFirstOrLast checks queries that exclude a word that is
@@ -234,7 +224,10 @@ func TestSearchRejectsMultiwordNonphraseExclusion(t *testing.T) {
 	t.Parallel()
 
 	_, err := offlineDriver(t).Search(t.Context(), search.Schema{Name: "docs"}, search.Spec{
-		Text: []search.Term{{Value: "t-shirt", Exclude: true}},
+		Text: []search.Term{{
+			Value:   "t-shirt",
+			Exclude: true,
+		}},
 	}, 10, 0)
 
 	if !errors.Is(err, search.ErrUnsupported) {

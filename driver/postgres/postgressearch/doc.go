@@ -15,17 +15,19 @@
 //	migrator := migrate.New(db)
 //	err = migrator.Add(driver.Migrations()...) // with the application's own
 //	// run migrator.Up in the release command, then:
-//	engine := search.New(driver, func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(driver, {
+//		Indexes: {
+//			Products,
+//		},
 //	})
 //	err = engine.Sync(ctx) // DML only: it records index definitions
 //
 // The tables are search_documents (one row per document: index name, ID, the
 // JSON source, and the tsvector) and search_indexes (one row per index: its
-// stored definition). With [Builder.Instance] the names are prefixed
+// stored definition). With [Options.Instance] the names are prefixed
 // "<instance>_", so several independent search backends share one database.
 // Table names are not configurable, and renaming an instance is unsupported.
-// Instance names may start with a digit. Both migration directions quote SQL
+// Instance names may start with a digit. Migrations quote SQL
 // identifiers, and readiness resolves their literal names, without changing
 // existing physical names, migration groups, or advisory-lock identities. Start
 // and Ping never create DDL.
@@ -59,10 +61,8 @@
 // The driver does not own the *database.Database it wraps: [Driver.Stop] does
 // nothing, and the application stops the database driver itself.
 //
-// # Construction policies
+// # Construction options
 //
-// NewFrom applies Builder policies directly once in order before validation.
-// Nil entries panic; nil or empty slice expansions omit edits. Retained drafts
-// cannot change the published instance, tables, or migration group. The
+// NewFrom merges its [Options] layers in order before validation. The
 // application keeps ownership of the database and remains the only DDL owner.
 package postgressearch

@@ -20,9 +20,9 @@ import (
 func boundedMySQL(t *testing.T, capacity int) *mysql.Driver {
 	t.Helper()
 
-	driver, err := mysql.New(integrationDSN(t), func(databaseClient *mysql.Builder) {
-		databaseClient.MaxOpenConns(capacity)
-		databaseClient.MaxIdleConns(capacity)
+	driver, err := mysql.New(integrationDSN(t), {
+		MaxOpenConns: capacity,
+		MaxIdleConns: capacity,
 	})
 
 	if err != nil {

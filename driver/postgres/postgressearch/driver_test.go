@@ -28,109 +28,48 @@ func (ansiDriver) Dialect() query.Dialect {
 	return query.ANSI
 }
 
-// TestBuilderPoliciesRunOnceInOrder verifies instance edits share one draft and
-// publication fixes migration identity independently of retained draft changes.
-func TestBuilderPoliciesRunOnceInOrder(t *testing.T) {
+// TestOptionsLayersReplaceInstance verifies a later literal replaces the
+// instance and that publication fixes the migration group.
+func TestOptionsLayersReplaceInstance(t *testing.T) {
 	t.Parallel()
 
 	db := openDatabase(t)
-	var retained *postgressearch.Builder
-	calls := 0
 
-	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		calls++
-		retained = engine
-
-		if engine.Instance("first") != engine {
-			t.Fatal("Instance did not return the draft")
-		}
-	}, func(engine *postgressearch.Builder) {
-		calls++
-
-		if engine != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		engine.Instance("catalog")
+	driver, err := postgressearch.NewFrom(db, {
+		Instance: "first",
+	}, {
+		Instance: "catalog",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Instance("changed")
-
-	if calls != 2 || driver.Database() != db {
-		t.Fatalf("callbacks=%d or database changed", calls)
+	if driver.Database() != db {
+		t.Fatal("database changed")
 	}
 
 	for _, migration := range driver.Migrations() {
 		if migration.Group() != "arkoren.dev:driver/postgres:postgressearch:catalog" {
-			t.Fatalf("retained draft changed group: %q", migration.Group())
+			t.Fatalf("group = %q", migration.Group())
 		}
 	}
 }
 
-// TestBuilderPoliciesRunBeforeDatabaseValidation checks a nil database remains
-// a domain error, after supplied callbacks have run once.
-func TestBuilderPoliciesRunBeforeDatabaseValidation(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-
-	_, err := postgressearch.NewFrom(nil, func(engine *postgressearch.Builder) {
-		calls++
-		engine.Instance("catalog")
-	})
-
-	if !errors.Is(err, postgressearch.ErrInvalidConfig) || calls != 1 {
-		t.Fatalf("callbacks=%d error=%v", calls, err)
-	}
-}
-
-// TestBuilderNilPolicyPanics checks nil callbacks are not filtered or converted
-// to ordinary database validation errors.
-func TestBuilderNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = postgressearch.NewFrom(nil, nil)
-}
-
-// TestBuilderPanicPropagates checks user panics remain construction misuse,
-// not a wrapped database error, and later policies are not invoked.
-func TestBuilderPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := new(int)
-
-	defer func() {
-		if recover() != marker {
-			t.Fatal("constructor changed the callback panic")
-		}
-	}()
-
-	_, _ = postgressearch.NewFrom(nil, func(*postgressearch.Builder) {
-		panic(marker)
-	}, func(*postgressearch.Builder) {
-		t.Fatal("callback ran after panic")
-	})
-}
-
-// TestBuilderEmptyPoliciesKeepDefaultGroup checks nil and empty expansions
-// select the unchanged literal migration group without an instance suffix.
-func TestBuilderEmptyPoliciesKeepDefaultGroup(t *testing.T) {
+// TestEmptyOptionsKeepDefaultGroup checks omitted and empty literals select the
+// unchanged literal migration group without an instance suffix.
+func TestEmptyOptionsKeepDefaultGroup(t *testing.T) {
 	t.Parallel()
 
 	db := openDatabase(t)
 
-	for _, configure := range [][]func(*postgressearch.Builder){nil, {}} {
-		driver, err := postgressearch.NewFrom(db, configure...)
+	for _, layers := range [][]postgressearch.Options{
+		nil,
+		{
+			{},
+		},
+	} {
+		driver, err := postgressearch.NewFrom(db, layers...)
 
 		if err != nil {
 			t.Fatal(err)
@@ -160,8 +99,8 @@ func TestNewFromRejectsInvalidInstances(t *testing.T) {
 	db := openDatabase(t)
 
 	for _, name := range []string{"Upper", "has-dash", "with space", "dot.name", "café", strings.Repeat("a", 41)} {
-		if _, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-			engine.Instance(name)
+		if _, err := postgressearch.NewFrom(db, {
+			Instance: name,
 		}); !errors.Is(err, postgressearch.ErrInvalidConfig) {
 			t.Errorf("NewFrom(instance %q) error = %v, want ErrInvalidConfig", name, err)
 		}
@@ -176,8 +115,8 @@ func TestNewFromAcceptsValidInstances(t *testing.T) {
 	db := openDatabase(t)
 
 	for _, name := range []string{"", "a", "catalog_2", "0", strings.Repeat("z", 40)} {
-		if _, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-			engine.Instance(name)
+		if _, err := postgressearch.NewFrom(db, {
+			Instance: name,
 		}); err != nil {
 			t.Errorf("NewFrom(instance %q) error = %v", name, err)
 		}
@@ -207,8 +146,8 @@ func TestMigrationsAreGroupedPerInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	named, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance("catalog")
+	named, err := postgressearch.NewFrom(db, {
+		Instance: "catalog",
 	})
 
 	if err != nil {
@@ -272,6 +211,23 @@ func uniqueInstance() string {
 	return "t_" + strings.ToLower(rand.Text())[:12]
 }
 
+// dropInstanceTables drops the two tables of instance when the test ends.
+// Migrations are forward-only, so tests remove what Up created themselves.
+func dropInstanceTables(t *testing.T, db *database.Database, instance string) {
+	t.Helper()
+
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		for _, table := range []string{instance + "_search_documents", instance + "_search_indexes"} {
+			if _, err := db.Exec(ctx, query.Raw("DROP TABLE IF EXISTS "+query.Postgres.Quote(table))); err != nil {
+				t.Errorf("drop %s: %v", table, err)
+			}
+		}
+	})
+}
+
 // newMigrator returns a migrator over db with its own bookkeeping table and
 // lock, holding the migrations of the drivers, and drops the bookkeeping
 // table when the test ends.
@@ -279,10 +235,10 @@ func newMigrator(t *testing.T, db *database.Database, drivers ...*postgressearch
 	t.Helper()
 
 	name := uniqueInstance()
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Table(name + "_migrations")
-	}, func(migrator *migrate.Builder) {
-		migrator.LockName(name)
+	migrator := migrate.New(db, {
+		Table: name + "_migrations",
+	}, {
+		LockName: name,
 	})
 
 	for _, driver := range drivers {
@@ -308,8 +264,10 @@ func newMigrator(t *testing.T, db *database.Database, drivers ...*postgressearch
 func migratedDriver(t *testing.T, db *database.Database) *postgressearch.Driver {
 	t.Helper()
 
-	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-		engine.Instance(uniqueInstance())
+	instance := uniqueInstance()
+
+	driver, err := postgressearch.NewFrom(db, {
+		Instance: instance,
 	})
 
 	if err != nil {
@@ -317,16 +275,11 @@ func migratedDriver(t *testing.T, db *database.Database) *postgressearch.Driver 
 	}
 
 	migrator := newMigrator(t, db, driver)
+	dropInstanceTables(t, db, instance)
 
 	if err := migrator.Up(t.Context()); err != nil {
 		t.Fatalf("migrate up: %v", err)
 	}
-
-	t.Cleanup(func() {
-		if err := migrator.Rollback(context.Background()); err != nil {
-			t.Errorf("migrate down: %v", err)
-		}
-	})
 
 	return driver
 }

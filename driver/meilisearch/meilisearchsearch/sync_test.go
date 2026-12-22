@@ -65,7 +65,10 @@ func TestCheckRejectsForeignPrimaryKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = driver.Check(t.Context(), []search.Schema{{Name: "docs", Searchable: []string{"title"}}})
+	err = driver.Check(t.Context(), []search.Schema{{
+		Name:       "docs",
+		Searchable: []string{"title"},
+	}})
 
 	if !errors.Is(err, search.ErrSchemaChanged) {
 		t.Fatalf("Check error=%v; want ErrSchemaChanged", err)
@@ -110,7 +113,10 @@ func TestSyncRejectsForeignIndexCreatedConcurrently(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = driver.Sync(t.Context(), []search.Schema{{Name: "docs", Searchable: []string{"title"}}})
+	err = driver.Sync(t.Context(), []search.Schema{{
+		Name:       "docs",
+		Searchable: []string{"title"},
+	}})
 
 	if !errors.Is(err, search.ErrSchemaChanged) {
 		t.Fatalf("Sync error=%v; want ErrSchemaChanged", err)
@@ -150,7 +156,10 @@ func TestSyncReportsSettingsReadFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = driver.Sync(t.Context(), []search.Schema{{Name: "docs", Searchable: []string{"title"}}})
+	err = driver.Sync(t.Context(), []search.Schema{{
+		Name:       "docs",
+		Searchable: []string{"title"},
+	}})
 
 	if err == nil || !strings.Contains(err.Error(), "temporarily_unavailable") {
 		t.Fatalf("Sync error=%v; want original settings-read failure", err)

@@ -167,7 +167,13 @@ func sendMySQLRows(conn net.Conn, statement string) error {
 	column := []byte{3, 'd', 'e', 'f', 0, 0, 0, 5, 'v', 'a', 'l', 'u', 'e', 0}
 	column = append(column, 12, 45, 0, 64, 0, 0, 0, columnType, 0, 0, 0, 0, 0)
 	eof := []byte{0xfe, 0, 0, 2, 0}
-	packets := [][]byte{{1}, column, eof}
+	packets := [][]byte{
+		{
+			1,
+		},
+		column,
+		eof,
+	}
 
 	if !strings.Contains(statement, "false") {
 		packets = append(packets, append([]byte{byte(len(value))}, value...))
@@ -458,17 +464,13 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 	for _, row := range want {
 		row.Cache = "not stored"
 
-		if _, err := databaseClient.Exec(ctx, query.Table(table, func(statement *query.Builder) {
-			statement.Insert(query.Values(row))
-		})); err != nil {
+		if _, err := databaseClient.Exec(ctx, query.Table(table).Insert(query.Values(row))); err != nil {
 			t.Fatalf("insert %d: %v", row.ID, err)
 		}
 	}
 
 	// Cache is skipped on write, so it reads back empty.
-	selected, err := databaseClient.Select[profile](ctx, query.Table(table, func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}))
+	selected, err := databaseClient.Select[profile](ctx, query.Table(table).OrderBy("id"))
 
 	if err != nil {
 		t.Fatalf("Select() error = %v", err)
@@ -478,9 +480,7 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 		t.Fatalf("Select() = %#v, want %#v", got, want)
 	}
 
-	found, err := databaseClient.Find[profile](ctx, query.Table(table, func(statement *query.Builder) {
-		statement.Where("id", 1)
-	}))
+	found, err := databaseClient.Find[profile](ctx, query.Table(table).Where("id", 1))
 
 	if err != nil {
 		t.Fatalf("Find() error = %v", err)
@@ -490,9 +490,7 @@ func TestValuesRoundTripThroughSelect(t *testing.T) {
 		t.Fatalf("Find() = %#v, want %#v", got, want[0])
 	}
 
-	streamed, err := databaseClient.Cursor[profile](ctx, query.Table(table, func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})).Items()
+	streamed, err := databaseClient.Cursor[profile](ctx, query.Table(table).OrderBy("id")).Items()
 
 	if err != nil {
 		t.Fatalf("Cursor() error = %v", err)
@@ -623,21 +621,16 @@ func assertBinaryLedger(t *testing.T, db *database.Database, schema string) {
 
 // ledgerDefinitions records which public callbacks run while allowing the
 // migrator itself to persist each original UTF-8 ID through the native driver.
-func ledgerDefinitions(ids []string, runs map[string]int, reverted *[]string) []migrate.Definition {
+func ledgerDefinitions(ids []string, runs map[string]int) []migrate.Definition {
 	definitions := make([]migrate.Definition, 0, len(ids))
 
 	for _, id := range ids {
-		definitions = append(definitions, migrate.NewMigration(id, func(migration *migrate.MigrationBuilder) {
-			migration.Up(func(context.Context, *database.Database) error {
+		definitions = append(definitions, migrate.NewMigration(id, {
+			migrate.Run(func(context.Context, *database.Database) error {
 				runs[id]++
 
 				return nil
-			})
-			migration.Down(func(context.Context, *database.Database) error {
-				*reverted = append(*reverted, id)
-
-				return nil
-			})
+			}),
 		}))
 	}
 
@@ -654,9 +647,8 @@ func TestMySQLLedgerNativeByteIdentities(t *testing.T) {
 	ids := []string{"case-a", "accent-e", "accent-é", "unicode-é", "unicode-e\u0301",
 		"symbol-🚀", strings.Repeat("é", 95) + "x", "case-A"}
 	runs := map[string]int{}
-	var reverted []string
 	migrator := newMigrator(t, db, schema+".history", uniqueName(t, "lock"),
-		ledgerDefinitions(ids, runs, &reverted)...)
+		ledgerDefinitions(ids, runs)...)
 
 	for range 2 {
 		if err := migrator.Up(t.Context()); err != nil {
@@ -672,34 +664,18 @@ func TestMySQLLedgerNativeByteIdentities(t *testing.T) {
 
 	assertBinaryLedger(t, db, schema)
 	assertLedgerBytes(t, ledgerSnapshot(t, db, ledgerSQL(schema)), ids)
-
-	if err := migrator.Rollback(t.Context(), migrate.Steps(1)); err != nil {
-		t.Fatal(err)
-	}
-
-	if !slices.Equal(reverted, []string{"case-A"}) {
-		t.Fatalf("reverted = %v, want exact final ID", reverted)
-	}
-
-	assertLedgerBytes(t, ledgerSnapshot(t, db, ledgerSQL(schema)), ids[:len(ids)-1])
 }
 
 // markerMigration makes an early callback observable both in Go and in
 // committed MySQL state. The fixture must remain untouched after rejection.
 func markerMigration(id, marker string, calls *int) migrate.Definition {
-	return migrate.NewMigration(id, func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(ctx context.Context, db *database.Database) error {
+	return migrate.NewMigration(id, {
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
 			(*calls)++
 			_, err := db.Exec(ctx, query.Raw("INSERT INTO "+marker+" VALUES (?)", "up"))
 
 			return err
-		})
-		migration.Down(func(ctx context.Context, db *database.Database) error {
-			(*calls)++
-			_, err := db.Exec(ctx, query.Raw("INSERT INTO "+marker+" VALUES (?)", "down"))
-
-			return err
-		})
+		}),
 	})
 }
 
@@ -720,7 +696,7 @@ func createLegacyLedger(t *testing.T, db *database.Database, schema, collation s
 	}
 }
 
-// assertLegacyLedgerRejected exercises Up and Down through a real insensitive
+// assertLegacyLedgerRejected exercises Up through a real insensitive
 // or noncanonical textual ledger, proving callbacks and history remain intact.
 func assertLegacyLedgerRejected(t *testing.T, collation string) {
 	t.Helper()
@@ -741,10 +717,6 @@ func assertLegacyLedgerRejected(t *testing.T, collation string) {
 
 	if err := migrator.Up(t.Context()); !errors.Is(err, migrate.ErrInvalidMigration) {
 		t.Fatalf("Up = %v, want unsupported legacy layout", err)
-	}
-
-	if err := migrator.Rollback(t.Context()); !errors.Is(err, migrate.ErrInvalidMigration) {
-		t.Fatalf("Rollback = %v, want unsupported legacy layout", err)
 	}
 
 	if calls != 0 || !slices.Equal(before, ledgerSnapshot(t, db, ledgerSQL(schema))) {
@@ -828,9 +800,8 @@ func TestMySQLLedgerNativeFreezesDiscoveredTarget(t *testing.T) {
 	db := openPool(t, integrationDSN(t))
 	original, other := createLedgerSchema(t, db), createLedgerSchema(t, db)
 	createLegacyLedger(t, db, other, "utf8mb4_0900_ai_ci")
-	migration := migrate.NewMigration("frozen-é", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(query.Raw("USE " + query.MySQL.Quote(other))))
-		migration.Down(migrate.Exec(query.Raw("USE " + query.MySQL.Quote(other))))
+	migration := migrate.NewMigration("frozen-é", {
+		query.Raw("USE " + query.MySQL.Quote(other)),
 	})
 	migrator := newMigrator(t, db, "history", uniqueName(t, "lock"), migration)
 
@@ -840,13 +811,6 @@ func TestMySQLLedgerNativeFreezesDiscoveredTarget(t *testing.T) {
 
 	assertLedgerBytes(t, ledgerSnapshot(t, db, ledgerSQL(original)), []string{"frozen-é"})
 
-	if err := withLedgerSchema(t.Context(), db, original, func(ctx context.Context) error {
-		return migrator.Rollback(ctx)
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	assertLedgerBytes(t, ledgerSnapshot(t, db, ledgerSQL(original)), nil)
 	assertLedgerBytes(t, ledgerSnapshot(t, db, ledgerSQL(other)), []string{"applied"})
 }
 
@@ -1011,16 +975,16 @@ func TestMySQLLedgerNativeExplicitFixtureConversion(t *testing.T) {
 
 	assertBinaryLedger(t, db, schema)
 
-	if err := migrator.Add(migrate.NewMigration("applied-é", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(context.Context, *database.Database) error {
+	if err := migrator.Add(migrate.NewMigration("applied-é", {
+		migrate.Run(func(context.Context, *database.Database) error {
 			t.Fatal("conversion replayed recorded work")
 
 			return nil
-		})
-	}), migrate.NewMigration("applied-e", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(context.Context, *database.Database) error {
+		}),
+	}), migrate.NewMigration("applied-e", {
+		migrate.Run(func(context.Context, *database.Database) error {
 			return nil
-		})
+		}),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -1045,9 +1009,8 @@ func assertLedgerTransport(t *testing.T, dsn string) {
 	schema := createLedgerSchema(t, db)
 	ids := []string{"transport-é", "transport-e\u0301", "transport-🚀", strings.Repeat("é", 95) + "x"}
 	runs := map[string]int{}
-	var reverted []string
 	migrator := newMigrator(t, db, schema+".history", uniqueName(t, "lock"),
-		ledgerDefinitions(ids, runs, &reverted)...)
+		ledgerDefinitions(ids, runs)...)
 
 	for range 2 {
 		if err := migrator.Up(t.Context()); err != nil {
@@ -1089,12 +1052,12 @@ func TestMySQLLedgerNativeRejectsAdditionalUnique(t *testing.T) {
 	schema := createLedgerSchema(t, db)
 	calls := 0
 	migrator := newMigrator(t, db, schema+".history", uniqueName(t, "lock"),
-		migrate.NewMigration("pending", func(migration *migrate.MigrationBuilder) {
-			migration.Up(func(context.Context, *database.Database) error {
+		migrate.NewMigration("pending", {
+			migrate.Run(func(context.Context, *database.Database) error {
 				calls++
 
 				return nil
-			})
+			}),
 		}))
 
 	if _, err := migrator.Status(t.Context()); err != nil {

@@ -9,124 +9,41 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Builder edits the pool settings used by New. NewFrom has no callbacks because
-// pgxpool limits are fixed when a pool is created. Completed scalar settings
-// detach from retained drafts. Callbacks run directly once in order; nil entries
-// panic, while expanded nil or empty slices omit edits.
+// Options configures [New]. [NewFrom] takes none because pgxpool limits are
+// fixed when a pool is created. Every field is optional and its zero value keeps
+// the pgxpool default. When New receives several literals, each non-zero field
+// of a later one replaces the earlier value (see [options.Merge]). New rejects
+// negative values with [ErrInvalidConfig].
 //
 // Example:
 //
-//	driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver, err := postgresdatabase.New(dsn, {
+//		MaxOpenConns: 10,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-type Builder struct {
-	// config holds this draft's private scalar pool policy.
-	config settings
+type Options struct {
+	// MaxOpenConns limits open connections when positive; it is the pgxpool
+	// MaxConns setting. Zero keeps the pgxpool default of the larger of four and
+	// the number of CPUs.
+	MaxOpenConns int
+
+	// MaxIdleConns is accepted for symmetry with the other SQL drivers and has
+	// no effect: pgxpool has no idle limit, it closes connections idle for
+	// longer than ConnMaxIdleTime instead.
+	MaxIdleConns int
+
+	// ConnMaxLifetime limits connection reuse when positive; it is the pgxpool
+	// MaxConnLifetime setting. Zero keeps the pgxpool default of one hour.
+	ConnMaxLifetime time.Duration
+
+	// ConnMaxIdleTime limits connection idle time when positive; it is the
+	// pgxpool MaxConnIdleTime setting. Zero keeps the pgxpool default of thirty
+	// minutes.
+	ConnMaxIdleTime time.Duration
 }
-
-// configureSettings applies callbacks to one fresh draft before validation.
-// The returned settings do not share mutable state with a retained draft.
-func configureSettings(configure []BuilderFunc) settings {
-	connection := &Builder{}
-
-	for _, configure := range configure {
-		configure(connection)
-	}
-
-	return connection.config
-}
-
-// MaxOpenConns replaces pgxpool's MaxConns and returns this draft. Zero keeps
-// the native default; New rejects negatives and clamps positives to MaxInt32.
-//
-// Example:
-//
-//	driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-//		connection.MaxOpenConns(10)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) MaxOpenConns(value int) *Builder {
-	connection.config.MaxOpenConns = value
-
-	return connection
-}
-
-// MaxIdleConns records a symmetry-only setting and returns this draft. pgxpool
-// has no idle-count limit; use ConnMaxIdleTime. New still rejects negatives.
-//
-// Example:
-//
-//	driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-//		connection.MaxIdleConns(0)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) MaxIdleConns(value int) *Builder {
-	connection.config.MaxIdleConns = value
-
-	return connection
-}
-
-// ConnMaxLifetime replaces pgxpool's maximum connection age and returns this
-// draft. Zero preserves the native default; New rejects negative durations.
-//
-// Example:
-//
-//	driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-//		connection.ConnMaxLifetime(time.Hour)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) ConnMaxLifetime(value time.Duration) *Builder {
-	connection.config.ConnMaxLifetime = value
-
-	return connection
-}
-
-// ConnMaxIdleTime replaces pgxpool's idle age limit and returns this draft.
-// Zero keeps the native default; New rejects negative durations.
-//
-// Example:
-//
-//	driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-//		connection.ConnMaxIdleTime(time.Minute)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-func (connection *Builder) ConnMaxIdleTime(value time.Duration) *Builder {
-	connection.config.ConnMaxIdleTime = value
-
-	return connection
-}
-
-// BuilderFunc edits a fresh construction draft supplied to New. Policies run
-// synchronously once in order; nil entries panic, and retaining the draft does
-// not let a caller change completed driver settings.
-//
-// Example:
-//
-//	policy := postgresdatabase.BuilderFunc(func(connection *postgresdatabase.Builder) {
-//		connection.MaxOpenConns(10)
-//	})
-//	driver, err := postgresdatabase.New(dsn, policy)
-//	if err != nil {
-//		return err
-//	}
-//	return driver.Start(ctx)
-type BuilderFunc = func(*Builder)
 
 // invalidDSNError hides native parse text, whose best-effort password redaction
 // cannot cover every malformed DSN. The unmodified cause remains discoverable
@@ -154,42 +71,18 @@ func (*invalidDSNError) Is(target error) bool {
 	return target == ErrInvalidConfig
 }
 
-// settings holds the optional PostgreSQL pool settings. The required DSN is a
-// positional argument of [New], not a field here.
-type settings struct {
-	// MaxOpenConns limits open connections when positive; it is the pgxpool
-	// MaxConns setting. The default is zero, which keeps the pgxpool default
-	// of the larger of four and the number of CPUs.
-	MaxOpenConns int
-
-	// MaxIdleConns is accepted for symmetry with the other SQL drivers and
-	// has no effect: pgxpool has no idle limit, it closes connections idle for
-	// longer than ConnMaxIdleTime instead. The default is zero.
-	MaxIdleConns int
-
-	// ConnMaxLifetime limits connection reuse when positive; it is the pgxpool
-	// MaxConnLifetime setting. The default is zero, which keeps the pgxpool
-	// default of one hour.
-	ConnMaxLifetime time.Duration
-
-	// ConnMaxIdleTime limits connection idle time when positive; it is the
-	// pgxpool MaxConnIdleTime setting. The default is zero, which keeps the
-	// pgxpool default of thirty minutes.
-	ConnMaxIdleTime time.Duration
-}
-
 // validate rejects missing DSNs and negative limits before native parsing.
 // NewFrom deliberately does not validate or modify an already-created pool.
-func validate(dsn string, config settings) error {
+func validate(dsn string, settings Options) error {
 	if strings.TrimSpace(dsn) == "" {
 		return fmt.Errorf("%w: data source name cannot be blank", ErrInvalidConfig)
 	}
 
-	if min(config.MaxOpenConns, config.MaxIdleConns) < 0 {
+	if min(settings.MaxOpenConns, settings.MaxIdleConns) < 0 {
 		return fmt.Errorf("%w: pool limits cannot be negative", ErrInvalidConfig)
 	}
 
-	if min(config.ConnMaxLifetime, config.ConnMaxIdleTime) < 0 {
+	if min(settings.ConnMaxLifetime, settings.ConnMaxIdleTime) < 0 {
 		return fmt.Errorf("%w: pool limits cannot be negative", ErrInvalidConfig)
 	}
 
@@ -199,7 +92,7 @@ func validate(dsn string, config settings) error {
 // nativePoolConfig parses the DSN and overlays positive completed settings on
 // pgx defaults. Eager minima are rejected rather than silently disabled, and the
 // maintenance period must support time.NewTicker. MaxIdleConns has no equivalent.
-func nativePoolConfig(dsn string, config settings) (*pgxpool.Config, error) {
+func nativePoolConfig(dsn string, settings Options) (*pgxpool.Config, error) {
 	poolConfig, err := pgxpool.ParseConfig(dsn)
 
 	if err != nil {
@@ -214,16 +107,16 @@ func nativePoolConfig(dsn string, config settings) (*pgxpool.Config, error) {
 		return nil, fmt.Errorf("%w: pool_health_check_period must be positive", ErrInvalidConfig)
 	}
 
-	if config.MaxOpenConns > 0 {
-		poolConfig.MaxConns = int32(min(config.MaxOpenConns, math.MaxInt32))
+	if settings.MaxOpenConns > 0 {
+		poolConfig.MaxConns = int32(min(settings.MaxOpenConns, math.MaxInt32))
 	}
 
-	if config.ConnMaxLifetime > 0 {
-		poolConfig.MaxConnLifetime = config.ConnMaxLifetime
+	if settings.ConnMaxLifetime > 0 {
+		poolConfig.MaxConnLifetime = settings.ConnMaxLifetime
 	}
 
-	if config.ConnMaxIdleTime > 0 {
-		poolConfig.MaxConnIdleTime = config.ConnMaxIdleTime
+	if settings.ConnMaxIdleTime > 0 {
+		poolConfig.MaxConnIdleTime = settings.ConnMaxIdleTime
 	}
 
 	return poolConfig, nil

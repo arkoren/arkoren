@@ -49,7 +49,9 @@ func minimumDecrementDriver(t *testing.T) *rediscache.Driver {
 	}()
 
 	driver := rediscache.NewFrom(redis.NewClient(&redis.Options{
-		Protocol: 2, DisableIdentity: true, MaxRetries: -1,
+		Protocol:        2,
+		DisableIdentity: true,
+		MaxRetries:      -1,
 		Dialer: func(context.Context, string, string) (net.Conn, error) {
 			return connection, nil
 		},

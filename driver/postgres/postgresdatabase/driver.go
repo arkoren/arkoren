@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/foundation/query"
 
@@ -56,9 +57,8 @@ var _ database.Driver = (*Driver)(nil)
 // dsn is the PostgreSQL data source name, as a URL or in key=value form. It is
 // required and has no default; a blank or unparsable dsn returns an error
 // matching [ErrInvalidConfig], as does a negative pool limit. DSN parse messages
-// omit supplied values while retaining the native error for errors.As. Policies edit
-// [Builder] once in order before validation; supplied nil entries panic.
-// Completed scalar settings detach from retained drafts. The pool connects lazily: no
+// omit supplied values while retaining the native error for errors.As. The
+// [Options] layers merge in order before validation. The pool connects lazily: no
 // network I/O happens until [Driver.Start] or the first query. Nonzero native
 // pool_min_conns and pool_min_idle_conns are rejected because pgxpool would
 // connect during construction; pool_health_check_period must be positive. For
@@ -67,21 +67,21 @@ var _ database.Driver = (*Driver)(nil)
 //
 // Example:
 //
-//	driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver, err := postgresdatabase.New(dsn, {
+//		MaxOpenConns: 10,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-func New(dsn string, configure ...BuilderFunc) (*Driver, error) {
-	config := configureSettings(configure)
+func New(dsn string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
-	if err := validate(dsn, config); err != nil {
+	if err := validate(dsn, settings); err != nil {
 		return nil, err
 	}
 
-	poolConfig, err := nativePoolConfig(dsn, config)
+	poolConfig, err := nativePoolConfig(dsn, settings)
 
 	if err != nil {
 		return nil, err
@@ -101,7 +101,7 @@ func New(dsn string, configure ...BuilderFunc) (*Driver, error) {
 // NewFrom wraps a pgx pool the caller created, for example with
 // [pgxpool.New]. The driver takes ownership: [Driver.Stop] closes the pool.
 //
-// There are no configuration callbacks: pgxpool fixes its limits when created,
+// It takes no [Options]: pgxpool fixes its limits when created,
 // so set them in [pgxpool.Config] before transferring ownership.
 //
 // Example:

@@ -19,10 +19,10 @@ func protocolDriver(t *testing.T, handler http.HandlerFunc) *opensearchsearch.Dr
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	driver, err := opensearchsearch.New(server.URL, func(engine *opensearchsearch.Builder) {
-		engine.Client(func(config *opensearchapi.Config) {
+	driver, err := opensearchsearch.New(server.URL, {
+		Client: func(config *opensearchapi.Config) {
 			config.Client.DisableRetry = true
-		})
+		},
 	})
 
 	if err != nil {

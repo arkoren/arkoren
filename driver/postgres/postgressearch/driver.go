@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/core/service/search"
 	"arkoren.dev/foundation/query"
@@ -61,33 +62,27 @@ var _ search.Driver = (*Driver)(nil)
 // tables are created by the migrations of [Driver.Migrations], which the
 // application runs, and [Driver.Start] or [Driver.Ping] verify them.
 //
-// Only [Builder.Instance] applies. The application owns db, so [Driver.Stop] does
+// Only [Options.Instance] applies. The application owns db, so [Driver.Stop] does
 // not close anything. A nil db, another dialect, or an invalid instance name
 // returns an error wrapping [ErrInvalidConfig].
-// Policies run once in order on one fresh draft before validation; nil entries
-// panic, expanded nil/empty slices omit edits, and retained drafts are detached.
 // Generated SQL identifiers are quoted, so digit-leading instance names retain
 // the same table, index, advisory-lock, and migration identities as other names.
 //
 // Example:
 //
-//	driver, err := postgressearch.NewFrom(db, func(engine *postgressearch.Builder) {
-//		engine.Instance("catalog")
+//	driver, err := postgressearch.NewFrom(db, {
+//		Instance: "catalog",
 //	})
 //	if err != nil {
 //		return err
 //	}
-//	engine := search.New(driver, func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(driver, {
+//		Indexes: {
+//			Products,
+//		},
 //	})
-func NewFrom(db *database.Database, configure ...BuilderFunc) (*Driver, error) {
-	engine := &Builder{}
-
-	for _, configure := range configure {
-		configure(engine)
-	}
-
-	config := engine.config
+func NewFrom(db *database.Database, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if db == nil {
 		return nil, fmt.Errorf("%w: database is nil", ErrInvalidConfig)
@@ -97,7 +92,7 @@ func NewFrom(db *database.Database, configure ...BuilderFunc) (*Driver, error) {
 		return nil, fmt.Errorf("%w: the database must use the PostgreSQL dialect", ErrInvalidConfig)
 	}
 
-	prefix, err := tablePrefix(config.instance)
+	prefix, err := tablePrefix(settings.Instance)
 
 	if err != nil {
 		return nil, err
@@ -105,7 +100,7 @@ func NewFrom(db *database.Database, configure ...BuilderFunc) (*Driver, error) {
 
 	return &Driver{
 		db:        db,
-		instance:  config.instance,
+		instance:  settings.Instance,
 		documents: prefix + "search_documents",
 		indexes:   prefix + "search_indexes",
 	}, nil

@@ -1,9 +1,8 @@
 // Package postgresdatabase provides a PostgreSQL [database.Driver] using pgxpool.
 // Construct a driver with [New], or transfer an existing pool to [NewFrom], then
 // start it, wrap it with [database.New], and stop it at application shutdown.
-// New applies Builder policies once in order before validation; nil entries
-// panic and nil or empty slice expansions omit edits. Completed scalar settings
-// detach from retained drafts. NewFrom accepts no policies: set native pool
+// New merges its Options layers in order before validation; a non-zero field of
+// a later layer replaces an earlier one. NewFrom accepts no options: set native pool
 // limits before transferring ownership. Stop still closes the supplied pool.
 // To keep construction free of network I/O, New rejects nonzero pool_min_conns
 // and pool_min_idle_conns. Create pools needing eager minima at the application's
@@ -11,8 +10,8 @@
 // must be positive. Invalid DSN messages omit supplied values while retaining
 // native parse causes for explicit inspection; unwrapped causes are not redacted.
 //
-//	driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-//		connection.MaxOpenConns(10)
+//	driver, err := postgresdatabase.New(dsn, {
+//		MaxOpenConns: 10,
 //	})
 //	if err != nil {
 //		return err

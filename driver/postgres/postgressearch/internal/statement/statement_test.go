@@ -54,7 +54,7 @@ func TestConditionsKeepContractPrecedence(t *testing.T) {
 
 	s := &statement{}
 
-	writeConditions(s, []search.Condition{
+	writeConditions(s, []search.ConditionSpec{
 		{
 			Field:    "a",
 			Operator: search.OpEqual,
@@ -67,7 +67,7 @@ func TestConditionsKeepContractPrecedence(t *testing.T) {
 		},
 		{
 			Or: true,
-			Group: []search.Condition{
+			Group: []search.ConditionSpec{
 				{
 					Field:    "c",
 					Operator: search.OpNotIn,
@@ -98,7 +98,7 @@ func TestUnsupportedConditionValueIsInvalidQuery(t *testing.T) {
 
 	s := &statement{}
 
-	writeConditions(s, []search.Condition{{
+	writeConditions(s, []search.ConditionSpec{{
 		Field:    "a",
 		Operator: search.OpEqual,
 		Value:    []byte("x"),

@@ -118,7 +118,7 @@ func TestQueryTextOfNothingIsEmpty(t *testing.T) {
 func TestFilterEscapesValues(t *testing.T) {
 	t.Parallel()
 
-	got := filterExpression([]search.Condition{{
+	got := filterExpression([]search.ConditionSpec{{
 		Field:    "category",
 		Operator: search.OpEqual,
 		Value:    `x" OR "y" = "\`,
@@ -136,7 +136,7 @@ func TestFilterEscapesValues(t *testing.T) {
 func TestFilterJoinsAndBeforeOr(t *testing.T) {
 	t.Parallel()
 
-	got := filterExpression([]search.Condition{
+	got := filterExpression([]search.ConditionSpec{
 		{
 			Field:    "a",
 			Operator: search.OpEqual,
@@ -167,14 +167,14 @@ func TestFilterJoinsAndBeforeOr(t *testing.T) {
 func TestFilterNestsGroups(t *testing.T) {
 	t.Parallel()
 
-	got := filterExpression([]search.Condition{
+	got := filterExpression([]search.ConditionSpec{
 		{
 			Field:    "a",
 			Operator: search.OpGreaterOrEqual,
 			Value:    10.0,
 		},
 		{
-			Group: []search.Condition{
+			Group: []search.ConditionSpec{
 				{
 					Field:    "b",
 					Operator: search.OpEqual,
@@ -203,7 +203,7 @@ func TestFilterNestsGroups(t *testing.T) {
 func TestFilterNegationRequiresAValue(t *testing.T) {
 	t.Parallel()
 
-	notEqual := filterExpression([]search.Condition{{
+	notEqual := filterExpression([]search.ConditionSpec{{
 		Field:    "f",
 		Operator: search.OpNotEqual,
 		Value:    "x",
@@ -213,7 +213,7 @@ func TestFilterNegationRequiresAValue(t *testing.T) {
 		t.Fatalf("!= filter = %s, want %s", notEqual, want)
 	}
 
-	notIn := filterExpression([]search.Condition{{
+	notIn := filterExpression([]search.ConditionSpec{{
 		Field:    "f",
 		Operator: search.OpNotIn,
 		Values:   []any{"x", 2.0},
@@ -228,7 +228,7 @@ func TestFilterNegationRequiresAValue(t *testing.T) {
 func TestFilterInListsValues(t *testing.T) {
 	t.Parallel()
 
-	got := filterExpression([]search.Condition{{
+	got := filterExpression([]search.ConditionSpec{{
 		Field:    "f",
 		Operator: search.OpIn,
 		Values:   []any{"a", "b"},

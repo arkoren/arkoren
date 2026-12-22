@@ -93,8 +93,8 @@ func (driver *Driver) do(ctx context.Context, method, path string, body, out any
 
 	request.Header.Set("Content-Type", "application/json")
 
-	if driver.config.APIKey != "" {
-		request.Header.Set("Authorization", "Bearer "+driver.config.APIKey)
+	if driver.options.APIKey != "" {
+		request.Header.Set("Authorization", "Bearer "+driver.options.APIKey)
 	}
 
 	response, err := driver.client.Do(request)

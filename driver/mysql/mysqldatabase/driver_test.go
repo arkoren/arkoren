@@ -19,22 +19,6 @@ import (
 	"arkoren.dev/foundation/query"
 )
 
-// TestBuilderAcceptsConnectionSettings checks all pool setters on a zero draft.
-// Constructors validate the completed values rather than intermediate edits.
-func TestBuilderAcceptsConnectionSettings(t *testing.T) {
-	t.Parallel()
-
-	databaseClient := &mysql.Builder{}
-
-	if databaseClient.MaxOpenConns(2) != databaseClient || databaseClient.MaxIdleConns(1) != databaseClient {
-		t.Fatal("connection limit setters changed the draft")
-	}
-
-	if databaseClient.ConnMaxLifetime(time.Minute) != databaseClient || databaseClient.ConnMaxIdleTime(time.Second) != databaseClient {
-		t.Fatal("connection age setters changed the draft")
-	}
-}
-
 const (
 	// mysqlDatabaseName is the schema created for integration tests.
 	mysqlDatabaseName = "arkoren_integration"
@@ -174,9 +158,7 @@ func TestMySQLTransactionCommits(t *testing.T) {
 	}
 
 	err := databaseClient.WithTransaction(operationContext, func(txCtx context.Context) error {
-		_, err := databaseClient.Exec(txCtx, query.Table(table, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"id": record.ID, "name": record.Name})
-		}))
+		_, err := databaseClient.Exec(txCtx, query.Table(table).Insert(map[string]any{"id": record.ID, "name": record.Name}))
 
 		return err
 	})
@@ -218,9 +200,7 @@ func TestMySQLTransactionRollsBackReturnedError(t *testing.T) {
 	rollback := errors.New("rollback transaction")
 
 	err := databaseClient.WithTransaction(operationContext, func(txCtx context.Context) error {
-		_, err := databaseClient.Exec(txCtx, query.Table(table, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"id": record.ID, "name": record.Name})
-		}))
+		_, err := databaseClient.Exec(txCtx, query.Table(table).Insert(map[string]any{"id": record.ID, "name": record.Name}))
 
 		if err != nil {
 			return err

@@ -133,7 +133,7 @@ func fieldTermClause(fields []string, term search.Term) map[string]any {
 
 // sequence compiles a condition sequence: conditions are joined with AND, or
 // OR when marked, and AND binds tighter than OR.
-func sequence(schema search.Schema, conditions []search.Condition) map[string]any {
+func sequence(schema search.Schema, conditions []search.ConditionSpec) map[string]any {
 	var runs []any
 	var run []any
 
@@ -159,7 +159,7 @@ func sequence(schema search.Schema, conditions []search.Condition) map[string]an
 // the physical container that is compared: numbers, booleans, or normalized
 // string keywords (including timestamps). A different stored kind has no value
 // at that path. Negations require presence as well as a nonmatching value.
-func compileCondition(schema search.Schema, condition search.Condition) map[string]any {
+func compileCondition(schema search.Schema, condition search.ConditionSpec) map[string]any {
 	if len(condition.Group) > 0 {
 		return sequence(schema, condition.Group)
 	}
@@ -191,7 +191,7 @@ func compileCondition(schema search.Schema, condition search.Condition) map[stri
 // IN joins equalities as alternatives. NOT IN requires every typed inequality,
 // so a mixed-kind list cannot match any scalar, regardless of native coercion.
 // Homogeneous lists share a terms clause at their typed comparison path.
-func membership(schema search.Schema, condition search.Condition) map[string]any {
+func membership(schema search.Schema, condition search.ConditionSpec) map[string]any {
 	if condition.Operator == search.OpNotIn {
 		kind := reflect.TypeOf(condition.Values[0])
 
