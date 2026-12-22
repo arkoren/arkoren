@@ -141,8 +141,10 @@ docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/
 
 acquire_lock
 
+# act's own cache server is off: saving the Go cache at the end of a job can hang
+# forever or drop its connection. Jobs download modules again instead.
 for job in "${jobs[@]}"; do
-  args=(workflow_dispatch -W .github/workflows/ci.yml -j "$job" -P "ubuntu-latest=$image" --pull=false --rm -s GITHUB_TOKEN=)
+  args=(workflow_dispatch -W .github/workflows/ci.yml -j "$job" -P "ubuntu-latest=$image" --pull=false --rm --no-cache-server -s GITHUB_TOKEN=)
   case "$job" in
     check) args+=(--matrix "module:$module") ;;
     integration)
