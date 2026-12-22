@@ -77,7 +77,7 @@ type PanicRecoveredEvent struct {
 //		return err
 //	}
 //	routes := router.New()
-//	routes.Use(router.Recover(func(recovery *router.RecoverBuilder) {
-//		recovery.Events(bus)
+//	routes.Use(router.Recover({
+//		Events: bus,
 //	}))
 var PanicRecovered = event.NewTopic[PanicRecoveredEvent]("http.panic.recovered")

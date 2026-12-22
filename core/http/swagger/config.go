@@ -1,50 +1,36 @@
 package swagger
 
-// Builder configures one documentation page during New.
-// Retaining the draft does not permit changes to the published viewer.
+// DefaultTitle is the browser-tab title of the documentation page when
+// [Options.Title] is empty.
 //
 // Example:
 //
-//	configure := func(page *swagger.Builder) {
-//		page.Title("Billing API")
-//	}
-//	_, err := swagger.New("/openapi.json", configure)
-//	if err != nil {
-//		log.Fatal(err)
-//	}
-type Builder struct {
-	// title is plain text, escaped when inserted into the HTML document.
-	title string
-}
-
-// BuilderFunc configures a fresh Builder synchronously during New.
-// Callbacks run once in order; nil entries and callback panics propagate.
-//
-// Example:
-//
-//	var configure swagger.BuilderFunc = func(page *swagger.Builder) {
-//		page.Title("Billing API")
-//	}
-//	_, err := swagger.New("/openapi.json", configure)
-//	if err != nil {
-//		log.Fatal(err)
-//	}
-type BuilderFunc = func(*Builder)
-
-// Title replaces the browser-tab title with plain text and returns the draft.
-// The default is "API documentation". An empty title remains empty; HTML in
-// the value is displayed as text rather than executed.
-//
-// Example:
-//
-//	_, err := swagger.New("/openapi.json", func(page *swagger.Builder) {
-//		page.Title("Billing API")
+//	viewer, err := swagger.New("/openapi.json", {
+//		Title: swagger.DefaultTitle,
 //	})
 //	if err != nil {
 //		log.Fatal(err)
 //	}
-func (page *Builder) Title(title string) *Builder {
-	page.title = title
+//	_ = viewer
+const DefaultTitle = "API documentation"
 
-	return page
+// Options configures [New]. Every field is optional and its zero value is the
+// default. When [New] receives several literals, each non-zero field of a later
+// one replaces the earlier value (see [options.Merge]).
+//
+// Example:
+//
+//	viewer, err := swagger.New("/openapi.json", {
+//		Title: "Billing API",
+//	})
+//	if err != nil {
+//		log.Fatal(err)
+//	}
+//	_ = viewer
+type Options struct {
+	// Title is the browser-tab title, plain text escaped when it is inserted
+	// into the HTML document: HTML in it is displayed, not executed. Empty
+	// selects [DefaultTitle]; an empty title cannot be requested, so use a
+	// single space for a blank tab.
+	Title string
 }

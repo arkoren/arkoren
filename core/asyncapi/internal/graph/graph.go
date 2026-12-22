@@ -242,8 +242,22 @@ func validateScheme(scheme map[string]jsontext.Value, schemes map[string]jsontex
 // Unknown members are preserved as caller-owned protocol documentation.
 func validateSchemeFields(kind string, scheme map[string]jsontext.Value) error {
 	required := map[string][]string{
-		"http": {"scheme"}, "httpApiKey": {"name", "in"},
-		"apiKey": {"in"}, "openIdConnect": {"openIdConnectUrl"}, "oauth2": {"flows"},
+		"http": {
+			"scheme",
+		},
+		"httpApiKey": {
+			"name",
+			"in",
+		},
+		"apiKey": {
+			"in",
+		},
+		"openIdConnect": {
+			"openIdConnectUrl",
+		},
+		"oauth2": {
+			"flows",
+		},
 	}
 
 	for _, member := range required[kind] {
@@ -252,7 +266,17 @@ func validateSchemeFields(kind string, scheme map[string]jsontext.Value) error {
 		}
 	}
 
-	allowed := map[string][]string{"apiKey": {"user", "password"}, "httpApiKey": {"header", "query", "cookie"}}
+	allowed := map[string][]string{
+		"apiKey": {
+			"user",
+			"password",
+		},
+		"httpApiKey": {
+			"header",
+			"query",
+			"cookie",
+		},
+	}
 
 	if locations, ok := allowed[kind]; ok && !slices.Contains(locations, rawString(scheme["in"])) {
 		return fmt.Errorf("invalid %s security location", kind)

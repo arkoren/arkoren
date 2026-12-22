@@ -7,9 +7,9 @@
 // # Behavior notes
 //
 // Body helpers return typed errors for malformed payloads and limit body
-// size: an explicit [MaxSize], else the limit in the request context
+// size: an explicit [BodyOptions.MaxSize], else the limit in the request context
 // (the bodylimit middleware), else
-// [DefaultMaxBodySize]. [Unlimited] adds no per-call cap but cannot remove an
+// [DefaultMaxBodySize]. A MaxSize of -1 adds no per-call cap but cannot remove an
 // existing reader's ceiling. [Hooks] requires a request served by router.Handler
 // and panics with [ErrNoHooksMiddleware] otherwise; there is no safe public lookup.
 // A nil r.Body is empty input, including for requests constructed by
@@ -21,15 +21,17 @@
 // use application validation for stricter numeric or URL requirements.
 //
 // [Session] and [MustSession] select the default session unless per-call
-// [WithSessionHandle] options select another bridge. Later handles replace
-// earlier ones; zero restores default lookup. These options contain no cookie
-// or persistence settings. MustSession panics with session.ErrNoSession when
+// [SessionOptions] select another bridge through Handle. A later non-zero
+// handle replaces an earlier one; zero selects the default lookup. These options
+// contain no cookie or persistence settings. MustSession panics with session.ErrNoSession when
 // that selected bridge is absent or nil; it never falls back to the default.
 //
 // Example:
 //
 //	admin := session.NewHandle()
-//	current := request.MustSession(r, request.WithSessionHandle(admin))
+//	current := request.MustSession(r, {
+//		Handle: admin,
+//	})
 //	if err := current.Put(session.NewField[string]("theme"), "dark"); err != nil {
 //		return err
 //	}
@@ -44,7 +46,7 @@
 //
 // The Validate* and Parse* helpers decode a body like their plain
 // counterparts ([JSON] and [XML]) and check it against a [validate.Schema];
-// they take the same [BodyOption] values. T is inferred from
+// they take the same [BodyOptions] values. T is inferred from
 // the schema. Validate* returns the decoded value as is, Parse* returns the
 // schema.Parse result with defaults applied. The locale and catalog come
 // from the request context, see the locale package.

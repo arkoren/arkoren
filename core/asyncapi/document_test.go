@@ -17,13 +17,25 @@ import (
 func TestDocumentGraph(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Billing", "1", func(definition *asyncapi.Builder) {
-		definition.Send("publish", "invoices", func(action *asyncapi.OperationBuilder) {
-			action.Messages("issued")
-		})
-		definition.Channel("invoices", "billing.invoices", func(channel *asyncapi.ChannelBuilder) {
-			channel.Message("issued", asyncapi.RawSchema(`{"type":"object"}`))
-		})
+	document := asyncapi.New("Billing", "1", {
+		Send: {
+			"publish": {
+				Channel: "invoices",
+				Messages: {
+					"issued",
+				},
+			},
+		},
+		Channels: {
+			"invoices": {
+				Address: "billing.invoices",
+				Messages: {
+					"issued": {
+						Payload: asyncapi.RawSchema(`{"type":"object"}`),
+					},
+				},
+			},
+		},
 	})
 
 	data, err := document.JSON()
@@ -132,40 +144,62 @@ func TestDocumentNilJSON(t *testing.T) {
 	}
 }
 
-// TestDocumentRetainedDrafts verifies publication detaches every child before
-// a caller can mutate its retained draft, including its captured examples.
-func TestDocumentRetainedDrafts(t *testing.T) {
+// TestDocumentDetachesLiterals verifies publication copies every container of
+// the literal at New, including captured examples, bindings and schemas, before a
+// caller can edit it again.
+func TestDocumentDetachesLiterals(t *testing.T) {
 	t.Parallel()
 
-	var root *asyncapi.Builder
-	var channelDraft *asyncapi.ChannelBuilder
-	var messageDraft *asyncapi.MessageBuilder
-	var serverDraft *asyncapi.ServerBuilder
-	var actionDraft *asyncapi.OperationBuilder
 	example := map[string]any{"id": "original"}
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		root = definition
-		definition.Server("main", "broker.example:9092", "kafka", func(listener *asyncapi.ServerBuilder) {
-			serverDraft = listener
-		})
-		definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-			channelDraft = channel
-			channel.Servers("main").Message("event", asyncapi.RawSchema(`true`), func(message *asyncapi.MessageBuilder) {
-				messageDraft = message
-				message.WireExample("original", example)
-			})
-		})
-		definition.Receive("consume", "events", func(action *asyncapi.OperationBuilder) {
-			actionDraft = action
-			action.Messages("event")
-		})
-	})
-	root.Description("mutated")
-	channelDraft.Description("mutated")
-	messageDraft.Summary("mutated")
-	serverDraft.Description("mutated")
-	actionDraft.Summary("mutated")
+	schema := asyncapi.RawSchema(`{"type":"string"}`)
+	binding := asyncapi.RawObject(`{"bindingVersion":"original"}`)
+	servers := []string{"main"}
+	messages := []string{"event"}
+	channels := map[string]asyncapi.Channel{
+		"events": {
+			Address: "events",
+			Servers: servers,
+			Messages: {
+				"event": {
+					Payload: schema,
+					Examples: {
+						{
+							Name:    "original",
+							Payload: example,
+						},
+					},
+				},
+			},
+			Bindings: {
+				"kafka": binding,
+			},
+		},
+	}
+	options := asyncapi.Options{
+		Description: "original",
+		Servers: {
+			"main": {
+				Host:     "broker.example:9092",
+				Protocol: "kafka",
+			},
+		},
+		Channels: channels,
+		Receive: {
+			"consume": {
+				Channel:  "events",
+				Messages: messages,
+			},
+		},
+	}
+	document := asyncapi.New("Events", "1", options)
 
+	options.Description = "mutated"
+	options.Receive["consume"] = asyncapi.Operation{Summary: "mutated"}
+	channels["events"] = asyncapi.Channel{Description: "mutated"}
+	servers[0] = "mutated"
+	messages[0] = "mutated"
+	schema[2] = '!'
+	binding[2] = '!'
 	example["id"] = "mutated"
 
 	data, err := document.JSON()
@@ -174,47 +208,80 @@ func TestDocumentRetainedDrafts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if bytes.Contains(data, []byte("mutated")) {
-		t.Fatalf("retained mutable data escaped: %s", data)
+	if bytes.Contains(data, []byte("mutated")) || bytes.Contains(data, []byte("!")) {
+		t.Fatalf("caller-owned data escaped: %s", data)
 	}
 }
 
-// TestDocumentCallbacksRunOnceInOrder checks callbacks run even for invalid
-// required inputs, without replay during JSON export.
-func TestDocumentCallbacksRunOnceInOrder(t *testing.T) {
+// TestDocumentLaterLiteralReplacesFields checks that layers merge like every
+// other options type: a later non-empty field replaces the earlier one whole,
+// and a field it leaves empty keeps the earlier value.
+func TestDocumentLaterLiteralReplacesFields(t *testing.T) {
 	t.Parallel()
 
-	var calls []string
-	document := asyncapi.New("", "", func(definition *asyncapi.Builder) {
-		calls = append(calls, "first")
-		definition.Channel("", "", func(channel *asyncapi.ChannelBuilder) {
-			calls = append(calls, "child")
-		})
-	}, func(document *asyncapi.Builder) {
-		calls = append(calls, "last")
+	document := asyncapi.New("Events", "1", {
+		Description: "base",
+		Servers: {
+			"base": {
+				Host:     "base.example:9092",
+				Protocol: "kafka",
+			},
+		},
+	}, {
+		Servers: {
+			"later": {
+				Host:     "later.example:9092",
+				Protocol: "kafka",
+			},
+		},
 	})
 
-	_, err := document.JSON()
+	data, err := document.JSON()
 
-	if err == nil {
-		t.Fatal("invalid declaration accepted")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if strings.Join(calls, ",") != "first,child,last" {
-		t.Fatalf("unexpected callback execution: %v", calls)
+	if !bytes.Contains(data, []byte(`"description":"base"`)) ||
+		!bytes.Contains(data, []byte("later.example")) || bytes.Contains(data, []byte("base.example")) {
+		t.Fatalf("layers were not merged field by field: %s", data)
 	}
 }
 
-// TestDocumentNilCallbackPanics preserves direct construction callback misuse.
-func TestDocumentNilCallbackPanics(t *testing.T) {
+// TestDocumentDescriptionOmittedWhenEmpty checks that an unset description does
+// not appear in the information object.
+func TestDocumentDescriptionOmittedWhenEmpty(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
+	data, err := asyncapi.New("Events", "1").JSON()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if bytes.Contains(data, []byte("description")) {
+		t.Fatalf("description exported: %s", data)
+	}
+}
+
+// TestDocumentReportsFirstErrorInKeyOrder checks that several invalid
+// declarations report the one that sorts first, independent of map iteration
+// order.
+func TestDocumentReportsFirstErrorInKeyOrder(t *testing.T) {
+	t.Parallel()
+
+	for range 20 {
+		document := asyncapi.New("Events", "1", {
+			Channels: {
+				"b/second": {},
+				"a/first":  {},
+			},
+		})
+
+		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), `"a/first"`) {
+			t.Fatalf("unstable first error: %v", err)
 		}
-	}()
-	asyncapi.New("Events", "1", nil)
+	}
 }
 
 // TestDocumentLargeNumbersRemainExact verifies examples and unknown binding
@@ -222,13 +289,25 @@ func TestDocumentNilCallbackPanics(t *testing.T) {
 func TestDocumentLargeNumbersRemainExact(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "", func(channel *asyncapi.ChannelBuilder) {
-			channel.Binding("custom", asyncapi.RawObject(`{"large":900719925474099312345}`))
-			channel.Message("event", asyncapi.RawSchema(`true`), func(message *asyncapi.MessageBuilder) {
-				message.WireExample("large", jsontext.Value(`{"large":900719925474099312345}`))
-			})
-		})
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Bindings: {
+					"custom": asyncapi.RawObject(`{"large":900719925474099312345}`),
+				},
+				Messages: {
+					"event": {
+						Payload: asyncapi.RawSchema(`true`),
+						Examples: {
+							{
+								Name:    "large",
+								Payload: jsontext.Value(`{"large":900719925474099312345}`),
+							},
+						},
+					},
+				},
+			},
+		},
 	})
 
 	data, err := document.JSON()

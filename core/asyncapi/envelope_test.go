@@ -13,7 +13,7 @@ import (
 )
 
 // envelopeSchemaProvider retains bytes to expose incorrect borrowing and counts
-// calls to ensure helpers capture logical schemas once, before callbacks.
+// calls to ensure helpers capture logical schemas exactly once.
 type envelopeSchemaProvider struct {
 	// data remains caller-owned after JSONSchema returns.
 	data []byte
@@ -77,12 +77,23 @@ func TestJSONTopicWireEnvelope(t *testing.T) {
 	}
 
 	fixture := broadcast.Message{Name: topic.Name(), Payload: payload}
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "billing", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONTopic("issued", topic, asyncapi.RawSchema(`{"type":"string"}`), func(message *asyncapi.MessageBuilder) {
-				message.WireExample("issued", fixture)
-			})
-		})
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "billing",
+				Messages: {
+					"issued": {
+						Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`{"type":"string"}`)),
+						Examples: {
+							{
+								Name:    "issued",
+								Payload: fixture,
+							},
+						},
+					},
+				},
+			},
+		},
 	})
 
 	data, err := document.JSON()
@@ -117,6 +128,10 @@ func TestJSONTopicWireEnvelope(t *testing.T) {
 	if got := string(envelopeMember(t, message, "x-arkoren-logical-payload")); got != `"#/components/schemas/events.issued"` {
 		t.Fatalf("logical pointer must be a plain string: %s", got)
 	}
+
+	if got := string(envelopeMember(t, data, "components", "schemas", "events.issued")); got != `{"type":"string"}` {
+		t.Fatalf("logical payload schema missing: %s", got)
+	}
 }
 
 // TestJSONJobsSharePhysicalChannel proves that distinct job constants allow
@@ -134,13 +149,26 @@ func TestJSONJobsSharePhysicalChannel(t *testing.T) {
 	}
 
 	fixture := queue.Message{ID: "job-1", Name: first.Name(), Queue: first.Queue(), Payload: payload, Attempts: 3}
-	document := asyncapi.New("Jobs", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("jobs", first.Queue(), func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONJob("send", first, asyncapi.RawSchema(`true`), func(message *asyncapi.MessageBuilder) {
-				message.WireExample("send", fixture)
-			})
-			channel.JSONJob("cancel", second, asyncapi.RawSchema(`false`))
-		})
+	document := asyncapi.New("Jobs", "1", {
+		Channels: {
+			"jobs": {
+				Address: first.Queue(),
+				Messages: {
+					"send": {
+						Envelope: asyncapi.JSONJob(first, asyncapi.RawSchema(`true`)),
+						Examples: {
+							{
+								Name:    "send",
+								Payload: fixture,
+							},
+						},
+					},
+					"cancel": {
+						Envelope: asyncapi.JSONJob(second, asyncapi.RawSchema(`false`)),
+					},
+				},
+			},
+		},
 	})
 
 	data, err := document.JSON()
@@ -181,24 +209,30 @@ func TestJSONJobsSharePhysicalChannel(t *testing.T) {
 	}
 }
 
-// TestJSONEnvelopeCapturesLogicalPayloadBeforeCallbacks verifies one capture,
-// exact numeric preservation and detachment from provider and retained drafts.
-func TestJSONEnvelopeCapturesLogicalPayloadBeforeCallbacks(t *testing.T) {
+// TestJSONEnvelopeCapturesLogicalPayloadOnce verifies one capture, exact numeric
+// preservation and detachment from the provider's retained bytes, and that the
+// message keeps its own content type.
+func TestJSONEnvelopeCapturesLogicalPayloadOnce(t *testing.T) {
 	t.Parallel()
 
 	provider := &envelopeSchemaProvider{data: []byte(`{"const":90071992547409931234567890}`)}
-	var retained *asyncapi.MessageBuilder
-	calls := 0
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONTopic("event", broadcast.NewTopic[int]("event.created"), provider, func(message *asyncapi.MessageBuilder) {
-				calls++
-				provider.data[0] = '!'
-				retained = message.ContentType("application/octet-stream")
-			})
-		})
+	envelope := asyncapi.JSONTopic(broadcast.NewTopic[int]("event.created"), provider)
+
+	provider.data[0] = '!'
+
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+				Messages: {
+					"event": {
+						Envelope:    envelope,
+						ContentType: "application/octet-stream",
+					},
+				},
+			},
+		},
 	})
-	retained.ContentType("")
 
 	data, err := document.JSON()
 
@@ -206,8 +240,8 @@ func TestJSONEnvelopeCapturesLogicalPayloadBeforeCallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if provider.calls != 1 || calls != 1 {
-		t.Fatalf("provider=%d callbacks=%d", provider.calls, calls)
+	if provider.calls != 1 {
+		t.Fatalf("provider=%d", provider.calls)
 	}
 
 	if got := string(envelopeMember(t, data, "components", "schemas", "events.event")); got != `{"const":90071992547409931234567890}` {
@@ -215,7 +249,41 @@ func TestJSONEnvelopeCapturesLogicalPayloadBeforeCallbacks(t *testing.T) {
 	}
 
 	if got := string(envelopeMember(t, data, "channels", "events", "messages", "event", "contentType")); got != `"application/octet-stream"` {
-		t.Fatalf("retained draft changed content type: %s", got)
+		t.Fatalf("content type changed: %s", got)
+	}
+}
+
+// TestJSONEnvelopeIsReusableAcrossDocuments checks an envelope is an immutable
+// value: two documents built from it export the same bytes.
+func TestJSONEnvelopeIsReusableAcrossDocuments(t *testing.T) {
+	t.Parallel()
+
+	envelope := asyncapi.JSONTopic(broadcast.NewTopic[int]("event.created"), asyncapi.RawSchema(`true`))
+	build := func() []byte {
+		document := asyncapi.New("Events", "1", {
+			Channels: {
+				"events": {
+					Address: "events",
+					Messages: {
+						"event": {
+							Envelope: envelope,
+						},
+					},
+				},
+			},
+		})
+
+		data, err := document.JSON()
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return data
+	}
+
+	if string(build()) != string(build()) {
+		t.Fatal("reused envelope exported different documents")
 	}
 }
 
@@ -225,10 +293,17 @@ func TestJSONJobCapturesLogicalSchemaOnce(t *testing.T) {
 	t.Parallel()
 
 	provider := &envelopeSchemaProvider{data: []byte(`{"type":"object","properties":{"invoice":{"type":"string"}}}`)}
-	document := asyncapi.New("Jobs", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("jobs", "default", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONJob("send", queue.NewJob[string]("send"), provider)
-		})
+	document := asyncapi.New("Jobs", "1", {
+		Channels: {
+			"jobs": {
+				Address: "default",
+				Messages: {
+					"send": {
+						Envelope: asyncapi.JSONJob(queue.NewJob[string]("send"), provider),
+					},
+				},
+			},
+		},
 	})
 
 	provider.data[0] = '!'
@@ -258,94 +333,111 @@ func TestJSONJobCapturesLogicalSchemaOnce(t *testing.T) {
 	}
 }
 
-// TestJSONTopicInvalidNameStillCapturesAndConfigures keeps declaration-time
-// documentation errors independent from broadcast's runtime APIs.
-func TestJSONTopicInvalidNameStillCapturesAndConfigures(t *testing.T) {
+// TestJSONTopicInvalidNameIsReportedAtExport keeps declaration-time
+// documentation errors independent from broadcast's runtime APIs: the schema is
+// still captured once, and the name error surfaces from JSON.
+func TestJSONTopicInvalidNameIsReportedAtExport(t *testing.T) {
 	t.Parallel()
 
 	provider := &envelopeSchemaProvider{data: []byte(`true`)}
-	calls := 0
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONTopic("event", broadcast.Topic[int]{}, provider, func(message *asyncapi.MessageBuilder) {
-				calls++
-				message.Summary("invalid topic")
-			})
-		})
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+				Messages: {
+					"event": {
+						Envelope: asyncapi.JSONTopic(broadcast.Topic[int]{}, provider),
+					},
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); !errors.Is(err, broadcast.ErrInvalidName) {
 		t.Fatalf("expected topic name error, got %v", err)
 	}
 
-	if provider.calls != 1 || calls != 1 {
-		t.Fatalf("provider=%d callbacks=%d", provider.calls, calls)
+	if provider.calls != 1 {
+		t.Fatalf("provider=%d", provider.calls)
 	}
 }
 
-// TestJSONJobInvalidDefinitionStillConfigures proves zero jobs fail document
-// export without suppressing callbacks or mutating the job definition.
-func TestJSONJobInvalidDefinitionStillConfigures(t *testing.T) {
+// TestJSONJobInvalidDefinitionIsReportedAtExport proves zero jobs fail document
+// export without mutating the job definition.
+func TestJSONJobInvalidDefinitionIsReportedAtExport(t *testing.T) {
 	t.Parallel()
 
 	job := queue.Job[int]{}
-	calls := 0
-	document := asyncapi.New("Jobs", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("jobs", "default", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONJob("job", job, asyncapi.RawSchema(`true`), func(message *asyncapi.MessageBuilder) {
-				calls++
-				message.Summary("invalid job")
-			})
-		})
+	document := asyncapi.New("Jobs", "1", {
+		Channels: {
+			"jobs": {
+				Address: "default",
+				Messages: {
+					"job": {
+						Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`)),
+					},
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil {
 		t.Fatal("accepted zero job")
 	}
 
-	if calls != 1 || job.Err() == nil {
-		t.Fatalf("callbacks=%d, job error=%v", calls, job.Err())
+	if job.Err() == nil {
+		t.Fatal("job definition was changed")
 	}
 }
 
-// TestJSONJobTypedNilSchemaStillConfigures ensures typed nil providers become
-// deferred schema errors without calling their methods or skipping policies.
-func TestJSONJobTypedNilSchemaStillConfigures(t *testing.T) {
+// TestJSONJobTypedNilSchemaIsReportedAtExport ensures typed nil providers become
+// deferred schema errors without calling their methods.
+func TestJSONJobTypedNilSchemaIsReportedAtExport(t *testing.T) {
 	t.Parallel()
 
 	var provider *envelopeSchemaProvider
-	calls := 0
-	document := asyncapi.New("Jobs", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("jobs", "default", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONJob("job", queue.NewJob[int]("send"), provider, func(message *asyncapi.MessageBuilder) {
-				calls++
-				message.Summary("nil schema")
-			})
-		})
+	document := asyncapi.New("Jobs", "1", {
+		Channels: {
+			"jobs": {
+				Address: "default",
+				Messages: {
+					"job": {
+						Envelope: asyncapi.JSONJob(queue.NewJob[int]("send"), provider),
+					},
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "nil provider") {
 		t.Fatalf("expected nil provider error, got %v", err)
 	}
-
-	if calls != 1 {
-		t.Fatalf("callbacks=%d", calls)
-	}
 }
 
-// TestJSONEnvelopePreservesFirstSchemaError checks that later callback errors
+// TestJSONEnvelopePreservesFirstSchemaError checks that a later invalid example
 // cannot replace the provider's original cause and no recapture occurs.
 func TestJSONEnvelopePreservesFirstSchemaError(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("logical payload unavailable")
 	provider := &envelopeSchemaProvider{err: cause}
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONTopic("event", broadcast.NewTopic[int]("event.created"), provider, func(message *asyncapi.MessageBuilder) {
-				message.WireExample("invalid", make(chan int))
-			})
-		})
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+				Messages: {
+					"event": {
+						Envelope: asyncapi.JSONTopic(broadcast.NewTopic[int]("event.created"), provider),
+						Examples: {
+							{
+								Name:    "invalid",
+								Payload: make(chan int),
+							},
+						},
+					},
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); !errors.Is(err, cause) {
@@ -357,17 +449,50 @@ func TestJSONEnvelopePreservesFirstSchemaError(t *testing.T) {
 	}
 }
 
+// TestMessagePayloadAndEnvelopeAreExclusive rejects a message that declares both
+// ways of describing its wire payload.
+func TestMessagePayloadAndEnvelopeAreExclusive(t *testing.T) {
+	t.Parallel()
+
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+				Messages: {
+					"event": {
+						Payload:  asyncapi.RawSchema(`true`),
+						Envelope: asyncapi.JSONTopic(broadcast.NewTopic[int]("event.created"), asyncapi.RawSchema(`true`)),
+					},
+				},
+			},
+		},
+	})
+
+	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("expected exclusivity error, got %v", err)
+	}
+}
+
 // TestJSONTopicRejectsDuplicateWireIdentity rejects aliases for one typed
 // topic even when their documentation message IDs differ.
 func TestJSONTopicRejectsDuplicateWireIdentity(t *testing.T) {
 	t.Parallel()
 
 	topic := broadcast.NewTopic[int]("event.created")
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONTopic("first", topic, asyncapi.RawSchema(`true`))
-			channel.JSONTopic("second", topic, asyncapi.RawSchema(`true`))
-		})
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+				Messages: {
+					"first": {
+						Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`true`)),
+					},
+					"second": {
+						Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`true`)),
+					},
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "wire discriminator") {
@@ -381,11 +506,20 @@ func TestJSONJobRejectsDuplicateWireIdentity(t *testing.T) {
 	t.Parallel()
 
 	job := queue.NewJob[int]("send")
-	document := asyncapi.New("Jobs", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("jobs", "default", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONJob("first", job, asyncapi.RawSchema(`true`))
-			channel.JSONJob("second", job, asyncapi.RawSchema(`true`))
-		})
+	document := asyncapi.New("Jobs", "1", {
+		Channels: {
+			"jobs": {
+				Address: "default",
+				Messages: {
+					"first": {
+						Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`)),
+					},
+					"second": {
+						Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`)),
+					},
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "wire discriminator") {
@@ -393,57 +527,47 @@ func TestJSONJobRejectsDuplicateWireIdentity(t *testing.T) {
 	}
 }
 
-// TestJSONTopicThenJobRejectsSharedName catches cross-family ambiguity when a
-// job is registered after a topic, while still running both message callbacks.
-func TestJSONTopicThenJobRejectsSharedName(t *testing.T) {
+// TestJSONTopicAndJobRejectSharedName catches cross-family ambiguity whichever
+// family is captured first. Messages are captured in message ID order, so the
+// IDs below put the topic before the job in one document and after it in the
+// other.
+func TestJSONTopicAndJobRejectSharedName(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	configure := func(message *asyncapi.MessageBuilder) {
-		calls++
-		message.Summary("created")
+	topic := asyncapi.JSONTopic(broadcast.NewTopic[int]("created"), asyncapi.RawSchema(`true`))
+	job := asyncapi.JSONJob(queue.NewJob[int]("created"), asyncapi.RawSchema(`true`))
+	orders := []map[string]asyncapi.Message{
+		{
+			"a-topic": {
+				Envelope: topic,
+			},
+			"b-job": {
+				Envelope: job,
+			},
+		},
+		{
+			"a-job": {
+				Envelope: job,
+			},
+			"b-topic": {
+				Envelope: topic,
+			},
+		},
 	}
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONTopic("topic", broadcast.NewTopic[int]("created"), asyncapi.RawSchema(`true`), configure)
-			channel.JSONJob("job", queue.NewJob[int]("created"), asyncapi.RawSchema(`true`), configure)
+	for _, messages := range orders {
+		document := asyncapi.New("Events", "1", {
+			Channels: {
+				"events": {
+					Address:  "events",
+					Messages: messages,
+				},
+			},
 		})
-	})
 
-	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "overlapping wire discriminator") {
-		t.Fatalf("expected cross-family name overlap, got %v", err)
-	}
-
-	if calls != 2 {
-		t.Fatalf("callbacks=%d", calls)
-	}
-}
-
-// TestJSONJobThenTopicRejectsSharedName proves overlap detection does not
-// depend on which envelope family is declared first on a channel.
-func TestJSONJobThenTopicRejectsSharedName(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	configure := func(message *asyncapi.MessageBuilder) {
-		calls++
-		message.Summary("created")
-	}
-
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONJob("job", queue.NewJob[int]("created"), asyncapi.RawSchema(`true`), configure)
-			channel.JSONTopic("topic", broadcast.NewTopic[int]("created"), asyncapi.RawSchema(`true`), configure)
-		})
-	})
-
-	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "overlapping wire discriminator") {
-		t.Fatalf("expected cross-family name overlap, got %v", err)
-	}
-
-	if calls != 2 {
-		t.Fatalf("callbacks=%d", calls)
+		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "overlapping wire discriminator") {
+			t.Fatalf("expected cross-family name overlap, got %v", err)
+		}
 	}
 }
 
@@ -452,11 +576,20 @@ func TestJSONJobThenTopicRejectsSharedName(t *testing.T) {
 func TestJSONTopicAndJobAllowDifferentNames(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONTopic("topic", broadcast.NewTopic[int]("created"), asyncapi.RawSchema(`true`))
-			channel.JSONJob("job", queue.NewJob[int]("send"), asyncapi.RawSchema(`true`))
-		})
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+				Messages: {
+					"topic": {
+						Envelope: asyncapi.JSONTopic(broadcast.NewTopic[int]("created"), asyncapi.RawSchema(`true`)),
+					},
+					"job": {
+						Envelope: asyncapi.JSONJob(queue.NewJob[int]("send"), asyncapi.RawSchema(`true`)),
+					},
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err != nil {
@@ -477,11 +610,19 @@ func TestJSONJobsAllowSharedNameOnDifferentQueues(t *testing.T) {
 		Queue: "second",
 	})
 
-	document := asyncapi.New("Jobs", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("jobs", "", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONJob("first", first, asyncapi.RawSchema(`true`))
-			channel.JSONJob("second", second, asyncapi.RawSchema(`true`))
-		})
+	document := asyncapi.New("Jobs", "1", {
+		Channels: {
+			"jobs": {
+				Messages: {
+					"first": {
+						Envelope: asyncapi.JSONJob(first, asyncapi.RawSchema(`true`)),
+					},
+					"second": {
+						Envelope: asyncapi.JSONJob(second, asyncapi.RawSchema(`true`)),
+					},
+				},
+			},
+		},
 	})
 
 	data, err := document.JSON()
@@ -500,21 +641,4 @@ func TestJSONJobsAllowSharedNameOnDifferentQueues(t *testing.T) {
 	if got := string(envelopeMember(t, secondWire, "properties", "queue", "const")); got != `"second"` {
 		t.Fatalf("wrong second queue constant: %s", got)
 	}
-}
-
-// TestJSONEnvelopeNilCallbackPanics preserves ordinary construction-callback
-// misuse semantics even when a typed definition is already invalid.
-func TestJSONEnvelopeNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	asyncapi.New("Jobs", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("jobs", "default", func(channel *asyncapi.ChannelBuilder) {
-			channel.JSONJob("job", queue.Job[int]{}, asyncapi.RawSchema(`true`), nil)
-		})
-	})
 }

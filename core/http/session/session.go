@@ -17,15 +17,15 @@ import (
 //
 // Example:
 //
-//	failure := session.ErrNoSession.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := session.ErrNoSession.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrNoSession = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/session:no-session")
-	details.Title("Session not found")
-	details.Detail("Unable to find the session in the request")
-	details.Status(500)
+var ErrNoSession = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/session:no-session",
+	Title:  "Session not found",
+	Detail: "Unable to find the session in the request",
+	Status: 500,
 })
 
 // ErrKeyNotFound indicates that a session has no value for a key.

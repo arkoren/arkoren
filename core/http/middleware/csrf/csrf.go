@@ -17,15 +17,15 @@ import (
 //
 // Example:
 //
-//	failure := csrf.ErrBlocked.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := csrf.ErrBlocked.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrBlocked = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/middleware/csrf:blocked")
-	details.Title("Cross-Origin Request Blocked")
-	details.Detail("The request was rejected because its origin or fetch context did not meet security requirements.")
-	details.Status(http.StatusForbidden)
+var ErrBlocked = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/middleware/csrf:blocked",
+	Title:  "Cross-Origin Request Blocked",
+	Detail: "The request was rejected because its origin or fetch context did not meet security requirements.",
+	Status: http.StatusForbidden,
 })
 
 // settings configures CSRF protection for trusted cross-origin requests.
@@ -180,8 +180,8 @@ func Middleware(configure ...BuilderFunc) router.Middleware {
 					Err:    err,
 				})
 
-				return response.Derive(func(details *problem.Builder) {
-					details.Error(err)
+				return response.Derive({
+					Cause: err,
 				})
 			}
 

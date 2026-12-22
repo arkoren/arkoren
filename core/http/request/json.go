@@ -12,8 +12,8 @@ import (
 )
 
 // JSON decodes the request body as JSON into a value of type T. Unknown
-// members are ignored unless [Strict] is given. A body over the [MaxSize]
-// limit returns [ErrBodyTooLarge]; malformed JSON returns [ErrInvalidJSON].
+// members are ignored unless [BodyOptions.Strict] is set. A body over the
+// [BodyOptions.MaxSize] limit returns [ErrBodyTooLarge]; malformed JSON returns [ErrInvalidJSON].
 // Decoding follows encoding/json/v2: by default member names are case-sensitive,
 // duplicates are rejected, and integers reject fractions and exponents.
 // Content-Type is not checked; use contenttype middleware for that policy.
@@ -23,13 +23,16 @@ import (
 //
 // Example:
 //
-//	input, err := request.JSON[CreateUser](r, request.Strict(), request.MaxSize(1<<20))
+//	input, err := request.JSON[CreateUser](r, {
+//		Strict:  true,
+//		MaxSize: 1 << 20,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = input
-func JSON[T any](request *http.Request, opts ...BodyOption) (value T, err error) {
-	config := newBodyConfig(opts)
+func JSON[T any](request *http.Request, layers ...BodyOptions) (value T, err error) {
+	config := newBodyConfig(layers)
 
 	if err := json.UnmarshalRead(config.body(request), &value, json.RejectUnknownMembers(config.strict)); err != nil {
 		return value, invalidJSON(err)
@@ -57,8 +60,8 @@ func invalidJSON(err error) error {
 	}
 
 	if errors.Is(err, io.EOF) || errors.As(err, &syntactic) || errors.As(err, &semantic) {
-		return ErrInvalidJSON.Derive(func(details *problem.Builder) {
-			details.Error(err)
+		return ErrInvalidJSON.Derive({
+			Cause: err,
 		})
 	}
 

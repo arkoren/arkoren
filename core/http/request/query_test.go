@@ -74,9 +74,19 @@ func TestQuerySchemaMetadataDoesNotValidateValues(t *testing.T) {
 		}
 
 		return response.JSON(writer, http.StatusOK, value)
-	}, func(operation *router.OperationBuilder) {
-		operation.Parameter("limit", "query", router.RawSchema(`{"type":"integer","minimum":10}`))
-		operation.JSONResponse(http.StatusOK, router.RawSchema(`{"type":"integer"}`))
+	}, router.Operation{
+		Parameters: {
+			{
+				Name:   "limit",
+				In:     "query",
+				Schema: router.RawSchema(`{"type":"integer","minimum":10}`),
+			},
+		},
+		Responses: {
+			http.StatusOK: {
+				Schema: router.RawSchema(`{"type":"integer"}`),
+			},
+		},
 	})
 
 	if _, err := routes.OpenAPI("Queries", "1"); err != nil {

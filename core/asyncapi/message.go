@@ -5,109 +5,132 @@ import (
 	"encoding/json/v2"
 )
 
-// MessageBuilderFunc configures a wire message before its containers are copied.
-// Examples are encoded at capture, not when the document is later exported.
+// Message documents one complete wire message of a [Channel]. Values are
+// captured when the document is built, so the literal is not retained.
+//
+// Describe the actual wire payload, not a logical type hidden inside an
+// envelope: either give it as a Payload schema, or let an [Envelope] from
+// [JSONTopic] or [JSONJob] build the envelope schema of the core messaging
+// transports.
 //
 // Example:
 //
-//	var configure asyncapi.MessageBuilderFunc = func(message *asyncapi.MessageBuilder) {
-//		message.ContentType("application/json")
+//	invoice := asyncapi.Message{
+//		Summary:     "An invoice was issued",
+//		Payload:     asyncapi.RawSchema(`{"type":"object"}`),
+//		ContentType: "application/cloudevents+json",
+//		Examples: {
+//			{
+//				Name: "issued",
+//				Payload: map[string]any{
+//					"id": "inv-1",
+//				},
+//			},
+//		},
 //	}
-//	_ = configure
-type MessageBuilderFunc = func(*MessageBuilder)
+type Message struct {
+	// Summary is a short explanation of the message. Empty, the default, omits
+	// it.
+	Summary string
 
-// MessageBuilder configures documentation for a complete wire message. Values
-// are captured immediately; retaining the draft cannot mutate publication.
-//
-// Example:
-//
-//	var configure asyncapi.MessageBuilderFunc = func(message *asyncapi.MessageBuilder) {
-//		message.Summary("An invoice was issued").WireExample("issued", map[string]any{"id": "inv-1"})
-//	}
-//	_ = configure
-type MessageBuilder struct {
-	// draft owns message members and its first capture error.
-	draft
+	// Description is the detailed wire-message explanation. It documents
+	// semantics without adding or validating runtime fields. Empty, the
+	// default, omits it.
+	Description string
+
+	// ContentType is the wire media type. The default is application/json.
+	ContentType string
+
+	// Payload is the schema of the actual wire payload, captured as draft-07 JSON
+	// Schema in an explicit Multi Format Schema Object. Exactly one of Payload
+	// and Envelope must be set; a nil Payload without an Envelope reports the
+	// same nil-provider error as a nil schema anywhere else.
+	Payload Schema
+
+	// Envelope describes the wire payload of a core queue job or broadcast topic
+	// instead of Payload; see [JSONTopic] and [JSONJob]. It also publishes the
+	// logical payload schema as a component.
+	Envelope Envelope
+
+	// Examples lists named complete wire payloads in declaration order, encoded
+	// to JSON when the document is built. They are annotations and are not
+	// checked against the payload schema; a value that cannot be encoded is an
+	// export error.
+	Examples []Example
+
+	// Bindings holds protocol-specific message binding objects by protocol name.
+	// Each must be a JSON object; protocol-specific behavior stays the caller's
+	// responsibility.
+	Bindings map[string]RawObject
 }
 
-// Summary replaces the short message explanation. Empty text is permitted and
-// has no effect on the actual wire payload.
+// Example is one named wire payload of a [Message].
 //
 // Example:
 //
-//	var configure asyncapi.MessageBuilderFunc = func(message *asyncapi.MessageBuilder) {
-//		message.Summary("Invoice issued")
+//	example := asyncapi.Example{
+//		Name: "issued",
+//		Payload: map[string]any{
+//			"id": "inv-1",
+//		},
 //	}
-//	_ = configure
-func (message *MessageBuilder) Summary(text string) *MessageBuilder {
-	message.object["summary"] = text
+type Example struct {
+	// Name labels the example in generated documentation.
+	Name string
 
-	return message
+	// Payload is any value encoding/json/v2 can marshal, such as a map, a
+	// struct or a [jsontext.Value] that keeps numbers exact.
+	Payload any
 }
 
-// Description replaces the detailed wire-message explanation. It documents
-// semantics without adding or validating runtime fields.
-//
-// Example:
-//
-//	var configure asyncapi.MessageBuilderFunc = func(message *asyncapi.MessageBuilder) {
-//		message.Description("Published after an invoice is committed")
-//	}
-//	_ = configure
-func (message *MessageBuilder) Description(text string) *MessageBuilder {
-	message.object["description"] = text
+// capture builds the draft of one message. wire is the already captured wire
+// schema and logical, when not empty, the ID of the component that annotates the
+// message with its logical payload.
+func (message Message) capture(wire jsontext.Value, logical string) draft {
+	child := draft{
+		object: map[string]any{
+			"contentType": "application/json",
+			"bindings":    map[string]any{},
+			"payload": map[string]any{
+				"schemaFormat": "application/schema+json;version=draft-07",
+				"schema":       wire,
+			},
+		},
+	}
 
-	return message
+	if message.ContentType != "" {
+		child.object["contentType"] = message.ContentType
+	}
+
+	child.text("summary", message.Summary)
+	child.text("description", message.Description)
+	child.examples(message.Examples)
+	child.bindings(message.Bindings)
+
+	if logical != "" {
+		child.object["x-arkoren-logical-payload"] = "#/components/schemas/" + logical
+	}
+
+	return child
 }
 
-// ContentType replaces the default application/json wire media type. Empty
-// media types are invalid and are reported when the document is exported.
-//
-// Example:
-//
-//	var configure asyncapi.MessageBuilderFunc = func(message *asyncapi.MessageBuilder) {
-//		message.ContentType("application/cloudevents+json")
-//	}
-//	_ = configure
-func (message *MessageBuilder) ContentType(media string) *MessageBuilder {
-	message.object["contentType"] = media
+// examples encodes every example immediately and in order, so the document
+// shares nothing with the values the caller passed.
+func (draft *draft) examples(examples []Example) {
+	if len(examples) == 0 {
+		return
+	}
 
-	return message
-}
+	items := make([]any, 0, len(examples))
 
-// WireExample appends a named complete wire payload, encoding and copying it
-// immediately. Unsupported JSON values become deferred document errors. These
-// examples are annotations and are not checked against the payload schema.
-//
-// Example:
-//
-//	var configure asyncapi.MessageBuilderFunc = func(message *asyncapi.MessageBuilder) {
-//		message.WireExample("issued", map[string]any{"id": "inv-1"})
-//	}
-//	_ = configure
-func (message *MessageBuilder) WireExample(name string, value any) *MessageBuilder {
-	data, err := json.Marshal(value, json.Deterministic(true))
-	message.fail(err)
+	for _, example := range examples {
+		data, err := json.Marshal(example.Payload, json.Deterministic(true))
+		draft.fail(err)
 
-	examples, _ := message.object["examples"].([]any)
-	message.object["examples"] = append(examples, map[string]any{
-		"name": name, "payload": jsontext.Value(data),
-	})
+		items = append(items, map[string]any{
+			"name": example.Name, "payload": jsontext.Value(data),
+		})
+	}
 
-	return message
-}
-
-// Binding captures message-level protocol metadata. Raw object syntax is
-// checked, but protocol-specific behavior remains the caller's responsibility.
-//
-// Example:
-//
-//	var configure asyncapi.MessageBuilderFunc = func(message *asyncapi.MessageBuilder) {
-//		message.Binding("kafka", asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`))
-//	}
-//	_ = configure
-func (message *MessageBuilder) Binding(protocol string, object RawObject) *MessageBuilder {
-	message.binding(protocol, object)
-
-	return message
+	draft.object["examples"] = items
 }

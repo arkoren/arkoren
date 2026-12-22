@@ -62,8 +62,8 @@ func (limiter *Builder) Limit(limit int64) *Builder {
 // A non-nil body stream remains shared: downstream reads consume it, and closing
 // the wrapped body closes the original stream.
 //
-// The wrapped body is a hard ceiling: neither request.MaxSize nor
-// request.Unlimited, nor a nested bodylimit middleware, can raise it. Mount
+// The wrapped body is a hard ceiling: neither a positive nor a negative
+// request.BodyOptions.MaxSize, nor a nested bodylimit middleware, can raise it. Mount
 // routes that accept larger bodies outside this middleware.
 //
 // Example:

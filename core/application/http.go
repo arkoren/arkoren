@@ -311,12 +311,17 @@ const infoSchema = `{
 // Example:
 //
 //	routes.Get("/", app.WelcomeHandler(), application.WelcomeOperation)
-func WelcomeOperation(operation *router.OperationBuilder) {
-	operation.Summary("Application welcome")
-	operation.Description("Returns a welcome page with the application name and Arkoren resource links; " +
-		"no runtime, configuration, or build information is included.")
-	operation.MediaResponse(http.StatusOK, "text/html; charset=utf-8", router.RawSchema(`{"type":"string"}`))
-	probeHeaders(operation, http.StatusOK)
+var WelcomeOperation = router.Operation{
+	Summary: "Application welcome",
+	Description: "Returns a welcome page with the application name and Arkoren resource links; " +
+		"no runtime, configuration, or build information is included.",
+	Responses: {
+		http.StatusOK: {
+			Media:   "text/html; charset=utf-8",
+			Schema:  router.RawSchema(`{"type":"string"}`),
+			Headers: probeHeaders,
+		},
+	},
 }
 
 // LiveOperation describes [Application.LiveHandler] on the route chosen by the
@@ -326,10 +331,10 @@ func WelcomeOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	routes.Get(application.LivePath, app.LiveHandler(), application.LiveOperation)
-func LiveOperation(operation *router.OperationBuilder) {
-	operation.Summary("Application liveness")
-	operation.Description("Returns 200 while the application is live, otherwise 503.")
-	probeResponses(operation)
+var LiveOperation = router.Operation{
+	Summary:     "Application liveness",
+	Description: "Returns 200 while the application is live, otherwise 503.",
+	Responses:   probeResponses(nil),
 }
 
 // StartupOperation describes [Application.StartupHandler] without sampling
@@ -339,10 +344,10 @@ func LiveOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	routes.Get(application.StartupPath, app.StartupHandler(), application.StartupOperation)
-func StartupOperation(operation *router.OperationBuilder) {
-	operation.Summary("Application startup")
-	operation.Description("Returns 200 once startup completed, including while stopping and after stop; otherwise 503.")
-	probeResponses(operation)
+var StartupOperation = router.Operation{
+	Summary:     "Application startup",
+	Description: "Returns 200 once startup completed, including while stopping and after stop; otherwise 503.",
+	Responses:   probeResponses(nil),
 }
 
 // ReadyOperation describes [Application.ReadyHandler], including the optional
@@ -353,18 +358,26 @@ func StartupOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	routes.Get(application.ReadyPath, app.ReadyHandler(), application.ReadyOperation)
-func ReadyOperation(operation *router.OperationBuilder) {
-	operation.Summary("Application readiness")
-	operation.Description("Returns 200 when live with fresh passing cached health, otherwise 503. " +
+var ReadyOperation = router.Operation{
+	Summary: "Application readiness",
+	Description: "Returns 200 when live with fresh passing cached health, otherwise 503. " +
 		"Without checks readiness equals liveness. The presence of verbose with any value " +
 		"(including empty or false) selects JSON instead of plaintext. No checks run on request. " +
-		"Failure messages are withheld unless HealthDetails is enabled.")
-	operation.Parameter("verbose", "query", router.RawSchema(`{
+		"Failure messages are withheld unless HealthDetails is enabled.",
+	Parameters: {
+		{
+			Name: "verbose",
+			In:   "query",
+			Schema: router.RawSchema(`{
 		"type":"string","description":"Presence selects JSON; any value, including empty, is accepted."
-	}`))
-	probeResponses(operation)
-	operation.JSONResponse(http.StatusOK, router.RawSchema(readyReportSchema))
-	operation.JSONResponse(http.StatusServiceUnavailable, router.RawSchema(readyReportSchema))
+	}`),
+		},
+	},
+	Responses: probeResponses({
+		"application/json": {
+			Schema: router.RawSchema(readyReportSchema),
+		},
+	}),
 }
 
 // InfoOperation describes the JSON [Info] returned by [Application.InfoHandler]
@@ -374,31 +387,45 @@ func ReadyOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	routes.Get(application.InfoPath, app.InfoHandler(), application.InfoOperation)
-func InfoOperation(operation *router.OperationBuilder) {
-	operation.Summary("Application information")
-	operation.Description("Returns application and binary information. Expose only to operators; " +
-		"authentication and authorization must be configured separately.")
-	operation.JSONResponse(http.StatusOK, router.RawSchema(infoSchema))
-	probeHeaders(operation, http.StatusOK)
+var InfoOperation = router.Operation{
+	Summary: "Application information",
+	Description: "Returns application and binary information. Expose only to operators; " +
+		"authentication and authorization must be configured separately.",
+	Responses: {
+		http.StatusOK: {
+			Schema:  router.RawSchema(infoSchema),
+			Headers: probeHeaders,
+		},
+	},
+}
+
+// probeHeaders describes the non-cacheable, non-sniffable response contract
+// shared by the probes, the welcome page and InfoHandler. It only describes
+// headers, never writes them. Registration copies it, so sharing is safe.
+var probeHeaders = map[string]router.Schema{
+	"Cache-Control":          router.RawSchema(`{"type":"string","const":"no-store"}`),
+	"X-Content-Type-Options": router.RawSchema(`{"type":"string","const":"nosniff"}`),
 }
 
 // probeResponses shares the two plaintext outcomes across all three probes.
 // Exact media types and newline-terminated values match probeHandler, while
-// readiness may add JSON representations to these same statuses.
-func probeResponses(operation *router.OperationBuilder) {
-	operation.MediaResponse(http.StatusOK, "text/plain; charset=utf-8",
-		router.RawSchema(`{"type":"string","const":"ok\n"}`))
-	operation.MediaResponse(http.StatusServiceUnavailable, "text/plain; charset=utf-8",
-		router.RawSchema(`{"type":"string","const":"unavailable\n"}`))
-	probeHeaders(operation, http.StatusOK)
-	probeHeaders(operation, http.StatusServiceUnavailable)
-}
-
-// probeHeaders records the non-cacheable, non-sniffable response contract shared
-// by the probes and InfoHandler. It only describes headers, never writes them.
-func probeHeaders(operation *router.OperationBuilder, status int) {
-	operation.ResponseHeader(status, "Cache-Control", router.RawSchema(`{"type":"string","const":"no-store"}`))
-	operation.ResponseHeader(status, "X-Content-Type-Options", router.RawSchema(`{"type":"string","const":"nosniff"}`))
+// readiness adds its JSON representation, through alternatives, to both
+// statuses.
+func probeResponses(alternatives map[string]router.Representation) map[int]router.Response {
+	return map[int]router.Response{
+		http.StatusOK: {
+			Media:        "text/plain; charset=utf-8",
+			Schema:       router.RawSchema(`{"type":"string","const":"ok\n"}`),
+			Alternatives: alternatives,
+			Headers:      probeHeaders,
+		},
+		http.StatusServiceUnavailable: {
+			Media:        "text/plain; charset=utf-8",
+			Schema:       router.RawSchema(`{"type":"string","const":"unavailable\n"}`),
+			Alternatives: alternatives,
+			Headers:      probeHeaders,
+		},
+	}
 }
 
 // WelcomeHandler returns a self-contained HTML welcome page with documentation,

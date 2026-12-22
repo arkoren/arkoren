@@ -106,13 +106,14 @@ const shutdownWait = 5 * time.Second
 func startServer(
 	t *testing.T,
 	handler http.Handler,
-	opts ...func(*server.Builder),
+	layers ...server.Options,
 ) (*server.Server, context.CancelFunc, <-chan error) {
 	t.Helper()
 
-	srv := server.New(handler, append([]func(*server.Builder){func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
-	}}, opts...)...)
+	base := server.Options{
+		Addr: "127.0.0.1:0",
+	}
+	srv := server.New(handler, append([]server.Options{base}, layers...)...)
 
 	if err := srv.Start(context.Background()); err != nil {
 		t.Fatal(err)
@@ -237,8 +238,8 @@ func TestShuttingDownEndsSSEBeforeDrainTimeout(t *testing.T) {
 		_ = response.SSEChan(writer, request, values)
 	})
 
-	srv, cancel, done := startServer(t, handler, func(serverBuilder *server.Builder) {
-		serverBuilder.ShutdownTimeout(time.Minute)
+	srv, cancel, done := startServer(t, handler, {
+		ShutdownTimeout: time.Minute,
 	})
 
 	reply, err := http.Get("http://" + srv.Addr() + "/")
@@ -301,8 +302,8 @@ func TestShutdownLeavesNoGoroutines(t *testing.T) {
 		_ = response.SSEChan(writer, request, make(chan []byte))
 	})
 
-	srv := server.New(handler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(handler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	if err := srv.Start(context.Background()); err != nil {

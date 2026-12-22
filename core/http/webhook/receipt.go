@@ -94,9 +94,9 @@ func (endpoint *endpoint[E]) emitRejected(ctx context.Context, reason RejectionR
 
 // reject renders a safe 4xx problem and returns the receipt error.
 func (endpoint *endpoint[E]) reject(writer http.ResponseWriter, r *http.Request, status int, cause error) error {
-	ErrRejected.Derive(func(details *problem.Builder) {
-		details.Status(status)
-		details.Title(http.StatusText(status))
+	ErrRejected.Derive({
+		Status: status,
+		Title:  http.StatusText(status),
 	}).ServeHTTP(writer, r)
 
 	return receiptError{class: ErrRejected, cause: cause}

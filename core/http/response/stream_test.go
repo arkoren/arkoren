@@ -251,7 +251,9 @@ func TestSSEWriteTimeoutOption(t *testing.T) {
 
 	before := time.Now()
 
-	if err := response.SSEChan(writer, httptest.NewRequest(http.MethodGet, "/", nil), values, response.WithWriteTimeout(time.Hour)); err != nil {
+	if err := response.SSEChan(writer, httptest.NewRequest(http.MethodGet, "/", nil), values, {
+		WriteTimeout: time.Hour,
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -349,12 +351,12 @@ func TestSSEProducerPanicReachesRouterRecovery(t *testing.T) {
 	}
 
 	var recovered error
-	handler := router.Recover(func(recovery *router.RecoverBuilder) {
-		recovery.Handler(func(value any) error {
+	handler := router.Recover({
+		Handler: func(value any) error {
 			recovered, _ = value.(error)
 
 			return cause
-		})
+		},
 	})(func(writer http.ResponseWriter, request *http.Request) error {
 		return response.SSE(writer, request, values)
 	})
@@ -543,8 +545,8 @@ func TestStreamStopsProducerOnShutdown(t *testing.T) {
 		}
 	})
 
-	srv := server.New(handler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(handler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	if err := srv.Start(context.Background()); err != nil {

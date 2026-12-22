@@ -94,8 +94,8 @@ var (
 	notFound  = errormap.Map(errNoRows, problem.NotFound())
 	forbidden = errormap.Map(errForbidden, problem.Forbidden())
 	always    = errormap.Func(func(err error) error {
-		return problem.Conflict().Derive(func(details *problem.Builder) {
-			details.Error(err)
+		return problem.Conflict().Derive({
+			Cause: err,
 		})
 	})
 	never = errormap.Func(func(error) error {
@@ -317,10 +317,16 @@ func TestUnchangedValueErrorReachesLaterMapping(t *testing.T) {
 func TestUnchangedProblemReachesLaterMapping(t *testing.T) {
 	t.Parallel()
 
-	original := problem.Forbidden().Derive(func(details *problem.Builder) {
-		details.Detail("Access denied.")
-		details.Header("X-Reason", "policy")
-		details.Extension("roles", []string{"reader"})
+	original := problem.Forbidden().Derive({
+		Detail: "Access denied.",
+		Headers: {
+			"X-Reason": {
+				"policy",
+			},
+		},
+		Extensions: {
+			"roles": []string{"reader"},
+		},
 	})
 
 	checkStatus(t, original, http.StatusConflict, errormap.Func(request.ValidationProblem), always)
@@ -333,8 +339,8 @@ func TestDerivedProblemDetailWins(t *testing.T) {
 
 	original := problem.Forbidden()
 	response, got := serve(t, original, errormap.Func(func(error) error {
-		return original.Derive(func(details *problem.Builder) {
-			details.Detail("Your account cannot access this order.")
+		return original.Derive({
+			Detail: "Your account cannot access this order.",
 		})
 	}), always)
 
@@ -358,13 +364,17 @@ func TestDerivedProblemDetailWins(t *testing.T) {
 func TestDerivedProblemHeaderWins(t *testing.T) {
 	t.Parallel()
 
-	original := problem.New(func(details *problem.Builder) {
-		details.Status(http.StatusTooManyRequests)
+	original := problem.New({
+		Status: http.StatusTooManyRequests,
 	})
 
 	response, _ := serve(t, original, errormap.Func(func(error) error {
-		return original.Derive(func(details *problem.Builder) {
-			details.Header("Retry-After", "30")
+		return original.Derive({
+			Headers: {
+				"Retry-After": {
+					"30",
+				},
+			},
 		})
 	}), always)
 

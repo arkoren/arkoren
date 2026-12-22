@@ -10,7 +10,6 @@ import (
 
 	"arkoren.dev/core/http/middleware/csrf"
 	"arkoren.dev/core/http/router"
-	"arkoren.dev/foundation/problem"
 )
 
 // ExampleBuilderFunc deliberately adds a trusted partner origin while keeping
@@ -131,8 +130,8 @@ func TestMiddlewareAppliesTrustedOriginsToProvidedProtection(t *testing.T) {
 func TestMiddlewareUsesCustomErrorResponse(t *testing.T) {
 	t.Parallel()
 
-	custom := csrf.ErrBlocked.Derive(func(details *problem.Builder) {
-		details.Detail("custom detail")
+	custom := csrf.ErrBlocked.Derive({
+		Detail: "custom detail",
 	})
 
 	handler := csrf.Middleware(func(protection *csrf.Builder) {

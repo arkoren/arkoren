@@ -24,11 +24,11 @@ import (
 //	if errors.Is(err, auth.ErrStepUpRequired) {
 //		// Ask the user to confirm with one of the listed methods, then retry.
 //	}
-var ErrStepUpRequired = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:core:auth:step-up-required")
-	details.Title("Step-up required")
-	details.Detail("Additional authentication is required to access this resource.")
-	details.Status(http.StatusForbidden)
+var ErrStepUpRequired = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:core:auth:step-up-required",
+	Title:  "Step-up required",
+	Detail: "Additional authentication is required to access this resource.",
+	Status: http.StatusForbidden,
 })
 
 // ErrNoStepUpMethod is the 403 problem returned by [Guard.Fresh],
@@ -41,11 +41,11 @@ var ErrStepUpRequired = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, auth.ErrNoStepUpMethod) {
 //		// Send the user to the login page.
 //	}
-var ErrNoStepUpMethod = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:core:auth:no-step-up-method")
-	details.Title("No step-up method")
-	details.Detail("This session is too old and has no method to confirm it again. Log in again.")
-	details.Status(http.StatusForbidden)
+var ErrNoStepUpMethod = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:core:auth:no-step-up-method",
+	Title:  "No step-up method",
+	Detail: "This session is too old and has no method to confirm it again. Log in again.",
+	Status: http.StatusForbidden,
 })
 
 // guarded returns middleware that admits an identity only when check accepts it.
@@ -184,8 +184,10 @@ func (guard *Guard) fresh(r *http.Request, maxAge time.Duration) error {
 	case len(methods) == 0:
 		return ErrNoStepUpMethod
 	default:
-		return ErrStepUpRequired.Derive(func(details *problem.Builder) {
-			details.Extension("methods", methods)
+		return ErrStepUpRequired.Derive({
+			Extensions: {
+				"methods": methods,
+			},
 		})
 	}
 }

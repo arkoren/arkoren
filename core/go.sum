@@ -4,6 +4,8 @@ arkoren.dev/foundation/key v0.2.0 h1:M26NZPhEWih/uZ0fP6AG/QprGL/QwPYpC8TSgwzXu7g
 arkoren.dev/foundation/key v0.2.0/go.mod h1:UhOg5Sl5wNW8LuU+U2teJu6KjBVH6TGDuh831huCGeM=
 arkoren.dev/foundation/problem v0.1.0 h1:AJQAT1CvoKLwxlMbz86jeXtpAyEz27aCYenw5UeLRkg=
 arkoren.dev/foundation/problem v0.1.0/go.mod h1:GZKFE5BDsSNITvlBGqWmdq7hlkHOoQ8m4NYQS2fIQOI=
+arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8 h1:lTjxmm8i8SpjvDEUkPvRfdM7dbyo1E/CMwzVsxK6VEA=
+arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8/go.mod h1:HF96MbNrkyHYw/rgFARlrlfeXX+FbV+vPQ7MsK6fEtA=
 arkoren.dev/foundation/query v0.1.0 h1:ppgQ/F1cs47Z2IMOuI9JqmNg5fZBTQbDAuGdV5XeFlA=
 arkoren.dev/foundation/query v0.1.0/go.mod h1:Oz5hJBjzHRdYSKZPPDmYRUuR2R+2JBtdU68gjpf96Zg=
 arkoren.dev/foundation/query v0.2.1-0.20261222004145-33f4b8739118 h1:LH2hLV44vZE7xlCDKG9Xbf/C4offAVDgK/ULwJjdoiE=

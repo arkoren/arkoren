@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
 
 	"arkoren.dev/core/http/router"
@@ -17,10 +16,10 @@ import (
 
 // docsRouter returns a router with a viewer for specificationURL registered as
 // a group at prefix, the way applications use it.
-func docsRouter(t *testing.T, prefix, specificationURL string, configure ...swagger.BuilderFunc) *router.Router {
+func docsRouter(t *testing.T, prefix, specificationURL string, layers ...swagger.Options) *router.Router {
 	t.Helper()
 
-	viewer, err := swagger.New(specificationURL, configure...)
+	viewer, err := swagger.New(specificationURL, layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -132,10 +131,9 @@ func TestViewerRootGroupServesWithoutRedirect(t *testing.T) {
 func TestViewerEscapesConfiguration(t *testing.T) {
 	t.Parallel()
 
-	routes := docsRouter(t, "/docs", `/spec?name="</script><script>alert(1)</script>&x=1`,
-		func(page *swagger.Builder) {
-			page.Title(`<img src=x onerror=alert(1)>`)
-		})
+	routes := docsRouter(t, "/docs", `/spec?name="</script><script>alert(1)</script>&x=1`, swagger.Options{
+		Title: `<img src=x onerror=alert(1)>`,
+	})
 	page := request(routes, http.MethodGet, "/docs/")
 
 	if strings.Contains(page.Body.String(), "<img") || !strings.Contains(page.Body.String(), "&lt;img") {
@@ -282,36 +280,21 @@ func TestViewerRejectsOtherMethods(t *testing.T) {
 	}
 }
 
-// TestViewerPublishesImmutableConfiguration races retained-draft mutation with
-// requests; the construction draft must never remain reachable by the viewer.
+// TestViewerPublishesImmutableConfiguration changes the caller's literal after
+// construction; the published viewer must keep the title it was built with.
 func TestViewerPublishesImmutableConfiguration(t *testing.T) {
 	t.Parallel()
 
-	var retained *swagger.Builder
-
-	routes := docsRouter(t, "/docs", "/openapi.json", func(page *swagger.Builder) {
-		retained = page
-		page.Title("Original")
-	})
-
-	var workers sync.WaitGroup
-	workers.Go(func() {
-		for range 100 {
-			retained.Title("Changed")
-		}
-	})
-
-	for range 4 {
-		workers.Go(func() {
-			for range 25 {
-				if !strings.Contains(request(routes, http.MethodGet, "/docs/").Body.String(), "<title>Original</title>") {
-					t.Error("published viewer changed")
-				}
-			}
-		})
+	settings := swagger.Options{
+		Title: "Original",
 	}
+	routes := docsRouter(t, "/docs", "/openapi.json", settings)
 
-	workers.Wait()
+	settings.Title = "Changed"
+
+	if !strings.Contains(request(routes, http.MethodGet, "/docs/").Body.String(), "<title>Original</title>") {
+		t.Fatal("published viewer changed")
+	}
 }
 
 // TestViewerReturnsWriteErrors ensures the router can observe failed writes.
@@ -362,23 +345,25 @@ func TestViewerPageUsesOnlyExternalLocalResources(t *testing.T) {
 	}
 }
 
-// TestNewCallbacksRunOnceInOrder checks draft semantics independently of
-// input validation; even invalid configuration must invoke supplied callbacks.
-func TestNewCallbacksRunOnceInOrder(t *testing.T) {
+// TestNewLaterLayerReplacesTitle checks that the last literal that sets a title
+// wins and that an empty title selects the default.
+func TestNewLaterLayerReplacesTitle(t *testing.T) {
 	t.Parallel()
 
-	var calls []string
+	routes := docsRouter(t, "/docs", "/openapi.json", swagger.Options{
+		Title: "First",
+	}, swagger.Options{
+		Title: "Second",
+	}, swagger.Options{})
 
-	_, err := swagger.New("", func(page *swagger.Builder) {
-		calls = append(calls, "first")
-		page.Title("First")
-	}, func(page *swagger.Builder) {
-		calls = append(calls, "second")
-		page.Title("Second")
-	})
+	if !strings.Contains(request(routes, http.MethodGet, "/docs/").Body.String(), "<title>Second</title>") {
+		t.Fatal("later layer did not replace the title")
+	}
 
-	if err == nil || strings.Join(calls, ",") != "first,second" {
-		t.Fatalf("error %v, calls %v", err, calls)
+	defaults := docsRouter(t, "/docs", "/openapi.json")
+
+	if !strings.Contains(request(defaults, http.MethodGet, "/docs/").Body.String(), "<title>"+swagger.DefaultTitle+"</title>") {
+		t.Fatal("empty title did not select the default")
 	}
 }
 

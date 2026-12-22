@@ -62,7 +62,7 @@ func (server *Server) shutdown(ctx context.Context) error {
 
 // Stop signals shutdown and drains tracked HTTP connections until ctx ends,
 // then closes those connections even when ctx was already expired. Its waiting
-// budget comes from ctx, not [Builder.ShutdownTimeout]. When Serve never ran it
+// budget comes from ctx, not [Options.ShutdownTimeout]. When Serve never ran it
 // also closes the listener bound by Start. Stop is safe to call repeatedly and
 // after Serve returned; shutdown and listener-close errors remain available
 // through errors.Is. Hijacked connections remain caller-owned and are not closed

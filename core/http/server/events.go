@@ -25,7 +25,7 @@ type ListeningEvent struct {
 }
 
 // Listening is published when [Server.Start] has bound the listener.
-// Subscribe on the bus supplied through [Builder.Events]; callbacks run
+// Subscribe on the bus supplied through [Options.Events]; callbacks run
 // synchronously and should not perform slow work.
 //
 // Example:

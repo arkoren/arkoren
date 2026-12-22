@@ -550,9 +550,11 @@ func TestBearerVerifyNoCredentialsIsAnonymous(t *testing.T) {
 func TestErrUnauthenticatedMatchesDerivedProblems(t *testing.T) {
 	t.Parallel()
 
-	err := auth.ErrUnauthenticated.Derive(func(details *problem.Builder) {
-		details.Error(errors.New("boom"))
-		details.Extension("k", "v")
+	err := auth.ErrUnauthenticated.Derive({
+		Cause: errors.New("boom"),
+		Extensions: {
+			"k": "v",
+		},
 	})
 
 	if !errors.Is(err, auth.ErrUnauthenticated) {

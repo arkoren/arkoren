@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-
-	"arkoren.dev/foundation/problem"
 )
 
 // Bearer returns an [Authenticator] for "Authorization: Bearer <token>"
@@ -26,8 +24,12 @@ import (
 //		return auth.NewIdentity(key.OwnerSubject), nil
 //	})))
 func Bearer(verify func(ctx context.Context, token string) (Identity, error)) Authenticator {
-	invalid := ErrUnauthenticated.Derive(func(details *problem.Builder) {
-		details.Header("WWW-Authenticate", `Bearer error="invalid_token"`)
+	invalid := ErrUnauthenticated.Derive({
+		Headers: {
+			"WWW-Authenticate": {
+				`Bearer error="invalid_token"`,
+			},
+		},
 	})
 
 	return func(r *http.Request) (identity Identity, err error) {
@@ -50,8 +52,8 @@ func Bearer(verify func(ctx context.Context, token string) (Identity, error)) Au
 		}
 
 		if err != nil {
-			return identity, invalid.Derive(func(details *problem.Builder) {
-				details.Error(err)
+			return identity, invalid.Derive({
+				Cause: err,
 			})
 		}
 

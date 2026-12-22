@@ -2,16 +2,18 @@ package asyncapi
 
 import (
 	"bytes"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 
 	"arkoren.dev/core/asyncapi/internal/graph"
+	"arkoren.dev/core/options"
 )
 
 // Document is an immutable asynchronous API description. Its zero value is
-// invalid; use New. Export results, including errors, are cached concurrently.
+// invalid; use [New]. Export results, including errors, are cached concurrently.
 //
 // Example:
 //
@@ -26,75 +28,130 @@ type Document struct {
 	load func() ([]byte, error)
 }
 
-// Builder declares document metadata and graph nodes. It is only a construction
-// draft; retained drafts are detached from published documents.
+// Options describes the graph of a [Document]: its servers, channels with their
+// messages, and the operations this application performs on them. Every field
+// is optional. The nested literals mirror the OpenAPI ones where the idea is the
+// same: a map key is the identity of the entry it names, so an entry can never
+// be declared twice, and lists keep their declaration order.
+//
+// When [New] receives several literals, each non-empty field of a later one
+// replaces the earlier value as a whole; maps are never joined, so a base
+// document is extended by copying its maps (maps.Clone, maps.Copy) before
+// adding entries. Entries are captured in sorted key order, which makes the
+// first reported error depend on the declarations alone. Identities are
+// letters, digits, dots, underscores and hyphens. Channels, servers, messages
+// and security schemes may refer to each other regardless of declaration order;
+// references are checked when the document is exported.
 //
 // Example:
 //
-//	_ = asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-//		definition.Description("Application event contract")
+//	document := asyncapi.New("Billing", "1.0", {
+//		Description: "Billing event contracts",
+//		Channels: {
+//			"invoices": {
+//				Address: "billing.invoices",
+//				Messages: {
+//					"issued": {
+//						Payload: asyncapi.RawSchema(`{"type":"object"}`),
+//					},
+//				},
+//			},
+//		},
+//		Send: {
+//			"publish-invoice": {
+//				Channel: "invoices",
+//				Messages: {
+//					"issued",
+//				},
+//			},
+//		},
 //	})
-type Builder struct {
-	// draft holds the document graph and the first construction error.
-	draft
+//	data, err := document.JSON()
+type Options struct {
+	// Description is the human-readable description of the whole document. It
+	// documents the contract and affects no messaging. Empty, the default,
+	// omits it.
+	Description string
+
+	// Servers declares the broker endpoints by ID. Omitted by default; when any
+	// server is declared, every channel must select at least one of them.
+	Servers map[string]Server
+
+	// SecuritySchemes declares raw AsyncAPI security schemes by ID. JSON syntax,
+	// supported type names and local references are checked; this is not a full
+	// protocol validator and configures no authentication.
+	SecuritySchemes map[string]RawObject
+
+	// Channels declares the addresses and wire messages by ID.
+	Channels map[string]Channel
+
+	// Send declares, by operation ID, what this application sends. Operation IDs
+	// are shared with Receive: the same ID in both maps is an export error.
+	Send map[string]Operation
+
+	// Receive declares, by operation ID, what this application receives. It
+	// describes the application's perspective, not the broker's.
+	Receive map[string]Operation
 }
 
-// BuilderFunc configures a fresh document draft synchronously. Callbacks run
-// once, in order, even when inputs are invalid; nil entries panic.
+// New captures an AsyncAPI 3.1 description without I/O. The optional literals
+// are merged in order (see [Options]) and captured immediately, so neither they
+// nor the maps and slices inside them are retained: changing a literal after
+// New cannot change the document. Required title and version, graph errors and
+// every invalid declaration are reported by [Document.JSON] and
+// [Document.Handler], never by New, and are cached like a successful export.
 //
 // Example:
 //
-//	var configure asyncapi.BuilderFunc = func(definition *asyncapi.Builder) {
-//		definition.Description("Public event contracts")
-//	}
-//	_ = asyncapi.New("Events", "1", configure)
-type BuilderFunc = func(*Builder)
-
-// draft stores a mutable JSON object and its first error. Only captured JSON
-// values enter the graph, so publication never retains caller-owned examples.
-type draft struct {
-	// object contains the JSON members of this graph node.
-	object map[string]any
-
-	// err preserves the first invalid declaration on this draft.
-	err error
-}
-
-// New captures an AsyncAPI 3.1 description without I/O. All supplied callbacks
-// run once in order, including invalid inputs; nil entries panic. Required title
-// and version and graph errors are reported by JSON and Handler, not by New.
-//
-// Example:
-//
-//	document := asyncapi.New("Billing", "1.0", func(definition *asyncapi.Builder) {
-//		definition.Description("Billing event contracts")
+//	document := asyncapi.New("Billing", "1.0", {
+//		Description: "Billing event contracts",
 //	})
 //	_ = document.Handler()
-func New(title, version string, configure ...BuilderFunc) *Document {
-	definition := &Builder{
-		draft: draft{
-			object: map[string]any{
-				"asyncapi":   "3.1.0",
-				"info":       map[string]any{"title": title, "version": version},
-				"channels":   map[string]any{},
-				"operations": map[string]any{},
-				"servers":    map[string]any{},
-				"components": map[string]any{
-					"securitySchemes": map[string]any{},
-					"schemas":         map[string]any{},
-				},
+func New(title, version string, layers ...Options) *Document {
+	settings := options.Merge(layers)
+
+	root := draft{
+		object: map[string]any{
+			"asyncapi":   "3.1.0",
+			"info":       map[string]any{"title": title, "version": version},
+			"channels":   map[string]any{},
+			"operations": map[string]any{},
+			"servers":    map[string]any{},
+			"components": map[string]any{
+				"securitySchemes": map[string]any{},
+				"schemas":         map[string]any{},
 			},
 		},
 	}
 
-	for _, configure := range configure {
-		configure(definition)
+	if settings.Description != "" {
+		root.object["info"].(map[string]any)["description"] = settings.Description
 	}
 
-	data, err := json.Marshal(definition.object, json.Deterministic(true))
-	definition.fail(err)
+	for _, id := range slices.Sorted(maps.Keys(settings.Servers)) {
+		root.server(id, settings.Servers[id])
+	}
 
-	err = definition.err
+	for _, id := range slices.Sorted(maps.Keys(settings.SecuritySchemes)) {
+		root.securityScheme(id, settings.SecuritySchemes[id])
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(settings.Channels)) {
+		root.channel(id, settings.Channels[id])
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(settings.Send)) {
+		root.operation(id, "send", settings.Send[id])
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(settings.Receive)) {
+		root.operation(id, "receive", settings.Receive[id])
+	}
+
+	data, err := json.Marshal(root.object, json.Deterministic(true))
+	root.fail(err)
+
+	err = root.err
 
 	return &Document{
 		load: sync.OnceValues(func() ([]byte, error) {
@@ -130,46 +187,4 @@ func (document *Document) JSON() ([]byte, error) {
 	data, err := document.load()
 
 	return bytes.Clone(data), err
-}
-
-// Description replaces the information object's human-readable description.
-// An empty string is accepted; this setting does not affect runtime messaging.
-//
-// Example:
-//
-//	_ = asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-//		definition.Description("Public integration contract")
-//	})
-func (definition *Builder) Description(text string) *Builder {
-	definition.object["info"].(map[string]any)["description"] = text
-
-	return definition
-}
-
-// fail keeps the first construction error without suppressing later callbacks.
-// Nil errors leave the current diagnostic unchanged.
-func (draft *draft) fail(err error) {
-	if draft.err == nil {
-		draft.err = err
-	}
-}
-
-// insert captures a graph child by encoding it immediately. This detaches every
-// owned container even if callers retain the mutable child construction draft.
-func (draft *draft) insert(collection, id string, child draft) {
-	draft.fail(child.err)
-	draft.fail(validateID(id))
-
-	items := draft.object[collection].(map[string]any)
-
-	if _, exists := items[id]; exists {
-		draft.fail(fmt.Errorf("duplicate %s id %q", collection, id))
-
-		return
-	}
-
-	data, err := json.Marshal(child.object, json.Deterministic(true))
-	draft.fail(err)
-
-	items[id] = jsontext.Value(data)
 }

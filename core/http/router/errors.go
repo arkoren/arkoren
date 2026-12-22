@@ -53,9 +53,9 @@ func handleError(writer http.ResponseWriter, request *http.Request, err error) {
 		return
 	}
 
-	response := problem.New(func(details *problem.Builder) {
-		details.Error(err)
-		details.Status(errorStatus(request, err))
+	response := problem.New({
+		Cause:  err,
+		Status: errorStatus(request, err),
 	})
 
 	response.ServeHTTP(writer, request)

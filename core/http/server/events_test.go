@@ -25,10 +25,10 @@ func TestServerStartPublishesListening(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv := server.New(helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
-	}, func(serverBuilder *server.Builder) {
-		serverBuilder.Events(bus)
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
+	}, {
+		Events: bus,
 	})
 
 	if err := srv.Start(context.Background()); err != nil {
@@ -74,10 +74,10 @@ func TestServeShutdownTimeoutPublishesTimedOut(t *testing.T) {
 	})
 
 	srv, cancel, done := startServer(t, stuckHandler(started, release),
-		func(serverBuilder *server.Builder) {
-			serverBuilder.Events(bus)
-		}, func(serverBuilder *server.Builder) {
-			serverBuilder.ShutdownTimeout(50 * time.Millisecond)
+		{
+			Events: bus,
+		}, {
+			ShutdownTimeout: 50 * time.Millisecond,
 		})
 
 	go func() {
@@ -112,8 +112,8 @@ func TestServeCleanShutdownPublishesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, cancel, done := startServer(t, helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Events(bus)
+	_, cancel, done := startServer(t, helloHandler, {
+		Events: bus,
 	})
 	cancel()
 	receive(t, done, "Serve to return")
@@ -131,8 +131,8 @@ func TestServeShutdownTimeoutWithNilBusPublishesNothing(t *testing.T) {
 		close(release)
 	})
 
-	srv, cancel, done := startServer(t, stuckHandler(started, release), func(serverBuilder *server.Builder) {
-		serverBuilder.ShutdownTimeout(50 * time.Millisecond)
+	srv, cancel, done := startServer(t, stuckHandler(started, release), {
+		ShutdownTimeout: 50 * time.Millisecond,
 	})
 
 	go func() {

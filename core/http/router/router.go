@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"arkoren.dev/core/http/router/internal/snapshot"
 	"arkoren.dev/foundation/problem"
 )
 
@@ -85,6 +86,14 @@ type Router struct {
 	// unmatchedHandler shares fallback middleware state across unmatched paths
 	// and methods. unmatchedOnce initializes it before any invocation.
 	unmatchedHandler Handler
+}
+
+// routeRecord is the root's single source for diagnostic and API projections.
+type routeRecord struct {
+	// Route retains the existing diagnostic wire shape.
+	Route
+	// operation is the published description, nil for an unannotated route.
+	operation *snapshot.Operation
 }
 
 // unmatchedKey carries a captured native 404/405 response through the fallback
@@ -312,38 +321,40 @@ func (router *Router) registerPair(method, pattern string, handler Handler) {
 
 // Method registers a new handler to the router with the given method and
 // pattern. Non-root routes match both trailing-slash forms.
-// Metadata callbacks follow [Router.Methods]; they never affect dispatch.
+// Operations follow [Router.Methods]; they never affect dispatch.
 //
 // Example:
 //
-//	routes.Method("COPY", "/users/{id}", copyUser, func(operation *router.OperationBuilder) {
-//		operation.Summary("Copy a user")
+//	routes.Method("COPY", "/users/{id}", copyUser, router.Operation{
+//		Summary: "Copy a user",
 //	})
-func (router *Router) Method(method string, pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Methods([]string{method}, pattern, handler, configure...)
+func (router *Router) Method(method string, pattern string, handler Handler, operations ...Operation) {
+	router.Methods([]string{method}, pattern, handler, operations...)
 }
 
 // Methods registers a handler for each method in the given slice. The
 // middleware chain is built once and shared by every registration.
-// Optional descriptive callbacks run directly once, synchronously in order
-// on one fresh draft, even when metadata is invalid. Nil entries panic;
-// expanded nil or empty slices omit metadata. Publication detaches owned
-// containers and rendered schema bytes, not handler functions or captures.
-// Errors in metadata are reported only by [Router.OpenAPI]. Each explicit
-// method receives the completed metadata; a shared ID will therefore fail
-// export's uniqueness check. No implicit trailing-slash or parent-path routes
-// are described. Routes with omitted callbacks are excluded from export.
+// Optional [Operation] literals describe the route for [Router.OpenAPI]. Several
+// operations merge like option layers: a later non-zero field replaces the same
+// field of an earlier one, and lists and maps are replaced whole (see
+// [Operation]). Registration renders schemas and examples at once and keeps
+// only that detached result, so the literals can be shared and edited
+// afterwards. Errors in an operation are reported only by [Router.OpenAPI].
+// Each explicit method receives the completed description; a shared ID will
+// therefore fail export's uniqueness check. No implicit trailing-slash or
+// parent-path routes are described. A registration with no operation is
+// excluded from export.
 //
 // Example:
 //
-//	routes.Methods([]string{"GET", "HEAD"}, "/users", list, func(operation *router.OperationBuilder) {
-//		operation.Summary("List users")
+//	routes.Methods([]string{"GET", "HEAD"}, "/users", list, router.Operation{
+//		Summary: "List users",
 //	})
-func (router *Router) Methods(methods []string, pattern string, handler Handler, configure ...OperationBuilderFunc) {
+func (router *Router) Methods(methods []string, pattern string, handler Handler, operations ...Operation) {
 	// The handler is described before wrapping so Routes names the
 	// application's function, not a middleware closure.
 	name, source := describe(handler)
-	record := routeRecord{Route: Route{Handler: name, Source: source}, operation: newOperation(configure)}
+	record := routeRecord{Route: Route{Handler: name, Source: source}, operation: publish(operations)}
 	router.methods(methods, pattern, handler, record)
 }
 
@@ -388,112 +399,6 @@ func (router *Router) methods(methods []string, pattern string, handler Handler,
 // registration must reject. Ordinary dotted segment names remain valid.
 func invalidRoutePattern(pattern string) bool {
 	return strings.Contains(pattern, "/../") || strings.HasPrefix(pattern, "../") || strings.HasSuffix(pattern, "/..") || pattern == ".."
-}
-
-// Any registers a handler for all standard HTTP methods except TRACE and CONNECT.
-// Metadata callbacks run once, not once per method; see [Router.Methods].
-//
-// Example:
-//
-//	routes.Any("/health", health, func(operation *router.OperationBuilder) {
-//		operation.Response(200, "Healthy")
-//	})
-func (router *Router) Any(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Methods(allMethods, pattern, handler, configure...)
-}
-
-// Query registers a handler for QUERY using [Router.Method].
-//
-// Example:
-//
-//	routes.Query("/users", search, func(operation *router.OperationBuilder) {
-//		operation.Summary("Search users")
-//	})
-func (router *Router) Query(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method("QUERY", pattern, handler, configure...)
-}
-
-// Get registers a handler for [http.MethodGet] using [Router.Method].
-//
-// Example:
-//
-//	routes.Get("/users", list, func(operation *router.OperationBuilder) {
-//		operation.Summary("List users")
-//	})
-func (router *Router) Get(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodGet, pattern, handler, configure...)
-}
-
-// Head registers a handler for [http.MethodHead] using [Router.Method].
-//
-// Example:
-//
-//	routes.Head("/users", headers)
-func (router *Router) Head(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodHead, pattern, handler, configure...)
-}
-
-// Post registers a handler for [http.MethodPost] using [Router.Method].
-//
-// Example:
-//
-//	routes.Post("/users", create)
-func (router *Router) Post(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodPost, pattern, handler, configure...)
-}
-
-// Put registers a handler for [http.MethodPut] using [Router.Method].
-//
-// Example:
-//
-//	routes.Put("/users/{id}", replace)
-func (router *Router) Put(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodPut, pattern, handler, configure...)
-}
-
-// Patch registers a handler for [http.MethodPatch] using [Router.Method].
-//
-// Example:
-//
-//	routes.Patch("/users/{id}", update)
-func (router *Router) Patch(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodPatch, pattern, handler, configure...)
-}
-
-// Delete registers a handler for [http.MethodDelete] using [Router.Method].
-//
-// Example:
-//
-//	routes.Delete("/users/{id}", remove)
-func (router *Router) Delete(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodDelete, pattern, handler, configure...)
-}
-
-// Connect registers a handler for [http.MethodConnect] using [Router.Method].
-//
-// Example:
-//
-//	routes.Connect("/tunnel", connect)
-func (router *Router) Connect(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodConnect, pattern, handler, configure...)
-}
-
-// Options registers a handler for [http.MethodOptions] using [Router.Method].
-//
-// Example:
-//
-//	routes.Options("/users", options)
-func (router *Router) Options(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodOptions, pattern, handler, configure...)
-}
-
-// Trace registers a handler for [http.MethodTrace] using [Router.Method].
-//
-// Example:
-//
-//	routes.Trace("/diagnostics", trace)
-func (router *Router) Trace(pattern string, handler Handler, configure ...OperationBuilderFunc) {
-	router.Method(http.MethodTrace, pattern, handler, configure...)
 }
 
 // ServeHTTP implements [http.Handler]. It delegates matched routes to the
@@ -576,9 +481,8 @@ func unmatched(writer http.ResponseWriter, request *http.Request) error {
 		writer.Header()[header] = slices.Clone(values)
 	}
 
-	return problem.New(func(details *problem.Builder) {
-		details.Error(nil)
-		details.Status(response.Code)
+	return problem.New({
+		Status: response.Code,
 	})
 }
 

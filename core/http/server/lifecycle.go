@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-// Start binds the TCP listener and publishes [Listening] when [Builder.Events]
+// Start binds the TCP listener and publishes [Listening] when [Options.Events]
 // is set. It does not serve. Starting twice returns an error.
 // Non-nil [http.Server.TLSConfig] selects HTTPS: missing credentials and
 // obviously invalid static certificates fail before binding or publishing.
@@ -59,7 +59,7 @@ func (server *Server) bind(ctx context.Context) (string, error) {
 }
 
 // Serve serves requests on the bound listener until ctx ends, then asks net/http
-// to drain for at most [Builder.ShutdownTimeout]. An expired drain deadline
+// to drain for at most [Options.ShutdownTimeout]. An expired drain deadline
 // closes remaining tracked HTTP connections, publishes [ShutdownTimedOut], and
 // returns an error matching context.DeadlineExceeded. Hijacked connections are
 // not closed or awaited, and arbitrary handler goroutines cannot be forcibly
@@ -113,7 +113,13 @@ func (server *Server) Serve(ctx context.Context) error {
 		})
 	}
 
-	<-served
+	// The serve goroutine ends once shutdown closes the listener. Its result is
+	// the same ErrServerClosed that the first select case treats as a clean
+	// stop, but a different failure (for example a TLS setup error that raced
+	// shutdown) must not be lost behind the shutdown result.
+	if serveErr := <-served; serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+		err = errors.Join(err, fmt.Errorf("http server: %w", serveErr))
+	}
 
 	return err
 }

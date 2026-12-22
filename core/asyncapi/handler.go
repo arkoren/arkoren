@@ -51,10 +51,16 @@ func (document *Document) Handler() router.Handler {
 // Example:
 //
 //	routes.Get("/asyncapi.json", document.Handler(), asyncapi.DocumentOperation)
-func DocumentOperation(operation *router.OperationBuilder) {
-	operation.Summary("AsyncAPI document")
-	operation.Description("Returns the AsyncAPI 3.1 description of this application's messaging contracts. " +
-		"The document is built once and cached, errors included. HEAD answers headers only.")
-	operation.JSONResponse(http.StatusOK, router.RawSchema(`{"type":"object","readOnly":true,"required":["asyncapi","info"]}`))
-	operation.Problem(problem.InternalServerError())
+var DocumentOperation = router.Operation{
+	Summary: "AsyncAPI document",
+	Description: "Returns the AsyncAPI 3.1 description of this application's messaging contracts. " +
+		"The document is built once and cached, errors included. HEAD answers headers only.",
+	Responses: {
+		http.StatusOK: {
+			Schema: router.RawSchema(`{"type":"object","readOnly":true,"required":["asyncapi","info"]}`),
+		},
+	},
+	Problems: {
+		problem.InternalServerError(),
+	},
 }

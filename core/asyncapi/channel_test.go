@@ -8,25 +8,16 @@ import (
 	"arkoren.dev/core/asyncapi"
 )
 
-// TestDocumentDuplicateChannel rejects replacement of a graph node.
-func TestDocumentDuplicateChannel(t *testing.T) {
-	t.Parallel()
-
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "one").Channel("events", "two")
-	})
-
-	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "duplicate") {
-		t.Fatalf("expected duplicate channel, got %v", err)
-	}
-}
-
 // TestDocumentUnsafeID rejects IDs that cannot appear unescaped in references.
 func TestDocumentUnsafeID(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events/unsafe", "events")
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events/unsafe": {
+				Address: "events",
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil {
@@ -39,9 +30,18 @@ func TestDocumentUnsafeID(t *testing.T) {
 func TestChannelRequiresExplicitServers(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Server("main", "broker.example:9092", "kafka")
-		definition.Channel("events", "events")
+	document := asyncapi.New("Events", "1", {
+		Servers: {
+			"main": {
+				Host:     "broker.example:9092",
+				Protocol: "kafka",
+			},
+		},
+		Channels: {
+			"events": {
+				Address: "events",
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "server selection") {
@@ -53,8 +53,10 @@ func TestChannelRequiresExplicitServers(t *testing.T) {
 func TestChannelUnknownAddress(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "")
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {},
+		},
 	})
 
 	data, err := document.JSON()
@@ -72,12 +74,43 @@ func TestChannelUnknownAddress(t *testing.T) {
 func TestChannelTemplateAddressRejected(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events.{tenant}")
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events.{tenant}",
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil {
 		t.Fatal("templated address accepted")
+	}
+}
+
+// TestChannelDuplicateServerSelection rejects a server listed twice.
+func TestChannelDuplicateServerSelection(t *testing.T) {
+	t.Parallel()
+
+	document := asyncapi.New("Events", "1", {
+		Servers: {
+			"main": {
+				Host:     "broker.example:9092",
+				Protocol: "kafka",
+			},
+		},
+		Channels: {
+			"events": {
+				Address: "events",
+				Servers: {
+					"main",
+					"main",
+				},
+			},
+		},
+	})
+
+	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("expected duplicate server reference, got %v", err)
 	}
 }
 
@@ -87,11 +120,21 @@ func TestAnnotationLikeChannelIDsRejectMissingServers(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
-		document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-			definition.Server("main", "broker.example:9092", "kafka")
-			definition.Channel(id, "events", func(channel *asyncapi.ChannelBuilder) {
-				channel.Servers(id)
-			})
+		document := asyncapi.New("Events", "1", {
+			Servers: {
+				"main": {
+					Host:     "broker.example:9092",
+					Protocol: "kafka",
+				},
+			},
+			Channels: {
+				id: {
+					Address: "events",
+					Servers: {
+						id,
+					},
+				},
+			},
 		})
 
 		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "#/servers/"+id) {

@@ -31,11 +31,11 @@ import (
 //		}
 //		return auth.Factor{Method: auth.MethodOTP, Kind: auth.KindPossession}, nil
 //	}
-var ErrInvalidCredential = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:core:auth:invalid-credential")
-	details.Title("Invalid credential")
-	details.Detail("The credential is not valid.")
-	details.Status(http.StatusForbidden)
+var ErrInvalidCredential = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:core:auth:invalid-credential",
+	Title:  "Invalid credential",
+	Detail: "The credential is not valid.",
+	Status: http.StatusForbidden,
 })
 
 // ErrUnknownMethod is the 422 problem returned by [Guard.ChallengeHandler] and
@@ -48,10 +48,10 @@ var ErrInvalidCredential = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, auth.ErrUnknownMethod) {
 //		// Show the list of methods again.
 //	}
-var ErrUnknownMethod = problem.UnprocessableContent().Derive(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:core:auth:unknown-method")
-	details.Title("Unknown method")
-	details.Detail("The method is not available here.")
+var ErrUnknownMethod = problem.UnprocessableContent().Derive({
+	Type:   "tag:arkoren.dev,2026-11:core:auth:unknown-method",
+	Title:  "Unknown method",
+	Detail: "The method is not available here.",
 })
 
 // errLockedOut reports a credential check refused because the user's attempts in

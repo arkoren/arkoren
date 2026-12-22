@@ -11,10 +11,10 @@ import (
 )
 
 // XML decodes the request body as XML into a value of type T with a streaming
-// decoder. A body over the [MaxSize] limit returns [ErrBodyTooLarge];
+// decoder. A body over the [BodyOptions.MaxSize] limit returns [ErrBodyTooLarge];
 // malformed XML or invalid numeric fields return [ErrInvalidXML]. Operational
 // read failures and ordinary application decoder errors retain their cause
-// without becoming input problems. [Strict] returns
+// without becoming input problems. [BodyOptions.Strict] returns
 // [ErrStrictUnsupported] without reading the body.
 //
 // Only the first XML element is decoded; trailing data is ignored.
@@ -23,13 +23,15 @@ import (
 //
 // Example:
 //
-//	feed, err := request.XML[Feed](r, request.MaxSize(1<<20))
+//	feed, err := request.XML[Feed](r, {
+//		MaxSize: 1 << 20,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = feed
-func XML[T any](request *http.Request, opts ...BodyOption) (value T, err error) {
-	config := newBodyConfig(opts)
+func XML[T any](request *http.Request, layers ...BodyOptions) (value T, err error) {
+	config := newBodyConfig(layers)
 
 	if config.strict {
 		return value, ErrStrictUnsupported
@@ -59,8 +61,8 @@ func invalidXML(err error) error {
 	invalid := errors.As(err, &syntax) || errors.As(err, &unmarshal) || errors.As(err, &numeric)
 
 	if errors.Is(err, io.EOF) || invalid {
-		return ErrInvalidXML.Derive(func(details *problem.Builder) {
-			details.Error(err)
+		return ErrInvalidXML.Derive({
+			Cause: err,
 		})
 	}
 

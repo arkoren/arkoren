@@ -20,8 +20,8 @@ var helloHandler = http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Req
 // TestServerServesAfterStart checks the startup and serving sequence against a
 // real local listener and verifies the handler response.
 func TestServerServesAfterStart(t *testing.T) {
-	srv := server.New(helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	if err := srv.Start(context.Background()); err != nil {
@@ -74,8 +74,8 @@ func TestServerStartFailsWhenAddressInUse(t *testing.T) {
 		_ = listener.Close()
 	})
 
-	srv := server.New(helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr(listener.Addr().String())
+	srv := server.New(helloHandler, {
+		Addr: listener.Addr().String(),
 	})
 
 	if err := srv.Start(context.Background()); err == nil {
@@ -86,8 +86,8 @@ func TestServerStartFailsWhenAddressInUse(t *testing.T) {
 // TestServerStartTwice checks that starting an already started server reports
 // an error without replacing its listener.
 func TestServerStartTwice(t *testing.T) {
-	srv := server.New(helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	if err := srv.Start(context.Background()); err != nil {
@@ -106,8 +106,8 @@ func TestServerStartTwice(t *testing.T) {
 // TestServerServeWithoutStart checks that serving before listener creation
 // reports the lifecycle misuse instead of starting implicitly.
 func TestServerServeWithoutStart(t *testing.T) {
-	srv := server.New(helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	if err := srv.Serve(context.Background()); err == nil {
@@ -118,8 +118,8 @@ func TestServerServeWithoutStart(t *testing.T) {
 // TestServerServeReturnsNilOnCancel checks that normal serving cancellation
 // drains cleanly and remains compatible with a later Stop call.
 func TestServerServeReturnsNilOnCancel(t *testing.T) {
-	srv := server.New(helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	if err := srv.Start(context.Background()); err != nil {
@@ -147,8 +147,8 @@ func TestServerServeReturnsNilOnCancel(t *testing.T) {
 // TestServerStopClosesListenerWhenNeverServed checks that stopping after Start
 // releases the bound port even when Serve was never called.
 func TestServerStopClosesListenerWhenNeverServed(t *testing.T) {
-	srv := server.New(helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	if err := srv.Start(context.Background()); err != nil {
@@ -178,8 +178,8 @@ func TestServerDrainsInFlightRequests(t *testing.T) {
 		_, _ = io.WriteString(writer, "done")
 	})
 
-	srv := server.New(handler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(handler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	if err := srv.Start(context.Background()); err != nil {
@@ -223,8 +223,8 @@ func TestServerDrainsInFlightRequests(t *testing.T) {
 // TestServerRunsUnderApplication checks that the server composes with
 // application startup, background serving, and shutdown hooks.
 func TestServerRunsUnderApplication(t *testing.T) {
-	srv := server.New(helloHandler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:0")
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	app := application.New()

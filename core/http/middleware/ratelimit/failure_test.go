@@ -87,16 +87,20 @@ func TestRatePolicyStatuslessProblemSurvives(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		failure := (problem.Details{}).Derive(func(details *problem.Builder) {
-			details.Type("urn:example:budget-exhausted")
-			details.Title("Budget exhausted")
-			details.Detail("The account's request budget is exhausted.")
-			details.Header("X-Rate-Policy", "account-budget")
+		failure := (problem.Details{}).Derive({
+			Type:   "urn:example:budget-exhausted",
+			Title:  "Budget exhausted",
+			Detail: "The account's request budget is exhausted.",
+			Headers: {
+				"X-Rate-Policy": {
+					"account-budget",
+				},
+			},
 		})
 
 		response := rateProblemResponse(t, failure)
-		expected := failure.Derive(func(details *problem.Builder) {
-			details.Status(http.StatusInternalServerError)
+		expected := failure.Derive({
+			Status: http.StatusInternalServerError,
 		})
 
 		checkRateProblem(t, response, expected)
@@ -117,8 +121,12 @@ func TestRatePolicyHeaderOnlyProblemSurvives(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		failure := (problem.Details{}).Derive(func(details *problem.Builder) {
-			details.Header("X-Rate-Policy", "header-only")
+		failure := (problem.Details{}).Derive({
+			Headers: {
+				"X-Rate-Policy": {
+					"header-only",
+				},
+			},
 		})
 
 		response := rateProblemResponse(t, failure)
@@ -137,8 +145,10 @@ func TestRatePolicyExtensionOnlyProblemSurvives(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		failure := (problem.Details{}).Derive(func(details *problem.Builder) {
-			details.Extension("budget", "exhausted")
+		failure := (problem.Details{}).Derive({
+			Extensions: {
+				"budget": "exhausted",
+			},
 		})
 
 		response := rateProblemResponse(t, failure)
@@ -157,8 +167,8 @@ func TestRatePolicyCauseOnlyProblemSurvives(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		failure := (problem.Details{}).Derive(func(details *problem.Builder) {
-			details.Error(errors.New("private budget backend diagnostic"))
+		failure := (problem.Details{}).Derive({
+			Cause: errors.New("private budget backend diagnostic"),
 		})
 
 		response := rateProblemResponse(t, failure)

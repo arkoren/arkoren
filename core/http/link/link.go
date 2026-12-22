@@ -171,30 +171,30 @@ func (expiredError *ExpiredError) Is(target error) bool {
 //
 // Example:
 //
-//	failure := link.ErrLinkRejected.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := link.ErrLinkRejected.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrLinkRejected = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/link:link-rejected")
-	details.Title("Invalid Link")
-	details.Detail("The link is invalid, has been altered, or has expired.")
-	details.Status(http.StatusForbidden)
+var ErrLinkRejected = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/link:link-rejected",
+	Title:  "Invalid Link",
+	Detail: "The link is invalid, has been altered, or has expired.",
+	Status: http.StatusForbidden,
 })
 
 // ErrLinkExpired is the safe response returned for authentic but expired links.
 //
 // Example:
 //
-//	failure := link.ErrLinkExpired.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := link.ErrLinkExpired.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrLinkExpired = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/link:link-expired")
-	details.Title("Link Expired")
-	details.Detail("The link has expired. Request a new one.")
-	details.Status(http.StatusForbidden)
+var ErrLinkExpired = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/link:link-expired",
+	Title:  "Link Expired",
+	Detail: "The link has expired. Request a new one.",
+	Status: http.StatusForbidden,
 })
 
 // ErrLinkUsed is the safe response returned for authentic links that were
@@ -203,15 +203,15 @@ var ErrLinkExpired = problem.New(func(details *problem.Builder) {
 //
 // Example:
 //
-//	failure := link.ErrLinkUsed.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := link.ErrLinkUsed.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrLinkUsed = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/link:link-used")
-	details.Title("Link Already Used")
-	details.Detail("The link has already been used. Request a new one.")
-	details.Status(http.StatusForbidden)
+var ErrLinkUsed = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/link:link-used",
+	Title:  "Link Already Used",
+	Detail: "The link has already been used. Request a new one.",
+	Status: http.StatusForbidden,
 })
 
 // Signer signs and verifies application links with an immutable key set.
@@ -663,14 +663,14 @@ func Middleware(signer *Signer, configure ...MiddlewareBuilderFunc) router.Middl
 					Method: r.Method,
 				})
 
-				return ErrLinkRejected.Derive(func(details *problem.Builder) {
-					details.Error(err)
+				return ErrLinkRejected.Derive({
+					Cause: err,
 				})
 			}
 
 			if err := link.expiry(); err != nil {
-				return ErrLinkExpired.Derive(func(details *problem.Builder) {
-					details.Error(err)
+				return ErrLinkExpired.Derive({
+					Cause: err,
 				})
 			}
 
@@ -681,8 +681,8 @@ func Middleware(signer *Signer, configure ...MiddlewareBuilderFunc) router.Middl
 			}
 
 			if consumed {
-				return ErrLinkUsed.Derive(func(details *problem.Builder) {
-					details.Error(ErrConsumed)
+				return ErrLinkUsed.Derive({
+					Cause: ErrConsumed,
 				})
 			}
 

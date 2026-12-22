@@ -93,8 +93,8 @@ var ErrNotTemporary = errors.New("link is not temporary")
 //
 //	err := signer.Consume(ctx, rawURL, link.Bind(user.PasswordHash))
 //	if errors.Is(err, link.ErrConsumed) {
-//		return link.ErrLinkUsed.Derive(func(details *problem.Builder) {
-//			details.Error(err)
+//		return link.ErrLinkUsed.Derive({
+//			Cause: err,
 //		})
 //	}
 //	if err != nil {

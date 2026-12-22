@@ -34,15 +34,15 @@ type Scalar interface {
 //
 // Example:
 //
-//	failure := request.ErrInvalidPathParameter.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := request.ErrInvalidPathParameter.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrInvalidPathParameter = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/request:invalid-path-parameter")
-	details.Title("Invalid path parameter")
-	details.Detail("The path parameter has an invalid value.")
-	details.Status(http.StatusBadRequest)
+var ErrInvalidPathParameter = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/request:invalid-path-parameter",
+	Title:  "Invalid path parameter",
+	Detail: "The path parameter has an invalid value.",
+	Status: http.StatusBadRequest,
 })
 
 // Param retrieves the named path parameter (see [http.Request.PathValue]) and
@@ -88,9 +88,11 @@ func ParamOr[T Scalar](r *http.Request, name string, fallback T) T {
 func parseScalar[T Scalar](raw, name string, invalid problem.Details) (T, error) {
 	var value T
 
-	invalid = invalid.Derive(func(details *problem.Builder) {
-		details.Extension("parameter", name)
-		details.Extension("expected_type", reflect.TypeFor[T]().String())
+	invalid = invalid.Derive({
+		Extensions: {
+			"parameter":     name,
+			"expected_type": reflect.TypeFor[T]().String(),
+		},
 	})
 
 	if raw == "" {
@@ -131,8 +133,8 @@ func parseScalar[T Scalar](raw, name string, invalid problem.Details) (T, error)
 	if err != nil {
 		var zero T
 
-		return zero, invalid.Derive(func(details *problem.Builder) {
-			details.Error(err)
+		return zero, invalid.Derive({
+			Cause: err,
 		})
 	}
 

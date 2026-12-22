@@ -128,7 +128,9 @@ func TestValidateJSONStrictNameIsUnknown(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"Name":"unexpected case"}`))
 
-	_, err := request.ValidateJSON(r, validate.Struct[protocolInput](nil), request.Strict())
+	_, err := request.ValidateJSON(r, validate.Struct[protocolInput](nil), {
+		Strict: true,
+	})
 
 	if !errors.Is(err, request.ErrValidationFailed) {
 		t.Fatalf("error = %v, want strict unknown-name feedback", err)
@@ -310,11 +312,11 @@ func TestParseJSONUnmarshalerFailureRemainsServerError(t *testing.T) {
 func TestJSONPreservesExplicitOperationalProblem(t *testing.T) {
 	t.Parallel()
 
-	failure := problem.New(func(details *problem.Builder) {
-		details.Type("tag:example.test,2026:body-read-failure")
-		details.Title("Body read failed")
-		details.Status(http.StatusInternalServerError)
-		details.Error(io.EOF)
+	failure := problem.New({
+		Type:   "tag:example.test,2026:body-read-failure",
+		Title:  "Body read failed",
+		Status: http.StatusInternalServerError,
+		Cause:  io.EOF,
 	})
 
 	r := httptest.NewRequest(http.MethodPost, "/", errReader{err: failure})
@@ -350,7 +352,9 @@ func TestUnlimitedCannotRaiseMiddlewareCeiling(t *testing.T) {
 	handler := bodylimit.Middleware(func(limit *bodylimit.Builder) {
 		limit.Limit(4)
 	})(func(_ http.ResponseWriter, r *http.Request) error {
-		_, err := request.Bytes(r, request.Unlimited())
+		_, err := request.Bytes(r, {
+			MaxSize: -1,
+		})
 
 		return err
 	})

@@ -26,7 +26,9 @@ func TestBytesNilBodyReturnsEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	value, err := request.Bytes(r, request.Unlimited())
+	value, err := request.Bytes(r, {
+		MaxSize: -1,
+	})
 
 	if err != nil || len(value) != 0 {
 		t.Fatalf("body = %q, error = %v, want empty input", value, err)
@@ -37,7 +39,9 @@ func TestBytesNilBodyReturnsEmpty(t *testing.T) {
 func TestStrictJSONReturnsInvalidJSON(t *testing.T) {
 	t.Parallel()
 
-	_, err := request.JSON[struct{}](httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"unknown":true}`)), request.Strict())
+	_, err := request.JSON[struct{}](httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"unknown":true}`)), {
+		Strict: true,
+	})
 	details := requireBodyProblemDetails(t, err)
 
 	assertInvalidBodyProblem(t, details, "Invalid JSON request body", "The request body must contain valid JSON.")
@@ -48,7 +52,9 @@ func TestStrictJSONReturnsInvalidJSON(t *testing.T) {
 func TestLimitedXMLReturnsInvalidXML(t *testing.T) {
 	t.Parallel()
 
-	_, err := request.XML[struct{}](httptest.NewRequest(http.MethodPost, "/", strings.NewReader("<broken>")), request.MaxSize(-1))
+	_, err := request.XML[struct{}](httptest.NewRequest(http.MethodPost, "/", strings.NewReader("<broken>")), {
+		MaxSize: request.DefaultMaxBodySize,
+	})
 	details := requireBodyProblemDetails(t, err)
 
 	assertInvalidBodyProblem(t, details, "Invalid XML request body", "The request body must contain valid XML.")
@@ -102,7 +108,9 @@ func TestLimitedJSONPreservesReadError(t *testing.T) {
 		err: expected,
 	})
 
-	_, err := request.JSON[struct{}](req, request.MaxSize(-1))
+	_, err := request.JSON[struct{}](req, {
+		MaxSize: request.DefaultMaxBodySize,
+	})
 
 	if !errors.Is(err, expected) {
 		t.Fatalf("expected read error, got %v", err)
@@ -151,7 +159,9 @@ func TestLimitedJSONRejectsOversizedBody(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"too long"}`))
 
-	_, err := request.JSON[map[string]string](r, request.MaxSize(4))
+	_, err := request.JSON[map[string]string](r, {
+		MaxSize: 4,
+	})
 
 	if details, ok := errors.AsType[problem.Details](err); !ok || details.Status() != http.StatusRequestEntityTooLarge {
 		t.Fatalf("error = %v, want 413 problem", err)
@@ -165,7 +175,9 @@ func TestLimitedBytesMaxInt64(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("body"))
 
-	data, err := request.Bytes(r, request.MaxSize(math.MaxInt64))
+	data, err := request.Bytes(r, {
+		MaxSize: math.MaxInt64,
+	})
 
 	if err != nil || string(data) != "body" {
 		t.Fatalf("data = %q, err = %v", data, err)
@@ -195,7 +207,9 @@ func TestStrictXMLFailsBeforeReading(t *testing.T) {
 	t.Parallel()
 
 	checkStrictUnsupported(t, func(r *http.Request) error {
-		_, err := request.XML[struct{}](r, request.Strict())
+		_, err := request.XML[struct{}](r, {
+			Strict: true,
+		})
 
 		return err
 	})
@@ -207,7 +221,9 @@ func TestStrictBytesFailsBeforeReading(t *testing.T) {
 	t.Parallel()
 
 	checkStrictUnsupported(t, func(r *http.Request) error {
-		_, err := request.Bytes(r, request.Strict())
+		_, err := request.Bytes(r, {
+			Strict: true,
+		})
 
 		return err
 	})
@@ -219,7 +235,9 @@ func TestStrictStringFailsBeforeReading(t *testing.T) {
 	t.Parallel()
 
 	checkStrictUnsupported(t, func(r *http.Request) error {
-		_, err := request.String(r, request.Strict())
+		_, err := request.String(r, {
+			Strict: true,
+		})
 
 		return err
 	})
@@ -293,7 +311,9 @@ func TestExplicitMaxSizeOverridesContext(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("12345"))
 	r = r.WithContext(bodysize.NewContext(r.Context(), 4))
 
-	data, err := request.Bytes(r, request.MaxSize(10))
+	data, err := request.Bytes(r, {
+		MaxSize: 10,
+	})
 
 	if err != nil || string(data) != "12345" {
 		t.Fatalf("data = %q, err = %v", data, err)
@@ -302,7 +322,9 @@ func TestExplicitMaxSizeOverridesContext(t *testing.T) {
 	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader("12345"))
 	r = r.WithContext(bodysize.NewContext(r.Context(), 100))
 
-	_, err = request.Bytes(r, request.MaxSize(4))
+	_, err = request.Bytes(r, {
+		MaxSize: 4,
+	})
 
 	requireTooLarge(t, err)
 }
@@ -314,7 +336,9 @@ func TestUnlimitedIgnoresDefaultAndContext(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(strings.Repeat("a", int(request.DefaultMaxBodySize)+1)))
 
-	data, err := request.Bytes(r, request.Unlimited())
+	data, err := request.Bytes(r, {
+		MaxSize: -1,
+	})
 
 	if err != nil || int64(len(data)) != request.DefaultMaxBodySize+1 {
 		t.Fatalf("len = %d, err = %v", len(data), err)
@@ -323,7 +347,9 @@ func TestUnlimitedIgnoresDefaultAndContext(t *testing.T) {
 	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader("12345"))
 	r = r.WithContext(bodysize.NewContext(r.Context(), 4))
 
-	if _, err = request.Bytes(r, request.Unlimited()); err != nil {
+	if _, err = request.Bytes(r, {
+		MaxSize: -1,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -334,7 +360,9 @@ func TestLaterMaxSizeOverridesUnlimited(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("12345"))
 
-	_, err := request.Bytes(r, request.Unlimited(), request.MaxSize(4))
+	_, err := request.Bytes(r, {
+		MaxSize: 4,
+	})
 
 	requireTooLarge(t, err)
 }
@@ -503,4 +531,19 @@ func TestJSONStreamingDecoderFailureRemainsOperational(t *testing.T) {
 	if !errors.Is(err, io.ErrClosedPipe) || errors.Is(err, request.ErrInvalidJSON) {
 		t.Fatalf("error = %v, want retained streaming-decoder failure", err)
 	}
+}
+
+// TestMiscalculatedNegativeMaxSizeKeepsLimit verifies only -1 is unlimited: any
+// other negative size keeps the context limit.
+func TestMiscalculatedNegativeMaxSizeKeepsLimit(t *testing.T) {
+	t.Parallel()
+
+	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("four"))
+	r = r.WithContext(bodysize.NewContext(r.Context(), 3))
+
+	_, err := request.Bytes(r, {
+		MaxSize: -2,
+	})
+
+	requireTooLarge(t, err)
 }

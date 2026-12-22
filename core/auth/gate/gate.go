@@ -19,11 +19,11 @@ import (
 //	if err := gate.Authorize(ctx, isAdmin); err != nil {
 //		return err // renders as 403 for non-admins
 //	}
-var ErrForbidden = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/auth/gate:forbidden")
-	details.Title("Forbidden")
-	details.Detail("You do not have permission to perform this action.")
-	details.Status(http.StatusForbidden)
+var ErrForbidden = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/auth/gate:forbidden",
+	Title:  "Forbidden",
+	Detail: "You do not have permission to perform this action.",
+	Status: http.StatusForbidden,
 })
 
 // Gate runs rules like [Authorize] and [Require] and publishes [Denied] when

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"arkoren.dev/core/http/response/internal/stream"
+	"arkoren.dev/core/options"
 )
 
 // ErrNonFlushableWriter is returned when the http.ResponseWriter does not
@@ -29,49 +30,35 @@ var ErrNonFlushableWriter = errors.New("non-flushable response writer")
 // block on a client that has stopped reading.
 const defaultStreamWriteTimeout = 30 * time.Second
 
-// streamConfig holds the per-call settings of [Stream], [SSE] and their channel forms.
-type streamConfig struct {
-	// writeTimeout bounds each write and flush; zero or negative uses
-	// [defaultStreamWriteTimeout].
-	writeTimeout time.Duration
-}
-
-// StreamOption changes one setting of a [Stream] or [SSE] call.
-// Obtain options through [WithWriteTimeout]; they apply to that call only and
-// do not alter the producer or cancel its captured request context.
+// StreamOptions changes the settings of one [Stream], [SSE] or channel-form
+// call. They apply to that call only and do not alter the producer or cancel
+// its captured request context. When a call receives several literals, a later
+// non-zero field replaces the earlier value (see [options.Merge]).
 //
 // Example:
 //
-//	options := []response.StreamOption{response.WithWriteTimeout(time.Minute)}
-//	return response.SSE(w, req, events, options...)
-type StreamOption func(*streamConfig)
-
-// WithWriteTimeout sets how long each write and flush of the stream, and the
-// initial header flush, may block before the connection write fails. The
-// deadline is renewed before every write rather than bounding the whole stream.
-// Iterator forms still wait for the producer to exit, as described by [Stream];
-// a write deadline cannot interrupt producer code blocked outside yield.
-// Zero or negative uses 30 seconds. It has no effect on writers without write
-// deadline support, which keep the server's own WriteTimeout. Deadline-setting
-// errors matching [http.ErrNotSupported] are tolerated; other deadline-setting
-// errors end the stream without losing their identity. Flush errors are always
-// returned, including errors matching [http.ErrNotSupported].
-//
-// Example:
-//
-//	if err := response.SSE(w, req, events, response.WithWriteTimeout(time.Minute)); err != nil {
-//		return err
-//	}
-func WithWriteTimeout(d time.Duration) StreamOption {
-	return func(config *streamConfig) {
-		config.writeTimeout = d
-	}
+//	return response.SSE(w, req, events, {
+//		WriteTimeout: time.Minute,
+//	})
+type StreamOptions struct {
+	// WriteTimeout sets how long each write and flush of the stream, and the
+	// initial header flush, may block before the connection write fails. The
+	// deadline is renewed before every write rather than bounding the whole
+	// stream. Iterator forms still wait for the producer to exit, as described
+	// by [Stream]; a write deadline cannot interrupt producer code blocked
+	// outside yield. Zero or negative uses 30 seconds. It has no effect on
+	// writers without write deadline support, which keep the server's own
+	// WriteTimeout. Deadline-setting errors matching [http.ErrNotSupported] are
+	// tolerated; other deadline-setting errors end the stream without losing
+	// their identity. Flush errors are always returned, including errors
+	// matching [http.ErrNotSupported].
+	WriteTimeout time.Duration
 }
 
 // Stream sends the values of a sequence to an HTTP client using streaming.
 // Headers are sent immediately and each value is flushed as it is produced.
 // The server write deadline is replaced by a fresh one before every write
-// (see [WithWriteTimeout], 30 seconds by default), so a stream outlives the
+// (see [StreamOptions.WriteTimeout], 30 seconds by default), so a stream outlives the
 // server WriteTimeout. The deadline bounds supported network writes, not the
 // time spent waiting for the producer to exit.
 //
@@ -119,8 +106,8 @@ func WithWriteTimeout(d time.Duration) StreamOption {
 //		}
 //		return response.Stream(w, req, chunks)
 //	}
-func Stream(writer http.ResponseWriter, request *http.Request, values iter.Seq2[[]byte, error], opts ...StreamOption) error {
-	return stream.Sequence(writer, request, values, stream.Identity, streamPolicy(opts))
+func Stream(writer http.ResponseWriter, request *http.Request, values iter.Seq2[[]byte, error], layers ...StreamOptions) error {
+	return stream.Sequence(writer, request, values, stream.Identity, streamPolicy(layers))
 }
 
 // SSE streams the values of a sequence as server-sent events. Each value
@@ -134,10 +121,10 @@ func Stream(writer http.ResponseWriter, request *http.Request, values iter.Seq2[
 //	if err := response.SSE(w, req, events); err != nil {
 //		return err
 //	}
-func SSE(writer http.ResponseWriter, request *http.Request, values iter.Seq2[[]byte, error], opts ...StreamOption) error {
+func SSE(writer http.ResponseWriter, request *http.Request, values iter.Seq2[[]byte, error], layers ...StreamOptions) error {
 	writer.Header().Set("Content-Type", "text/event-stream")
 
-	return stream.Sequence(writer, request, values, stream.Event, streamPolicy(opts))
+	return stream.Sequence(writer, request, values, stream.Event, streamPolicy(layers))
 }
 
 // SSEJSON streams the values of a sequence as server-sent events, encoding
@@ -159,7 +146,7 @@ func SSE(writer http.ResponseWriter, request *http.Request, values iter.Seq2[[]b
 //	if err != nil {
 //		return err
 //	}
-func SSEJSON[T any](writer http.ResponseWriter, request *http.Request, values iter.Seq2[T, error], opts ...StreamOption) error {
+func SSEJSON[T any](writer http.ResponseWriter, request *http.Request, values iter.Seq2[T, error], layers ...StreamOptions) error {
 	encoded := func(yield func([]byte, error) bool) {
 		for value, err := range values {
 			if err != nil {
@@ -176,7 +163,7 @@ func SSEJSON[T any](writer http.ResponseWriter, request *http.Request, values it
 		}
 	}
 
-	return SSE(writer, request, encoded, opts...)
+	return SSE(writer, request, encoded, layers...)
 }
 
 // StreamChan is [Stream] for a channel of values. It returns when the channel
@@ -191,8 +178,8 @@ func SSEJSON[T any](writer http.ResponseWriter, request *http.Request, values it
 //	if err != nil {
 //		return err
 //	}
-func StreamChan(writer http.ResponseWriter, request *http.Request, values <-chan []byte, opts ...StreamOption) error {
-	return stream.Channel(writer, request, values, nil, stream.Identity, streamPolicy(opts))
+func StreamChan(writer http.ResponseWriter, request *http.Request, values <-chan []byte, layers ...StreamOptions) error {
+	return stream.Channel(writer, request, values, nil, stream.Identity, streamPolicy(layers))
 }
 
 // SSEChan is [SSE] for a channel of values, ending as [StreamChan] does.
@@ -203,25 +190,21 @@ func StreamChan(writer http.ResponseWriter, request *http.Request, values <-chan
 //	if err != nil {
 //		return err
 //	}
-func SSEChan(writer http.ResponseWriter, request *http.Request, values <-chan []byte, opts ...StreamOption) error {
+func SSEChan(writer http.ResponseWriter, request *http.Request, values <-chan []byte, layers ...StreamOptions) error {
 	writer.Header().Set("Content-Type", "text/event-stream")
 
-	return stream.Channel(writer, request, values, nil, stream.Event, streamPolicy(opts))
+	return stream.Channel(writer, request, values, nil, stream.Event, streamPolicy(layers))
 }
 
-// streamPolicy defers option application until the engine's original setup
+// streamPolicy defers option merging until the engine's original setup
 // boundary, after capability checks and, for iterators, producer startup.
-func streamPolicy(opts []StreamOption) stream.Policy {
+func streamPolicy(layers []StreamOptions) stream.Policy {
 	return stream.Policy{
 		NonFlushable: ErrNonFlushableWriter,
 		Timeout: func() time.Duration {
-			var config streamConfig
+			settings := options.Merge(layers)
 
-			for _, opt := range opts {
-				opt(&config)
-			}
-
-			return cmp.Or(max(config.writeTimeout, 0), defaultStreamWriteTimeout)
+			return cmp.Or(max(settings.WriteTimeout, 0), defaultStreamWriteTimeout)
 		},
 	}
 }

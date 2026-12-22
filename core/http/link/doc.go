@@ -98,13 +98,13 @@
 //	r.Post("/reset", func(w http.ResponseWriter, r *http.Request) error {
 //		err := signer.ConsumeRequest(r)
 //		if errors.Is(err, link.ErrConsumed) {
-//			return link.ErrLinkUsed.Derive(func(details *problem.Builder) {
-//				details.Error(err)
+//			return link.ErrLinkUsed.Derive({
+//				Cause: err,
 //			})
 //		}
 //		if err != nil {
-//			return link.ErrLinkRejected.Derive(func(details *problem.Builder) {
-//				details.Error(err)
+//			return link.ErrLinkRejected.Derive({
+//				Cause: err,
 //			})
 //		}
 //

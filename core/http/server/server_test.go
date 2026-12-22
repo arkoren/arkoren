@@ -8,14 +8,12 @@ import (
 	"arkoren.dev/core/http/server"
 )
 
-// ExampleBuilderFunc configures a server without binding a listener, showing
-// that Addr reports configuration until Start acquires the native address.
-func ExampleBuilderFunc() {
-	configure := server.BuilderFunc(func(listener *server.Builder) {
-		listener.Addr("127.0.0.1:8080")
+// ExampleNew configures a server without binding a listener, showing that Addr
+// reports configuration until Start acquires the native address.
+func ExampleNew() {
+	srv := server.New(http.NotFoundHandler(), {
+		Addr: "127.0.0.1:8080",
 	})
-
-	srv := server.New(http.NotFoundHandler(), configure)
 	fmt.Println(srv.Addr())
 	// Output: 127.0.0.1:8080
 }
@@ -25,8 +23,8 @@ func ExampleBuilderFunc() {
 func TestNewDisablesNegativeWriteTimeout(t *testing.T) {
 	t.Parallel()
 
-	httpServer := server.New(http.NotFoundHandler(), func(serverBuilder *server.Builder) {
-		serverBuilder.WriteTimeout(-1)
+	httpServer := server.New(http.NotFoundHandler(), {
+		WriteTimeout: -1,
 	}).HTTP()
 
 	if httpServer.WriteTimeout != 0 {
@@ -40,8 +38,8 @@ func TestNewUsesHandlerAndAddr(t *testing.T) {
 	t.Parallel()
 
 	handler := http.NotFoundHandler()
-	httpServer := server.New(handler, func(serverBuilder *server.Builder) {
-		serverBuilder.Addr("127.0.0.1:9000")
+	httpServer := server.New(handler, {
+		Addr: "127.0.0.1:9000",
 	}).HTTP()
 
 	if httpServer.Addr != "127.0.0.1:9000" || httpServer.Handler == nil {

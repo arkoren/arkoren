@@ -116,8 +116,8 @@ func TestTLSVerifiedPrivateCA(t *testing.T) {
 		writer.WriteHeader(http.StatusNoContent)
 	})
 
-	srv, _, _ := startServer(t, handler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{identity}})
+	srv, _, _ := startServer(t, handler, {
+		TLS: &tls.Config{Certificates: []tls.Certificate{identity}},
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots})
@@ -147,8 +147,8 @@ func TestTLSWrongHostnameFails(t *testing.T) {
 	t.Parallel()
 
 	_, identity, roots := tlsCredentials(t)
-	srv, _, _ := startServer(t, helloHandler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{identity}})
+	srv, _, _ := startServer(t, helloHandler, {
+		TLS: &tls.Config{Certificates: []tls.Certificate{identity}},
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots, ServerName: "wrong.example"})
@@ -167,8 +167,8 @@ func TestTLSUntrustedAuthorityFails(t *testing.T) {
 	t.Parallel()
 
 	_, identity, _ := tlsCredentials(t)
-	srv, _, _ := startServer(t, helloHandler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{identity}})
+	srv, _, _ := startServer(t, helloHandler, {
+		TLS: &tls.Config{Certificates: []tls.Certificate{identity}},
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: x509.NewCertPool()})
@@ -199,12 +199,12 @@ func TestTLSMutualAuthentication(t *testing.T) {
 		writer.WriteHeader(http.StatusNoContent)
 	})
 
-	srv, _, _ := startServer(t, handler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{
+	srv, _, _ := startServer(t, handler, {
+		TLS: &tls.Config{
 			Certificates: []tls.Certificate{identity},
 			ClientAuth:   tls.RequireAndVerifyClientCert,
 			ClientCAs:    roots,
-		})
+		},
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{clientIdentity}})
@@ -228,12 +228,12 @@ func TestTLSMutualAuthenticationRequiresIdentity(t *testing.T) {
 	t.Parallel()
 
 	_, identity, roots := tlsCredentials(t)
-	srv, _, _ := startServer(t, helloHandler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{
+	srv, _, _ := startServer(t, helloHandler, {
+		TLS: &tls.Config{
 			Certificates: []tls.Certificate{identity},
 			ClientAuth:   tls.RequireAndVerifyClientCert,
 			ClientCAs:    roots,
-		})
+		},
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots})
@@ -250,8 +250,8 @@ func TestTLSNegotiatesHTTP2(t *testing.T) {
 	t.Parallel()
 
 	_, identity, roots := tlsCredentials(t)
-	srv, _, _ := startServer(t, helloHandler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{identity}})
+	srv, _, _ := startServer(t, helloHandler, {
+		TLS: &tls.Config{Certificates: []tls.Certificate{identity}},
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots})
@@ -276,14 +276,15 @@ func TestTLSGetCertificateRunsOnlyAtHandshake(t *testing.T) {
 
 	_, identity, roots := tlsCredentials(t)
 	var calls atomic.Int64
-	srv := server.New(helloHandler, func(listener *server.Builder) {
-		listener.Addr("127.0.0.1:0").TLS(&tls.Config{
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
+		TLS: &tls.Config{
 			GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 				calls.Add(1)
 
 				return &identity, nil
 			},
-		})
+		},
 	})
 
 	if err := srv.Start(context.Background()); err != nil {
@@ -335,8 +336,8 @@ func TestTLSGetConfigForClientRunsOnlyAtHandshake(t *testing.T) {
 
 	_, identity, roots := tlsCredentials(t)
 	var calls atomic.Int64
-	srv, _, _ := startServer(t, helloHandler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{
+	srv, _, _ := startServer(t, helloHandler, {
+		TLS: &tls.Config{
 			GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
 				calls.Add(1)
 
@@ -345,7 +346,7 @@ func TestTLSGetConfigForClientRunsOnlyAtHandshake(t *testing.T) {
 					NextProtos:   []string{"h2", "http/1.1"},
 				}, nil
 			},
-		})
+		},
 	})
 
 	if calls.Load() != 0 {
@@ -374,8 +375,8 @@ func TestTLSNativeConfigurationRemainsShared(t *testing.T) {
 
 	_, identity, roots := tlsCredentials(t)
 	config := &tls.Config{Certificates: []tls.Certificate{identity}}
-	srv, _, _ := startServer(t, helloHandler, func(listener *server.Builder) {
-		listener.TLS(config)
+	srv, _, _ := startServer(t, helloHandler, {
+		TLS: config,
 	})
 
 	if srv.HTTP().TLSConfig != config {
@@ -399,8 +400,8 @@ func TestTLSNativeEscapeHatchSelectsHTTPS(t *testing.T) {
 	t.Parallel()
 
 	_, identity, roots := tlsCredentials(t)
-	srv := server.New(helloHandler, func(listener *server.Builder) {
-		listener.Addr("127.0.0.1:0")
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
 	})
 
 	srv.HTTP().TLSConfig = &tls.Config{Certificates: []tls.Certificate{identity}}
@@ -435,21 +436,21 @@ func TestTLSNativeEscapeHatchSelectsHTTPS(t *testing.T) {
 	_ = reply.Body.Close() // A verified request proves native configuration works.
 }
 
-// TestTLSBuilderPublicationDetachesReference checks retained construction drafts
-// cannot replace the published TLS pointer, while the native value stays shared.
-func TestTLSBuilderPublicationDetachesReference(t *testing.T) {
+// TestTLSOptionsPublicationKeepsReference checks that changing the caller's
+// literal after construction cannot replace the published TLS pointer, while
+// the native value stays shared.
+func TestTLSOptionsPublicationKeepsReference(t *testing.T) {
 	t.Parallel()
 
 	config := &tls.Config{}
-	var retained *server.Builder
-	srv := server.New(helloHandler, func(listener *server.Builder) {
-		retained = listener
-		listener.TLS(config)
-	})
-	retained.TLS(nil)
+	settings := server.Options{
+		TLS: config,
+	}
+	srv := server.New(helloHandler, settings)
+	settings.TLS = nil
 
 	if srv.HTTP().TLSConfig != config {
-		t.Fatal("retained construction draft replaced published TLS configuration")
+		t.Fatal("changing the literal replaced the published TLS configuration")
 	}
 }
 
@@ -480,36 +481,6 @@ func TestTLSDefaultIsPlaintext(t *testing.T) {
 	}
 }
 
-// TestTLSNilRestoresPlaintext checks that TLS is opt-in and a final nil setting
-// restores HTTP, including a nil Request.TLS value in the handler.
-func TestTLSNilRestoresPlaintext(t *testing.T) {
-	t.Parallel()
-
-	observed := make(chan bool, 1)
-	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		observed <- request.TLS == nil
-		writer.WriteHeader(http.StatusNoContent)
-	})
-
-	srv, _, _ := startServer(t, handler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{}).TLS(nil)
-	})
-
-	httpClient := tlsHTTPClient(t, nil)
-
-	reply, err := httpClient.Get("http://" + srv.Addr())
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_ = reply.Body.Close() // This HTTP response has no body.
-
-	if !receive(t, observed, "plaintext request") {
-		t.Fatal("nil TLS configuration did not restore plaintext")
-	}
-}
-
 // TestTLSNeverFallsBackToPlaintext checks an HTTP request sent to an HTTPS
 // listener is rejected by net/http before the application handler runs.
 func TestTLSNeverFallsBackToPlaintext(t *testing.T) {
@@ -522,8 +493,8 @@ func TestTLSNeverFallsBackToPlaintext(t *testing.T) {
 		writer.WriteHeader(http.StatusNoContent)
 	})
 
-	srv, _, _ := startServer(t, handler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{identity}})
+	srv, _, _ := startServer(t, handler, {
+		TLS: &tls.Config{Certificates: []tls.Certificate{identity}},
 	})
 
 	httpClient := tlsHTTPClient(t, nil)
@@ -555,8 +526,8 @@ func TestTLSCallbackFailureDoesNotStopServing(t *testing.T) {
 		writer.WriteHeader(http.StatusNoContent)
 	})
 
-	srv, _, _ := startServer(t, handler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{
+	srv, _, _ := startServer(t, handler, {
+		TLS: &tls.Config{
 			GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 				if !available.Load() {
 					return nil, errors.New("identity unavailable")
@@ -564,7 +535,7 @@ func TestTLSCallbackFailureDoesNotStopServing(t *testing.T) {
 
 				return &identity, nil
 			},
-		})
+		},
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots})
@@ -610,8 +581,10 @@ func assertTLSStartRejected(t *testing.T, config *tls.Config, message string) {
 		t.Fatal(err)
 	}
 
-	srv := server.New(helloHandler, func(listener *server.Builder) {
-		listener.Addr("127.0.0.1:0").TLS(config).Events(bus)
+	srv := server.New(helloHandler, {
+		Addr:   "127.0.0.1:0",
+		TLS:    config,
+		Events: bus,
 	})
 
 	if err := srv.Start(context.Background()); err == nil || !strings.Contains(err.Error(), message) {
@@ -729,9 +702,9 @@ func TestTLSShutdownEndsSSE(t *testing.T) {
 		_ = response.SSEChan(writer, request, values) // Client/shutdown owns stream completion.
 	})
 
-	srv, cancel, done := startServer(t, handler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{identity}})
-		listener.ShutdownTimeout(time.Minute)
+	srv, cancel, done := startServer(t, handler, {
+		TLS:             &tls.Config{Certificates: []tls.Certificate{identity}},
+		ShutdownTimeout: time.Minute,
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots})
@@ -780,8 +753,8 @@ func TestTLSShutdownDrainsInFlightRequest(t *testing.T) {
 		_, _ = io.WriteString(writer, "drained") // The client verifies complete delivery.
 	})
 
-	srv, cancel, done := startServer(t, handler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{identity}})
+	srv, cancel, done := startServer(t, handler, {
+		TLS: &tls.Config{Certificates: []tls.Certificate{identity}},
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots})
@@ -838,9 +811,9 @@ func TestTLSShutdownForceClosesUndrainedRequest(t *testing.T) {
 		close(handlerDone)
 	})
 
-	srv, cancel, done := startServer(t, handler, func(listener *server.Builder) {
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{identity}})
-		listener.ShutdownTimeout(time.Millisecond)
+	srv, cancel, done := startServer(t, handler, {
+		TLS:             &tls.Config{Certificates: []tls.Certificate{identity}},
+		ShutdownTimeout: time.Millisecond,
 	})
 
 	httpClient := tlsHTTPClient(t, &tls.Config{RootCAs: roots})
@@ -876,11 +849,12 @@ func TestTLSServeSetupFailureClosesListener(t *testing.T) {
 	t.Parallel()
 
 	_, identity, _ := tlsCredentials(t)
-	srv := server.New(helloHandler, func(listener *server.Builder) {
-		listener.Addr("127.0.0.1:0").TLS(&tls.Config{
+	srv := server.New(helloHandler, {
+		Addr: "127.0.0.1:0",
+		TLS: &tls.Config{
 			Certificates: []tls.Certificate{identity},
 			CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_CBC_SHA},
-		})
+		},
 	})
 
 	if err := srv.Start(context.Background()); err != nil {

@@ -8,10 +8,15 @@ package asyncapi
 //
 // Example:
 //
-//	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-//		definition.Channel("invoices", "billing.invoices", func(channel *asyncapi.ChannelBuilder) {
-//			channel.Binding("kafka", asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`))
-//		})
+//	document := asyncapi.New("Events", "1", {
+//		Channels: {
+//			"invoices": {
+//				Address: "billing.invoices",
+//				Bindings: {
+//					"kafka": asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`),
+//				},
+//			},
+//		},
 //	})
 //	if _, err := document.JSON(); err != nil {
 //		return err

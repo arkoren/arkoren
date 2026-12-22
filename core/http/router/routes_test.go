@@ -116,9 +116,21 @@ func TestRoutesGroupsApplyPrefixInOrder(t *testing.T) {
 		// order.
 		method, pattern, handler string
 	}{
-		{"GET", "/", testPackage + "listUsers"},
-		{"GET", "/users", testPackage + "listUsers"},
-		{"DELETE", "/users/{id}", testPackage + "showUser"},
+		{
+			"GET",
+			"/",
+			testPackage + "listUsers",
+		},
+		{
+			"GET",
+			"/users",
+			testPackage + "listUsers",
+		},
+		{
+			"DELETE",
+			"/users/{id}",
+			testPackage + "showUser",
+		},
 	}
 
 	if len(routes) != len(want) {

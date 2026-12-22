@@ -2,30 +2,57 @@ package asyncapi
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
+	"maps"
+	"slices"
 )
 
-// ChannelBuilderFunc configures one channel synchronously, before publication.
-// Supplied nil callbacks panic rather than becoming document errors.
+// Channel declares one address and its wire messages. It is a value of
+// [Options.Channels], keyed by the channel ID that operations refer to.
 //
 // Example:
 //
-//	var configure asyncapi.ChannelBuilderFunc = func(channel *asyncapi.ChannelBuilder) {
-//		channel.Description("Invoice events")
-//	}
-//	_ = configure
-type ChannelBuilderFunc = func(*ChannelBuilder)
-
-// ChannelBuilder declares one address and its wire messages. Empty addresses
-// mean an unknown address and export as null; address templates are unsupported.
-//
-// Example:
-//
-//	_ = asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-//		definition.Channel("invoices", "billing.invoices", func(channel *asyncapi.ChannelBuilder) {
-//			channel.Description("Invoice lifecycle")
-//		})
+//	document := asyncapi.New("Events", "1", {
+//		Channels: {
+//			"invoices": {
+//				Address:     "billing.invoices",
+//				Description: "Invoice lifecycle",
+//				Messages: {
+//					"issued": {
+//						Payload: asyncapi.RawSchema(`{"type":"object"}`),
+//					},
+//				},
+//			},
+//		},
 //	})
-type ChannelBuilder struct {
+type Channel struct {
+	// Address is the literal broker address, independent of the channel ID. The
+	// default, empty, means an unknown address and exports as null; address
+	// templates are unsupported.
+	Address string
+
+	// Description is a human-readable explanation. Empty, the default, omits it.
+	Description string
+
+	// Servers lists the IDs of the servers from [Options.Servers] the channel is
+	// available on. Every channel must select at least one server when the
+	// document declares any servers; with none declared a portable channel may
+	// omit it. Duplicates and unresolved IDs are export errors.
+	Servers []string
+
+	// Messages declares the wire messages by ID. Operations select from these
+	// IDs.
+	Messages map[string]Message
+
+	// Bindings holds protocol-specific channel binding objects by protocol name.
+	// Each must be a JSON object; protocol-specific behavior stays the caller's
+	// responsibility.
+	Bindings map[string]RawObject
+}
+
+// channelDraft is the draft of one channel together with the state its typed
+// envelope messages share.
+type channelDraft struct {
 	// draft owns channel metadata and detached message registrations.
 	draft
 
@@ -39,17 +66,10 @@ type ChannelBuilder struct {
 	identities map[string]bool
 }
 
-// Channel registers a unique channel ID and its literal broker address. IDs
-// are reference-safe letters, digits, dots, underscores and hyphens. Addresses
-// are independent of IDs, and unknown addresses export as null.
-//
-// Example:
-//
-//	_ = asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-//		definition.Channel("invoices", "billing.invoices")
-//	})
-func (definition *Builder) Channel(id, address string, configure ...ChannelBuilderFunc) *Builder {
-	channel := &ChannelBuilder{
+// channel captures one channel declaration under id, together with the logical
+// payload schemas of its typed envelope messages.
+func (root *draft) channel(id string, channel Channel) {
+	child := &channelDraft{
 		draft: draft{
 			object: map[string]any{
 				"address":  nil,
@@ -62,111 +82,88 @@ func (definition *Builder) Channel(id, address string, configure ...ChannelBuild
 		identities: map[string]bool{},
 	}
 
-	if address != "" {
-		channel.object["address"] = address
+	if channel.Address != "" {
+		child.object["address"] = channel.Address
 	}
 
-	for _, configure := range configure {
-		configure(channel)
+	child.text("description", channel.Description)
+	child.references("servers", "#/servers/", channel.Servers)
+	child.bindings(channel.Bindings)
+
+	for _, messageID := range slices.Sorted(maps.Keys(channel.Messages)) {
+		child.message(messageID, channel.Messages[messageID])
 	}
 
-	definition.insert("channels", id, channel.draft)
-	definition.logicalSchemas(channel.schemas)
-
-	return definition
+	root.insert("channels", id, child.draft)
+	root.logicalSchemas(child.schemas)
 }
 
-// Description replaces the channel's human-readable description. Empty text
-// is allowed and does not affect message delivery.
-//
-// Example:
-//
-//	var configure asyncapi.ChannelBuilderFunc = func(channel *asyncapi.ChannelBuilder) {
-//		channel.Description("Invoice lifecycle")
-//	}
-//	_ = configure
-func (channel *ChannelBuilder) Description(text string) *ChannelBuilder {
-	channel.object["description"] = text
+// message captures one message of the channel. A typed envelope supplies the
+// wire schema and publishes its logical payload as a component named
+// <channel>.<message>; anything else supplies the wire schema as Payload.
+func (channel *channelDraft) message(id string, message Message) {
+	var wire jsontext.Value
+	var logical string
 
-	return channel
-}
+	switch {
+	case message.Envelope.kind == envelopeNone:
+		var err error
 
-// Servers appends explicit server selections. Every channel must select at
-// least one server when the document declares any servers. With no declared
-// servers a portable channel may omit this setting. Duplicates are errors.
-//
-// Example:
-//
-//	var configure asyncapi.ChannelBuilderFunc = func(channel *asyncapi.ChannelBuilder) {
-//		channel.Servers("main")
-//	}
-//	_ = configure
-func (channel *ChannelBuilder) Servers(ids ...string) *ChannelBuilder {
-	channel.references("servers", "#/servers/", ids)
-
-	return channel
-}
-
-// Message declares the schema of the actual wire payload, not a logical DTO
-// hidden inside an envelope. Schemas are captured immediately as draft-07 JSON
-// Schema in an explicit Multi Format Schema Object. JSON content type is the
-// default; MessageBuilder.ContentType can override it.
-//
-// Example:
-//
-//	var configure asyncapi.ChannelBuilderFunc = func(channel *asyncapi.ChannelBuilder) {
-//		channel.Message("invoice", asyncapi.RawSchema(`{"type":"object"}`))
-//	}
-//	_ = configure
-func (channel *ChannelBuilder) Message(id string, wirePayload Schema, configure ...MessageBuilderFunc) *ChannelBuilder {
-	value, err := captureSchema(wirePayload)
-	channel.fail(err)
-
-	return channel.addMessage(id, value, configure...)
-}
-
-// addMessage inserts an already captured wire schema. Typed envelope helpers
-// use this boundary after constructing their complete envelope schema. A helper
-// may set extensions through its final internal MessageBuilderFunc; the child is
-// encoded before returning, detaching extensions and example containers.
-func (channel *ChannelBuilder) addMessage(
-	id string,
-	wire jsontext.Value,
-	configure ...MessageBuilderFunc,
-) *ChannelBuilder {
-	message := &MessageBuilder{
-		draft: draft{
-			object: map[string]any{
-				"contentType": "application/json",
-				"bindings":    map[string]any{},
-				"payload": map[string]any{
-					"schemaFormat": "application/schema+json;version=draft-07",
-					"schema":       wire,
-				},
-			},
-		},
+		wire, err = captureSchema(message.Payload)
+		channel.fail(err)
+	case message.Payload != nil:
+		channel.fail(fmt.Errorf("message %q: Payload and Envelope are mutually exclusive", id))
+	default:
+		logical = channel.id + "." + id
+		wire = message.Envelope.wire
+		channel.fail(message.Envelope.err)
+		channel.claim(message.Envelope)
+		channel.schemas[logical] = slices.Clone(message.Envelope.logical)
 	}
 
-	for _, configure := range configure {
-		configure(message)
-	}
-
-	channel.insert("messages", id, message.draft)
-
-	return channel
+	channel.insert("messages", id, message.capture(wire, logical))
 }
 
-// Binding captures a channel-level protocol binding without applying it to a
-// live broker. Duplicate protocol keys become deferred export errors.
-//
-// Example:
-//
-//	var configure asyncapi.ChannelBuilderFunc = func(channel *asyncapi.ChannelBuilder) {
-//		channel.Binding("kafka", asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`))
-//	}
-//	_ = configure
-func (channel *ChannelBuilder) Binding(protocol string, object RawObject) *ChannelBuilder {
-	channel.binding(protocol, object)
+// claim reserves a typed envelope's discriminator identity on this channel. Raw
+// Payload messages cannot prove overlap, so only envelopes are tracked: an
+// identity may not repeat, and a topic and a job may not share a name because
+// their wire schemas overlap, which a queue discriminator cannot resolve. Jobs
+// with the same name on different queues stay disjoint.
+func (channel *channelDraft) claim(envelope Envelope) {
+	identity := "broadcast:" + envelope.name
+	opposite := "queue-name:" + envelope.name
 
-	return channel
+	if envelope.kind == envelopeJob {
+		identity = "queue:" + envelope.queue + ":" + envelope.name
+		opposite = "broadcast:" + envelope.name
+		channel.identities["queue-name:"+envelope.name] = true
+	}
+
+	if channel.identities[opposite] {
+		channel.fail(fmt.Errorf("overlapping wire discriminator name %q between topic and job", envelope.name))
+	}
+
+	if channel.identities[identity] {
+		channel.fail(fmt.Errorf("duplicate wire discriminator identity %q", identity))
+	}
+
+	channel.identities[identity] = true
+}
+
+// logicalSchemas publishes detached logical payload schemas captured by typed
+// channel messages. Duplicate component IDs, including dotted-name collisions,
+// fail rather than silently replacing the first declaration.
+func (root *draft) logicalSchemas(schemas map[string]jsontext.Value) {
+	components := root.object["components"].(map[string]any)
+	items := components["schemas"].(map[string]any)
+
+	for _, id := range slices.Sorted(maps.Keys(schemas)) {
+		if _, exists := items[id]; exists {
+			root.fail(fmt.Errorf("duplicate logical schema id %q", id))
+
+			continue
+		}
+
+		items[id] = slices.Clone(schemas[id])
+	}
 }

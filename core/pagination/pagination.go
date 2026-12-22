@@ -35,15 +35,15 @@ var ErrCursorEncode = errors.New("failed to encode cursor")
 //
 // Example:
 //
-//	failure := pagination.ErrCursorDecode.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := pagination.ErrCursorDecode.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrCursorDecode = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:pagination:cursor-decode")
-	details.Title("Invalid cursor")
-	details.Detail("The cursor could not be decoded.")
-	details.Status(statusBadRequest)
+var ErrCursorDecode = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:pagination:cursor-decode",
+	Title:  "Invalid cursor",
+	Detail: "The cursor could not be decoded.",
+	Status: statusBadRequest,
 })
 
 // ErrInvalidConfig is returned when a pagination maximum is less
@@ -66,15 +66,15 @@ var ErrInvalidConfig = errors.New("invalid pagination config")
 //
 // Example:
 //
-//	failure := pagination.ErrPageOverflow.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := pagination.ErrPageOverflow.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrPageOverflow = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:pagination:page-overflow")
-	details.Title("Page out of range")
-	details.Detail("The requested page is out of range.")
-	details.Status(statusBadRequest)
+var ErrPageOverflow = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:pagination:page-overflow",
+	Title:  "Page out of range",
+	Detail: "The requested page is out of range.",
+	Status: statusBadRequest,
 })
 
 const (

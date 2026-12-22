@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"arkoren.dev/core/http/internal/bodysize"
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/problem"
 )
 
@@ -16,45 +17,45 @@ import (
 //
 // Example:
 //
-//	failure := request.ErrBodyTooLarge.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := request.ErrBodyTooLarge.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrBodyTooLarge = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/request:body-too-large")
-	details.Title("Payload Too Large")
-	details.Detail("The request body exceeds the allowed size.")
-	details.Status(http.StatusRequestEntityTooLarge)
+var ErrBodyTooLarge = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/request:body-too-large",
+	Title:  "Payload Too Large",
+	Detail: "The request body exceeds the allowed size.",
+	Status: http.StatusRequestEntityTooLarge,
 })
 
 // ErrInvalidJSON is returned when the request body cannot be decoded as JSON.
 //
 // Example:
 //
-//	failure := request.ErrInvalidJSON.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := request.ErrInvalidJSON.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrInvalidJSON = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/request:invalid-json")
-	details.Title("Invalid JSON request body")
-	details.Detail("The request body must contain valid JSON.")
-	details.Status(http.StatusBadRequest)
+var ErrInvalidJSON = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/request:invalid-json",
+	Title:  "Invalid JSON request body",
+	Detail: "The request body must contain valid JSON.",
+	Status: http.StatusBadRequest,
 })
 
 // ErrInvalidXML is returned when the request body cannot be decoded as XML.
 //
 // Example:
 //
-//	failure := request.ErrInvalidXML.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := request.ErrInvalidXML.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrInvalidXML = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/request:invalid-xml")
-	details.Title("Invalid XML request body")
-	details.Detail("The request body must contain valid XML.")
-	details.Status(http.StatusBadRequest)
+var ErrInvalidXML = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/request:invalid-xml",
+	Title:  "Invalid XML request body",
+	Detail: "The request body must contain valid XML.",
+	Status: http.StatusBadRequest,
 })
 
 // ErrValidationFailed is the problem for a body or value that fails schema
@@ -64,116 +65,88 @@ var ErrInvalidXML = problem.New(func(details *problem.Builder) {
 //
 // Example:
 //
-//	failure := request.ErrValidationFailed.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := request.ErrValidationFailed.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrValidationFailed = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/request:validation-failed")
-	details.Title("Validation failed")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrValidationFailed = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/request:validation-failed",
+	Title:  "Validation failed",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrStrictUnsupported is returned by [Bytes], [String], [XML], [ParseXML]
-// and [ValidateXML] when they are given the [Strict] option. Raw bodies have
+// and [ValidateXML] when they are given [BodyOptions.Strict]. Raw bodies have
 // no members to reject and Arkoren does not provide a strict XML decoder. The
 // check runs before the body is read, so the body stays unconsumed.
 //
 // Example:
 //
-//	_, err := request.XML[Feed](r, request.Strict())
+//	_, err := request.XML[Feed](r, {
+//		Strict: true,
+//	})
 //	if errors.Is(err, request.ErrStrictUnsupported) {
 //		return err // choose a supported decoder option rather than reporting bad input
 //	}
 //	return err
 var ErrStrictUnsupported = errors.New("request: Strict is not supported for XML, Bytes and String bodies")
 
-// BodyOption changes how one call reads and decodes a request body. Options
-// apply in order, so a later option overrides an earlier one of the same kind.
+// BodyOptions changes how one call reads and decodes a request body. Every
+// field is optional and its zero value is the default. When a call receives
+// several literals, each non-zero field of a later one replaces the earlier
+// value (see [options.Merge]); a field cannot be reset to zero.
 // Without options unknown JSON members are ignored and reads are limited to
 // the size in the request context (bodylimit middleware), or [DefaultMaxBodySize].
 // Options do not remove a ceiling already enforced by the request body's reader.
 //
 // Example:
 //
-//	options := []request.BodyOption{request.Strict(), request.MaxSize(1 << 20)}
-//	input, err := request.JSON[CreateUser](r, options...)
+//	input, err := request.JSON[CreateUser](r, {
+//		Strict:  true,
+//		MaxSize: 1 << 20,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = input
-type BodyOption func(*bodyConfig)
+type BodyOptions struct {
+	// Strict makes JSON decoding reject members the target type does not
+	// define. The violations surface as "unknown" violations from
+	// [ValidateJSON] and [ParseJSON]. It is not supported for XML, [Bytes] or
+	// [String]: those return [ErrStrictUnsupported] before reading the body.
+	// The default is false.
+	Strict bool
 
-// bodyConfig collects the settings that [BodyOption] values change.
+	// MaxSize limits the body to that many bytes for this call, overriding both
+	// the limit in the request context (the bodylimit middleware) and
+	// [DefaultMaxBodySize]. A larger read fails with [ErrBodyTooLarge]. Zero,
+	// the default, uses the context limit, else [DefaultMaxBodySize]. Exactly -1
+	// adds no per-call limit and ignores the context limit and
+	// [DefaultMaxBodySize]; use it only where memory use is bounded some other
+	// way, because a hostile client can otherwise exhaust server memory. Any
+	// other negative value counts as zero, so a miscalculated size never removes
+	// the limit. No value can raise or remove a ceiling already enforced by an upstream
+	// [http.MaxBytesReader]. The limit bounds input bytes read, not the total
+	// memory required by the decoded value. A limit of zero bytes, which allowed
+	// only an empty body, cannot be requested.
+	MaxSize int64
+}
+
+// bodyConfig is the resolved form of [BodyOptions] that the readers use.
 type bodyConfig struct {
 	// strict rejects unknown JSON members.
 	strict bool
 
 	// unlimited adds no per-call cap; an upstream reader's ceiling still holds.
-	// It is set by [Unlimited] and cleared by a later [MaxSize].
 	unlimited bool
 
 	// sized reports whether maxSize was given explicitly and so overrides the
 	// limit in the request context.
 	sized bool
 
-	// maxSize is the explicit byte limit when sized is set. A negative value
-	// means [DefaultMaxBodySize].
+	// maxSize is the explicit byte limit when sized is set; zero allows only an
+	// empty body, which [Multipart] can request.
 	maxSize int64
-}
-
-// Strict makes JSON decoding reject members the target type does not define.
-// The violations surface as "unknown" violations from [ValidateJSON] and
-// [ParseJSON]. It is not supported for XML, [Bytes] or [String]: those return
-// [ErrStrictUnsupported] before reading the body.
-//
-// Example:
-//
-//	input, err := request.JSON[CreateUser](r, request.Strict())
-func Strict() BodyOption {
-	return func(config *bodyConfig) {
-		config.strict = true
-	}
-}
-
-// MaxSize limits the body to n bytes for this call, overriding both the limit
-// in the request context (the bodylimit middleware) and [DefaultMaxBodySize]. A
-// larger read fails with [ErrBodyTooLarge]. A negative n selects
-// [DefaultMaxBodySize]; zero allows only an empty body. The option cannot raise
-// a ceiling already enforced by an upstream [http.MaxBytesReader]. It bounds
-// input bytes read, not the total memory required by the decoded value.
-//
-// Example:
-//
-//	input, err := request.JSON[CreateUser](r, request.MaxSize(1<<20))
-//	if err != nil {
-//		return err
-//	}
-//	_ = input
-func MaxSize(n int64) BodyOption {
-	return func(config *bodyConfig) {
-		config.unlimited = false
-		config.sized = true
-		config.maxSize = n
-	}
-}
-
-// Unlimited adds no per-call read limit, ignoring the stored request-context
-// limit and [DefaultMaxBodySize]. It cannot remove a ceiling already enforced
-// on r.Body by middleware. Use it only where memory use is bounded some other
-// way; a hostile client can otherwise exhaust server memory.
-//
-// Example:
-//
-//	data, err := request.Bytes(r, request.Unlimited())
-//	if err != nil {
-//		return err
-//	}
-//	_ = data
-func Unlimited() BodyOption {
-	return func(config *bodyConfig) {
-		config.unlimited = true
-	}
 }
 
 // MaxBodySizeFromContext returns the limit stored in ctx by the bodylimit
@@ -191,20 +164,23 @@ func MaxBodySizeFromContext(ctx context.Context) (int64, bool) {
 	return bodysize.FromContext(ctx)
 }
 
-// newBodyConfig applies opts in order to an empty configuration.
-func newBodyConfig(opts []BodyOption) bodyConfig {
-	var config bodyConfig
+// newBodyConfig merges layers and resolves them to the limit rules the readers
+// apply: a positive MaxSize is explicit, -1 is unlimited, and zero or
+// any other negative value leaves the context limit in charge.
+func newBodyConfig(layers []BodyOptions) bodyConfig {
+	settings := options.Merge(layers)
 
-	for _, opt := range opts {
-		opt(&config)
+	return bodyConfig{
+		strict:    settings.Strict,
+		unlimited: settings.MaxSize == -1,
+		sized:     settings.MaxSize > 0,
+		maxSize:   settings.MaxSize,
 	}
-
-	return config
 }
 
 // body returns the request body, capped at the resolved limit: an explicit
-// [MaxSize], else the limit in the request context, else [DefaultMaxBodySize].
-// [Unlimited] returns the body as is. Closing the result closes the original
+// [BodyOptions.MaxSize], else the limit in the request context, else
+// [DefaultMaxBodySize]. An unlimited config returns the body as is. Closing the result closes the original
 // body. A nil body, as produced by http.NewRequest with no input, is treated
 // as http.NoBody without mutating the request.
 func (config bodyConfig) body(request *http.Request) io.ReadCloser {
@@ -226,10 +202,6 @@ func (config bodyConfig) body(request *http.Request) io.ReadCloser {
 		}
 	}
 
-	if maxSize < 0 {
-		maxSize = DefaultMaxBodySize
-	}
-
 	return http.MaxBytesReader(nil, request.Body, maxSize)
 }
 
@@ -241,14 +213,16 @@ func overLimit(err error) bool {
 	return ok
 }
 
-// DefaultMaxBodySize is the body limit when neither [MaxSize] nor
-// the bodylimit middleware gives one, and the size a negative limit selects (10 MiB).
-// It is a sensible ceiling for JSON APIs; raise it explicitly for uploads or
-// opt out with [Unlimited].
+// DefaultMaxBodySize is the body limit when neither [BodyOptions.MaxSize] nor
+// the bodylimit middleware gives one (10 MiB). It is a sensible ceiling for
+// JSON APIs; raise it explicitly for uploads or opt out with a -1
+// [BodyOptions.MaxSize].
 //
 // Example:
 //
-//	data, err := request.Bytes(r, request.MaxSize(request.DefaultMaxBodySize))
+//	data, err := request.Bytes(r, {
+//		MaxSize: request.DefaultMaxBodySize,
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -256,20 +230,23 @@ func overLimit(err error) bool {
 const DefaultMaxBodySize int64 = 10 << 20 // 10 MiB
 
 // Bytes reads the request body and returns it as a byte slice. The body is
-// consumed and cannot be read again. A body over the [MaxSize] limit returns
-// [ErrBodyTooLarge]. [Strict] returns [ErrStrictUnsupported] without reading.
+// consumed and cannot be read again. A body over the [BodyOptions.MaxSize] limit
+// returns [ErrBodyTooLarge]. [BodyOptions.Strict] returns [ErrStrictUnsupported]
+// without reading.
 // Operational failures and problems already supplied by the reader retain
 // their identity rather than being reclassified from an underlying cause.
 //
 // Example:
 //
-//	data, err := request.Bytes(r, request.MaxSize(1<<20))
+//	data, err := request.Bytes(r, {
+//		MaxSize: 1 << 20,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = data
-func Bytes(request *http.Request, opts ...BodyOption) ([]byte, error) {
-	config := newBodyConfig(opts)
+func Bytes(request *http.Request, layers ...BodyOptions) ([]byte, error) {
+	config := newBodyConfig(layers)
 
 	if config.strict {
 		return nil, ErrStrictUnsupported
@@ -296,13 +273,15 @@ func Bytes(request *http.Request, opts ...BodyOption) ([]byte, error) {
 //
 // Example:
 //
-//	text, err := request.String(r, request.MaxSize(4096))
+//	text, err := request.String(r, {
+//		MaxSize: 4096,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = text
-func String(request *http.Request, opts ...BodyOption) (string, error) {
-	data, err := Bytes(request, opts...)
+func String(request *http.Request, layers ...BodyOptions) (string, error) {
+	data, err := Bytes(request, layers...)
 
 	if err != nil {
 		return "", err

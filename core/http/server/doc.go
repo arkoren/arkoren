@@ -10,14 +10,14 @@
 // Configure without opening a listener, then register its three lifecycle
 // methods on an existing application composer:
 //
-//	srv := server.New(http.NotFoundHandler(), func(listener *server.Builder) {
-//		listener.Addr("127.0.0.1:8080")
+//	srv := server.New(http.NotFoundHandler(), {
+//		Addr: "127.0.0.1:8080",
 //	})
 //	compose.Cleanup(srv.Stop)
 //	compose.Startup(srv.Start)
 //	compose.Run(srv.Serve)
 //
-// Plaintext HTTP is the default. [Builder.TLS] selects HTTPS with a shared native
+// Plaintext HTTP is the default. [Options.TLS] selects HTTPS with a shared native
 // TLS configuration. Load certificates before constructing the server; Start
 // checks missing or malformed static credentials before binding. Certificate
 // callbacks run during handshakes, not construction or startup. HTTPS retains
@@ -31,7 +31,7 @@
 // their owners must close them and join associated work before releasing
 // dependencies. [Server.Stop] always uses its caller's context as its budget.
 //
-// With [Builder.Events], [Server.Start] publishes [Listening]
+// With [Options.Events], [Server.Start] publishes [Listening]
 // ("http.server.listening") with the bound address. [Server.Serve] publishes
 // [ShutdownTimedOut] ("http.server.shutdown.timed-out") with the address and
 // the shutdown timeout when tracked HTTP connections did not drain in time and

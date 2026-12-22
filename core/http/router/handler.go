@@ -126,8 +126,8 @@ func (rendered renderedRecoveryError) Unwrap() error {
 //
 // Example:
 //
-//	failure := problem.New(func(details *problem.Builder) {
-//		details.Status(router.StatusClientClosedRequest)
+//	failure := problem.New({
+//		Status: router.StatusClientClosedRequest,
 //	})
 //	fmt.Println(failure.HTTPStatus()) // 499
 const StatusClientClosedRequest = 499

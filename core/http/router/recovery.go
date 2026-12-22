@@ -10,20 +10,8 @@ import (
 	"slices"
 
 	"arkoren.dev/core/event"
+	"arkoren.dev/core/options"
 )
-
-// RecoverBuilderFunc configures Recover synchronously during construction.
-// Callbacks share one draft and run once in order; nil entries panic. Retaining
-// the draft cannot change published settings, but function captures stay shared.
-//
-// Example:
-//
-//	var configure router.RecoverBuilderFunc = func(recovery *router.RecoverBuilder) {
-//		recovery.Handler(nil) // select the default conversion
-//	}
-//	routes := router.New()
-//	routes.Use(router.Recover(configure))
-type RecoverBuilderFunc = func(*RecoverBuilder)
 
 // recoverReadLimit bounds bytes read from a panic value that implements [io.Reader].
 const recoverReadLimit = 1 << 20 // 1 MB
@@ -149,72 +137,42 @@ func defaultRecoverHandler(value any) error {
 	return errors.Join(ErrRecoverUnexpected, cause)
 }
 
-// RecoverBuilder configures Recover before publication. Callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic. Retaining
-// the draft cannot change published settings. Methods return the same draft.
+// RecoverOptions configures [Recover]. Every field is optional and its zero
+// value is the default. When [Recover] receives several literals, each non-zero
+// field of a later one replaces the earlier value (see [options.Merge]).
+// Functions and services stay shared with the caller.
 //
 // Example:
 //
-//	r := router.New()
-//	r.Use(router.Recover(func(recovery *router.RecoverBuilder) {
-//		recovery.Handler(nil)
+//	routes := router.New()
+//	routes.Use(router.Recover({
+//		Events: event.New(),
 //	}))
-type RecoverBuilder struct {
-	// settings accumulates construction edits. Publication copies its completed
-	// value so retaining the draft cannot change the component.
-	settings recoverSettings
-}
+type RecoverOptions struct {
+	// Handler converts a recovered panic value into an error. Nil uses the
+	// default conversion to [ErrRecoverUnexpected]. If a supplied function
+	// returns nil, Recover uses ErrRecoverUnexpected without the raw panic
+	// value: recovery always reports a failure and retains its diagnostic
+	// stack.
+	Handler func(value any) error
 
-// Handler converts a recovered panic value into an error. A nil function uses
-// the default conversion to [ErrRecoverUnexpected]. If a supplied function
-// returns nil, Recover uses ErrRecoverUnexpected without the raw panic value:
-// recovery always reports a failure and retains its diagnostic stack.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(router.Recover(func(recovery *router.RecoverBuilder) {
-//		recovery.Handler(nil)
-//	}))
-func (recovery *RecoverBuilder) Handler(handler func(value any) error) *RecoverBuilder {
-	recovery.settings.Handler = handler
-
-	return recovery
-}
-
-// Events receives [PanicRecovered]. Nil, the default, publishes nothing.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(router.Recover(func(recovery *router.RecoverBuilder) {
-//		recovery.Events(event.New())
-//	}))
-func (recovery *RecoverBuilder) Events(bus *event.Bus) *RecoverBuilder {
-	recovery.settings.Events = bus
-
-	return recovery
+	// Events receives [PanicRecovered]. Nil, the default, publishes nothing.
+	Events *event.Bus
 }
 
 // Recover returns middleware that converts panics into
-// [ErrRecoverUnexpected], or into the error from [RecoverBuilder.Handler].
+// [ErrRecoverUnexpected], or into the error from [RecoverOptions.Handler].
 // A nil conversion result falls back to ErrRecoverUnexpected, not success.
 // [http.ErrAbortHandler] is re-raised so net/http can abort the connection.
-// With [RecoverBuilder.Events] every converted panic publishes [PanicRecovered].
+// With [RecoverOptions.Events] every converted panic publishes [PanicRecovered].
 //
 // Example:
 //
 //	routes := router.New()
 //	routes.Use(router.Recover()) // before handlers that can panic
-func Recover(configure ...RecoverBuilderFunc) Middleware {
-	config := newRecoverSettings(configure...)
-	handler := config.Handler
+func Recover(layers ...RecoverOptions) Middleware {
+	settings := options.Merge(layers)
+	handler := settings.Handler
 
 	if handler == nil {
 		handler = defaultRecoverHandler
@@ -245,7 +203,7 @@ func Recover(configure ...RecoverBuilderFunc) Middleware {
 
 				err = &recoverError{err: cause, stack: stack}
 
-				config.Events.Emit(r.Context(), PanicRecovered, PanicRecoveredEvent{
+				settings.Events.Emit(r.Context(), PanicRecovered, PanicRecoveredEvent{
 					Method:  r.Method,
 					Pattern: r.Pattern,
 					Err:     err,

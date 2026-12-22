@@ -13,8 +13,13 @@ import (
 func TestServerCredentialsRejected(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Server("main", "user:secret@broker.example:9092", "kafka")
+	document := asyncapi.New("Events", "1", {
+		Servers: {
+			"main": {
+				Host:     "user:secret@broker.example:9092",
+				Protocol: "kafka",
+			},
+		},
 	})
 
 	_, err := document.JSON()
@@ -28,12 +33,51 @@ func TestServerCredentialsRejected(t *testing.T) {
 func TestServerIPv6Host(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Server("main", "[::1]:9092", "kafka")
+	document := asyncapi.New("Events", "1", {
+		Servers: {
+			"main": {
+				Host:     "[::1]:9092",
+				Protocol: "kafka",
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestServerOptionalMembersAreOmittedWhenEmpty checks that unset descriptive
+// members do not appear, and set ones do.
+func TestServerOptionalMembersAreOmittedWhenEmpty(t *testing.T) {
+	t.Parallel()
+
+	document := asyncapi.New("Events", "1", {
+		Servers: {
+			"bare": {
+				Host:     "broker.example:9092",
+				Protocol: "kafka",
+			},
+			"full": {
+				Host:            "broker.example:9093",
+				Protocol:        "kafka",
+				ProtocolVersion: "3.0",
+				Pathname:        "/events",
+				Description:     "Primary",
+			},
+		},
+	})
+
+	data, err := document.JSON()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, fragment := range []string{`"protocolVersion":"3.0"`, `"pathname":"/events"`, `"description":"Primary"`} {
+		if bytes.Count(data, []byte(fragment)) != 1 {
+			t.Fatalf("%s must appear exactly once: %s", fragment, data)
+		}
 	}
 }
 
@@ -42,11 +86,19 @@ func TestServerIPv6Host(t *testing.T) {
 func TestSecurityReferencesUseAsyncAPIShape(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Server("main", "broker.example:9092", "kafka", func(listener *asyncapi.ServerBuilder) {
-			listener.Security("login")
-		})
-		definition.SecurityScheme("login", asyncapi.RawObject(`{"type":"userPassword"}`))
+	document := asyncapi.New("Events", "1", {
+		Servers: {
+			"main": {
+				Host:     "broker.example:9092",
+				Protocol: "kafka",
+				Security: {
+					"login",
+				},
+			},
+		},
+		SecuritySchemes: {
+			"login": asyncapi.RawObject(`{"type":"userPassword"}`),
+		},
 	})
 
 	data, err := document.JSON()
@@ -64,8 +116,10 @@ func TestSecurityReferencesUseAsyncAPIShape(t *testing.T) {
 func TestUnknownSecurityType(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.SecurityScheme("login", asyncapi.RawObject(`{"type":"unknown"}`))
+	document := asyncapi.New("Events", "1", {
+		SecuritySchemes: {
+			"login": asyncapi.RawObject(`{"type":"unknown"}`),
+		},
 	})
 
 	if _, err := document.JSON(); err == nil {
@@ -79,10 +133,16 @@ func TestAnnotationLikeServerIDsRejectMissingSecurity(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
-		document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-			definition.Server(id, "broker.example:9092", "kafka", func(listener *asyncapi.ServerBuilder) {
-				listener.Security(id)
-			})
+		document := asyncapi.New("Events", "1", {
+			Servers: {
+				id: {
+					Host:     "broker.example:9092",
+					Protocol: "kafka",
+					Security: {
+						id,
+					},
+				},
+			},
 		})
 
 		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "#/components/securitySchemes/"+id) {
@@ -97,8 +157,10 @@ func TestAnnotationLikeSecurityAliasesRejectMissingTargets(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
-		document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-			definition.SecurityScheme(id, asyncapi.RawObject(`{"$ref":"#/components/securitySchemes/missing"}`))
+		document := asyncapi.New("Events", "1", {
+			SecuritySchemes: {
+				id: asyncapi.RawObject(`{"$ref":"#/components/securitySchemes/missing"}`),
+			},
 		})
 
 		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "#/components/securitySchemes/missing") {

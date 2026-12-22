@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"arkoren.dev/foundation/problem"
 	"arkoren.dev/foundation/validate"
 )
 
@@ -35,16 +34,18 @@ func ValidationProblem(err error) error {
 		return err
 	}
 
-	return ErrValidationFailed.Derive(func(details *problem.Builder) {
-		details.Extension("errors", errs)
-		details.Error(err)
+	return ErrValidationFailed.Derive({
+		Extensions: {
+			"errors": errs,
+		},
+		Cause: err,
 	})
 }
 
 // ValidateJSON decodes the request body as JSON like [JSON] and checks the
 // value against schema. Defaults are not applied; use [ParseJSON] for that.
-// [Strict] turns unknown members into "unknown" violations; [MaxSize]
-// and [Unlimited] change the size limit (see [DefaultMaxBodySize]).
+// [BodyOptions.Strict] turns unknown members into "unknown" violations;
+// [BodyOptions.MaxSize] changes the size limit (see [DefaultMaxBodySize]).
 //
 // Malformed syntax, including duplicate names, returns [ErrInvalidJSON] (400).
 // Native semantic failures become "decode" violations at the decoder's JSON
@@ -66,14 +67,17 @@ func ValidationProblem(err error) error {
 //
 // Example:
 //
-//	input, err := request.ValidateJSON(r, userSchema, request.Strict(), request.MaxSize(1<<20))
+//	input, err := request.ValidateJSON(r, userSchema, {
+//		Strict:  true,
+//		MaxSize: 1 << 20,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = input
-func ValidateJSON[T any](request *http.Request, schema validate.Schema[T], opts ...BodyOption) (T, error) {
+func ValidateJSON[T any](request *http.Request, schema validate.Schema[T], layers ...BodyOptions) (T, error) {
 	return run(request, schema, false, func() (T, error) {
-		return JSON[T](request, opts...)
+		return JSON[T](request, layers...)
 	})
 }
 
@@ -81,7 +85,7 @@ func ValidateJSON[T any](request *http.Request, schema validate.Schema[T], opts 
 // value against schema. Defaults are not applied. Native XML input errors,
 // including invalid numeric fields, stay [ErrInvalidXML] (400), because XML
 // errors carry no JSON Pointer. Operational errors pass through unchanged.
-// [Strict] returns [ErrStrictUnsupported] before reading. Limits work as for [XML].
+// [BodyOptions.Strict] returns [ErrStrictUnsupported] before reading. Limits work as for [XML].
 //
 // Example:
 //
@@ -90,9 +94,9 @@ func ValidateJSON[T any](request *http.Request, schema validate.Schema[T], opts 
 //		return err
 //	}
 //	_ = input
-func ValidateXML[T any](request *http.Request, schema validate.Schema[T], opts ...BodyOption) (T, error) {
+func ValidateXML[T any](request *http.Request, schema validate.Schema[T], layers ...BodyOptions) (T, error) {
 	return run(request, schema, false, func() (T, error) {
-		return XML[T](request, opts...)
+		return XML[T](request, layers...)
 	})
 }
 
@@ -107,9 +111,9 @@ func ValidateXML[T any](request *http.Request, schema validate.Schema[T], opts .
 //		return err
 //	}
 //	_ = input
-func ParseJSON[T any](request *http.Request, schema validate.Schema[T], opts ...BodyOption) (T, error) {
+func ParseJSON[T any](request *http.Request, schema validate.Schema[T], layers ...BodyOptions) (T, error) {
 	return run(request, schema, true, func() (T, error) {
-		return JSON[T](request, opts...)
+		return JSON[T](request, layers...)
 	})
 }
 
@@ -124,8 +128,8 @@ func ParseJSON[T any](request *http.Request, schema validate.Schema[T], opts ...
 //		return err
 //	}
 //	_ = input
-func ParseXML[T any](request *http.Request, schema validate.Schema[T], opts ...BodyOption) (T, error) {
+func ParseXML[T any](request *http.Request, schema validate.Schema[T], layers ...BodyOptions) (T, error) {
 	return run(request, schema, true, func() (T, error) {
-		return XML[T](request, opts...)
+		return XML[T](request, layers...)
 	})
 }

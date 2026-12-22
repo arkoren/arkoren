@@ -3,11 +3,59 @@ package asyncapi
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"fmt"
 
 	"arkoren.dev/core/service/broadcast"
 	"arkoren.dev/core/service/queue"
 )
+
+// envelopeKind tells which core messaging definition an [Envelope] documents.
+type envelopeKind int
+
+const (
+	// envelopeNone marks the zero Envelope, which describes nothing.
+	envelopeNone envelopeKind = iota
+
+	// envelopeTopic marks an envelope built by [JSONTopic].
+	envelopeTopic
+
+	// envelopeJob marks an envelope built by [JSONJob].
+	envelopeJob
+)
+
+// Envelope is the documented wire shape of a core messaging definition that a
+// driver JSON-marshals: a [broadcast.Topic] or a [queue.Job]. Build one with
+// [JSONTopic] or [JSONJob] and assign it to [Message.Envelope]. The zero value
+// describes nothing, and a value is immutable once built, so it can be shared
+// by several documents. Errors found while building it, such as an invalid name
+// or an unsupported schema, are carried inside and reported by
+// [Document.JSON] when the envelope is used.
+//
+// Example:
+//
+//	topic := broadcast.NewTopic[string]("invoice.issued")
+//	envelope := asyncapi.JSONTopic(topic, asyncapi.RawSchema(`{"type":"string"}`))
+//	_ = asyncapi.Message{
+//		Envelope: envelope,
+//	}
+type Envelope struct {
+	// kind says whether the envelope documents a topic or a job.
+	kind envelopeKind
+
+	// name is the topic or job name, the constant discriminator of the wire shape.
+	name string
+
+	// queue is the job's queue, a second discriminator; empty for topics.
+	queue string
+
+	// wire is the complete wire envelope schema.
+	wire jsontext.Value
+
+	// logical is the captured schema of the decoded logical payload.
+	logical jsontext.Value
+
+	// err is the first error found while building the envelope.
+	err error
+}
 
 // JSONTopic documents a driver that JSON-marshals broadcast.Message, not every
 // possible broadcast transport. The supplied schema describes the decoded
@@ -18,43 +66,49 @@ import (
 // The wire payload is a base64 string, not the logical JSON object. Draft 7's
 // contentEncoding and contentMediaType are annotations, not decoding validation.
 // Invalid topic names and schema errors are deferred to Document.JSON without
-// changing publishing behavior. Callbacks run once even for invalid inputs;
-// nil callbacks panic. JSON is the default content type; use ContentType for
-// transports such as MQTT that advertise application/octet-stream.
-// Typed helpers reject duplicate discriminator identities on the channel;
-// a topic and job cannot share a name because their wire schemas overlap.
-// Overlap with raw Message schemas remains the caller's responsibility.
+// changing publishing behavior. JSON is the default content type; set
+// [Message.ContentType] for transports such as MQTT that advertise
+// application/octet-stream. A channel rejects duplicate discriminator
+// identities; a topic and job cannot share a name because their wire schemas
+// overlap. Overlap with raw Payload schemas remains the caller's responsibility.
 //
 // Example:
 //
 //	topic := broadcast.NewTopic[string]("invoice.issued")
-//	document := asyncapi.New("Billing", "1", func(definition *asyncapi.Builder) {
-//		definition.Channel("invoices", topic.Name(), func(channel *asyncapi.ChannelBuilder) {
-//			channel.JSONTopic("issued", topic, asyncapi.RawSchema(`{"type":"string"}`))
-//		})
+//	document := asyncapi.New("Billing", "1", {
+//		Channels: {
+//			"invoices": {
+//				Address: topic.Name(),
+//				Messages: {
+//					"issued": {
+//						Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`{"type":"string"}`)),
+//					},
+//				},
+//			},
+//		},
 //	})
 //	if _, err := document.JSON(); err != nil {
 //		log.Fatal(err)
 //	}
-func (channel *ChannelBuilder) JSONTopic[T any](
-	id string,
-	topic broadcast.Topic[T],
-	payload Schema,
-	configure ...MessageBuilderFunc,
-) *ChannelBuilder {
-	channel.fail(broadcast.ValidateName(topic.Name()))
+func JSONTopic[T any](topic broadcast.Topic[T], payload Schema) Envelope {
+	envelope := Envelope{
+		kind: envelopeTopic,
+		name: topic.Name(),
+		err:  broadcast.ValidateName(topic.Name()),
+	}
 
 	logical, err := captureSchema(payload)
-	channel.fail(err)
+	envelope.logical = logical
+	envelope.fail(err)
 
 	properties := envelopeProperties(topic.Name())
 	properties["id"] = map[string]any{"type": "string"}
 
 	wire, err := marshalEnvelope(properties, []string{"name", "payload"})
-	channel.fail(err)
-	channel.claimTopicIdentity(topic.Name())
+	envelope.wire = wire
+	envelope.fail(err)
 
-	return channel.addEnvelope(id, wire, logical, configure)
+	return envelope
 }
 
 // JSONJob documents a driver that JSON-marshals queue.Message, not a universal
@@ -67,33 +121,40 @@ func (channel *ChannelBuilder) JSONTopic[T any](
 // annotations do not validate decoded data. Name and queue are constants from
 // the job; attempts remains an integer because deliveries can change it.
 // Job.Err and schema errors are deferred to Document.JSON, without changing
-// dispatch or registration. Callbacks run once even for invalid definitions;
-// nil callbacks panic. ContentType can override the application/json default.
-// Typed helpers reject duplicate discriminator identities on the channel;
-// a job and topic cannot share a name, but jobs on different queues can.
-// Overlap with raw Message schemas remains the caller's responsibility.
+// dispatch or registration. [Message.ContentType] can override the
+// application/json default. A channel rejects duplicate discriminator
+// identities; a job and topic cannot share a name, but jobs on different queues
+// can. Overlap with raw Payload schemas remains the caller's responsibility.
 //
 // Example:
 //
 //	job := queue.NewJob[string]("send-invoice")
-//	document := asyncapi.New("Billing", "1", func(definition *asyncapi.Builder) {
-//		definition.Channel("jobs", job.Queue(), func(channel *asyncapi.ChannelBuilder) {
-//			channel.JSONJob("send", job, asyncapi.RawSchema(`{"type":"string"}`))
-//		})
+//	document := asyncapi.New("Billing", "1", {
+//		Channels: {
+//			"jobs": {
+//				Address: job.Queue(),
+//				Messages: {
+//					"send": {
+//						Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`{"type":"string"}`)),
+//					},
+//				},
+//			},
+//		},
 //	})
 //	if _, err := document.JSON(); err != nil {
 //		log.Fatal(err)
 //	}
-func (channel *ChannelBuilder) JSONJob[T any](
-	id string,
-	job queue.Job[T],
-	payload Schema,
-	configure ...MessageBuilderFunc,
-) *ChannelBuilder {
-	channel.fail(job.Err())
+func JSONJob[T any](job queue.Job[T], payload Schema) Envelope {
+	envelope := Envelope{
+		kind:  envelopeJob,
+		name:  job.Name(),
+		queue: job.Queue(),
+		err:   job.Err(),
+	}
 
 	logical, err := captureSchema(payload)
-	channel.fail(err)
+	envelope.logical = logical
+	envelope.fail(err)
 
 	properties := envelopeProperties(job.Name())
 	properties["id"] = map[string]any{"type": "string"}
@@ -101,33 +162,17 @@ func (channel *ChannelBuilder) JSONJob[T any](
 	properties["attempts"] = map[string]any{"type": "integer"}
 
 	wire, err := marshalEnvelope(properties, []string{"id", "name", "queue", "payload", "attempts"})
-	channel.fail(err)
-	channel.claimJobIdentity(job.Name(), job.Queue())
+	envelope.wire = wire
+	envelope.fail(err)
 
-	return channel.addEnvelope(id, wire, logical, configure)
+	return envelope
 }
 
-// claimTopicIdentity reserves a topic name and rejects any previously declared
-// job with that name. A job's extra fields do not disqualify it from matching
-// the topic schema, so a queue discriminator cannot resolve this overlap.
-func (channel *ChannelBuilder) claimTopicIdentity(name string) {
-	if channel.identities["queue-name:"+name] {
-		channel.fail(fmt.Errorf("overlapping wire discriminator name %q between topic and job", name))
+// fail keeps the first error found while building the envelope.
+func (envelope *Envelope) fail(err error) {
+	if envelope.err == nil {
+		envelope.err = err
 	}
-
-	channel.claimWireIdentity("broadcast:" + name)
-}
-
-// claimJobIdentity tracks job names separately from queue/name identities so
-// later topics can detect overlap without forbidding disjoint queue constants.
-// The queue-name marker namespace cannot collide with exact identity keys.
-func (channel *ChannelBuilder) claimJobIdentity(name, destination string) {
-	if channel.identities["broadcast:"+name] {
-		channel.fail(fmt.Errorf("overlapping wire discriminator name %q between topic and job", name))
-	}
-
-	channel.identities["queue-name:"+name] = true
-	channel.claimWireIdentity("queue:" + destination + ":" + name)
 }
 
 // envelopeProperties describes the shared fields of JSON-marshaled core

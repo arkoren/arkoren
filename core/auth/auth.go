@@ -31,11 +31,11 @@ var ErrNoCredentials = errors.New("auth: no credentials")
 //	if _, err := request.Identity(r); err != nil {
 //		return err // renders as 401
 //	}
-var ErrUnauthenticated = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/auth:unauthenticated")
-	details.Title("Unauthenticated")
-	details.Detail("Authentication is required to access this resource.")
-	details.Status(http.StatusUnauthorized)
+var ErrUnauthenticated = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/auth:unauthenticated",
+	Title:  "Unauthenticated",
+	Detail: "Authentication is required to access this resource.",
+	Status: http.StatusUnauthorized,
 })
 
 // Authenticator resolves who is acting on a request. It returns
@@ -223,8 +223,12 @@ func require(config middlewareSettings) router.Middleware {
 	response := config.ErrorResponse
 
 	if reflect.ValueOf(response).IsZero() {
-		response = ErrUnauthenticated.Derive(func(details *problem.Builder) {
-			details.Header("WWW-Authenticate", "Bearer")
+		response = ErrUnauthenticated.Derive({
+			Headers: {
+				"WWW-Authenticate": {
+					"Bearer",
+				},
+			},
 		})
 	}
 

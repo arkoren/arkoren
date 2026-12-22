@@ -52,15 +52,15 @@ var ErrInvalid = errors.New("webhook: invalid configuration")
 //
 // Example:
 //
-//	failure := webhook.ErrRejected.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := webhook.ErrRejected.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrRejected = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/webhook:rejected")
-	details.Title("Webhook Rejected")
-	details.Detail("The webhook delivery is invalid and was rejected.")
-	details.Status(http.StatusBadRequest)
+var ErrRejected = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/webhook:rejected",
+	Title:  "Webhook Rejected",
+	Detail: "The webhook delivery is invalid and was rejected.",
+	Status: http.StatusBadRequest,
 })
 
 // ErrUnavailable is the class of a delivery that could not be processed now
@@ -69,15 +69,15 @@ var ErrRejected = problem.New(func(details *problem.Builder) {
 //
 // Example:
 //
-//	failure := webhook.ErrUnavailable.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := webhook.ErrUnavailable.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrUnavailable = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/webhook:unavailable")
-	details.Title("Webhook Unavailable")
-	details.Detail("The webhook delivery could not be processed now. Retry later.")
-	details.Status(http.StatusServiceUnavailable)
+var ErrUnavailable = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/webhook:unavailable",
+	Title:  "Webhook Unavailable",
+	Detail: "The webhook delivery could not be processed now. Retry later.",
+	Status: http.StatusServiceUnavailable,
 })
 
 // Handler returns the receiver for one provider account, ready for router.Post.
@@ -201,7 +201,9 @@ func (endpoint *endpoint[E]) receive(writer http.ResponseWriter, r *http.Request
 // source. A failure is answered by [endpoint.bodyFailure] or
 // [endpoint.verifyFailure] and returned.
 func (endpoint *endpoint[E]) authenticate(writer http.ResponseWriter, r *http.Request) (Delivery[E], error) {
-	body, err := request.Bytes(r, request.MaxSize(endpoint.bodyLimit(r.Context())))
+	body, err := request.Bytes(r, {
+		MaxSize: endpoint.bodyLimit(r.Context()),
+	})
 
 	if err != nil {
 		return Delivery[E]{}, endpoint.bodyFailure(writer, r, err)

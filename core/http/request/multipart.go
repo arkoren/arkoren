@@ -23,15 +23,15 @@ const multipartMemory int64 = 8 << 20 // 8 MiB
 //
 // Example:
 //
-//	failure := request.ErrInvalidMultipart.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := request.ErrInvalidMultipart.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrInvalidMultipart = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/request:invalid-multipart")
-	details.Title("Invalid multipart request body")
-	details.Detail("The request body must contain valid multipart/form-data.")
-	details.Status(http.StatusBadRequest)
+var ErrInvalidMultipart = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/request:invalid-multipart",
+	Title:  "Invalid multipart request body",
+	Detail: "The request body must contain valid multipart/form-data.",
+	Status: http.StatusBadRequest,
 })
 
 // Form is a parsed multipart/form-data body: text fields plus uploaded
@@ -140,7 +140,7 @@ func parseMultipart(r *http.Request, maxSize, memory int64) (*Form, error) {
 	var config bodyConfig
 
 	if maxSize >= 0 {
-		config = newBodyConfig([]BodyOption{MaxSize(maxSize)})
+		config = bodyConfig{sized: true, maxSize: maxSize}
 	}
 
 	body := &multipartBody{ReadCloser: config.body(r)}
@@ -193,8 +193,8 @@ func multipartError(err, readErr error) error {
 		return err
 	}
 
-	return failure.Derive(func(details *problem.Builder) {
-		details.Error(err)
+	return failure.Derive({
+		Cause: err,
 	})
 }
 

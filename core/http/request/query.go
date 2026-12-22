@@ -12,15 +12,15 @@ import (
 //
 // Example:
 //
-//	failure := request.ErrInvalidQueryParameter.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := request.ErrInvalidQueryParameter.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrInvalidQueryParameter = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/request:invalid-query-parameter")
-	details.Title("Invalid query parameter")
-	details.Detail("The query parameter has an invalid value.")
-	details.Status(http.StatusBadRequest)
+var ErrInvalidQueryParameter = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/request:invalid-query-parameter",
+	Title:  "Invalid query parameter",
+	Detail: "The query parameter has an invalid value.",
+	Status: http.StatusBadRequest,
 })
 
 // HasQuery reports whether the named parameter exists in net/url's parsed query,

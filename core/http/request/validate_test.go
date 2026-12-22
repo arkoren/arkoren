@@ -156,13 +156,17 @@ func TestParseJSON(t *testing.T) {
 func TestValidateStrictJSON(t *testing.T) {
 	t.Parallel()
 
-	_, err := request.ValidateJSON(newBody(validJSON), signupSchema, request.Strict())
+	_, err := request.ValidateJSON(newBody(validJSON), signupSchema, {
+		Strict: true,
+	})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	_, err = request.ValidateJSON(newBody(`{"email":"a@example.com","extra":1}`), signupSchema, request.Strict())
+	_, err = request.ValidateJSON(newBody(`{"email":"a@example.com","extra":1}`), signupSchema, {
+		Strict: true,
+	})
 	errs := requireErrors(t, err)
 
 	requireCodes(t, errs, "/extra", "unknown")
@@ -176,13 +180,17 @@ func TestValidateStrictJSON(t *testing.T) {
 func TestParseStrictJSON(t *testing.T) {
 	t.Parallel()
 
-	value, err := request.ParseJSON(newBody(validJSON), signupSchema, request.Strict())
+	value, err := request.ParseJSON(newBody(validJSON), signupSchema, {
+		Strict: true,
+	})
 
 	if err != nil || value.Plan != "free" {
 		t.Fatalf("unexpected result %+v, %v", value, err)
 	}
 
-	_, err = request.ParseJSON(newBody(`{"extra":1}`), signupSchema, request.Strict())
+	_, err = request.ParseJSON(newBody(`{"extra":1}`), signupSchema, {
+		Strict: true,
+	})
 
 	requireCodes(t, requireErrors(t, err), "/extra", "unknown")
 }
@@ -191,13 +199,17 @@ func TestParseStrictJSON(t *testing.T) {
 func TestValidateLimitedJSON(t *testing.T) {
 	t.Parallel()
 
-	value, err := request.ValidateJSON(newBody(validJSON), signupSchema, request.MaxSize(-1))
+	value, err := request.ValidateJSON(newBody(validJSON), signupSchema, {
+		MaxSize: request.DefaultMaxBodySize,
+	})
 
 	if err != nil || value.Plan != "" {
 		t.Fatalf("unexpected result %+v, %v", value, err)
 	}
 
-	_, err = request.ValidateJSON(newBody(validJSON), signupSchema, request.MaxSize(5))
+	_, err = request.ValidateJSON(newBody(validJSON), signupSchema, {
+		MaxSize: 5,
+	})
 
 	requireStatus(t, err, http.StatusRequestEntityTooLarge)
 }
@@ -206,13 +218,17 @@ func TestValidateLimitedJSON(t *testing.T) {
 func TestParseLimitedJSON(t *testing.T) {
 	t.Parallel()
 
-	value, err := request.ParseJSON(newBody(validJSON), signupSchema, request.MaxSize(1024))
+	value, err := request.ParseJSON(newBody(validJSON), signupSchema, {
+		MaxSize: 1024,
+	})
 
 	if err != nil || value.Plan != "free" {
 		t.Fatalf("unexpected result %+v, %v", value, err)
 	}
 
-	_, err = request.ParseJSON(newBody(validJSON), signupSchema, request.MaxSize(5))
+	_, err = request.ParseJSON(newBody(validJSON), signupSchema, {
+		MaxSize: 5,
+	})
 
 	requireStatus(t, err, http.StatusRequestEntityTooLarge)
 }
@@ -221,17 +237,26 @@ func TestParseLimitedJSON(t *testing.T) {
 func TestValidateStrictLimitedJSON(t *testing.T) {
 	t.Parallel()
 
-	_, err := request.ValidateJSON(newBody(validJSON), signupSchema, request.Strict(), request.MaxSize(1024))
+	_, err := request.ValidateJSON(newBody(validJSON), signupSchema, {
+		Strict:  true,
+		MaxSize: 1024,
+	})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	_, err = request.ValidateJSON(newBody(`{"extra":1}`), signupSchema, request.Strict(), request.MaxSize(1024))
+	_, err = request.ValidateJSON(newBody(`{"extra":1}`), signupSchema, {
+		Strict:  true,
+		MaxSize: 1024,
+	})
 
 	requireCodes(t, requireErrors(t, err), "/extra", "unknown")
 
-	_, err = request.ValidateJSON(newBody(validJSON), signupSchema, request.Strict(), request.MaxSize(5))
+	_, err = request.ValidateJSON(newBody(validJSON), signupSchema, {
+		Strict:  true,
+		MaxSize: 5,
+	})
 
 	requireStatus(t, err, http.StatusRequestEntityTooLarge)
 }
@@ -240,17 +265,26 @@ func TestValidateStrictLimitedJSON(t *testing.T) {
 func TestParseStrictLimitedJSON(t *testing.T) {
 	t.Parallel()
 
-	value, err := request.ParseJSON(newBody(validJSON), signupSchema, request.Strict(), request.MaxSize(1024))
+	value, err := request.ParseJSON(newBody(validJSON), signupSchema, {
+		Strict:  true,
+		MaxSize: 1024,
+	})
 
 	if err != nil || value.Plan != "free" {
 		t.Fatalf("unexpected result %+v, %v", value, err)
 	}
 
-	_, err = request.ParseJSON(newBody(`{"extra":1}`), signupSchema, request.Strict(), request.MaxSize(1024))
+	_, err = request.ParseJSON(newBody(`{"extra":1}`), signupSchema, {
+		Strict:  true,
+		MaxSize: 1024,
+	})
 
 	requireCodes(t, requireErrors(t, err), "/extra", "unknown")
 
-	_, err = request.ParseJSON(newBody(validJSON), signupSchema, request.Strict(), request.MaxSize(5))
+	_, err = request.ParseJSON(newBody(validJSON), signupSchema, {
+		Strict:  true,
+		MaxSize: 5,
+	})
 
 	requireStatus(t, err, http.StatusRequestEntityTooLarge)
 }
@@ -293,13 +327,17 @@ func TestParseXML(t *testing.T) {
 func TestValidateLimitedXML(t *testing.T) {
 	t.Parallel()
 
-	value, err := request.ValidateXML(newBody(validXML), signupSchema, request.MaxSize(-1))
+	value, err := request.ValidateXML(newBody(validXML), signupSchema, {
+		MaxSize: request.DefaultMaxBodySize,
+	})
 
 	if err != nil || value.Plan != "" {
 		t.Fatalf("unexpected result %+v, %v", value, err)
 	}
 
-	_, err = request.ValidateXML(newBody(validXML), signupSchema, request.MaxSize(5))
+	_, err = request.ValidateXML(newBody(validXML), signupSchema, {
+		MaxSize: 5,
+	})
 
 	requireStatus(t, err, http.StatusRequestEntityTooLarge)
 }
@@ -308,13 +346,17 @@ func TestValidateLimitedXML(t *testing.T) {
 func TestParseLimitedXML(t *testing.T) {
 	t.Parallel()
 
-	value, err := request.ParseXML(newBody(validXML), signupSchema, request.MaxSize(1024))
+	value, err := request.ParseXML(newBody(validXML), signupSchema, {
+		MaxSize: 1024,
+	})
 
 	if err != nil || value.Plan != "free" {
 		t.Fatalf("unexpected result %+v, %v", value, err)
 	}
 
-	_, err = request.ParseXML(newBody(validXML), signupSchema, request.MaxSize(5))
+	_, err = request.ParseXML(newBody(validXML), signupSchema, {
+		MaxSize: 5,
+	})
 
 	requireStatus(t, err, http.StatusRequestEntityTooLarge)
 }

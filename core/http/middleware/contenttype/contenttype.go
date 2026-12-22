@@ -21,15 +21,15 @@ const suffixPrefix = "+"
 //
 // Example:
 //
-//	failure := contenttype.ErrUnsupportedMediaType.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := contenttype.ErrUnsupportedMediaType.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrUnsupportedMediaType = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/middleware/contenttype:unsupported-media-type")
-	details.Title("Unsupported Media Type")
-	details.Detail("The request Content-Type is not supported by this endpoint.")
-	details.Status(http.StatusUnsupportedMediaType)
+var ErrUnsupportedMediaType = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/middleware/contenttype:unsupported-media-type",
+	Title:  "Unsupported Media Type",
+	Detail: "The request Content-Type is not supported by this endpoint.",
+	Status: http.StatusUnsupportedMediaType,
 })
 
 // unsafeMethods are the methods that change state and are checked even when

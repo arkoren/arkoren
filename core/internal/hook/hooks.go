@@ -33,15 +33,15 @@ import (
 //
 // Example:
 //
-//	failure := hook.ErrNoHooks.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := hook.ErrNoHooks.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrNoHooks = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:internal/hook:no-hooks")
-	details.Title("No hooks context")
-	details.Detail("Unable to resolve hooks as there's no context value")
-	details.Status(http.StatusInternalServerError)
+var ErrNoHooks = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:internal/hook:no-hooks",
+	Title:  "No hooks context",
+	Detail: "Unable to resolve hooks as there's no context value",
+	Status: http.StatusInternalServerError,
 })
 
 // contextKey identifies the lifecycle registry in a request context.

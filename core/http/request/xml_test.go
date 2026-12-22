@@ -46,11 +46,11 @@ func TestXMLPreservesBodyReadFailure(t *testing.T) {
 func TestXMLPreservesExplicitOperationalProblem(t *testing.T) {
 	t.Parallel()
 
-	failure := problem.New(func(details *problem.Builder) {
-		details.Type("tag:example.test,2026:body-read-failure")
-		details.Title("Body read failed")
-		details.Status(http.StatusInternalServerError)
-		details.Error(io.EOF)
+	failure := problem.New({
+		Type:   "tag:example.test,2026:body-read-failure",
+		Title:  "Body read failed",
+		Status: http.StatusInternalServerError,
+		Cause:  io.EOF,
 	})
 
 	r := httptest.NewRequest(http.MethodPost, "/", errReader{err: failure})

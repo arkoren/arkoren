@@ -7,13 +7,18 @@ import (
 	"arkoren.dev/core/asyncapi"
 )
 
-// ExampleRawObject demonstrates that Binding takes the protocol separately
-// from its object, rather than receiving an entire protocol-keyed bindings map.
+// ExampleRawObject demonstrates that a Bindings map is keyed by protocol and
+// holds the individual binding object, not another protocol-keyed wrapper.
 func ExampleRawObject() {
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("invoices", "billing.invoices", func(channel *asyncapi.ChannelBuilder) {
-			channel.Binding("kafka", asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`))
-		})
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"invoices": {
+				Address: "billing.invoices",
+				Bindings: {
+					"kafka": asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`),
+				},
+			},
+		},
 	})
 
 	data, err := document.JSON()

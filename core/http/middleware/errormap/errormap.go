@@ -31,16 +31,16 @@ type Mapping func(err error) error
 
 // Map returns a [Mapping] that replaces any error matching target, according
 // to [errors.Is], with replacement. The replacement wraps the original error
-// ([problem.Builder.Error] in [problem.Details.Derive]), so the cause stays available to logging and
+// ([problem.Options.Cause] in [problem.Details.Derive]), so the cause stays available to logging and
 // tracing and still matches target with [errors.Is].
 //
 // replacement is a [problem.Details] rather than an error because attaching
-// the cause uses a derivation callback; any other error type could not carry it.
+// the cause uses a derivation literal; any other error type could not carry it.
 //
 // Example:
 //
-//	errormap.Map(database.ErrNoRows, problem.NotFound().Derive(func(details *problem.Builder) {
-//		details.Detail("No such record.")
+//	errormap.Map(database.ErrNoRows, problem.NotFound().Derive({
+//		Detail: "No such record.",
 //	}))
 func Map(target error, replacement problem.Details) Mapping {
 	return func(err error) error {
@@ -48,8 +48,8 @@ func Map(target error, replacement problem.Details) Mapping {
 			return nil
 		}
 
-		return replacement.Derive(func(details *problem.Builder) {
-			details.Error(err)
+		return replacement.Derive({
+			Cause: err,
 		})
 	}
 }
@@ -69,9 +69,9 @@ func Map(target error, replacement problem.Details) Mapping {
 //
 //	errormap.Func(func(err error) error {
 //		if conflict, ok := errors.AsType[*ConflictError](err); ok {
-//			return problem.Conflict().Derive(func(details *problem.Builder) {
-//				details.Detail(conflict.Reason)
-//				details.Error(err)
+//			return problem.Conflict().Derive({
+//				Detail: conflict.Reason,
+//				Cause: err,
 //			})
 //		}
 //

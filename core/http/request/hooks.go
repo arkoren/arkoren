@@ -12,8 +12,8 @@ import (
 //
 // Example:
 //
-//	failure := request.ErrNoHooksMiddleware.Derive(func(details *problem.Builder) {
-//		details.Detail("The request was not served through the router.")
+//	failure := request.ErrNoHooksMiddleware.Derive({
+//		Detail: "The request was not served through the router.",
 //	})
 //	_ = failure.Status()
 var ErrNoHooksMiddleware = hook.ErrNoHooks

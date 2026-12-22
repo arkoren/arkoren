@@ -17,15 +17,15 @@ import (
 //
 // Example:
 //
-//	failure := response.ErrUnsafeRedirect.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := response.ErrUnsafeRedirect.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrUnsafeRedirect = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:http/response:unsafe-redirect")
-	details.Title("Invalid redirect target")
-	details.Detail("The redirect target must be a safe relative path.")
-	details.Status(http.StatusBadRequest)
+var ErrUnsafeRedirect = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:http/response:unsafe-redirect",
+	Title:  "Invalid redirect target",
+	Detail: "The redirect target must be a safe relative path.",
+	Status: http.StatusBadRequest,
 })
 
 // Raw writes raw byte data to the response writer with the specified status

@@ -1,6 +1,7 @@
 package swagger
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -15,6 +16,7 @@ import (
 	"unicode"
 
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/problem"
 )
 
@@ -79,25 +81,21 @@ type Viewer struct {
 // disables the remote validator and query-string configuration. Application
 // middleware still owns access control and CSP. Allow same-origin scripts,
 // inline styles used by Swagger UI, and connections to the specification and
-// API origins. No inline script is needed. Callbacks run synchronously once in
-// order, including for invalid inputs; nil callbacks panic.
+// API origins. No inline script is needed.
 //
 // Example:
 //
-//	viewer, err := swagger.New("/openapi.json", func(page *swagger.Builder) {
-//		page.Title("Billing API")
+//	viewer, err := swagger.New("/openapi.json", {
+//		Title: "Billing API",
 //	})
 //	if err != nil {
 //		log.Fatal(err)
 //	}
 //	routes := router.New()
 //	routes.Group("/docs", viewer.Register)
-func New(specificationURL string, configure ...BuilderFunc) (*Viewer, error) {
-	page := &Builder{title: "API documentation"}
-
-	for _, configurePage := range configure {
-		configurePage(page)
-	}
+func New(specificationURL string, layers ...Options) (*Viewer, error) {
+	settings := options.Merge(layers)
+	title := cmp.Or(settings.Title, DefaultTitle)
 
 	if err := validateSpecification(specificationURL); err != nil {
 		return nil, err
@@ -122,7 +120,7 @@ func New(specificationURL string, configure ...BuilderFunc) (*Viewer, error) {
 	}
 
 	document := `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>` +
-		html.EscapeString(page.title) + `</title><link rel="stylesheet" href="./swagger-ui.css"></head>` +
+		html.EscapeString(title) + `</title><link rel="stylesheet" href="./swagger-ui.css"></head>` +
 		`<body><div id="swagger-ui"></div><script src="./swagger-ui-bundle.js"></script>` +
 		`<script src="./initializer.js"></script></body></html>`
 
@@ -174,31 +172,55 @@ func (viewer *Viewer) Register(r *router.Router) {
 // that a request without the trailing slash receives, and the 404 problem for
 // a last path segment the redirect refuses to echo. It changes no handler
 // behavior.
-func pageOperation(operation *router.OperationBuilder) {
-	operation.Summary("API documentation")
-	operation.Description("Serves the Swagger UI page for this application's OpenAPI document. The page links its assets " +
+var pageOperation = router.Operation{
+	Summary: "API documentation",
+	Description: "Serves the Swagger UI page for this application's OpenAPI document. The page links its assets " +
 		"relative to its own URL, so it is served with a trailing slash; a request without one is redirected to the " +
-		"relative Location. HEAD answers headers only.")
-	operation.Tags("documentation")
-	operation.MediaResponse(http.StatusOK, "text/html; charset=utf-8", router.RawSchema(`{"type":"string"}`))
-	operation.ResponseHeader(http.StatusOK, "Cache-Control", router.RawSchema(`{"type":"string","const":"no-store"}`))
-	operation.ResponseHeader(http.StatusOK, "X-Content-Type-Options", router.RawSchema(`{"type":"string","const":"nosniff"}`))
-	operation.Response(http.StatusPermanentRedirect, "Redirected to the page with a trailing slash")
-	operation.ResponseHeader(http.StatusPermanentRedirect, "Location", router.RawSchema(`{"type":"string","description":"The last path segment plus a slash, relative to the request."}`))
-	operation.Problem(problem.NotFound())
+		"relative Location. HEAD answers headers only.",
+	Tags: {
+		"documentation",
+	},
+	Responses: {
+		http.StatusOK: {
+			Media:  "text/html; charset=utf-8",
+			Schema: router.RawSchema(`{"type":"string"}`),
+			Headers: {
+				"Cache-Control":          router.RawSchema(`{"type":"string","const":"no-store"}`),
+				"X-Content-Type-Options": router.RawSchema(`{"type":"string","const":"nosniff"}`),
+			},
+		},
+		http.StatusPermanentRedirect: {
+			Description: "Redirected to the page with a trailing slash",
+			Headers: {
+				"Location": router.RawSchema(`{"type":"string","description":"The last path segment plus a slash, relative to the request."}`),
+			},
+		},
+	},
+	Problems: {
+		problem.NotFound(),
+	},
 }
 
 // assetOperation describes one pinned static resource of [Viewer.Register]:
 // its media type and the caching of its 200 answer. summary names the
 // resource and cacheControl is the exact Cache-Control value it is served with.
-func assetOperation(summary, media, cacheControl string) router.OperationBuilderFunc {
-	return func(operation *router.OperationBuilder) {
-		operation.Summary(summary)
-		operation.Description("Serves a resource of the documentation page. HEAD answers headers only.")
-		operation.Tags("documentation")
-		operation.MediaResponse(http.StatusOK, media, router.RawSchema(`{"type":"string"}`))
-		operation.ResponseHeader(http.StatusOK, "Cache-Control", router.RawSchema(`{"type":"string","const":"`+cacheControl+`"}`))
-		operation.ResponseHeader(http.StatusOK, "X-Content-Type-Options", router.RawSchema(`{"type":"string","const":"nosniff"}`))
+func assetOperation(summary, media, cacheControl string) router.Operation {
+	return router.Operation{
+		Summary:     summary,
+		Description: "Serves a resource of the documentation page. HEAD answers headers only.",
+		Tags: {
+			"documentation",
+		},
+		Responses: {
+			http.StatusOK: {
+				Media:  media,
+				Schema: router.RawSchema(`{"type":"string"}`),
+				Headers: {
+					"Cache-Control":          router.RawSchema(`{"type":"string","const":"` + cacheControl + `"}`),
+					"X-Content-Type-Options": router.RawSchema(`{"type":"string","const":"nosniff"}`),
+				},
+			},
+		},
 	}
 }
 

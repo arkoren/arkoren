@@ -21,7 +21,7 @@ r.Use(session.Middleware(store, func(cookies *session.Builder) {
 The default middleware needs no context-selection settings. For a custom context
 slot, allocate one `session.NewHandle()` and share it through
 `session.Builder.Handle`, `auth.GuardBuilder.Handle`, and
-`request.WithSessionHandle`. Copies select the same slot; separate constructor
+`request.SessionOptions.Handle`. Copies select the same slot; separate constructor
 calls select different slots. The zero handle selects the default slot. Handles
 do not isolate cookies, cache records, or authorization; independent sessions also
 need appropriate cookie and storage settings. See the

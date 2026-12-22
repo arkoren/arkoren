@@ -16,15 +16,15 @@ import (
 //
 // Example:
 //
-//	failure := storage.ErrObjectNotFound.Derive(func(details *problem.Builder) {
-//		details.Detail("The request cannot be completed.")
+//	failure := storage.ErrObjectNotFound.Derive({
+//		Detail: "The request cannot be completed.",
 //	})
 //	_ = failure.Status()
-var ErrObjectNotFound = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:core:service/storage:object-not-found")
-	details.Title("File not found")
-	details.Detail("The requested file does not exist.")
-	details.Status(http.StatusNotFound)
+var ErrObjectNotFound = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:core:service/storage:object-not-found",
+	Title:  "File not found",
+	Detail: "The requested file does not exist.",
+	Status: http.StatusNotFound,
 })
 
 // Download writes the object at key to w as a file download: the response
@@ -90,8 +90,8 @@ func (storage *Storage) serve(w http.ResponseWriter, r *http.Request, key string
 	object, err := storage.Open(r.Context(), key)
 
 	if errors.Is(err, ErrNotFound) {
-		return ErrObjectNotFound.Derive(func(details *problem.Builder) {
-			details.Error(err)
+		return ErrObjectNotFound.Derive({
+			Cause: err,
 		})
 	}
 

@@ -17,8 +17,10 @@ func TestCompletedSettingsReturnsIndependentErrorResponses(t *testing.T) {
 
 	first := newSettings()
 
-	first.ErrorResponse = first.ErrorResponse.Derive(func(details *problem.Builder) {
-		details.Extension("retry_after", "later")
+	first.ErrorResponse = first.ErrorResponse.Derive({
+		Extensions: {
+			"retry_after": "later",
+		},
 	})
 
 	second := newSettings()
@@ -52,8 +54,8 @@ func TestCompletedSettingsAppliesCallbacks(t *testing.T) {
 			limiter.Namespace(cache.NewNamespace[int64]("p"))
 		},
 		func(limiter *Builder) {
-			limiter.ErrorResponse((problem.Details{}).Derive(func(details *problem.Builder) {
-				details.Status(http.StatusTeapot)
+			limiter.ErrorResponse((problem.Details{}).Derive({
+				Status: http.StatusTeapot,
 			}))
 		},
 	)

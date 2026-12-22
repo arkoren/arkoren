@@ -28,8 +28,8 @@ func TestRecoverPublishesPanicRecovered(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := router.Recover(func(recovery *router.RecoverBuilder) {
-		recovery.Events(bus)
+	handler := router.Recover({
+		Events: bus,
 	})(func(http.ResponseWriter, *http.Request) error {
 		panic("boom")
 	})
@@ -61,8 +61,8 @@ func TestRecoverEventStackDoesNotAliasReturnedError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := router.Recover(func(recovery *router.RecoverBuilder) {
-		recovery.Events(bus)
+	handler := router.Recover({
+		Events: bus,
 	})(func(http.ResponseWriter, *http.Request) error {
 		panic("boom")
 	})
@@ -95,8 +95,8 @@ func TestRecoverAbortHandlerDoesNotPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := router.Recover(func(recovery *router.RecoverBuilder) {
-		recovery.Events(bus)
+	handler := router.Recover({
+		Events: bus,
 	})(func(http.ResponseWriter, *http.Request) error {
 		panic(http.ErrAbortHandler)
 	})

@@ -8,31 +8,33 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"arkoren.dev/core/http/router"
 )
 
 // TestOpenAPISecuritySchemeCapturedAndDeclared checks explicit scheme output
-// and detachment from both retained document drafts and original bytes.
+// and detachment from both the retained options map and the original bytes.
 func TestOpenAPISecuritySchemeCapturedAndDeclared(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.Security("bearer")
+	routes.Get("/users", metadataHandler, router.Operation{
+		Security: {
+			{
+				Name: "bearer",
+			},
+		},
 	})
 
 	scheme := router.RawSchema(`{"type":"http","scheme":"bearer"}`)
-	var retained *router.OpenAPIBuilder
-	handler := routes.OpenAPIHandler("Test", "1", func(document *router.OpenAPIBuilder) {
-		retained = document
-		document.SecurityScheme("bearer", scheme)
+	schemes := map[string]router.RawSchema{"bearer": scheme}
+	handler := routes.OpenAPIHandler("Test", "1", router.OpenAPIOptions{
+		SecuritySchemes: schemes,
 	})
 
 	scheme[0] = '!'
-	retained.SecurityScheme("bearer", router.RawSchema(`false`))
+	schemes["bearer"] = router.RawSchema(`false`)
 
 	recorder := httptest.NewRecorder()
 
@@ -50,8 +52,10 @@ func TestOpenAPISecuritySchemeCapturedAndDeclared(t *testing.T) {
 func TestOpenAPIInvalidSecuritySchemeFailsEvenUnused(t *testing.T) {
 	t.Parallel()
 
-	_, err := router.New().OpenAPI("Test", "1", func(document *router.OpenAPIBuilder) {
-		document.SecurityScheme("key", router.RawSchema(`{"type":"apiKey","name":"X-Key","in":"body"}`))
+	_, err := router.New().OpenAPI("Test", "1", {
+		SecuritySchemes: {
+			"key": router.RawSchema(`{"type":"apiKey","name":"X-Key","in":"body"}`),
+		},
 	})
 
 	if err == nil || !strings.Contains(err.Error(), "security scheme") {
@@ -101,11 +105,20 @@ func TestOpenAPIOmitsUnannotatedAndHidden(t *testing.T) {
 
 	routes := router.New()
 	routes.Get("/plain", metadataHandler)
-	routes.Get("/hidden", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.Hidden(true).JSONBody(router.RawSchema(`invalid`))
+	routes.Get("/hidden", metadataHandler, router.Operation{
+		Hidden: true,
+		Body: {
+			Schema: router.RawSchema(`invalid`),
+		},
 	})
-	routes.Get("/shown", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.ID("shown").Summary("Shown").Description("Long description").Tags("public").Deprecated(true)
+	routes.Get("/shown", metadataHandler, router.Operation{
+		ID:          "shown",
+		Summary:     "Shown",
+		Description: "Long description",
+		Tags: {
+			"public",
+		},
+		Deprecated: true,
 	})
 
 	document := exportedDocument(t, routes)
@@ -137,8 +150,14 @@ func TestOpenAPIFinalGroupParameters(t *testing.T) {
 
 	routes := router.New()
 	routes.Group("/teams/{team}", func(group *router.Router) {
-		group.Clone().With().Get("/users/{id}", metadataHandler, func(operation *router.OperationBuilder) {
-			operation.Parameter("id", "path", router.RawSchema(`{"type":"integer"}`))
+		group.Clone().With().Get("/users/{id}", metadataHandler, router.Operation{
+			Parameters: {
+				{
+					Name:   "id",
+					In:     "path",
+					Schema: router.RawSchema(`{"type":"integer"}`),
+				},
+			},
 		})
 	})
 
@@ -165,9 +184,9 @@ func TestOpenAPIQueryAndAdditionalMethods(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Query("/users", metadataHandler, func(operation *router.OperationBuilder) {})
-	routes.Method("COPY", "/users", metadataHandler, func(operation *router.OperationBuilder) {})
-	routes.Connect("/tunnel", metadataHandler, func(operation *router.OperationBuilder) {})
+	routes.Query("/users", metadataHandler, router.Operation{})
+	routes.Method("COPY", "/users", metadataHandler, router.Operation{})
+	routes.Connect("/tunnel", metadataHandler, router.Operation{})
 
 	paths := exportedDocument(t, routes)["paths"].(map[string]any)
 	users := paths["/users"].(map[string]any)
@@ -188,8 +207,8 @@ func TestOpenAPIDuplicateIDReportsRoute(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Methods([]string{"GET", "POST"}, "/x", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.ID("shared")
+	routes.Methods([]string{"GET", "POST"}, "/x", metadataHandler, router.Operation{
+		ID: "shared",
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
@@ -205,8 +224,8 @@ func TestOpenAPIEquivalentTemplatesRejectDifferentNames(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/users/{id}", metadataHandler, func(operation *router.OperationBuilder) {})
-	routes.Post("/users/{name}", metadataHandler, func(operation *router.OperationBuilder) {})
+	routes.Get("/users/{id}", metadataHandler, router.Operation{})
+	routes.Post("/users/{name}", metadataHandler, router.Operation{})
 
 	_, err := routes.OpenAPI("Test", "1")
 
@@ -221,10 +240,9 @@ func TestOpenAPIOpaqueAnnotatedCatchAllRejectsExport(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Any("/files/{path...}", metadataHandler,
-		func(operation *router.OperationBuilder) {
-			operation.Summary("Files")
-		})
+	routes.Any("/files/{path...}", metadataHandler, router.Operation{
+		Summary: "Files",
+	})
 
 	_, err := routes.OpenAPI("Test", "1")
 
@@ -239,28 +257,26 @@ func TestOpenAPIUnannotatedCatchAllIsIgnored(t *testing.T) {
 
 	routes := router.New()
 	routes.Get("/files/{path...}", metadataHandler)
-	routes.Get("/health", metadataHandler, func(operation *router.OperationBuilder) {})
+	routes.Get("/health", metadataHandler, router.Operation{})
 
 	if len(exportedDocument(t, routes)["paths"].(map[string]any)) != 1 {
 		t.Fatal("catch-all was advertised")
 	}
 }
 
-// TestOpenAPIHandlerCapturesConfigurationButSnapshotsFirstRequest checks the
-// two distinct once-only boundaries and successful document cache behavior.
-func TestOpenAPIHandlerCapturesConfigurationButSnapshotsFirstRequest(t *testing.T) {
+// TestOpenAPIHandlerCapturesOptionsButSnapshotsFirstRequest checks the two
+// distinct boundaries: options are captured at construction, routes at the
+// first request, and the document is then cached.
+func TestOpenAPIHandlerCapturesOptionsButSnapshotsFirstRequest(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	calls := 0
-	var retained *router.OpenAPIBuilder
-	handler := routes.OpenAPIHandler("Test", "1", func(document *router.OpenAPIBuilder) {
-		calls++
-		retained = document
-		document.Description("original")
-	})
-	retained.Description("late")
-	routes.Get("/before", metadataHandler, func(operation *router.OperationBuilder) {})
+	settings := router.OpenAPIOptions{
+		Description: "original",
+	}
+	handler := routes.OpenAPIHandler("Test", "1", settings)
+	settings.Description = "late"
+	routes.Get("/before", metadataHandler, router.Operation{})
 
 	first := httptest.NewRecorder()
 
@@ -268,7 +284,7 @@ func TestOpenAPIHandlerCapturesConfigurationButSnapshotsFirstRequest(t *testing.
 		t.Fatal(err)
 	}
 
-	routes.Get("/after", metadataHandler, func(operation *router.OperationBuilder) {})
+	routes.Get("/after", metadataHandler, router.Operation{})
 
 	second := httptest.NewRecorder()
 
@@ -276,8 +292,8 @@ func TestOpenAPIHandlerCapturesConfigurationButSnapshotsFirstRequest(t *testing.
 		t.Fatal(err)
 	}
 
-	if calls != 1 || first.Body.String() != second.Body.String() {
-		t.Fatal("handler replayed configuration or invalidated cache")
+	if first.Body.String() != second.Body.String() {
+		t.Fatal("handler invalidated its cache")
 	}
 
 	if !strings.Contains(first.Body.String(), `"/before"`) || strings.Contains(first.Body.String(), `"/after"`) {
@@ -285,7 +301,7 @@ func TestOpenAPIHandlerCapturesConfigurationButSnapshotsFirstRequest(t *testing.
 	}
 
 	if !strings.Contains(first.Body.String(), "original") || strings.Contains(first.Body.String(), "late") {
-		t.Fatalf("retained configuration changed handler: %s", first.Body)
+		t.Fatalf("retained options changed handler: %s", first.Body)
 	}
 }
 
@@ -295,13 +311,12 @@ func TestOpenAPIHandlerConcurrentFailureIsCached(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/invalid", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.JSONBody(router.RawSchema(`null`))
+	routes.Get("/invalid", metadataHandler, router.Operation{
+		Body: {
+			Schema: router.RawSchema(`null`),
+		},
 	})
-	var configurations atomic.Int32
-	handler := routes.OpenAPIHandler("Test", "1", func(document *router.OpenAPIBuilder) {
-		configurations.Add(1)
-	})
+	handler := routes.OpenAPIHandler("Test", "1")
 
 	results := make(chan error, 16)
 	var workers sync.WaitGroup
@@ -328,10 +343,6 @@ func TestOpenAPIHandlerConcurrentFailureIsCached(t *testing.T) {
 		if !errors.Is(err, first) {
 			t.Fatal("error was recomputed rather than cached")
 		}
-	}
-
-	if configurations.Load() != 1 {
-		t.Fatal("configuration callback replayed")
 	}
 }
 

@@ -1,157 +1,81 @@
-package server
+package server_test
 
 import (
 	"net/http"
 	"testing"
 	"time"
+
+	"arkoren.dev/core/http/server"
 )
 
-// TestCompletedSettingsAppliesDefaults checks the recommended server address,
-// timeout, and header-size values produced when no callbacks are supplied.
-func TestCompletedSettingsAppliesDefaults(t *testing.T) {
+// TestNewAppliesDefaults checks the secure address, timeout and header-size
+// values published when no literal is supplied.
+func TestNewAppliesDefaults(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings()
+	srv := server.New(http.NotFoundHandler())
+	native := srv.HTTP()
 
-	if config.Addr != ":8080" || config.ReadHeaderTimeout != 10*time.Second ||
-		config.WriteTimeout != 60*time.Second || config.ShutdownTimeout != 15*time.Second ||
-		config.MaxHeaderBytes != 1<<20 {
-		t.Fatalf("config = %#v", config)
+	if native.Addr != ":8080" || native.ReadHeaderTimeout != 10*time.Second ||
+		native.ReadTimeout != 30*time.Second || native.WriteTimeout != 60*time.Second ||
+		native.IdleTimeout != 120*time.Second || native.MaxHeaderBytes != 1<<20 ||
+		native.TLSConfig != nil {
+		t.Fatalf("server = %#v", native)
 	}
 }
 
-// TestCompletedSettingsFillsZeroValuesAfterReplacement checks that replacing
-// the construction draft still normalizes omitted server settings after the
-// last callback.
-func TestCompletedSettingsFillsZeroValuesAfterReplacement(t *testing.T) {
+// TestNewFillsZeroFieldsOfPartialLiteral checks that fields left at zero keep
+// their defaults when another field is set.
+func TestNewFillsZeroFieldsOfPartialLiteral(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(func(serverBuilder *Builder) {
-		serverBuilder.settings = settings{
-			Addr: ":9090",
-		}
-	})
+	native := server.New(http.NotFoundHandler(), {
+		Addr: ":9090",
+	}).HTTP()
 
-	if config.Addr != ":9090" || config.ReadTimeout != 30*time.Second || config.IdleTimeout != 120*time.Second {
-		t.Fatalf("config = %#v", config)
+	if native.Addr != ":9090" || native.ReadTimeout != 30*time.Second || native.IdleTimeout != 120*time.Second {
+		t.Fatalf("server = %#v", native)
 	}
 }
 
-// TestCompletedSettingsAppliesCallbacksInOrder checks that later server
-// callbacks replace earlier values while preserving the remaining explicitly
-// configured settings.
-func TestCompletedSettingsAppliesCallbacksInOrder(t *testing.T) {
+// TestNewLaterLiteralsReplaceEarlierFields checks that later literals replace
+// the fields they set while preserving the remaining configured settings.
+func TestNewLaterLiteralsReplaceEarlierFields(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(
-		func(serverBuilder *Builder) {
-			serverBuilder.Addr(":1")
-		},
-		func(serverBuilder *Builder) {
-			serverBuilder.Addr(":2")
-		},
-		func(serverBuilder *Builder) {
-			serverBuilder.ReadHeaderTimeout(time.Second)
-		},
-		func(serverBuilder *Builder) {
-			serverBuilder.ReadTimeout(2 * time.Second)
-		},
-		func(serverBuilder *Builder) {
-			serverBuilder.IdleTimeout(3 * time.Second)
-		},
-		func(serverBuilder *Builder) {
-			serverBuilder.MaxHeaderBytes(4)
-		},
-		func(serverBuilder *Builder) {
-			serverBuilder.ShutdownTimeout(5 * time.Second)
-		},
-	)
+	native := server.New(http.NotFoundHandler(), {
+		Addr: ":1",
+	}, {
+		Addr: ":2",
+	}, {
+		ReadHeaderTimeout: time.Second,
+	}, {
+		ReadTimeout: 2 * time.Second,
+	}, {
+		IdleTimeout: 3 * time.Second,
+	}, {
+		MaxHeaderBytes: 4,
+	}).HTTP()
 
-	if config.Addr != ":2" || config.ReadHeaderTimeout != time.Second || config.ReadTimeout != 2*time.Second ||
-		config.IdleTimeout != 3*time.Second || config.MaxHeaderBytes != 4 ||
-		config.ShutdownTimeout != 5*time.Second {
-		t.Fatalf("config = %#v", config)
+	if native.Addr != ":2" || native.ReadHeaderTimeout != time.Second || native.ReadTimeout != 2*time.Second ||
+		native.IdleTimeout != 3*time.Second || native.MaxHeaderBytes != 4 {
+		t.Fatalf("server = %#v", native)
 	}
 }
 
-// TestConstructionCallbacksRunOnceInOrder checks the public constructor, identical
-// draft receivers, and replacement order without executing request-time hooks.
-func TestConstructionCallbacksRunOnceInOrder(t *testing.T) {
+// TestNewPassesNegativeLimitsToNetHTTP pins the meaning of a negative value for
+// the timeouts net/http interprets itself, so they stay unchanged by the
+// defaults.
+func TestNewPassesNegativeLimitsToNetHTTP(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	order := 0
-	New(http.NotFoundHandler(), func(serverBuilder *Builder) {
-		retained = serverBuilder
-		order++
+	native := server.New(http.NotFoundHandler(), {
+		ReadHeaderTimeout: -1,
+		ReadTimeout:       -1,
+		IdleTimeout:       -1,
+	}).HTTP()
 
-		if serverBuilder.Addr("127.0.0.1:0") != serverBuilder {
-			t.Fatal("setting returned another draft")
-		}
-	}, func(serverBuilder *Builder) {
-		if order != 1 || serverBuilder != retained {
-			t.Fatal("callbacks were reordered or used different drafts")
-		}
-
-		order++
-	})
-
-	if order != 2 {
-		t.Fatalf("callback count = %d, want 2", order)
-	}
-}
-
-// TestConstructionOmissionAndEmptyExpansions supply zero callbacks. A supplied nil
-// is instead misuse and must panic before a later callback can execute.
-func TestConstructionOmissionAndEmptyExpansions(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*Builder)
-	New(http.NotFoundHandler(), omitted...)
-	New(http.NotFoundHandler(), []func(*Builder){}...)
-
-	reached := false
-	defer func() {
-		if recover() == nil || reached {
-			t.Fatal("nil entry was filtered or later callback ran")
-		}
-	}()
-	New(http.NotFoundHandler(), nil, func(serverBuilder *Builder) {
-		reached = true
-	})
-}
-
-// TestConstructionApplicationPanicPropagates keeps callback misuse separate from
-// ordinary constructor validation and prevents later policies from executing.
-func TestConstructionApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	reached := false
-	defer func() {
-		if value := recover(); value != "construction sentinel" || reached {
-			t.Fatalf("panic = %v, later callback = %v", value, reached)
-		}
-	}()
-	New(http.NotFoundHandler(), func(serverBuilder *Builder) {
-		panic("construction sentinel")
-	}, func(serverBuilder *Builder) {
-		reached = true
-	})
-}
-
-// TestBuilderPublicationDetachesRoot checks completed settings do not retain the
-// mutable construction root. Services and function captures remain shared.
-func TestBuilderPublicationDetachesRoot(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	config := newSettings(func(serverBuilder *Builder) {
-		retained = serverBuilder
-		serverBuilder.Addr(":9090")
-	})
-	retained.Addr(":9999")
-
-	if config.Addr != ":9090" {
-		t.Fatal("retained draft changed published settings")
+	if native.ReadHeaderTimeout != -1 || native.ReadTimeout != -1 || native.IdleTimeout != -1 {
+		t.Fatalf("server = %#v", native)
 	}
 }

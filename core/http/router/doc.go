@@ -20,8 +20,8 @@
 // for route listings and inspection tools. It returns an eager collection
 // snapshot in registration order, not a live query. Registration must not run
 // concurrently with inspection; the returned slice is detached from the tree.
-// Optional trailing [OperationBuilderFunc] callbacks describe operations for
-// [Router.OpenAPI] without changing request execution. Export emits OpenAPI
+// Optional trailing [Operation] literals describe routes for [Router.OpenAPI]
+// without changing request execution. Export emits OpenAPI
 // 3.2.1 JSON from annotated, nonhidden registrations only; schemas are rendered
 // at declaration time, never evaluated or remotely fetched. Opaque catch-all
 // routes must be omitted or hidden. [Router.OpenAPIHandler] caches
@@ -33,12 +33,17 @@
 //	routes.Get("/health", func(writer http.ResponseWriter, request *http.Request) error {
 //		writer.WriteHeader(http.StatusNoContent)
 //		return nil
-//	}, func(operation *router.OperationBuilder) {
-//		operation.ID("health").Response(http.StatusNoContent, "Healthy")
+//	}, router.Operation{
+//		ID: "health",
+//		Responses: {
+//			http.StatusNoContent: {
+//				Description: "Healthy",
+//			},
+//		},
 //	})
 //	routes.Get("/openapi.json", routes.OpenAPIHandler("Example", "1"), router.OpenAPIOperation)
 //
-// With [RecoverBuilder.Events], [Recover] publishes [PanicRecovered]
+// With [RecoverOptions.Events], [Recover] publishes [PanicRecovered]
 // ("http.panic.recovered") with the converted error and the stack for every
 // recovered panic. These are sensitive server-side diagnostics, not client-safe
 // payloads: restrict listener output and sanitize it before forwarding. The

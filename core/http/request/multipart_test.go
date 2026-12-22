@@ -22,11 +22,11 @@ import (
 func TestMultipartPreservesExplicitOperationalProblem(t *testing.T) {
 	t.Parallel()
 
-	failure := problem.New(func(details *problem.Builder) {
-		details.Type("tag:example.test,2026:body-read-failure")
-		details.Title("Body read failed")
-		details.Status(http.StatusInternalServerError)
-		details.Error(io.EOF)
+	failure := problem.New({
+		Type:   "tag:example.test,2026:body-read-failure",
+		Title:  "Body read failed",
+		Status: http.StatusInternalServerError,
+		Cause:  io.EOF,
 	})
 
 	r := httptest.NewRequest(http.MethodPost, "/", errReader{err: failure})
@@ -109,7 +109,10 @@ func TestMultipartParsesFieldsAndFiles(t *testing.T) {
 
 	r := multipartRequest(t,
 		map[string][]string{
-			"title": {"first", "second"},
+			"title": {
+				"first",
+				"second",
+			},
 		},
 		map[string]string{
 			"avatar": "image-bytes",
@@ -176,7 +179,9 @@ func TestMultipartIsCached(t *testing.T) {
 	t.Parallel()
 
 	r := multipartRequest(t, map[string][]string{
-		"a": {"1"},
+		"a": {
+			"1",
+		},
 	}, nil)
 
 	first, err := Multipart(r, 1<<20)
@@ -289,7 +294,14 @@ func TestMultipartRemoveAllKeepsMemoryFilesReadable(t *testing.T) {
 func TestMultipartPartLimitRetainsBodyTooLargeIdentity(t *testing.T) {
 	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",multipartmaxparts=1")
 
-	r := multipartRequest(t, map[string][]string{"first": {"a"}, "second": {"b"}}, nil)
+	r := multipartRequest(t, map[string][]string{
+		"first": {
+			"a",
+		},
+		"second": {
+			"b",
+		},
+	}, nil)
 
 	_, err := Multipart(r, 1<<20)
 

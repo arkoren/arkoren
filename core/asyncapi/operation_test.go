@@ -11,9 +11,17 @@ import (
 func TestOperationRequiresMessages(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events")
-		definition.Send("publish", "events")
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+			},
+		},
+		Send: {
+			"publish": {
+				Channel: "events",
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "messages") {
@@ -25,11 +33,20 @@ func TestOperationRequiresMessages(t *testing.T) {
 func TestOperationMissingMessage(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Channel("events", "events")
-		definition.Send("publish", "events", func(action *asyncapi.OperationBuilder) {
-			action.Messages("missing")
-		})
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+			},
+		},
+		Send: {
+			"publish": {
+				Channel: "events",
+				Messages: {
+					"missing",
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "unresolved") {
@@ -37,18 +54,59 @@ func TestOperationMissingMessage(t *testing.T) {
 	}
 }
 
-// TestOperationDuplicateSelection rejects duplicates across fluent calls.
+// TestOperationDuplicateSelection rejects a message selected twice.
 func TestOperationDuplicateSelection(t *testing.T) {
 	t.Parallel()
 
-	document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-		definition.Send("publish", "events", func(action *asyncapi.OperationBuilder) {
-			action.Messages("event").Messages("event")
-		})
+	document := asyncapi.New("Events", "1", {
+		Send: {
+			"publish": {
+				Channel: "events",
+				Messages: {
+					"event",
+					"event",
+				},
+			},
+		},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Fatalf("expected duplicate reference, got %v", err)
+	}
+}
+
+// TestOperationIDSharedBetweenSendAndReceive rejects one ID in both maps, which
+// would otherwise silently drop one of the two operations.
+func TestOperationIDSharedBetweenSendAndReceive(t *testing.T) {
+	t.Parallel()
+
+	operation := asyncapi.Operation{
+		Channel: "events",
+		Messages: {
+			"event",
+		},
+	}
+	document := asyncapi.New("Events", "1", {
+		Channels: {
+			"events": {
+				Address: "events",
+				Messages: {
+					"event": {
+						Payload: asyncapi.RawSchema(`true`),
+					},
+				},
+			},
+		},
+		Send: {
+			"both": operation,
+		},
+		Receive: {
+			"both": operation,
+		},
+	})
+
+	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "duplicate operations id") {
+		t.Fatalf("expected duplicate operation, got %v", err)
 	}
 }
 
@@ -58,17 +116,43 @@ func TestAnnotationLikeGraphIDsAllowForwardReferences(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
-		document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-			definition.Send(id, id, func(action *asyncapi.OperationBuilder) {
-				action.Messages(id).Security(id)
-			})
-			definition.Channel(id, "events", func(channel *asyncapi.ChannelBuilder) {
-				channel.Servers(id).Message(id, asyncapi.RawSchema(`true`))
-			})
-			definition.Server(id, "broker.example:9092", "kafka", func(listener *asyncapi.ServerBuilder) {
-				listener.Security(id)
-			})
-			definition.SecurityScheme(id, asyncapi.RawObject(`{"type":"userPassword"}`))
+		document := asyncapi.New("Events", "1", {
+			Send: {
+				id: {
+					Channel: id,
+					Messages: {
+						id,
+					},
+					Security: {
+						id,
+					},
+				},
+			},
+			Channels: {
+				id: {
+					Address: "events",
+					Servers: {
+						id,
+					},
+					Messages: {
+						id: {
+							Payload: asyncapi.RawSchema(`true`),
+						},
+					},
+				},
+			},
+			Servers: {
+				id: {
+					Host:     "broker.example:9092",
+					Protocol: "kafka",
+					Security: {
+						id,
+					},
+				},
+			},
+			SecuritySchemes: {
+				id: asyncapi.RawObject(`{"type":"userPassword"}`),
+			},
 		})
 
 		if _, err := document.JSON(); err != nil {
@@ -83,10 +167,15 @@ func TestAnnotationLikeOperationIDsRejectMissingChannels(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
-		document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-			definition.Send(id, "missing", func(action *asyncapi.OperationBuilder) {
-				action.Messages("missing")
-			})
+		document := asyncapi.New("Events", "1", {
+			Send: {
+				id: {
+					Channel: "missing",
+					Messages: {
+						"missing",
+					},
+				},
+			},
 		})
 
 		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "#/channels/missing") {
@@ -101,11 +190,20 @@ func TestAnnotationLikeOperationIDsRejectMissingMessages(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
-		document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-			definition.Channel("events", "events")
-			definition.Send(id, "events", func(action *asyncapi.OperationBuilder) {
-				action.Messages(id)
-			})
+		document := asyncapi.New("Events", "1", {
+			Channels: {
+				"events": {
+					Address: "events",
+				},
+			},
+			Send: {
+				id: {
+					Channel: "events",
+					Messages: {
+						id,
+					},
+				},
+			},
 		})
 
 		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "#/channels/events/messages/"+id) {
@@ -120,13 +218,28 @@ func TestAnnotationLikeOperationIDsRejectMissingSecurity(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
-		document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-			definition.Channel("events", "events", func(channel *asyncapi.ChannelBuilder) {
-				channel.Message("event", asyncapi.RawSchema(`true`))
-			})
-			definition.Send(id, "events", func(action *asyncapi.OperationBuilder) {
-				action.Messages("event").Security(id)
-			})
+		document := asyncapi.New("Events", "1", {
+			Channels: {
+				"events": {
+					Address: "events",
+					Messages: {
+						"event": {
+							Payload: asyncapi.RawSchema(`true`),
+						},
+					},
+				},
+			},
+			Send: {
+				id: {
+					Channel: "events",
+					Messages: {
+						"event",
+					},
+					Security: {
+						id,
+					},
+				},
+			},
 		})
 
 		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "#/components/securitySchemes/"+id) {

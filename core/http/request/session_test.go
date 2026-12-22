@@ -26,7 +26,7 @@ func TestSessionReturnsDefaultSession(t *testing.T) {
 	}
 }
 
-// TestSessionReturnsKeyedSession verifies WithSessionHandle selects the bridge.
+// TestSessionReturnsKeyedSession verifies SessionOptions.Handle selects the bridge.
 func TestSessionReturnsKeyedSession(t *testing.T) {
 	t.Parallel()
 
@@ -35,7 +35,9 @@ func TestSessionReturnsKeyedSession(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req = req.WithContext(session.NewContextFor(req.Context(), handle, value))
 
-	result, ok := request.Session(req, request.WithSessionHandle(handle))
+	result, ok := request.Session(req, {
+		Handle: handle,
+	})
 	_, defaultFound := request.Session(req)
 
 	if !ok || result != value || defaultFound {
@@ -82,21 +84,25 @@ func TestMustSessionKeyedPanicsWithErrNoSession(t *testing.T) {
 		}
 	}()
 
-	request.MustSession(req, request.WithSessionHandle(handle))
+	request.MustSession(req, {
+		Handle: handle,
+	})
 }
 
-// TestSessionLaterZeroRestoresDefault verifies that a later zero handle resets
-// the selection without falling back from an absent selected session.
-func TestSessionLaterZeroRestoresDefault(t *testing.T) {
+// TestSessionLaterZeroKeepsEarlierHandle verifies that a zero Handle in a later
+// literal sets nothing, so the earlier selection still applies and an absent
+// selected session never falls back to the default.
+func TestSessionLaterZeroKeepsEarlierHandle(t *testing.T) {
 	t.Parallel()
 
 	value := session.New(time.Now().Add(time.Hour), map[string]any{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req = req.WithContext(session.NewContext(req.Context(), value))
-	got := request.MustSession(req, request.WithSessionHandle(session.NewHandle()), request.WithSessionHandle(session.Handle{}))
 
-	if got != value {
-		t.Fatal("zero did not restore default lookup")
+	if _, ok := request.Session(req, {
+		Handle: session.NewHandle(),
+	}, {}); ok {
+		t.Fatal("selected handle fell back to the default session")
 	}
 }
 
@@ -109,7 +115,11 @@ func TestSessionLaterHandleReplacesEarlierHandle(t *testing.T) {
 	value := session.New(time.Now().Add(time.Hour), map[string]any{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req = req.WithContext(session.NewContextFor(req.Context(), handle, value))
-	got, ok := request.Session(req, request.WithSessionHandle(session.NewHandle()), request.WithSessionHandle(handle))
+	got, ok := request.Session(req, {
+		Handle: session.NewHandle(),
+	}, {
+		Handle: handle,
+	})
 
 	if !ok || got != value {
 		t.Fatal("later typed key did not select the store")
@@ -124,23 +134,11 @@ func TestSessionEmptyOptionsPreserveDefault(t *testing.T) {
 	value := session.New(time.Now().Add(time.Hour), map[string]any{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req = req.WithContext(session.NewContext(req.Context(), value))
-	var omitted []request.SessionOption
+	var omitted []request.SessionOptions
 
-	if request.MustSession(req, omitted...) != value || request.MustSession(req, []request.SessionOption{}...) != value {
+	if request.MustSession(req, omitted...) != value || request.MustSession(req, []request.SessionOptions{}...) != value {
 		t.Fatal("empty options changed selection")
 	}
-}
-
-// TestSessionNilOptionPanics keeps a supplied nil entry distinct from omission.
-func TestSessionNilOptionPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil option was filtered")
-		}
-	}()
-	_, _ = request.Session(httptest.NewRequest(http.MethodGet, "/", nil), nil)
 }
 
 // TestSessionAbsentHandleDoesNotFallback verifies a populated default cannot
@@ -153,13 +151,17 @@ func TestSessionAbsentHandleDoesNotFallback(t *testing.T) {
 	ctx := session.NewContext(r.Context(), session.New(time.Now().Add(time.Hour), map[string]any{}))
 	r = r.WithContext(ctx)
 
-	if current, ok := request.Session(r, request.WithSessionHandle(handle)); ok || current != nil {
+	if current, ok := request.Session(r, {
+		Handle: handle,
+	}); ok || current != nil {
 		t.Fatal("absent handle fell back to default")
 	}
 
 	r = r.WithContext(session.NewContextFor(ctx, handle, nil))
 
-	if current, ok := request.Session(r, request.WithSessionHandle(handle)); ok || current != nil {
+	if current, ok := request.Session(r, {
+		Handle: handle,
+	}); ok || current != nil {
 		t.Fatal("nil selected session fell back to default")
 	}
 }

@@ -39,8 +39,8 @@ func TestHandlerInjectsResponseContextForMiddleware(t *testing.T) {
 			return next(writer, request)
 		}
 	})(func(http.ResponseWriter, *http.Request) error {
-		return (problem.Details{}).Derive(func(details *problem.Builder) {
-			details.Status(http.StatusBadRequest)
+		return (problem.Details{}).Derive({
+			Status: http.StatusBadRequest,
 		})
 	})
 

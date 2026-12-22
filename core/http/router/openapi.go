@@ -3,95 +3,73 @@ package router
 import (
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 
 	"arkoren.dev/core/http/router/internal/openapi"
 	"arkoren.dev/core/http/router/internal/snapshot"
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/problem"
 )
 
-// OpenAPIBuilderFunc configures one document synchronously in order. Nil
-// entries panic; an expanded nil slice leaves the defaults unchanged.
+// OpenAPIOptions configures one exported document: document-level metadata, not
+// route behavior. When several literals are passed, each non-zero field of a
+// later one replaces the earlier value (see [options.Merge]). Security schemes
+// are explicit and never inferred from authentication middleware.
 //
 // Example:
 //
-//	var configure router.OpenAPIBuilderFunc = func(document *router.OpenAPIBuilder) {
-//		document.Description("Public API")
-//	}
-type OpenAPIBuilderFunc = func(*OpenAPIBuilder)
-
-// OpenAPIBuilder configures document-level metadata, not route behavior.
-// Owned settings detach after callbacks; schemes are explicit and never
-// inferred from authentication middleware.
-//
-// Example:
-//
-//	data, err := routes.OpenAPI("Users", "1", func(document *router.OpenAPIBuilder) {
-//		document.SecurityScheme("bearer", router.RawSchema(`{"type":"http","scheme":"bearer"}`))
+//	data, err := routes.OpenAPI("Users", "1", {
+//		Description: "Public API",
+//		SecuritySchemes: {
+//			"bearer": router.RawSchema(`{"type":"http","scheme":"bearer"}`),
+//		},
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = data
-type OpenAPIBuilder struct {
-	// description is the optional Info description.
-	description string
-	// schemes contains captured security scheme JSON objects.
-	schemes map[string]any
-	// err preserves the first configuration error.
-	err error
+type OpenAPIOptions struct {
+	// Description is the optional Info description. It accepts CommonMark
+	// without interpreting it and does not alter any operation description.
+	// Empty omits it.
+	Description string
+
+	// SecuritySchemes declare the named schemes that [Operation.Security] may
+	// reference: HTTP, API-key and mutual-TLS objects, as JSON. This bounded API
+	// rejects other kinds, such as OAuth flows, rather than partially
+	// validating them. No middleware is installed or inferred. An invalid
+	// scheme is an export error naming it. Empty declares none.
+	SecuritySchemes map[string]RawSchema
 }
 
-// Description replaces the document's Info description. It accepts CommonMark
-// without interpreting it, and does not alter any operation description.
-//
-// Example:
-//
-//	document.Description("API for the public user directory.")
-func (document *OpenAPIBuilder) Description(text string) *OpenAPIBuilder {
-	document.description = text
+// newDocument merges the layers and captures the settings at construction, not
+// at handler request time. A scheme that cannot be parsed or is unsupported is
+// kept as the document's first error and reported by export; schemes are
+// checked in name order so that error is stable.
+func newDocument(layers []OpenAPIOptions) (document snapshot.Document, err error) {
+	settings := options.Merge(layers)
+	document = snapshot.Document{Description: settings.Description, Schemes: map[string]any{}}
 
-	return document
-}
+	for _, name := range slices.Sorted(maps.Keys(settings.SecuritySchemes)) {
+		var scheme map[string]any
 
-// SecurityScheme declares a named HTTP, API-key, or mutual-TLS scheme as a
-// JSON object. This bounded API rejects other scheme kinds rather than
-// partially validating OAuth flows. No middleware is installed or inferred.
-//
-// Example:
-//
-//	document.SecurityScheme("bearer", router.RawSchema(`{"type":"http","scheme":"bearer"}`))
-func (document *OpenAPIBuilder) SecurityScheme(name string, definition RawSchema) *OpenAPIBuilder {
-	var scheme map[string]any
+		failure := json.Unmarshal(settings.SecuritySchemes[name], &scheme)
 
-	err := json.Unmarshal(definition, &scheme)
+		if failure == nil {
+			failure = openapi.ValidateSecurityScheme(name, scheme)
+		}
 
-	if err == nil {
-		err = openapi.ValidateSecurityScheme(name, scheme)
+		if err == nil && failure != nil {
+			err = fmt.Errorf("security scheme %q: %w", name, failure)
+		}
+
+		document.Schemes[name] = scheme
 	}
 
-	if document.err == nil && err != nil {
-		document.err = fmt.Errorf("security scheme %q: %w", name, err)
-	}
-
-	document.schemes[name] = scheme
-
-	return document
-}
-
-// newOpenAPI captures callbacks at construction, not at handler request time.
-func newOpenAPI(configure []OpenAPIBuilderFunc) OpenAPIBuilder {
-	document := &OpenAPIBuilder{schemes: map[string]any{}}
-
-	for _, configure := range configure {
-		configure(document)
-	}
-
-	published := *document
-	published.schemes = snapshot.Clone(document.schemes).(map[string]any)
-
-	return published
+	return document, err
 }
 
 // OpenAPI exports only annotated, nonhidden routes as deterministic OpenAPI
@@ -109,12 +87,14 @@ func newOpenAPI(configure []OpenAPIBuilderFunc) OpenAPIBuilder {
 //		return err
 //	}
 //	_ = data
-func (router *Router) OpenAPI(title, version string, configure ...OpenAPIBuilderFunc) ([]byte, error) {
-	return router.openAPI(title, version, newOpenAPI(configure))
+func (router *Router) OpenAPI(title, version string, layers ...OpenAPIOptions) ([]byte, error) {
+	document, err := newDocument(layers)
+
+	return router.openAPI(title, version, document, err)
 }
 
-// OpenAPIHandler returns an ordinary error-returning handler. Configuration
-// callbacks run once now; document JSON or its error is cached once on the
+// OpenAPIHandler returns an ordinary error-returning handler. The options are
+// merged and captured now; document JSON or its error is cached once on the
 // first request with sync.OnceValues. Routes added before that request are
 // included. Later changes do not invalidate the cache. No route is registered,
 // compiled, or frozen by construction; finish registration before serving.
@@ -122,10 +102,10 @@ func (router *Router) OpenAPI(title, version string, configure ...OpenAPIBuilder
 // Example:
 //
 //	routes.Get("/openapi.json", routes.OpenAPIHandler("Users", "1.0"), router.OpenAPIOperation)
-func (router *Router) OpenAPIHandler(title, version string, configure ...OpenAPIBuilderFunc) Handler {
-	document := newOpenAPI(configure)
+func (router *Router) OpenAPIHandler(title, version string, layers ...OpenAPIOptions) Handler {
+	document, err := newDocument(layers)
 	load := sync.OnceValues(func() ([]byte, error) {
-		return router.openAPI(title, version, document)
+		return router.openAPI(title, version, document, err)
 	})
 
 	return func(writer http.ResponseWriter, _ *http.Request) error {
@@ -152,28 +132,37 @@ func (router *Router) OpenAPIHandler(title, version string, configure ...OpenAPI
 // Example:
 //
 //	routes.Get("/openapi.json", routes.OpenAPIHandler("Users", "1.0"), router.OpenAPIOperation)
-func OpenAPIOperation(operation *OperationBuilder) {
-	operation.Summary("OpenAPI document")
-	operation.Description("Returns the OpenAPI 3.2 description of this application's annotated routes. " +
+var OpenAPIOperation = Operation{
+	Summary: "OpenAPI document",
+	Description: "Returns the OpenAPI 3.2 description of this application's annotated routes. " +
 		"The document is built once on the first request and cached, so routes added later are not included. " +
-		"An invalid operation declaration fails the request with a 500 problem.")
-	operation.JSONResponse(http.StatusOK, RawSchema(`{"type":"object","readOnly":true,"required":["openapi","info","paths"]}`))
-	operation.Problem(problem.InternalServerError())
+		"An invalid operation declaration fails the request with a 500 problem.",
+	Responses: {
+		http.StatusOK: {
+			Schema: RawSchema(`{"type":"object","readOnly":true,"required":["openapi","info","paths"]}`),
+		},
+	},
+	Problems: {
+		problem.InternalServerError(),
+	},
 }
 
 // openAPI renders a completed configuration against the current route tree.
-func (router *Router) openAPI(title, version string, document OpenAPIBuilder) ([]byte, error) {
-	if document.err != nil {
-		return nil, fmt.Errorf("openapi: %w", document.err)
+// configuration is the first error found while building document, reported
+// before anything is exported.
+func (router *Router) openAPI(title, version string, document snapshot.Document, configuration error) ([]byte, error) {
+	if configuration != nil {
+		return nil, fmt.Errorf("openapi: %w", configuration)
 	}
 
 	if title == "" || version == "" {
 		return nil, fmt.Errorf("openapi: title and version must not be empty")
 	}
 
-	return openapi.Export(snapshot.Document{
-		Title: title, Version: version, Description: document.description, Schemes: document.schemes,
-	}, router.openAPIRoutes())
+	document.Title = title
+	document.Version = version
+
+	return openapi.Export(document, router.openAPIRoutes())
 }
 
 // openAPIRoutes projects only documentation metadata, never executable handlers
@@ -184,15 +173,7 @@ func (router *Router) openAPIRoutes() []snapshot.Route {
 	routes := make([]snapshot.Route, 0, len(records))
 
 	for _, record := range records {
-		route := snapshot.Route{Method: record.Method, Pattern: record.Pattern}
-
-		if record.operation != nil {
-			route.Operation = &snapshot.Operation{
-				Value: record.operation.value, Hidden: record.operation.hidden, Err: record.operation.err,
-			}
-		}
-
-		routes = append(routes, route)
+		routes = append(routes, snapshot.Route{Method: record.Method, Pattern: record.Pattern, Operation: record.operation})
 	}
 
 	return routes

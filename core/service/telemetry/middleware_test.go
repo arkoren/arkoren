@@ -36,9 +36,9 @@ func newRouter(mw ...router.Middleware) *router.Router {
 		return nil
 	})
 	app.Get("/bad", func(http.ResponseWriter, *http.Request) error {
-		return (problem.Details{}).Derive(func(details *problem.Builder) {
-			details.Status(http.StatusBadRequest)
-			details.Title("invalid")
+		return (problem.Details{}).Derive({
+			Status: http.StatusBadRequest,
+			Title:  "invalid",
 		})
 	})
 	app.Get("/fail", func(http.ResponseWriter, *http.Request) error {

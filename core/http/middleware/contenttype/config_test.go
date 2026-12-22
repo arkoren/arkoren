@@ -30,8 +30,8 @@ func TestMiddlewareReturnsProblemDetails(t *testing.T) {
 	}
 
 	custom := newSettings(func(content *Builder) {
-		content.ErrorResponse((problem.Details{}).Derive(func(details *problem.Builder) {
-			details.Status(http.StatusTeapot)
+		content.ErrorResponse((problem.Details{}).Derive({
+			Status: http.StatusTeapot,
 		}))
 	})
 

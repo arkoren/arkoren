@@ -6,15 +6,15 @@
 three lifecycle methods:
 
 ```go
-srv := server.New(handler, func(listener *server.Builder) {
-	listener.Addr("127.0.0.1:8080")
+srv := server.New(handler, {
+	Addr: "127.0.0.1:8080",
 })
 compose.Cleanup(srv.Stop)
 compose.Startup(srv.Start)
 compose.Run(srv.Serve)
 ```
 
-Plain HTTP is the default. `Builder.TLS` selects HTTPS with a shared native
+Plain HTTP is the default. `Options.TLS` selects HTTPS with a shared native
 configuration; finish configuring it before `Start`. Startup validates static
 credentials without invoking application TLS callbacks.
 
@@ -26,7 +26,7 @@ its caller's context as its drain budget, including an already-expired context.
 
 Hijacked connections such as WebSockets are neither closed nor awaited. Their
 owners must close them and join associated work before releasing dependencies.
-With `Builder.Events`, `Listening` reports binding and `ShutdownTimedOut` reports
+With `Options.Events`, `Listening` reports binding and `ShutdownTimedOut` reports
 an expired drain in `Serve`; neither event proves all handlers have finished.
 
 See the [Server guide](../../../cmd/arkoren/skills/arkoren/references/guides/http-networking/server.md)

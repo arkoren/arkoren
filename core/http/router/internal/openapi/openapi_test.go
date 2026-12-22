@@ -19,8 +19,20 @@ func TestExportPreservesRegistrationDiagnosticOrder(t *testing.T) {
 	second := errors.New("second declaration")
 
 	_, err := openapi.Export(snapshot.Document{Title: "Test", Version: "1"}, []snapshot.Route{
-		{Method: "POST", Pattern: "/z", Operation: &snapshot.Operation{Err: first}},
-		{Method: "GET", Pattern: "/a", Operation: &snapshot.Operation{Err: second}},
+		{
+			Method:  "POST",
+			Pattern: "/z",
+			Operation: &snapshot.Operation{
+				Err: first,
+			},
+		},
+		{
+			Method:  "GET",
+			Pattern: "/a",
+			Operation: &snapshot.Operation{
+				Err: second,
+			},
+		},
 	})
 
 	if !errors.Is(err, first) || err.Error() != "openapi POST /z: first declaration" {
@@ -47,7 +59,13 @@ func TestExportDetachesInferredParametersAndPreservesSchema(t *testing.T) {
 	}
 
 	data, err := openapi.Export(snapshot.Document{Title: "Test", Version: "1"}, []snapshot.Route{
-		{Method: "COPY", Pattern: "/users/{id}", Operation: &snapshot.Operation{Value: value}},
+		{
+			Method:  "COPY",
+			Pattern: "/users/{id}",
+			Operation: &snapshot.Operation{
+				Value: value,
+			},
+		},
 	})
 
 	if err != nil {
@@ -71,9 +89,14 @@ func TestExportHiddenDiagnosticsRemainOmitted(t *testing.T) {
 	t.Parallel()
 
 	data, err := openapi.Export(snapshot.Document{Title: "Test", Version: "1"}, []snapshot.Route{
-		{Method: "GET", Pattern: "/bad/{rest...}", Operation: &snapshot.Operation{
-			Hidden: true, Err: errors.New("hidden declaration"),
-		}},
+		{
+			Method:  "GET",
+			Pattern: "/bad/{rest...}",
+			Operation: &snapshot.Operation{
+				Hidden: true,
+				Err:    errors.New("hidden declaration"),
+			},
+		},
 	})
 
 	if err != nil {

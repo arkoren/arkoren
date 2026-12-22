@@ -432,9 +432,9 @@ func (guard *Guard) check(r *http.Request, subject string, credentials []Credent
 	var body map[string]jsontext.Value
 
 	if err := json.UnmarshalRead(http.MaxBytesReader(nil, r.Body, maxCredentialBody), &body); err != nil {
-		return Factor{}, 0, problem.BadRequest().Derive(func(details *problem.Builder) {
-			details.Detail("The request body is not a JSON object.")
-			details.Error(err)
+		return Factor{}, 0, problem.BadRequest().Derive({
+			Detail: "The request body is not a JSON object.",
+			Cause:  err,
 		})
 	}
 

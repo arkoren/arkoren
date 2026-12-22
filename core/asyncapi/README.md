@@ -10,17 +10,29 @@ The package does not include a viewer or enforce authentication or broker policy
 
 ## Describe a protocol binding
 
-Import `arkoren.dev/core/asyncapi`, then pass the protocol name separately from
-its individual binding object:
+Import `arkoren.dev/core/asyncapi`, then key each binding object by its protocol
+name inside the `Bindings` map of the server, channel, message or operation:
 
 ```go
-document := asyncapi.New("Events", "1", func(definition *asyncapi.Builder) {
-	definition.Channel("invoices", "billing.invoices", func(channel *asyncapi.ChannelBuilder) {
-		channel.Binding("kafka", asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`))
-	})
+document := asyncapi.New("Events", "1", {
+	Channels: {
+		"invoices": {
+			Address: "billing.invoices",
+			Bindings: {
+				"kafka": asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`),
+			},
+		},
+	},
 })
 data, err := document.JSON()
 ```
+
+The document is one nested literal: `Servers`, `SecuritySchemes`, `Channels`
+(with their `Messages`), `Send` and `Receive` are maps keyed by ID, so an ID can
+never be declared twice, and lists such as `Messages` keep their order. Typed
+envelopes for core queue jobs and broadcast topics come from `asyncapi.JSONJob`
+and `asyncapi.JSONTopic`, assigned to `Message.Envelope`. A later literal passed
+to `New` replaces the fields it sets; maps are replaced whole, not joined.
 
 Here, `data` contains the detached document bytes to write or serve. The exported path is
 `channels.invoices.bindings.kafka.bindingVersion`. Do not wrap the supplied
@@ -29,10 +41,11 @@ JSON object syntax, not the protocol's complete binding specification.
 
 ## Export and serve safely
 
-Construction callbacks run once in order, including invalid declarations; nil
-callbacks panic as caller misuse. Schema and graph failures are deferred to
-`JSON` or `Handler`, and the first export caches validation success or failure.
-Retaining drafts or mutating returned bytes cannot change the document.
+`New` captures its literals immediately, so editing them afterwards cannot
+change the document. Invalid declarations, schema errors and graph failures are
+deferred to `JSON` or `Handler`, and the first export caches validation success
+or failure. Several invalid declarations report the one whose ID sorts first.
+Mutating returned bytes cannot change the document.
 
 Register `document.Handler()` explicitly on your router and apply your
 application's access policy. The handler serves the cached JSON, returns export

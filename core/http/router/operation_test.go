@@ -12,16 +12,17 @@ import (
 	"arkoren.dev/foundation/problem"
 )
 
-// TestMetadataFailureDoesNotChangeRuntime checks sticky declaration errors,
+// TestMetadataFailureDoesNotChangeRuntime checks declaration errors,
 // handler execution, trailing slash matching and error-cause preservation.
 func TestMetadataFailureDoesNotChangeRuntime(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("schema unavailable")
 	routes := router.New()
-	routes.Get("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.JSONBody(failedSchema{err: cause})
-		operation.JSONBody(router.RawSchema(`true`))
+	routes.Get("/users", metadataHandler, router.Operation{
+		Body: {
+			Schema: failedSchema{err: cause},
+		},
 	})
 
 	response := routes.Record(httptest.NewRequest(http.MethodGet, "/users/", nil))
@@ -48,8 +49,10 @@ func TestOpenAPIProblemMatchesNegotiatedRepresentations(t *testing.T) {
 	routes := router.New()
 	routes.Get("/missing", func(http.ResponseWriter, *http.Request) error {
 		return problem.NotFound()
-	}, func(operation *router.OperationBuilder) {
-		operation.Problem(problem.NotFound())
+	}, router.Operation{
+		Problems: {
+			problem.NotFound(),
+		},
 	})
 
 	operation := exportedOperation(t, routes, "/missing", "get")
@@ -74,112 +77,150 @@ func TestOpenAPIProblemMatchesNegotiatedRepresentations(t *testing.T) {
 	}
 }
 
-// TestOperationCallbacksAllEntries runs the same ordered callback assertions
-// through every registration API, without comparing differing expectations.
-func TestOperationCallbacksAllEntries(t *testing.T) {
+// TestOperationAllRegistrationsMergeOperations runs the same merge assertion
+// through every registration API: a later operation replaces the fields it sets
+// and keeps the rest of an earlier one.
+func TestOperationAllRegistrationsMergeOperations(t *testing.T) {
 	t.Parallel()
 
-	registrations := []func(*router.Router, ...router.OperationBuilderFunc){
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Get("/x", metadataHandler, configure...)
+	base := router.Operation{
+		Summary:     "base",
+		Description: "kept",
+	}
+	override := router.Operation{
+		Summary: "override",
+	}
+
+	registrations := []func(*router.Router){
+		func(routes *router.Router) { routes.Get("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Head("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Post("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Put("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Patch("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Delete("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Connect("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Options("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Trace("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Query("/x", metadataHandler, base, override) },
+		func(routes *router.Router) { routes.Method("COPY", "/x", metadataHandler, base, override) },
+		func(routes *router.Router) {
+			routes.Methods([]string{"GET", "HEAD"}, "/x", metadataHandler, base, override)
 		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Head("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Post("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Put("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Patch("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Delete("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Connect("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Options("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Trace("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Query("/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Method("COPY", "/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Methods([]string{"GET", "HEAD"}, "/x", metadataHandler, configure...)
-		},
-		func(routes *router.Router, configure ...router.OperationBuilderFunc) {
-			routes.Any("/x", metadataHandler, configure...)
-		},
+		func(routes *router.Router) { routes.Any("/x", metadataHandler, base, override) },
 	}
 
 	for _, register := range registrations {
-		calls := 0
-		var retained *router.OperationBuilder
-		register(router.New(), func(operation *router.OperationBuilder) {
-			calls++
-			retained = operation
-		}, func(operation *router.OperationBuilder) {
-			if calls != 1 || retained != operation {
-				t.Fatal("callbacks did not share one ordered draft")
-			}
+		routes := router.New()
+		register(routes)
 
-			calls++
-		})
+		data, err := routes.OpenAPI("Test", "1")
 
-		if calls != 2 {
-			t.Fatalf("callbacks invoked %d times", calls)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !bytes.Contains(data, []byte(`"summary":"override"`)) ||
+			!bytes.Contains(data, []byte(`"description":"kept"`)) ||
+			bytes.Contains(data, []byte(`"summary":"base"`)) {
+			t.Fatalf("operations were not merged: %s", data)
 		}
 	}
 }
 
-// TestOperationNilCallbackPanics distinguishes misuse from omitted callbacks.
-func TestOperationNilCallbackPanics(t *testing.T) {
+// TestOperationLaterListsReplaceEarlierLists verifies lists and maps are
+// replaced whole, never joined, so joining stays the caller's explicit choice.
+func TestOperationLaterListsReplaceEarlierLists(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	router.New().Get("/x", metadataHandler, nil)
+	routes := router.New()
+	routes.Get("/x", metadataHandler, router.Operation{
+		Tags: {
+			"first",
+			"second",
+		},
+		Responses: {
+			http.StatusOK:       {},
+			http.StatusAccepted: {},
+		},
+	}, router.Operation{
+		Tags: {
+			"third",
+		},
+		Responses: {
+			http.StatusNoContent: {},
+		},
+	})
+
+	operation := exportedOperation(t, routes, "/x", "get")
+	tags := operation["tags"].([]any)
+	responses := operation["responses"].(map[string]any)
+
+	if len(tags) != 1 || tags[0] != "third" || len(responses) != 1 || responses["204"] == nil {
+		t.Fatalf("lists were joined: tags %v, responses %v", tags, responses)
+	}
 }
 
-// TestOperationNilSliceOmitsMetadata checks alias identity and nil expansion.
+// TestOperationHiddenCannotBeResetByLaterOperation documents that a later
+// literal cannot clear a flag, like every option layer.
+func TestOperationHiddenCannotBeResetByLaterOperation(t *testing.T) {
+	t.Parallel()
+
+	routes := router.New()
+	routes.Get("/x", metadataHandler, router.Operation{
+		Hidden: true,
+	}, router.Operation{
+		Summary: "later",
+	})
+
+	if len(exportedDocument(t, routes)["paths"].(map[string]any)) != 0 {
+		t.Fatal("later operation revealed a hidden route")
+	}
+}
+
+// TestOperationNilSliceOmitsMetadata checks that expanding an empty list of
+// operations leaves the route unannotated.
 func TestOperationNilSliceOmitsMetadata(t *testing.T) {
 	t.Parallel()
 
-	var configure []func(*router.OperationBuilder)
+	var operations []router.Operation
 	routes := router.New()
-	routes.Get("/x", metadataHandler, configure...)
+	routes.Get("/x", metadataHandler, operations...)
 
 	if len(exportedDocument(t, routes)["paths"].(map[string]any)) != 0 {
-		t.Fatal("nil callback slice added metadata")
+		t.Fatal("empty operation list added metadata")
 	}
 }
 
-// TestOperationPublicationDetachesDraftSchemasExamplesAndTags mutates every
-// caller-owned input after registration and verifies the captured document.
-func TestOperationPublicationDetachesDraftSchemasExamplesAndTags(t *testing.T) {
+// TestOperationPublicationDetachesSchemasExamplesAndLists mutates every
+// caller-owned input of a shared Operation variable after registration and
+// verifies the captured document is unchanged.
+func TestOperationPublicationDetachesSchemasExamplesAndLists(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
 	schema := router.RawSchema(`{"const":9007199254740993,"$ref":"https://example.invalid/schema"}`)
 	tags := []string{"original"}
 	example := map[string]string{"name": "Ada"}
-	var retained *router.OperationBuilder
-	routes.Post("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		retained = operation
-		operation.Tags(tags...).JSONBody(schema).Example("application/json", "user", example)
-	})
+	operation := router.Operation{
+		Tags: tags,
+		Body: {
+			Schema: schema,
+			Examples: {
+				"user": example,
+			},
+		},
+		Responses: {
+			http.StatusOK: {},
+		},
+		Parameters: {
+			{
+				Name:   "q",
+				In:     "query",
+				Schema: schema,
+			},
+		},
+	}
+	routes.Post("/users", metadataHandler, operation)
 
 	before, err := routes.OpenAPI("Users", "1")
 
@@ -190,7 +231,11 @@ func TestOperationPublicationDetachesDraftSchemasExamplesAndTags(t *testing.T) {
 	schema[0] = '!'
 	tags[0] = "changed"
 	example["name"] = "Grace"
-	retained.Tags("late").Summary("late").Hidden(true).JSONBody(router.RawSchema(`false`))
+	operation.Summary = "late"
+	operation.Hidden = true
+	operation.Responses[http.StatusAccepted] = router.Response{}
+	operation.Parameters[0].Name = "late"
+	operation.Body.Schema = router.RawSchema(`false`)
 
 	after, err := routes.OpenAPI("Users", "1")
 
@@ -203,19 +248,36 @@ func TestOperationPublicationDetachesDraftSchemasExamplesAndTags(t *testing.T) {
 	}
 }
 
-// TestOperationMediaResponsesAndBodylessResponse checks replacement and
-// accumulation without inventing bodies for status-only responses.
+// TestOperationMediaResponsesAndBodylessResponse checks alternative media types
+// and header declarations without inventing bodies for status-only responses.
 func TestOperationMediaResponsesAndBodylessResponse(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Post("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.JSONBody(router.RawSchema(`true`)).BodyRequired(true)
-		operation.Body("text/plain", router.RawSchema(`{"type":"string"}`))
-		operation.JSONResponse(200, router.RawSchema(`{"type":"object"}`))
-		operation.MediaResponse(200, "text/plain", router.RawSchema(`{"type":"string"}`))
-		operation.ResponseHeader(200, "X-Request-ID", router.RawSchema(`{"type":"string"}`))
-		operation.Response(200, "A user").Response(204, "")
+	routes.Post("/users", metadataHandler, router.Operation{
+		Body: {
+			Schema: router.RawSchema(`true`),
+			Alternatives: {
+				"text/plain": {
+					Schema: router.RawSchema(`{"type":"string"}`),
+				},
+			},
+		},
+		Responses: {
+			http.StatusOK: {
+				Description: "A user",
+				Schema:      router.RawSchema(`{"type":"object"}`),
+				Alternatives: {
+					"text/plain": {
+						Schema: router.RawSchema(`{"type":"string"}`),
+					},
+				},
+				Headers: {
+					"X-Request-ID": router.RawSchema(`{"type":"string"}`),
+				},
+			},
+			http.StatusNoContent: {},
+		},
 	})
 
 	operation := exportedOperation(t, routes, "/users", "post")
@@ -241,30 +303,164 @@ func TestOperationMediaResponsesAndBodylessResponse(t *testing.T) {
 	}
 }
 
-// TestOperationResponseHeaderReplacesCaseInsensitiveName verifies HTTP header
-// identity does not depend on declaration casing, while the latest spelling and
-// schema remain descriptive metadata rather than runtime response headers.
-func TestOperationResponseHeaderReplacesCaseInsensitiveName(t *testing.T) {
+// TestOperationBodyIsRequiredUnlessOptional checks the document flag of a body.
+func TestOperationBodyIsRequiredUnlessOptional(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/headers", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.ResponseHeader(http.StatusOK, "X-Limit", router.RawSchema(`{"type":"integer"}`))
-		operation.ResponseHeader(http.StatusOK, "x-limit", router.RawSchema(`{"type":"string"}`))
+	routes.Post("/required", metadataHandler, router.Operation{
+		Body: {
+			Schema: router.RawSchema(`true`),
+		},
+	})
+	routes.Post("/optional", metadataHandler, router.Operation{
+		Body: {
+			Schema:   router.RawSchema(`true`),
+			Optional: true,
+		},
 	})
 
-	operation := exportedOperation(t, routes, "/headers", "get")
-	response := operation["responses"].(map[string]any)["200"].(map[string]any)
-	headers := response["headers"].(map[string]any)
+	required := exportedOperation(t, routes, "/required", "post")["requestBody"].(map[string]any)
+	optional := exportedOperation(t, routes, "/optional", "post")["requestBody"].(map[string]any)
 
-	if len(headers) != 1 {
-		t.Fatalf("headers = %v, want one case-insensitive declaration", headers)
+	if required["required"] != true || optional["required"] != nil {
+		t.Fatalf("required = %v, optional = %v", required["required"], optional["required"])
+	}
+}
+
+// TestOperationMediaDefaultsToJSON checks that an empty Media is JSON and that
+// an explicit Media replaces it for the schema.
+func TestOperationMediaDefaultsToJSON(t *testing.T) {
+	t.Parallel()
+
+	routes := router.New()
+	routes.Get("/x", metadataHandler, router.Operation{
+		Responses: {
+			http.StatusOK: {
+				Schema: router.RawSchema(`true`),
+			},
+			http.StatusCreated: {
+				Media:  "text/plain",
+				Schema: router.RawSchema(`true`),
+			},
+		},
+	})
+
+	responses := exportedOperation(t, routes, "/x", "get")["responses"].(map[string]any)
+	ok := responses["200"].(map[string]any)["content"].(map[string]any)
+	created := responses["201"].(map[string]any)["content"].(map[string]any)
+
+	if ok["application/json"] == nil || len(ok) != 1 || created["text/plain"] == nil || len(created) != 1 {
+		t.Fatalf("ok = %v, created = %v", ok, created)
+	}
+}
+
+// TestOperationRepeatedMediaTypeRejected reports the same media type declared
+// both as the primary representation and as an alternative.
+func TestOperationRepeatedMediaTypeRejected(t *testing.T) {
+	t.Parallel()
+
+	routes := router.New()
+	routes.Get("/x", metadataHandler, router.Operation{
+		Responses: {
+			http.StatusOK: {
+				Schema: router.RawSchema(`true`),
+				Alternatives: {
+					"application/json": {
+						Schema: router.RawSchema(`true`),
+					},
+				},
+			},
+		},
+	})
+
+	_, err := routes.OpenAPI("Test", "1")
+
+	if err == nil || !strings.Contains(err.Error(), "declared twice") {
+		t.Fatalf("error: %v", err)
+	}
+}
+
+// TestOperationResponseExamplesAreCaptured checks named examples on responses.
+func TestOperationResponseExamplesAreCaptured(t *testing.T) {
+	t.Parallel()
+
+	routes := router.New()
+	routes.Get("/x", metadataHandler, router.Operation{
+		Responses: {
+			http.StatusOK: {
+				Schema: router.RawSchema(`true`),
+				Examples: {
+					"sample": map[string]int{"n": 1},
+				},
+			},
+		},
+	})
+
+	response := exportedOperation(t, routes, "/x", "get")["responses"].(map[string]any)["200"].(map[string]any)
+	content := response["content"].(map[string]any)["application/json"].(map[string]any)
+	example := content["examples"].(map[string]any)["sample"].(map[string]any)
+
+	if example["value"].(map[string]any)["n"] != float64(1) {
+		t.Fatalf("example: %v", example)
+	}
+}
+
+// TestOperationExplicitResponseWinsOverProblem checks that a problem at a
+// declared status adds its media types without replacing the description.
+func TestOperationExplicitResponseWinsOverProblem(t *testing.T) {
+	t.Parallel()
+
+	routes := router.New()
+	routes.Get("/x", metadataHandler, router.Operation{
+		Responses: {
+			http.StatusNotFound: {
+				Description: "No such user",
+				Schema:      router.RawSchema(`{"type":"string"}`),
+			},
+			http.StatusBadRequest: {},
+		},
+		Problems: {
+			problem.NotFound(),
+			problem.BadRequest(),
+		},
+	})
+
+	responses := exportedOperation(t, routes, "/x", "get")["responses"].(map[string]any)
+	notFound := responses["404"].(map[string]any)
+	content := notFound["content"].(map[string]any)
+
+	if notFound["description"] != "No such user" || len(content) != 3 || content["application/json"].(map[string]any)["schema"].(map[string]any)["type"] != "string" {
+		t.Fatalf("explicit response was replaced: %v", notFound)
 	}
 
-	header := headers["x-limit"].(map[string]any)
+	if responses["400"].(map[string]any)["description"] != problem.BadRequest().Title() {
+		t.Fatalf("problem title was not used: %v", responses["400"])
+	}
+}
 
-	if schema := header["schema"].(map[string]any); schema["type"] != "string" {
-		t.Fatalf("schema = %v, want the last declaration", schema)
+// TestOperationResponseHeaderSpellingsConflict verifies two spellings of one
+// HTTP header in a response are reported rather than silently merged, while
+// the descriptive metadata never changes a runtime header.
+func TestOperationResponseHeaderSpellingsConflict(t *testing.T) {
+	t.Parallel()
+
+	routes := router.New()
+	routes.Get("/headers", metadataHandler, router.Operation{
+		Responses: {
+			http.StatusOK: {
+				Headers: {
+					"X-Limit": router.RawSchema(`{"type":"integer"}`),
+					"x-limit": router.RawSchema(`{"type":"string"}`),
+				},
+			},
+		},
+	})
+
+	_, err := routes.OpenAPI("Test", "1")
+
+	if err == nil || !strings.Contains(err.Error(), "declared twice") {
+		t.Fatalf("error = %v, want a duplicate header declaration", err)
 	}
 
 	if got := serve(routes, http.MethodGet, "/headers").Header().Get("X-Limit"); got != "" {
@@ -273,15 +469,21 @@ func TestOperationResponseHeaderReplacesCaseInsensitiveName(t *testing.T) {
 }
 
 // TestOperationResponseHeaderDoesNotFoldInvalidUnicodeName verifies HTTP's ASCII
-// case folding cannot erase an invalid Unicode header through a later valid
-// name that happens to have the same Unicode case fold.
+// case folding cannot erase an invalid Unicode header through a valid name that
+// happens to have the same Unicode case fold.
 func TestOperationResponseHeaderDoesNotFoldInvalidUnicodeName(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/headers", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.ResponseHeader(http.StatusOK, "X-K", router.RawSchema(`true`))
-		operation.ResponseHeader(http.StatusOK, "X-K", router.RawSchema(`true`))
+	routes.Get("/headers", metadataHandler, router.Operation{
+		Responses: {
+			http.StatusOK: {
+				Headers: {
+					"X-K":      router.RawSchema(`true`),
+					"X-\u212a": router.RawSchema(`true`),
+				},
+			},
+		},
 	})
 
 	_, err := routes.OpenAPI("Headers", "1")
@@ -297,8 +499,13 @@ func TestOperationExamplesAreCapturedWithoutEvaluation(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Post("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.JSONBody(router.RawSchema(`false`)).Example("application/json", "sample", "not validated")
+	routes.Post("/users", metadataHandler, router.Operation{
+		Body: {
+			Schema: router.RawSchema(`false`),
+			Examples: {
+				"sample": "not validated",
+			},
+		},
 	})
 
 	operation := exportedOperation(t, routes, "/users", "post")
@@ -310,19 +517,23 @@ func TestOperationExamplesAreCapturedWithoutEvaluation(t *testing.T) {
 	}
 }
 
-// TestOperationInvalidExampleEncodingIsSticky checks declaration failures
-// remain errors even when later calls supply a valid replacement example.
-func TestOperationInvalidExampleEncodingIsSticky(t *testing.T) {
+// TestOperationInvalidExampleEncodingFails checks that an example that cannot
+// be encoded as JSON is an export error.
+func TestOperationInvalidExampleEncodingFails(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Post("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.JSONBody(router.RawSchema(`true`)).Example("application/json", "sample", make(chan int))
-		operation.Example("application/json", "sample", "valid")
+	routes.Post("/users", metadataHandler, router.Operation{
+		Body: {
+			Schema: router.RawSchema(`true`),
+			Examples: {
+				"sample": make(chan int),
+			},
+		},
 	})
 
 	if _, err := routes.OpenAPI("Test", "1"); err == nil {
-		t.Fatal("example encoding error was cleared")
+		t.Fatal("example encoding error was ignored")
 	}
 }
 
@@ -332,8 +543,11 @@ func TestOperationInvalidMediaTypeRejected(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Post("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.Body("not-a-media-type", router.RawSchema(`true`))
+	routes.Post("/users", metadataHandler, router.Operation{
+		Body: {
+			Media:  "not-a-media-type",
+			Schema: router.RawSchema(`true`),
+		},
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
@@ -343,14 +557,40 @@ func TestOperationInvalidMediaTypeRejected(t *testing.T) {
 	}
 }
 
-// TestOperationInvalidStatusStaysSticky checks status validation at declaration
-// time rather than clearing an earlier error on a later response declaration.
-func TestOperationInvalidStatusStaysSticky(t *testing.T) {
+// TestOperationBodyWithoutSchemaRejected checks that a body that sets only
+// options still needs a schema.
+func TestOperationBodyWithoutSchemaRejected(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.Response(0, "bad").Response(http.StatusOK, "good")
+	routes.Post("/users", metadataHandler, router.Operation{
+		Body: {
+			Optional: true,
+		},
+	})
+
+	_, err := routes.OpenAPI("Test", "1")
+
+	if err == nil || !strings.Contains(err.Error(), "schema is nil") {
+		t.Fatalf("error: %v", err)
+	}
+}
+
+// TestOperationInvalidStatusRejected checks status validation next to a valid
+// response.
+func TestOperationInvalidStatusRejected(t *testing.T) {
+	t.Parallel()
+
+	routes := router.New()
+	routes.Get("/users", metadataHandler, router.Operation{
+		Responses: {
+			0: {
+				Description: "bad",
+			},
+			http.StatusOK: {
+				Description: "good",
+			},
+		},
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
@@ -366,8 +606,14 @@ func TestOperationMissingFinalPathParameterRejected(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/users/{id}", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.Parameter("other", "path", router.RawSchema(`true`))
+	routes.Get("/users/{id}", metadataHandler, router.Operation{
+		Parameters: {
+			{
+				Name:   "other",
+				In:     "path",
+				Schema: router.RawSchema(`true`),
+			},
+		},
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
@@ -382,9 +628,19 @@ func TestOperationDuplicateHeaderParameterRejected(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.Parameter("X-ID", "header", router.RawSchema(`true`))
-		operation.Parameter("x-id", "header", router.RawSchema(`true`))
+	routes.Get("/users", metadataHandler, router.Operation{
+		Parameters: {
+			{
+				Name:   "X-ID",
+				In:     "header",
+				Schema: router.RawSchema(`true`),
+			},
+			{
+				Name:   "x-id",
+				In:     "header",
+				Schema: router.RawSchema(`true`),
+			},
+		},
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
@@ -399,14 +655,51 @@ func TestOpenAPISecurityRequiresExplicitSchemes(t *testing.T) {
 	t.Parallel()
 
 	routes := router.New()
-	routes.Get("/users", metadataHandler, func(operation *router.OperationBuilder) {
-		operation.Security("bearer")
+	routes.Get("/users", metadataHandler, router.Operation{
+		Security: {
+			{
+				Name: "bearer",
+			},
+		},
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
 
 	if err == nil || !strings.Contains(err.Error(), "undefined security scheme") {
 		t.Fatalf("error: %v", err)
+	}
+}
+
+// TestOpenAPISecurityListsAlternatives checks that each requirement is an
+// alternative, in order, with its scopes copied.
+func TestOpenAPISecurityListsAlternatives(t *testing.T) {
+	t.Parallel()
+
+	routes := router.New()
+	routes.Get("/users", metadataHandler, router.Operation{
+		Security: {
+			{
+				Name: "bearer",
+			},
+			{
+				Name: "key",
+			},
+		},
+	})
+
+	data, err := routes.OpenAPI("Test", "1", router.OpenAPIOptions{
+		SecuritySchemes: {
+			"bearer": router.RawSchema(`{"type":"http","scheme":"bearer"}`),
+			"key":    router.RawSchema(`{"type":"apiKey","name":"X-Key","in":"header"}`),
+		},
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !bytes.Contains(data, []byte(`"security":[{"bearer":[]},{"key":[]}]`)) {
+		t.Fatalf("security: %s", data)
 	}
 }
 
@@ -420,8 +713,13 @@ func TestOpenAPIExampleSortsMapKeys(t *testing.T) {
 
 	for range 20 {
 		routes := router.New()
-		routes.Post("/users", metadataHandler, func(operation *router.OperationBuilder) {
-			operation.JSONBody(router.RawSchema(`true`)).Example("application/json", "user", example)
+		routes.Post("/users", metadataHandler, router.Operation{
+			Body: {
+				Schema: router.RawSchema(`true`),
+				Examples: {
+					"user": example,
+				},
+			},
 		})
 
 		data, err := routes.OpenAPI("Users", "1")
