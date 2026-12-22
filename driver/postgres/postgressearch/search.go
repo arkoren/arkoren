@@ -218,8 +218,11 @@ func (driver *Driver) Check(ctx context.Context, schemas []search.Schema) error 
 //
 // Example:
 //
-//	err := driver.Put(ctx, Products.Schema(), []search.Document{
-//		{ID: "p1", Source: []byte(`{"title":"Red shoes"}`)},
+//	err := driver.Put(ctx, Products.Schema(), {
+//		{
+//			ID:     "p1",
+//			Source: []byte(`{"title":"Red shoes"}`),
+//		},
 //	})
 //	if err != nil {
 //		return err
