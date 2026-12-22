@@ -310,7 +310,7 @@ can restore it.
 | query | `foundation/query`: rules 6 and 8 (`Statements` on every step) | infra | done |
 | validate | `foundation/validate`: rule 9 | infra | todo |
 | problem | `foundation/problem`, `certificate`, `totp` | infra | todo |
-| core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | todo |
+| core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | done |
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | todo |
 | core-http | `problem`, `router`, `request`, `response`, `swagger`, `asyncapi`, `client`, `link`, `middleware`, `server`, `session`, `webhook` | problem, core-schema | todo |
 | core-app | `application`, `event`, `auth`, `auth/gate`, `telemetry` | core-data | todo |
