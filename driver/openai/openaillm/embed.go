@@ -8,7 +8,7 @@ import (
 )
 
 // Embed returns one vector per input, in input order, splitting the inputs
-// into batches of at most the [Builder.EmbedBatchSize] setting and summing token usage
+// into batches of at most the [Options.EmbedBatchSize] setting and summing token usage
 // of the batches. Purpose is ignored because OpenAI embeds queries and
 // documents alike. A batch whose reply does not hold exactly one vector per
 // input fails the call.

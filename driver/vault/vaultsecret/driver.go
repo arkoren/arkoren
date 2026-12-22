@@ -14,51 +14,10 @@ import (
 
 	"github.com/hashicorp/vault/api"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/secret"
 	"arkoren.dev/driver/vault/vaultsecret/internal/lease"
 )
-
-// Config is a redacted display record for Vault KV v2 settings. It is not an
-// input to New; use Builder callbacks to configure a driver. String, GoString,
-// and LogValue redact nonempty Token values. Other fields retain their existing
-// formatting, so do not put secrets in Address or in an auth method's formatter.
-//
-//	config := vaultsecret.Config{
-//		Address: "https://vault.internal:8200",
-//		Token: "example-token",
-//	}
-//	fmt.Println(config) // token contents are redacted
-type Config struct {
-	// Address overrides the Vault server address when non-empty.
-	// Empty follows native environment/default configuration; text is not redacted.
-	// Example: record := vaultsecret.Config{Address: "https://vault.internal:8200"}
-	Address string
-
-	// Token authenticates requests when non-empty.
-	// Formatting masks this field; native Auth formatting has separate ownership.
-	// Example: record.Token = token
-	Token string
-
-	// Mount selects the KV v2 mount when non-empty.
-	// Empty selects "secret"; neither construction nor formatting creates it.
-	// Example: record.Mount = "application"
-	Mount string
-
-	// Auth logs in with a Vault auth method instead of a static Token, for
-	// example approle.NewAppRoleAuth or kubernetes.NewKubernetesAuth from
-	// github.com/hashicorp/vault/api/auth. [Driver.Start] logs in and, when
-	// the login token is renewable, keeps it renewed until [Driver.Stop];
-	// when renewal ends (maximum TTL reached or renewal failed) the driver
-	// logs in again. A static Token is never renewed: the caller manages it.
-	// The method and its formatter remain shared, not recursively sanitized.
-	// Example: record.Auth = loginMethod
-	Auth api.AuthMethod
-
-	// Logger receives renewal/re-login stages and retry delays, not native error
-	// text, credentials, or response bodies. Nil uses [slog.Default].
-	// Example: record.Logger = slog.New(slog.NewJSONHandler(output, nil))
-	Logger *slog.Logger
-}
 
 // client defines the Vault KV v2 operations used by [Driver].
 type client interface {
@@ -113,43 +72,38 @@ type Driver struct {
 }
 
 // New creates a HashiCorp Vault KV v2 client. It performs no network IO.
-// When an auth method is configured, call [Driver.Start] to log in
-// before using the driver.
-// Callbacks run directly once, synchronously in order on one fresh draft,
-// before SDK validation. Nil entries panic; nil or empty expansions omit edits.
+// The [Options] layers merge in order before SDK validation; the SDK address,
+// token and default chain are otherwise unchanged. When an auth method is
+// configured, call [Driver.Start] to log in before using the driver.
 //
-//	driver, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-//		secrets.Mount("application")
+// Example:
+//
+//	driver, err := vaultsecret.New({
+//		Mount: "application",
 //	})
 //	if err != nil {
-//		panic(err)
+//		return err
 //	}
 //	_ = driver
-func New(configure ...BuilderFunc) (*Driver, error) {
-	secrets := &Builder{}
-
-	for _, configure := range configure {
-		configure(secrets)
-	}
-
-	config := secrets.config
-	vaultClient, err := api.NewClient(vaultConfig(config))
+func New(layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
+	vaultClient, err := api.NewClient(vaultConfig(settings))
 
 	if err != nil {
 		return nil, fmt.Errorf("create Vault client: %w", err)
 	}
 
-	if config.Token != "" {
-		vaultClient.SetToken(config.Token)
+	if settings.Token != "" {
+		vaultClient.SetToken(settings.Token)
 	}
 
-	driver := NewFrom(vaultClient.KVv2(vaultMount(config.Mount)))
+	driver := NewFrom(vaultClient.KVv2(cmp.Or(settings.Mount, "secret")))
 
-	if config.Auth != nil {
+	if settings.Auth != nil {
 		driver.started.Store(false)
 
 		login := func(ctx context.Context) (*api.Secret, error) {
-			return vaultClient.Auth().Login(ctx, config.Auth)
+			return vaultClient.Auth().Login(ctx, settings.Auth)
 		}
 
 		newWatcher := func(login *api.Secret) (lease.Watcher, error) {
@@ -164,35 +118,26 @@ func New(configure ...BuilderFunc) (*Driver, error) {
 			return lifetime, nil
 		}
 
-		driver.renewal = lease.New(login, newWatcher, cmp.Or(config.Logger, slog.Default()), time.Second, time.Minute)
+		driver.renewal = lease.New(login, newWatcher, cmp.Or(settings.Logger, slog.Default()), time.Second, time.Minute)
 	}
 
 	return driver, nil
 }
 
-// vaultConfig derives a Vault API configuration from config.
-func vaultConfig(config Config) *api.Config {
+// vaultConfig derives a Vault API configuration from settings.
+func vaultConfig(settings Options) *api.Config {
 	apiConfig := api.DefaultConfig()
 
-	if config.Address != "" {
-		apiConfig.Address = config.Address
+	if settings.Address != "" {
+		apiConfig.Address = settings.Address
 	}
 
 	return apiConfig
 }
 
-// vaultMount returns the configured KV v2 mount or Vault's default mount.
-func vaultMount(mount string) string {
-	if mount == "" {
-		return "secret"
-	}
-
-	return mount
-}
-
 // NewFrom borrows a configured Vault KV v2 client without copying it or closing
 // its underlying HTTP transport. The caller owns native configuration, tokens,
-// logging, and transport cleanup. There are no callbacks or managed login/renewal;
+// logging, and transport cleanup. There are no options or managed login/renewal;
 // Start and Stop are no-ops. Configure the native client before sharing it.
 //
 // Example:

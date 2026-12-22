@@ -99,9 +99,9 @@ func TestFIFOFailureReportingOnDisposableSQS(t *testing.T) {
 	source := disposableFIFOQueue(t, native)
 	failures := disposableFIFOQueue(t, native)
 
-	driver, err := awsqueue.NewFrom(native, map[string]string{"work": source}, func(consumer *awsqueue.Builder) {
-		consumer.FailureQueueURL(failures)
-		consumer.WaitTimeSeconds(1)
+	driver, err := awsqueue.NewFrom(native, map[string]string{"work": source}, {
+		FailureQueueURL: failures,
+		WaitTimeSeconds: 1,
 	})
 
 	if err != nil {
@@ -282,15 +282,19 @@ func (protocol *sqsProtocol) visibilityInputs() []sqs.ChangeMessageVisibilityInp
 func sqsResponse(body string) *http.Response {
 	return &http.Response{
 		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": {"application/x-amz-json-1.0"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
+		Header: http.Header{
+			"Content-Type": {
+				"application/x-amz-json-1.0",
+			},
+		},
+		Body: io.NopCloser(strings.NewReader(body)),
 	}
 }
 
 // newProtocolDriver constructs through the public native-client conversion.
 // Static dummy credentials and an in-memory HTTP client avoid ambient AWS
 // configuration. One SDK attempt keeps simulated transport failures immediate.
-func newProtocolDriver(t *testing.T, protocol *sqsProtocol, configure ...awsqueue.BuilderFunc) *awsqueue.Driver {
+func newProtocolDriver(t *testing.T, protocol *sqsProtocol, layers ...awsqueue.Options) *awsqueue.Driver {
 	t.Helper()
 
 	client := sqs.NewFromConfig(aws.Config{
@@ -300,7 +304,7 @@ func newProtocolDriver(t *testing.T, protocol *sqsProtocol, configure ...awsqueu
 		RetryMaxAttempts: 1,
 	})
 
-	driver, err := awsqueue.NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, configure...)
+	driver, err := awsqueue.NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -341,10 +345,10 @@ func TestQueueNewFromUsesZeroSettingDefaults(t *testing.T) {
 	t.Parallel()
 
 	protocol := &sqsProtocol{}
-	driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-		consumer.WaitTimeSeconds(0)
-		consumer.MaxMessages(0)
-		consumer.VisibilityTimeout(0)
+	driver := newProtocolDriver(t, protocol, {
+		WaitTimeSeconds:   0,
+		MaxMessages:       0,
+		VisibilityTimeout: 0,
 	})
 
 	input := pollProtocol(t, driver, protocol)
@@ -360,10 +364,10 @@ func TestQueueNewFromAcceptsMinimumSettings(t *testing.T) {
 	t.Parallel()
 
 	protocol := &sqsProtocol{}
-	driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-		consumer.WaitTimeSeconds(1)
-		consumer.MaxMessages(1)
-		consumer.VisibilityTimeout(time.Second)
+	driver := newProtocolDriver(t, protocol, {
+		WaitTimeSeconds:   1,
+		MaxMessages:       1,
+		VisibilityTimeout: time.Second,
 	})
 
 	input := pollProtocol(t, driver, protocol)
@@ -379,10 +383,10 @@ func TestQueueNewFromAcceptsMaximumSettings(t *testing.T) {
 	t.Parallel()
 
 	protocol := &sqsProtocol{}
-	driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-		consumer.WaitTimeSeconds(20)
-		consumer.MaxMessages(10)
-		consumer.VisibilityTimeout(12 * time.Hour)
+	driver := newProtocolDriver(t, protocol, {
+		WaitTimeSeconds:   20,
+		MaxMessages:       10,
+		VisibilityTimeout: 12 * time.Hour,
 	})
 
 	input := pollProtocol(t, driver, protocol)
@@ -398,8 +402,8 @@ func TestConsumeRoundsVisibilityAboveWholeSecond(t *testing.T) {
 	t.Parallel()
 
 	protocol := &sqsProtocol{}
-	driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-		consumer.VisibilityTimeout(time.Second + time.Nanosecond)
+	driver := newProtocolDriver(t, protocol, {
+		VisibilityTimeout: time.Second + time.Nanosecond,
 	})
 
 	if input := pollProtocol(t, driver, protocol); input.VisibilityTimeout != 2 {
@@ -413,8 +417,8 @@ func TestConsumeRoundsVisibilityUpToMaximum(t *testing.T) {
 	t.Parallel()
 
 	protocol := &sqsProtocol{}
-	driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-		consumer.VisibilityTimeout(12*time.Hour - time.Nanosecond)
+	driver := newProtocolDriver(t, protocol, {
+		VisibilityTimeout: 12*time.Hour - time.Nanosecond,
 	})
 
 	if input := pollProtocol(t, driver, protocol); input.VisibilityTimeout != 43200 {
@@ -422,21 +426,21 @@ func TestConsumeRoundsVisibilityUpToMaximum(t *testing.T) {
 	}
 }
 
-// TestConsumePublishesDetachedVisibilityPolicy checks final-value validation
-// and retained-draft isolation by observing the resulting native request.
-func TestConsumePublishesDetachedVisibilityPolicy(t *testing.T) {
+// TestConsumeLaterLayerReplacesVisibility checks final-value validation (an
+// invalid earlier lease is replaced before validation) and a retained literal's
+// isolation by observing the resulting native request.
+func TestConsumeLaterLayerReplacesVisibility(t *testing.T) {
 	t.Parallel()
 
 	protocol := &sqsProtocol{}
-	var retained *awsqueue.Builder
-	driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-		retained = consumer
-		consumer.VisibilityTimeout(time.Nanosecond)
-	}, func(consumer *awsqueue.Builder) {
-		consumer.VisibilityTimeout(1500 * time.Millisecond)
+	base := awsqueue.Options{
+		VisibilityTimeout: time.Nanosecond,
+	}
+	driver := newProtocolDriver(t, protocol, base, {
+		VisibilityTimeout: 1500 * time.Millisecond,
 	})
 
-	retained.VisibilityTimeout(time.Hour)
+	base.VisibilityTimeout = time.Hour
 
 	if input := pollProtocol(t, driver, protocol); input.VisibilityTimeout != 2 {
 		t.Fatalf("published receive visibility = %d, want 2", input.VisibilityTimeout)
@@ -456,8 +460,8 @@ func TestConsumeRoundsVisibilityAndPreservesHeartbeatInterval(t *testing.T) {
 
 			return nil
 		}}
-		driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-			consumer.VisibilityTimeout(1500 * time.Millisecond)
+		driver := newProtocolDriver(t, protocol, {
+			VisibilityTimeout: 1500 * time.Millisecond,
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
@@ -532,8 +536,8 @@ func assertHeartbeatTimeout(t *testing.T, visibility, budget time.Duration) {
 				return nil
 			}
 		}}
-		driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-			consumer.VisibilityTimeout(visibility)
+		driver := newProtocolDriver(t, protocol, {
+			VisibilityTimeout: visibility,
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		returnHandler := make(chan struct{})
@@ -586,8 +590,8 @@ func TestConsumeRenewsDuringCanceledHandlerDrain(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		protocol := &sqsProtocol{}
-		driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-			consumer.VisibilityTimeout(time.Second)
+		driver := newProtocolDriver(t, protocol, {
+			VisibilityTimeout: time.Second,
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
@@ -651,8 +655,8 @@ func TestDeliverySerializesRenewalBeforeSuccessfulRetry(t *testing.T) {
 				return nil
 			}
 		}}
-		driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-			consumer.VisibilityTimeout(time.Second)
+		driver := newProtocolDriver(t, protocol, {
+			VisibilityTimeout: time.Second,
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		retryNow := make(chan struct{})
@@ -717,8 +721,8 @@ func TestDeliveryRenewsAfterSettlementFailure(t *testing.T) {
 
 			return nil
 		}}
-		driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-			consumer.VisibilityTimeout(time.Second)
+		driver := newProtocolDriver(t, protocol, {
+			VisibilityTimeout: time.Second,
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
@@ -775,8 +779,8 @@ func TestConsumeStopsStalledHeartbeatBeforeJoining(t *testing.T) {
 				return nil
 			}
 		}}
-		driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-			consumer.VisibilityTimeout(time.Second)
+		driver := newProtocolDriver(t, protocol, {
+			VisibilityTimeout: time.Second,
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		returnHandler := make(chan struct{})
@@ -833,8 +837,8 @@ func TestDeliverySettlementDeadlineIncludesHeartbeatWait(t *testing.T) {
 				return nil
 			}
 		}}
-		driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-			consumer.VisibilityTimeout(time.Second)
+		driver := newProtocolDriver(t, protocol, {
+			VisibilityTimeout: time.Second,
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		settleNow := make(chan struct{})
@@ -925,8 +929,8 @@ func TestDeliveryFailSuppliesFIFOFields(t *testing.T) {
 	t.Parallel()
 
 	protocol := &sqsProtocol{}
-	driver := newProtocolDriver(t, protocol, func(consumer *awsqueue.Builder) {
-		consumer.FailureQueueURL("https://sqs.example/failures.fifo")
+	driver := newProtocolDriver(t, protocol, {
+		FailureQueueURL: "https://sqs.example/failures.fifo",
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)

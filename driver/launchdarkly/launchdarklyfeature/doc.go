@@ -9,7 +9,7 @@
 // # Usage
 //
 // [New] takes the server-side SDK key of one environment and owns the SDK
-// client: [Driver.Start] builds it and waits up to [Builder.StartWait] for the
+// client: [Driver.Start] builds it and waits up to [Options.StartWait] for the
 // first flags, failing if the client is not initialized by then, and
 // [Driver.Stop] closes it, flushing analytics events. Register the pair with
 // the application lifecycle:
@@ -21,8 +21,8 @@
 //		compose.Cleanup(driver.Stop)
 //		compose.Startup(driver.Start)
 //		compose.Check("flags", driver.Ping)
-//		flags := feature.New(driver, func(flags *feature.Builder) {
-//			flags.Telemetry(telemetry)
+//		flags := feature.New(driver, {
+//			Telemetry: telemetry,
 //		})
 //		// Pass flags to your application services here.
 //		_ = flags
@@ -31,17 +31,15 @@
 //		return err
 //	}
 //
-// [Builder.SDK] adjusts the SDK configuration, for example to point at a Relay
+// [Options.SDK] adjusts the SDK configuration, for example to point at a Relay
 // Proxy or change event settings. [NewFrom] wraps an [ld.LDClient] the caller
 // built: [Driver.Start] and [Driver.Stop] then do nothing and the caller closes
 // the client. [Driver.Client] returns the client for what the contract does
 // not cover, such as tracking events.
 //
-// New invokes Builder callbacks directly once in order on one fresh draft
-// before key validation. Nil entries panic; expanded nil or empty slices omit
-// edits. Retained drafts cannot change published settings. Native SDK hooks
-// are stored until Start; SDK internals and function captures stay shared.
-// NewFrom has no optional settings.
+// New merges its [Options] layers in order; later non-zero fields win. The
+// native SDK hook is stored until Start; SDK internals and function captures
+// stay shared. NewFrom has no optional settings.
 // Owned Start and Stop calls serialize, including SDK hooks and acquisition;
 // this wait and native shutdown are not canceled by their context. Native hooks
 // must not recursively invoke the same driver's lifecycle methods.

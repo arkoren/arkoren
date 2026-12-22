@@ -1,14 +1,13 @@
 // Package gcpcaptcha verifies website tokens with Google's current reCAPTCHA
 // CreateAssessment API, not legacy Siteverify. Verify validates token, hostname
 // and action; applications must separately interpret the score. Middleware
-// requires an explicit minimum score and fails closed.
+// requires an explicit minimum score argument and fails closed.
 //
 // Example:
 //
-//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"},
-//		func(access *gcpcaptcha.Builder) {
-//			access.APIKey(apiKey)
-//		})
+//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, {
+//		APIKey: apiKey,
+//	})
 //	if err != nil {
 //		return err
 //	}

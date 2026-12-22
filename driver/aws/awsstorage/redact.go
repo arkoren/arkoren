@@ -5,9 +5,9 @@ import (
 	"log/slog"
 )
 
-// redactedConfig mirrors [Config] for formatting, with Credentials reduced
+// redactedOptions mirrors [Options] for formatting, with Credentials reduced
 // to its type: a static provider would otherwise print its secret key.
-type redactedConfig struct {
+type redactedOptions struct {
 	// Region preserves the configured AWS region in diagnostic output.
 	Region string
 
@@ -21,51 +21,60 @@ type redactedConfig struct {
 	Credentials string
 }
 
-// redact returns config with Credentials replaced by "[REDACTED <type>]" when set.
-func (config Config) redact() redactedConfig {
+// redact returns settings with Credentials replaced by "[REDACTED <type>]" when
+// set. The provider is only inspected for its type: it is never retrieved or
+// formatted.
+func (settings Options) redact() redactedOptions {
 	credentials := ""
 
-	if config.Credentials != nil {
-		credentials = fmt.Sprintf("[REDACTED %T]", config.Credentials)
+	if settings.Credentials != nil {
+		credentials = fmt.Sprintf("[REDACTED %T]", settings.Credentials)
 	}
 
-	return redactedConfig{
-		Region:      config.Region,
-		Endpoint:    config.Endpoint,
-		Prefix:      config.Prefix,
+	return redactedOptions{
+		Region:      settings.Region,
+		Endpoint:    settings.Endpoint,
+		Prefix:      settings.Prefix,
 		Credentials: credentials,
 	}
 }
 
-// String formats config with its credentials redacted, so %v and %+v never
+// String formats settings with its credentials redacted, so %v and %+v never
 // print credential-provider contents. Endpoint and Prefix are not sanitized.
 //
 // Example:
 //
-//	record := awsstorage.Config{Region: "eu-west-1", Credentials: provider}
+//	record := awsstorage.Options{
+//		Region:      "eu-west-1",
+//		Credentials: provider,
+//	}
 //	diagnostic := record.String()
 //	_ = diagnostic
-func (config Config) String() string {
-	return fmt.Sprintf("%+v", config.redact())
+func (settings Options) String() string {
+	return fmt.Sprintf("%+v", settings.redact())
 }
 
-// GoString formats config like [Config.String] for %#v.
+// GoString formats settings like [Options.String] for %#v.
 // Native provider objects remain shared but only their type enters the result.
 //
 // Example:
 //
-//	diagnostic := fmt.Sprintf("%#v", awsstorage.Config{Credentials: provider})
+//	diagnostic := fmt.Sprintf("%#v", awsstorage.Options{
+//		Credentials: provider,
+//	})
 //	_ = diagnostic
-func (config Config) GoString() string {
-	return fmt.Sprintf("%#v", config.redact())
+func (settings Options) GoString() string {
+	return fmt.Sprintf("%#v", settings.redact())
 }
 
-// LogValue implements [slog.LogValuer] with the redacted form of config.
+// LogValue implements [slog.LogValuer] with the redacted form of settings.
 // It does not retrieve credentials or invoke native provider formatters.
 //
 // Example:
 //
-//	slog.Info("storage configuration", "config", awsstorage.Config{Credentials: provider})
-func (config Config) LogValue() slog.Value {
-	return slog.StringValue(config.String())
+//	slog.Info("storage options", "options", awsstorage.Options{
+//		Credentials: provider,
+//	})
+func (settings Options) LogValue() slog.Value {
+	return slog.StringValue(settings.String())
 }

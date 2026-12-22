@@ -10,40 +10,31 @@ import (
 	"github.com/launchdarkly/go-server-sdk/v7/testhelpers/ldtestdata"
 )
 
-// TestBuilderDefersNativeHookAndDetachesRoot checks construction callbacks run
-// directly once while the native hook remains stored until SDK startup.
-func TestBuilderDefersNativeHookAndDetachesRoot(t *testing.T) {
+// TestOptionsDeferNativeHookAndMergeLayers checks that construction never runs
+// the native hook, that a later layer's non-zero field wins, and that the hook
+// runs exactly once at Start.
+func TestOptionsDeferNativeHookAndMergeLayers(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
 	hooks := 0
-	driver, err := New("sdk-test-key", func(features *Builder) {
-		retained = features
-		calls++
-		features.StartWait(time.Second)
-		features.SDK(func(config *ld.Config) {
+	driver, err := New("sdk-test-key", {
+		StartWait: time.Minute,
+		SDK: func(config *ld.Config) {
 			hooks++
 			config.DataSource = ldtestdata.DataSource()
 			config.Events = ldcomponents.NoEvents()
 			config.Logging = ldcomponents.NoLogging()
-		})
-	}, func(features *Builder) {
-		calls++
-
-		if features != retained || calls != 2 {
-			t.Fatal("callbacks were replayed or reordered")
-		}
+		},
+	}, {
+		StartWait: time.Second,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.StartWait(-1).SDK(nil)
-
 	if hooks != 0 || driver.startWait != time.Second {
-		t.Fatal("native hook ran early or draft escaped publication")
+		t.Fatal("native hook ran early or the later layer did not win")
 	}
 
 	if err := driver.Start(t.Context()); err != nil {
@@ -56,92 +47,47 @@ func TestBuilderDefersNativeHookAndDetachesRoot(t *testing.T) {
 		}
 	})
 
-	if hooks != 1 || calls != 2 {
-		t.Fatal("startup did not invoke only the native hook")
+	if hooks != 1 {
+		t.Fatal("startup did not invoke the native hook once")
 	}
 }
 
-// TestBuilderMethodsReturnDraft checks receiver identity and accepts native nil
-// as clearing a runtime hook, unlike nil construction-callback misuse.
-func TestBuilderMethodsReturnDraft(t *testing.T) {
+// TestRequiredKeyIsValidated checks the key is rejected even with valid options.
+func TestRequiredKeyIsValidated(t *testing.T) {
 	t.Parallel()
 
-	features := &Builder{}
-
-	if features.StartWait(0) != features || features.SDK(nil) != features {
-		t.Fatal("method returned another draft")
+	if _, err := New("", {
+		StartWait: time.Second,
+	}); err == nil {
+		t.Fatal("empty SDK key accepted")
 	}
 }
 
-// TestBuilderCallbacksPrecedeRequiredKeyValidation checks policies still run for
-// invalid required inputs before the existing domain error is returned.
-func TestBuilderCallbacksPrecedeRequiredKeyValidation(t *testing.T) {
+// TestOmittedOptionsPreserveDefault checks that no layers and an empty layer
+// leave the default start wait, and that a negative wait is kept as "do not wait".
+func TestOmittedOptionsPreserveDefault(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	_, err := New("", func(features *Builder) {
-		calls++
-		features.SDK(nil)
+	for _, driver := range []func() (*Driver, error){
+		func() (*Driver, error) { return New("sdk-test-key") },
+		func() (*Driver, error) { return New("sdk-test-key", {}) },
+	} {
+		built, err := driver()
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if built.startWait != DefaultStartWait {
+			t.Fatal("omission changed the default")
+		}
+	}
+
+	driver, err := New("sdk-test-key", {
+		StartWait: -1,
 	})
 
-	if err == nil || calls != 1 {
-		t.Fatal("required-key validation skipped a callback")
+	if err != nil || driver.startWait != -1 {
+		t.Fatalf("negative wait = %v, err = %v", driver.startWait, err)
 	}
-}
-
-// TestBuilderNilCallbackPanics checks nil is directly called even with an
-// invalid required key; it is not converted into an ordinary validation error.
-func TestBuilderNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = New("", nil)
-}
-
-// TestBuilderEmptySlicesPreserveDefault checks nil and empty expansions supply
-// no policies and leave default startup normalization intact.
-func TestBuilderEmptySlicesPreserveDefault(t *testing.T) {
-	t.Parallel()
-
-	var configure []func(*Builder)
-	driver, err := New("sdk-test-key", configure...)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if driver.startWait != DefaultStartWait {
-		t.Fatal("nil expansion changed default")
-	}
-
-	driver, err = New("sdk-test-key", []func(*Builder){}...)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if driver.startWait != DefaultStartWait {
-		t.Fatal("empty expansion changed default")
-	}
-}
-
-// TestBuilderApplicationPanicPropagates checks policy panics propagate before
-// domain validation, even when the supplied SDK key is invalid.
-func TestBuilderApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "application panic" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-
-	_, _ = New("", func(features *Builder) {
-		panic("application panic")
-	})
 }

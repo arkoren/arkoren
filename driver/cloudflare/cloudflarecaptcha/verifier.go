@@ -219,7 +219,14 @@ func (verifier *Verifier) Verify(ctx context.Context, input Input) (Result, erro
 	ctx, cancel := context.WithTimeout(ctx, verifier.timeout)
 	defer cancel()
 
-	form := url.Values{"secret": {verifier.secret}, "response": {input.Token}}
+	form := url.Values{
+		"secret": {
+			verifier.secret,
+		},
+		"response": {
+			input.Token,
+		},
+	}
 
 	if input.RemoteIP.IsValid() {
 		form.Set("remoteip", input.RemoteIP.String())

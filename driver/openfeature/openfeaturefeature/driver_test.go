@@ -417,10 +417,10 @@ func (stub *stub) ObjectEvaluation(_ context.Context, _ string, fallback any, fl
 }
 
 // started returns a driver over provider that is already started.
-func started(t *testing.T, provider *stub, configure ...func(*openfeaturefeature.Builder)) *openfeaturefeature.Driver {
+func started(t *testing.T, provider *stub, layers ...openfeaturefeature.Options) *openfeaturefeature.Driver {
 	t.Helper()
 
-	driver := openfeaturefeature.New(provider, configure...)
+	driver := openfeaturefeature.New(provider, layers...)
 
 	if err := driver.Start(t.Context()); err != nil {
 		t.Fatalf("Start() error = %v", err)
@@ -806,8 +806,10 @@ func TestEvaluateAnonymousSubjectHasNoTargetingKey(t *testing.T) {
 func TestEvaluateDoesNotModifyAttributes(t *testing.T) {
 	t.Parallel()
 
-	driver := started(t, &stub{}, func(features *openfeaturefeature.Builder) {
-		features.EvaluationContext(openfeature.NewTargetlessEvaluationContext(map[string]any{"env": "prod"}))
+	driver := started(t, &stub{}, {
+		EvaluationContext: openfeature.NewTargetlessEvaluationContext(map[string]any{
+			"env": "prod",
+		}),
 	})
 	attributes := map[string]any{"plan": "pro"}
 
@@ -831,8 +833,11 @@ func TestEvaluationContextIsMergedUnderSubject(t *testing.T) {
 	t.Parallel()
 
 	provider := &stub{}
-	driver := started(t, provider, func(features *openfeaturefeature.Builder) {
-		features.EvaluationContext(openfeature.NewEvaluationContext("service", map[string]any{"env": "prod", "plan": "free"}))
+	driver := started(t, provider, {
+		EvaluationContext: openfeature.NewEvaluationContext("service", map[string]any{
+			"env":  "prod",
+			"plan": "free",
+		}),
 	})
 
 	_, err := driver.Evaluate(context.Background(), feature.Request{

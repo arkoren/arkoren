@@ -2,12 +2,12 @@
 
 `arkoren.dev/driver/openai/openaillm` implements `llm.Driver` with the official OpenAI Go SDK
 (`github.com/openai/openai-go/v3`). It speaks the Responses API by default and the Chat Completions API with
-`Builder.API(openaillm.ChatCompletions)`, against OpenAI or any compatible server (Ollama 0.13.3 or later for Responses,
+`Options.API` set to `openaillm.ChatCompletions`, against OpenAI or any compatible server (Ollama 0.13.3 or later for Responses,
 vLLM, LiteLLM).
 
-`New` does no I/O and reads `OPENAI_API_KEY` and `OPENAI_BASE_URL` from the environment unless given `Builder.APIKey` and
-`Builder.BaseURL`. The SDK's retries are off by default. Tool and output schemas are rewritten for strict mode in Responses
-mode, and `Builder.ResponsesHook` and `Builder.ChatHook` expose the SDK's request structs for settings the contract leaves out,
+`New` does no I/O and reads `OPENAI_API_KEY` and `OPENAI_BASE_URL` from the environment unless given `Options.APIKey` and
+`Options.BaseURL`. The SDK's retries are off by default. Tool and output schemas are rewritten for strict mode in Responses
+mode, and `Options.ResponsesHook` and `Options.ChatHook` expose the SDK's request structs for settings the contract leaves out,
 such as sampling.
 
 Install from your application's module directory:
@@ -21,17 +21,16 @@ Import `llm` from `arkoren.dev/core/service/llm` and `openaillm` from
 `llama3.2` downloaded, configure a local connection:
 
 ```go
-driver, err := openaillm.New(func(driver *openaillm.Builder) {
-	driver.BaseURL("http://localhost:11434/v1")
-	driver.API(openaillm.ChatCompletions)
+driver, err := openaillm.New({
+	BaseURL: "http://localhost:11434/v1",
+	API:     openaillm.ChatCompletions,
 })
 model := llm.New(driver, "llama3.2")
 ```
 
-Callbacks run directly once in order on one fresh draft before validation. Nil entries panic;
-expanded nil or empty slices omit edits. Retained drafts cannot change published settings.
-`StrictSchemas(false)` explicitly disables strict rewriting; `MaxRetries(0)` disables retries.
-Hooks are stored until each matching request. `NewFrom(client, configure...)` keeps the
+A later `Options` literal replaces the non-zero fields of an earlier one. `StrictSchemas: openaillm.StrictOff`
+explicitly disables strict rewriting; the default `MaxRetries` of 0 keeps the SDK's retries off.
+Hooks are stored until each matching request. `NewFrom(client, layers...)` keeps the
 caller-owned SDK client and ignores connection settings, but validates them as `New` does.
 
 The model is ready for calls; no driver start or stop hook is needed. Follow the

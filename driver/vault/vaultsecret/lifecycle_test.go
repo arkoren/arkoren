@@ -17,7 +17,7 @@ import (
 	"arkoren.dev/driver/vault/vaultsecret"
 )
 
-// authMethodFunc supplies a native SDK authentication method through Builder.Auth.
+// authMethodFunc supplies a native SDK authentication method through Options.Auth.
 // It substitutes only the documented external authentication boundary.
 type authMethodFunc func(context.Context, *api.Client) (*api.Secret, error)
 
@@ -33,13 +33,13 @@ func TestStartIsIdempotentWhileAuthenticated(t *testing.T) {
 	t.Parallel()
 
 	var logins atomic.Int32
-	driver, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-		secrets.Address("https://vault.example")
-		secrets.Auth(authMethodFunc(func(context.Context, *api.Client) (*api.Secret, error) {
+	driver, err := vaultsecret.New({
+		Address: "https://vault.example",
+		Auth: authMethodFunc(func(context.Context, *api.Client) (*api.Secret, error) {
 			logins.Add(1)
 
 			return &api.Secret{Auth: &api.SecretAuth{ClientToken: "synthetic-token"}}, nil
-		}))
+		}),
 	})
 
 	if err != nil {
@@ -89,13 +89,13 @@ func TestStopRetainsOwnershipUntilNativeRenewalReturns(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	var logins atomic.Int32
-	driver, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-		secrets.Address(server.URL)
-		secrets.Auth(authMethodFunc(func(context.Context, *api.Client) (*api.Secret, error) {
+	driver, err := vaultsecret.New({
+		Address: server.URL,
+		Auth: authMethodFunc(func(context.Context, *api.Client) (*api.Secret, error) {
 			first := logins.Add(1) == 1
 
 			return &api.Secret{Auth: &api.SecretAuth{ClientToken: "synthetic-token", Renewable: first, LeaseDuration: 3600}}, nil
-		}))
+		}),
 	})
 
 	if err != nil {
@@ -140,14 +140,14 @@ func TestStopRetainsOwnershipUntilNativeRenewalReturns(t *testing.T) {
 func TestStartReportsMalformedNativeRenewability(t *testing.T) {
 	t.Parallel()
 
-	driver, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-		secrets.Address("https://vault.example")
-		secrets.Auth(authMethodFunc(func(context.Context, *api.Client) (*api.Secret, error) {
+	driver, err := vaultsecret.New({
+		Address: "https://vault.example",
+		Auth: authMethodFunc(func(context.Context, *api.Client) (*api.Secret, error) {
 			return &api.Secret{
 				Auth: &api.SecretAuth{ClientToken: "synthetic-token"},
 				Data: map[string]any{"renewable": "not-a-boolean"},
 			}, nil
-		}))
+		}),
 	})
 
 	if err != nil {
@@ -187,16 +187,16 @@ func TestManagedAuthenticationLogsExcludeNativeDiagnostics(t *testing.T) {
 
 	logs := make(logWriter, 8)
 	var logins atomic.Int32
-	driver, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-		secrets.Address(server.URL)
-		secrets.Logger(slog.New(slog.NewJSONHandler(logs, nil)))
-		secrets.Auth(authMethodFunc(func(context.Context, *api.Client) (*api.Secret, error) {
+	driver, err := vaultsecret.New({
+		Address: server.URL,
+		Logger:  slog.New(slog.NewJSONHandler(logs, nil)),
+		Auth: authMethodFunc(func(context.Context, *api.Client) (*api.Secret, error) {
 			if logins.Add(1) > 1 {
 				return nil, errors.New("synthetic-sensitive-diagnostic")
 			}
 
 			return &api.Secret{Auth: &api.SecretAuth{ClientToken: "synthetic-token", Renewable: true, LeaseDuration: 1}}, nil
-		}))
+		}),
 	})
 
 	if err != nil {

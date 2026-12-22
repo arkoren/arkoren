@@ -6,64 +6,37 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
-// Builder configures ambient context for one owned provider. New invokes each
-// callback directly once in order on one fresh draft; nil entries panic and
-// expanded nil or empty slices omit edits. NewFrom has no optional settings.
-// Retained drafts cannot change the constructed driver's evaluation context.
+// Options configures the ambient context of the provider that [New] owns. Every
+// field is optional. When New receives several literals, each non-zero field of
+// a later one replaces the earlier value whole (see [options.Merge]).
+// [NewFrom] takes no options: the supplied client carries its own evaluation
+// context. The context is copied at construction, so later edits to the
+// attribute map a caller passed cannot change the driver; nested application
+// values are shared rather than cloned.
 //
 // Example:
 //
-//	configure := func(features *openfeaturefeature.Builder) {
-//		features.EvaluationContext(openfeature.NewTargetlessEvaluationContext(nil))
-//	}
-//	driver := openfeaturefeature.New(provider, configure)
+//	driver := openfeaturefeature.New(provider, {
+//		EvaluationContext: openfeature.NewTargetlessEvaluationContext(map[string]any{
+//			"env": "prod",
+//		}),
+//	})
 //	_ = driver
-type Builder struct {
-	// context holds copied ambient attributes, not arbitrary cloned values.
-	context openfeature.EvaluationContext
-}
-
-// BuilderFunc is an ordinary callback alias for owned-provider construction.
-// Policies run once in order; nil entries panic and NewFrom accepts no policies.
-//
-// Example:
-//
-//	var ambient openfeaturefeature.BuilderFunc = func(features *openfeaturefeature.Builder) {
-//		features.EvaluationContext(openfeature.NewTargetlessEvaluationContext(map[string]any{"env": "prod"}))
-//	}
-//	driver := openfeaturefeature.New(provider, ambient)
-//	_ = driver.Client()
-type BuilderFunc = func(*Builder)
-
-// configureDriver invokes construction policies and detaches their completed
-// context. Attribute values retain their existing ownership and identity.
-func configureDriver(configure ...BuilderFunc) openfeature.EvaluationContext {
-	features := &Builder{}
-
-	for _, configure := range configure {
-		configure(features)
-	}
-
-	return cloneContext(features.context)
-}
-
-// EvaluationContext replaces ambient context and returns the same draft. The
-// outer attribute map is copied now and at publication. The zero context adds
-// nothing. Per-evaluation subject attributes and nonempty targeting key take
-// precedence over ambient values. Nested application values are not cloned.
-//
-// Example:
-//
-//	configure := func(features *openfeaturefeature.Builder) {
-//		features.EvaluationContext(openfeature.NewTargetlessEvaluationContext(
-//			map[string]any{"env": "prod"},
-//		))
-//	}
-//	_ = configure
-func (features *Builder) EvaluationContext(evaluationContext openfeature.EvaluationContext) *Builder {
-	features.context = cloneContext(evaluationContext)
-
-	return features
+type Options struct {
+	// EvaluationContext is the ambient context every evaluation starts from.
+	// Per-evaluation subject attributes and a nonempty targeting key take
+	// precedence over ambient values. The zero context, the default, adds
+	// nothing.
+	//
+	// Example:
+	//
+	//	record := openfeaturefeature.Options{
+	//		EvaluationContext: openfeature.NewTargetlessEvaluationContext(map[string]any{
+	//			"env": "prod",
+	//		}),
+	//	}
+	//	_ = record.EvaluationContext
+	EvaluationContext openfeature.EvaluationContext
 }
 
 // cloneContext copies the owned outer attribute map, preserving targeting key

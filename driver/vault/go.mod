@@ -5,14 +5,14 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.23.0
+	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
 	github.com/hashicorp/vault/api v1.23.0
 )
 
 require (
 	arkoren.dev/foundation/collection v0.1.0 // indirect
-	arkoren.dev/foundation/problem v0.1.0 // indirect
-	arkoren.dev/foundation/validate v0.1.0 // indirect
+	arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8 // indirect
+	arkoren.dev/foundation/validate v0.1.1-0.20261222012102-c9ad7dc9e139 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect

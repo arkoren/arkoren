@@ -5,53 +5,60 @@ import (
 	"log/slog"
 )
 
-// redacted replaces non-empty secrets when a [Config] is formatted.
+// redacted replaces non-empty secrets when a [Options] is formatted.
 const redacted = "[REDACTED]"
 
-// plainConfig has the fields of [Config] but none of its methods, so
-// formatting it cannot call [Config.String] again.
-type plainConfig Config
+// plainOptions has the fields of [Options] but none of its methods, so
+// formatting it cannot call [Options.String] again.
+type plainOptions Options
 
-// redact returns a copy of config in which each secret field (Token) that is
+// redact returns a copy of settings in which each secret field (Token) that is
 // set is replaced by a placeholder. Empty secrets stay empty.
-func (config Config) redact() plainConfig {
-	if config.Token != "" {
-		config.Token = redacted
+func (settings Options) redact() plainOptions {
+	if settings.Token != "" {
+		settings.Token = redacted
 	}
 
-	return plainConfig(config)
+	return plainOptions(settings)
 }
 
-// String formats config with its secrets replaced by "[REDACTED]" when set,
+// String formats settings with its secrets replaced by "[REDACTED]" when set,
 // so %v and %+v never print Token. Native Auth and Address formatting remains
-// caller-owned, as documented on Config; this is not recursive sanitization.
+// caller-owned, as documented on Options; this is not recursive sanitization.
 //
 // Example:
 //
-//	record := vaultsecret.Config{Mount: "application", Token: token}
+//	record := vaultsecret.Options{
+//		Mount: "application",
+//		Token: token,
+//	}
 //	diagnostic := record.String()
 //	_ = diagnostic
-func (config Config) String() string {
-	return fmt.Sprintf("%+v", config.redact())
+func (settings Options) String() string {
+	return fmt.Sprintf("%+v", settings.redact())
 }
 
-// GoString formats config like [Config.String] for %#v.
+// GoString formats settings like [Options.String] for %#v.
 // It masks Token without copying or modifying a shared native Auth method.
 //
 // Example:
 //
-//	diagnostic := fmt.Sprintf("%#v", vaultsecret.Config{Token: token})
+//	diagnostic := fmt.Sprintf("%#v", vaultsecret.Options{
+//		Token: token,
+//	})
 //	_ = diagnostic
-func (config Config) GoString() string {
-	return fmt.Sprintf("%#v", config.redact())
+func (settings Options) GoString() string {
+	return fmt.Sprintf("%#v", settings.redact())
 }
 
-// LogValue implements [slog.LogValuer] with the redacted form of config.
+// LogValue implements [slog.LogValuer] with the redacted form of settings.
 // Only the static Token field is automatically masked; keep other fields safe.
 //
 // Example:
 //
-//	slog.Info("Vault configuration", "config", vaultsecret.Config{Token: token})
-func (config Config) LogValue() slog.Value {
-	return slog.StringValue(config.String())
+//	slog.Info("Vault options", "options", vaultsecret.Options{
+//		Token: token,
+//	})
+func (settings Options) LogValue() slog.Value {
+	return slog.StringValue(settings.String())
 }

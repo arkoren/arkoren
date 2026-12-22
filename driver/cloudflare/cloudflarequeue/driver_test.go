@@ -96,21 +96,21 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 }
 
 // newDriver returns a driver for the fake API with two quickly polled routes.
-func newDriver(t *testing.T, api *fakeAPI, opts ...func(*cloudflarequeue.Builder)) *cloudflarequeue.Driver {
+func newDriver(t *testing.T, api *fakeAPI, layers ...cloudflarequeue.Options) *cloudflarequeue.Driver {
 	t.Helper()
 
 	client := cloudflare.NewClient(option.WithAPIToken(testToken), option.WithBaseURL(api.server.URL), option.WithMaxRetries(0))
-	opts = append([]func(*cloudflarequeue.Builder){
-		func(consumer *cloudflarequeue.Builder) {
-			consumer.PollInterval(10 * time.Millisecond)
-			consumer.MaxPollInterval(50 * time.Millisecond)
+	layers = append([]cloudflarequeue.Options{
+		{
+			PollInterval:    10 * time.Millisecond,
+			MaxPollInterval: 50 * time.Millisecond,
 		},
-	}, opts...)
+	}, layers...)
 
 	driver, err := cloudflarequeue.NewFrom(client, testAccountID, map[string]string{
 		"conformance":       mainQueueID,
 		"conformance-other": otherQueueID,
-	}, opts...)
+	}, layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -370,10 +370,10 @@ func TestConformanceAgainstCloudflare(t *testing.T) {
 	queuetest.Run(t, func(t *testing.T) queuetest.Driver {
 		driver, err := cloudflarequeue.New(token, accountID,
 			map[string]string{"conformance": queueID, "conformance-other": otherID},
-			func(consumer *cloudflarequeue.Builder) {
-				consumer.VisibilityTimeout(integrationLease)
-				consumer.PollInterval(500 * time.Millisecond)
-				consumer.MaxPollInterval(2 * time.Second)
+			{
+				VisibilityTimeout: integrationLease,
+				PollInterval:      500 * time.Millisecond,
+				MaxPollInterval:   2 * time.Second,
 			},
 		)
 
@@ -437,22 +437,23 @@ func drain(t *testing.T, client *cloudflare.Client, accountID, queueID string) {
 // testTimeout bounds every wait for an asynchronous event.
 const testTimeout = 10 * time.Second
 
-// TestNewCapturesRoutingBeforeCallbacks observes dispatch's native HTTP route
-// after a callback mutates the caller's original map during construction.
-func TestNewCapturesRoutingBeforeCallbacks(t *testing.T) {
+// TestNewCopiesRouting observes dispatch's native HTTP route after the caller
+// mutates the original map once construction has returned.
+func TestNewCopiesRouting(t *testing.T) {
 	t.Parallel()
 
 	api := newFakeAPI(t)
 	routes := map[string]string{"conformance": mainQueueID}
 
-	driver, err := cloudflarequeue.New(testToken, testAccountID, routes, func(consumer *cloudflarequeue.Builder) {
-		consumer.Endpoint(api.server.URL)
-		routes["conformance"] = otherQueueID
+	driver, err := cloudflarequeue.New(testToken, testAccountID, routes, {
+		Endpoint: api.server.URL,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	routes["conformance"] = otherQueueID
 
 	if err := driver.Dispatch(t.Context(), queue.Message{Queue: "conformance", Name: "work"}); err != nil {
 		t.Fatal(err)
@@ -461,26 +462,26 @@ func TestNewCapturesRoutingBeforeCallbacks(t *testing.T) {
 	requests := api.recorded("/messages")
 
 	if len(requests) != 1 || requests[0].Path != "queues/"+mainQueueID+"/messages" {
-		t.Fatalf("dispatch used callback-mutated routing: %+v", requests)
+		t.Fatalf("dispatch used later-mutated routing: %+v", requests)
 	}
 }
 
-// TestNewFromCapturesRoutingBeforeCallbacks preserves the same input-capture
-// boundary while borrowing an application-owned native client unchanged.
-func TestNewFromCapturesRoutingBeforeCallbacks(t *testing.T) {
+// TestNewFromCopiesRouting preserves the same input-capture boundary while
+// borrowing an application-owned native client unchanged.
+func TestNewFromCopiesRouting(t *testing.T) {
 	t.Parallel()
 
 	api := newFakeAPI(t)
 	native := cloudflare.NewClient(option.WithAPIToken(testToken), option.WithBaseURL(api.server.URL))
 	routes := map[string]string{"conformance": mainQueueID}
 
-	driver, err := cloudflarequeue.NewFrom(native, testAccountID, routes, func(consumer *cloudflarequeue.Builder) {
-		routes["conformance"] = otherQueueID
-	})
+	driver, err := cloudflarequeue.NewFrom(native, testAccountID, routes)
 
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	routes["conformance"] = otherQueueID
 
 	if err := driver.Dispatch(t.Context(), queue.Message{Queue: "conformance", Name: "work"}); err != nil {
 		t.Fatal(err)
@@ -489,7 +490,7 @@ func TestNewFromCapturesRoutingBeforeCallbacks(t *testing.T) {
 	requests := api.recorded("/messages")
 
 	if len(requests) != 1 || requests[0].Path != "queues/"+mainQueueID+"/messages" {
-		t.Fatalf("dispatch used callback-mutated routing: %+v", requests)
+		t.Fatalf("dispatch used later-mutated routing: %+v", requests)
 	}
 
 	if driver.Client() != native {
@@ -510,8 +511,12 @@ func TestSettlementRequiresConfirmedCount(t *testing.T) {
 
 			return &http.Response{
 				StatusCode: http.StatusOK,
-				Header:     http.Header{"Content-Type": {"application/json"}},
-				Body:       io.NopCloser(strings.NewReader(`{"success":true,"result":{"ackCount":0,"retryCount":0,"warnings":{"lease-2":"expired"}}}`)),
+				Header: http.Header{
+					"Content-Type": {
+						"application/json",
+					},
+				},
+				Body: io.NopCloser(strings.NewReader(`{"success":true,"result":{"ackCount":0,"retryCount":0,"warnings":{"lease-2":"expired"}}}`)),
 			}, nil
 		}
 
@@ -553,8 +558,12 @@ func TestRetryRequiresMatchingCount(t *testing.T) {
 
 			return &http.Response{
 				StatusCode: http.StatusOK,
-				Header:     http.Header{"Content-Type": {"application/json"}},
-				Body:       io.NopCloser(strings.NewReader(`{"success":true,"result":{"ackCount":1,"retryCount":0}}`)),
+				Header: http.Header{
+					"Content-Type": {
+						"application/json",
+					},
+				},
+				Body: io.NopCloser(strings.NewReader(`{"success":true,"result":{"ackCount":1,"retryCount":0}}`)),
 			}, nil
 		}
 
@@ -588,8 +597,8 @@ func TestRetryRequiresMatchingCount(t *testing.T) {
 func TestConsumeStopsBeforeRemainingBatch(t *testing.T) {
 	t.Parallel()
 
-	driver := newDriver(t, newFakeAPI(t), func(consumer *cloudflarequeue.Builder) {
-		consumer.BatchSize(2)
+	driver := newDriver(t, newFakeAPI(t), {
+		BatchSize: 2,
 	})
 
 	dispatchTestMessage(t, driver)
@@ -751,8 +760,8 @@ func TestNewRejectsBatchSizeAboveLimit(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, func(consumer *cloudflarequeue.Builder) {
-		consumer.BatchSize(101)
+	_, err := cloudflarequeue.New("token", "account", queues, {
+		BatchSize: 101,
 	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
@@ -767,8 +776,8 @@ func TestNewRejectsNegativeBatchSize(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, func(consumer *cloudflarequeue.Builder) {
-		consumer.BatchSize(-1)
+	_, err := cloudflarequeue.New("token", "account", queues, {
+		BatchSize: -1,
 	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
@@ -783,8 +792,8 @@ func TestNewRejectsVisibilityAboveLimit(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, func(consumer *cloudflarequeue.Builder) {
-		consumer.VisibilityTimeout(13 * time.Hour)
+	_, err := cloudflarequeue.New("token", "account", queues, {
+		VisibilityTimeout: 13 * time.Hour,
 	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
@@ -799,8 +808,8 @@ func TestNewRejectsSubMillisecondVisibility(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, func(consumer *cloudflarequeue.Builder) {
-		consumer.VisibilityTimeout(time.Microsecond)
+	_, err := cloudflarequeue.New("token", "account", queues, {
+		VisibilityTimeout: time.Microsecond,
 	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
@@ -815,8 +824,8 @@ func TestNewRejectsNegativePollInterval(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, func(consumer *cloudflarequeue.Builder) {
-		consumer.PollInterval(-time.Second)
+	_, err := cloudflarequeue.New("token", "account", queues, {
+		PollInterval: -time.Second,
 	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
@@ -830,11 +839,11 @@ func TestNewAcceptsValidSettings(t *testing.T) {
 	t.Parallel()
 
 	driver, err := cloudflarequeue.New("token", "account", map[string]string{"emails": "queue"},
-		func(consumer *cloudflarequeue.Builder) {
-			consumer.BatchSize(100)
-			consumer.VisibilityTimeout(12 * time.Hour)
-			consumer.Endpoint("http://127.0.0.1:1/")
-			consumer.Logger(slog.New(slog.DiscardHandler))
+		{
+			BatchSize:         100,
+			VisibilityTimeout: 12 * time.Hour,
+			Endpoint:          "http://127.0.0.1:1/",
+			Logger:            slog.New(slog.DiscardHandler),
 		},
 	)
 
@@ -851,24 +860,19 @@ func TestNewAcceptsValidSettings(t *testing.T) {
 	}
 }
 
-// TestCallbacksReplaceSettingsInOrder verifies validation observes the final
-// draft after both callbacks rather than rejecting an intermediate setting.
-func TestCallbacksReplaceSettingsInOrder(t *testing.T) {
+// TestLaterLayerReplacesInvalidSetting verifies validation observes the merged
+// settings rather than rejecting a setting a later layer replaced.
+func TestLaterLayerReplacesInvalidSetting(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
+	_, err := cloudflarequeue.New("token", "account", map[string]string{"emails": "queue"}, {
+		BatchSize: -1,
+	}, {
+		BatchSize: 3,
+	})
 
-	_, err := cloudflarequeue.New("token", "account", map[string]string{"emails": "queue"},
-		func(consumer *cloudflarequeue.Builder) {
-			calls++
-			consumer.BatchSize(-1)
-		}, func(consumer *cloudflarequeue.Builder) {
-			calls++
-			consumer.BatchSize(3)
-		})
-
-	if err != nil || calls != 2 {
-		t.Fatalf("construction = %v, callbacks = %d", err, calls)
+	if err != nil {
+		t.Fatalf("construction = %v", err)
 	}
 }
 
@@ -981,9 +985,9 @@ func TestConsumePullsWithConfiguredBatchAndLease(t *testing.T) {
 	t.Parallel()
 
 	api := newFakeAPI(t)
-	driver := newDriver(t, api, func(consumer *cloudflarequeue.Builder) {
-		consumer.BatchSize(7)
-		consumer.VisibilityTimeout(90 * time.Second)
+	driver := newDriver(t, api, {
+		BatchSize:         7,
+		VisibilityTimeout: 90 * time.Second,
 	})
 
 	dispatchTestMessage(t, driver)

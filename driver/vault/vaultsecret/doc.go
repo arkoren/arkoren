@@ -12,9 +12,9 @@
 //
 // # Authentication
 //
-// With [Builder.Token] (or the client's VAULT_TOKEN) the driver uses a static
+// With [Options.Token] (or the client's VAULT_TOKEN) the driver uses a static
 // token and never renews it: the caller manages that token's lifetime. With
-// [Builder.Auth], [Driver.Start] logs in, and when the login token is renewable
+// [Options.Auth], [Driver.Start] logs in, and when the login token is renewable
 // the driver renews it in a background goroutine. When renewal ends, because
 // the token reached its maximum TTL or a renewal failed, the driver logs in
 // again, retrying with exponential backoff (1s up to 1m) until it succeeds.
@@ -22,17 +22,17 @@
 // budget. Native in-flight renewal uses SDK timeouts, not the Stop context;
 // ownership remains tracked after an early Stop return. See Driver.Stop for
 // lifecycle serialization and restart limits. Failed stages and retry delays,
-// not native diagnostic text, are logged through Builder.Logger (slog.Default
+// not native diagnostic text, are logged through Options.Logger (slog.Default
 // when unset).
 //
-// Construction callbacks run once in order on one fresh draft. They do not log
-// in; Start owns authentication and Stop owns renewal cancellation.
+// Construction merges its [Options] layers in order and does not log in; Start
+// owns authentication and Stop owns renewal cancellation.
 //
-//	driver, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-//		secrets.Mount("application")
+//	driver, err := vaultsecret.New({
+//		Mount: "application",
 //	})
 //	if err != nil {
-//		panic(err)
+//		return err
 //	}
 //	_ = driver
 //

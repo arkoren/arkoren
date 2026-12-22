@@ -5,169 +5,100 @@ import (
 	"time"
 )
 
-// Builder holds optional Cloudflare polling settings during construction.
-// Callbacks share one fresh draft; completed settings are copied. Native clients
-// remain caller-owned and NewFrom ignores Endpoint.
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value selects the default documented on the field. When a constructor
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value (see [options.Merge]). The API token, account ID and queue map
+// are positional arguments, so Options holds no credential. Native clients and
+// loggers remain shared and caller-owned; [NewFrom] ignores Endpoint.
 //
 // Example:
 //
-//	configure := func(consumer *Builder) {
-//		consumer.BatchSize(10)
-//	}
-//	driver, err := New("api-token", "account-id", map[string]string{"emails": "queue-id"}, configure)
+//	driver, err := cloudflarequeue.New(token, accountID, map[string]string{
+//		"emails": queueID,
+//	}, {
+//		BatchSize: 10,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-type Builder struct {
-	// config holds draft values, not a live driver.
-	config settings
-}
+type Options struct {
+	// Endpoint overrides the Cloudflare API base URL. Empty, the default, uses
+	// https://api.cloudflare.com/client/v4/. [NewFrom] ignores it, because the
+	// caller's client already has its endpoint.
+	//
+	// Example:
+	//
+	//	record := cloudflarequeue.Options{
+	//		Endpoint: "http://localhost:8080/",
+	//	}
+	//	_ = record.Endpoint
+	Endpoint string
 
-// BuilderFunc edits one fresh polling draft synchronously, once in order, before
-// validation. Nil entries panic; expanded nil or empty slices omit edits. Routing
-// is captured before callbacks, and retained drafts cannot change the driver.
-// Native clients and loggers remain shared, not recursively copied or sanitized.
-//
-// Example:
-//
-//	configure := func(consumer *cloudflarequeue.Builder) {
-//		consumer.BatchSize(5)
-//	}
-//	policies := []cloudflarequeue.BuilderFunc{configure}
-//	driver, err := cloudflarequeue.New(token, accountID, routes, policies...)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-type BuilderFunc = func(*Builder)
+	// BatchSize is the number of messages requested per pull, from 1 to 100;
+	// other values fail construction with [ErrInvalidConfig]. The handlers of one
+	// batch run one after another, so a large batch can outlast the leases of its
+	// later messages. Zero, the default, uses 1.
+	//
+	// Example:
+	//
+	//	record := cloudflarequeue.Options{
+	//		BatchSize: 10,
+	//	}
+	//	_ = record.BatchSize
+	BatchSize int
 
-// Endpoint replaces New's API base URL. Empty uses Cloudflare's default;
-// NewFrom ignores it. It returns the same draft without making requests.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.Endpoint("http://localhost:8080/")
-//	}
-//	driver, err := New("api-token", "account-id", map[string]string{"emails": "queue-id"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) Endpoint(endpoint string) *Builder {
-	consumer.config.Endpoint = endpoint
+	// VisibilityTimeout is how long a pulled message stays leased to this
+	// consumer, from 1ms to 12 hours; other values fail construction. Cloudflare
+	// cannot extend a lease, so a handler (and the handlers before it in the
+	// batch) must finish within it or the message is delivered again. Zero, the
+	// default, uses 30 seconds.
+	//
+	// Example:
+	//
+	//	record := cloudflarequeue.Options{
+	//		VisibilityTimeout: time.Minute,
+	//	}
+	//	_ = record.VisibilityTimeout
+	VisibilityTimeout time.Duration
 
-	return consumer
-}
+	// PollInterval is the wait after an empty pull. It doubles on each further
+	// empty pull up to MaxPollInterval and resets after a message arrives.
+	// Negative values fail construction. Zero, the default, uses one second.
+	//
+	// Example:
+	//
+	//	record := cloudflarequeue.Options{
+	//		PollInterval: 2 * time.Second,
+	//	}
+	//	_ = record.PollInterval
+	PollInterval time.Duration
 
-// BatchSize replaces the sequential pull batch size. Zero selects one;
-// construction rejects values outside 1–100. It returns the same draft.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.BatchSize(10)
-//	}
-//	driver, err := New("api-token", "account-id", map[string]string{"emails": "queue-id"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) BatchSize(count int) *Builder {
-	consumer.config.BatchSize = count
+	// MaxPollInterval caps the wait between empty pulls. A positive value below
+	// PollInterval is raised to it; negative values fail construction. Zero, the
+	// default, uses ten seconds.
+	//
+	// Example:
+	//
+	//	record := cloudflarequeue.Options{
+	//		MaxPollInterval: 5 * time.Second,
+	//	}
+	//	_ = record.MaxPollInterval
+	MaxPollInterval time.Duration
 
-	return consumer
-}
-
-// VisibilityTimeout replaces the nonrenewable lease. Zero selects 30 seconds;
-// construction accepts 1ms through 12 hours. It returns the same draft.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.VisibilityTimeout(time.Minute)
-//	}
-//	driver, err := New("api-token", "account-id", map[string]string{"emails": "queue-id"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) VisibilityTimeout(timeout time.Duration) *Builder {
-	consumer.config.VisibilityTimeout = timeout
-
-	return consumer
-}
-
-// PollInterval replaces the initial empty-poll delay. Zero selects one second;
-// negative values fail construction. It returns the same draft.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.PollInterval(time.Second)
-//	}
-//	driver, err := New("api-token", "account-id", map[string]string{"emails": "queue-id"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) PollInterval(interval time.Duration) *Builder {
-	consumer.config.PollInterval = interval
-
-	return consumer
-}
-
-// MaxPollInterval replaces the backoff cap. Zero selects ten seconds; a positive
-// cap below PollInterval is raised to it. It returns the same draft.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.MaxPollInterval(5 * time.Second)
-//	}
-//	driver, err := New("api-token", "account-id", map[string]string{"emails": "queue-id"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) MaxPollInterval(interval time.Duration) *Builder {
-	consumer.config.MaxPollInterval = interval
-
-	return consumer
-}
-
-// Logger replaces the shared delivery logger. Nil selects slog.Default at
-// construction. It returns the same draft without mutating the logger.
-// Handler-returned errors (including settlement failures), Fail causes and
-// confirmed-settlement warnings are logged as supplied; contents are not recursively
-// sanitized. Keep credentials and payloads out of application errors and apply
-// redaction in the application's logger if its handlers require it.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.Logger(slog.New(slog.DiscardHandler))
-//	}
-//	driver, err := New("api-token", "account-id", map[string]string{"emails": "queue-id"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) Logger(logger *slog.Logger) *Builder {
-	consumer.config.Logger = logger
-
-	return consumer
-}
-
-// configured invokes policies directly once in order on a fresh draft. Nil
-// entries panic; empty or nil slice expansion supplies no policies.
-func configured(configure ...BuilderFunc) settings {
-	consumer := &Builder{}
-
-	for _, configure := range configure {
-		configure(consumer)
-	}
-
-	return consumer.config
+	// Logger records delivery failures. Handler-returned errors (including
+	// settlement failures), Fail causes and confirmed-settlement warnings are
+	// logged as supplied; contents are not recursively sanitized, so keep
+	// credentials and payloads out of application errors and apply redaction in
+	// the application's logger if its handlers require it. Nil, the default,
+	// selects [slog.Default] at construction.
+	//
+	// Example:
+	//
+	//	record := cloudflarequeue.Options{
+	//		Logger: slog.New(slog.DiscardHandler),
+	//	}
+	//	_ = record.Logger
+	Logger *slog.Logger
 }

@@ -1,8 +1,7 @@
 // Package awsstorage provides an Amazon S3 storage driver. Its Open and Stat methods
 // wrap [storage.ErrNotFound] when a key is absent.
-// Constructors accept ordered Builder callbacks invoked directly once on one
-// fresh draft. Nil entries panic; expanded nil/empty slices omit edits. Completed
-// settings are copied; native clients and providers are not cloned. NewFrom
+// Constructors accept trailing Options literals; a later non-zero field replaces
+// an earlier one. Native clients and providers are not cloned. NewFrom
 // applies only Prefix and neither copies nor closes its native client.
 // PUT signing accepts a content type without a length. If native middleware or
 // an injected presigner omits or changes that requested signed type, SignURL
@@ -15,8 +14,8 @@
 //
 // Example:
 //
-//	driver, err := awsstorage.New(ctx, "uploads", func(store *awsstorage.Builder) {
-//		store.Prefix("tenant-a")
+//	driver, err := awsstorage.New(ctx, "uploads", {
+//		Prefix: "tenant-a",
 //	})
 //	if err != nil {
 //		return err

@@ -30,9 +30,7 @@ func extractionFailure(t *testing.T, cause error) error {
 		calls++
 
 		return "", cause
-	}, func(policy *gcpcaptcha.MiddlewareBuilder) {
-		policy.MinScore(0.7)
-	})(deniedHandler(t))
+	}, 0.7)(deniedHandler(t))
 
 	err := handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/login", nil))
 
@@ -138,9 +136,8 @@ func scorePolicy(t *testing.T, body string, threshold float64) (int, error) {
 		return response(http.StatusOK, body), nil
 	}))
 	var calls int
-	handler := gcpcaptcha.Middleware(verifier, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) {
-		policy.Action("login")
-		policy.MinScore(threshold)
+	handler := gcpcaptcha.Middleware(verifier, headerToken, threshold, {
+		Action: "login",
 	})(func(http.ResponseWriter, *http.Request) error {
 		calls++
 
@@ -295,7 +292,9 @@ func TestMiddlewareAcceptsPolicyAndLeavesBody(t *testing.T) {
 		extractionCalls++
 
 		return headerToken(request)
-	}, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.Action("login"); policy.MinScore(0.1) })
+	}, 0.1, {
+		Action: "login",
+	})
 	handler := protect(func(_ http.ResponseWriter, request *http.Request) error {
 		nextCalls++
 		body, err := io.ReadAll(request.Body)
@@ -344,27 +343,14 @@ func TestMiddlewareActionWithoutImplicitSignals(t *testing.T) {
 
 		return response(http.StatusOK, validResponse), nil
 	}))
-	handler := gcpcaptcha.Middleware(verifier, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) {
-		policy.Action("login")
-		policy.MinScore(0.7)
+	handler := gcpcaptcha.Middleware(verifier, headerToken, 0.7, {
+		Action: "login",
 	})(deniedHandler(t))
 	request := httptest.NewRequest(http.MethodPost, "/login", nil)
 	request.Header.Set("X-Captcha-Token", "token")
 	request.Header.Set("X-Forwarded-For", "192.0.2.4")
 
 	requireProblem(t, handler(httptest.NewRecorder(), request), http.StatusForbidden, gcpcaptcha.ErrRejected)
-}
-
-// TestMiddlewareMissingThresholdIsConfiguration prevents silent zero policy.
-func TestMiddlewareMissingThresholdIsConfiguration(t *testing.T) {
-	t.Parallel()
-
-	verifier := newVerifier(t, roundTrip(func(*http.Request) (*http.Response, error) { t.Fatal("unexpected provider call"); return nil, nil }))
-	handler := gcpcaptcha.Middleware(verifier, func(*http.Request) (string, error) { t.Fatal("unexpected extraction"); return "", nil })(deniedHandler(t))
-
-	err := handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/login", nil))
-
-	requireProblem(t, err, http.StatusInternalServerError, gcpcaptcha.ErrConfiguration)
 }
 
 // TestMiddlewareExplicitZeroAdmitsValidZeroScore preserves presence semantics.
@@ -375,7 +361,7 @@ func TestMiddlewareExplicitZeroAdmitsValidZeroScore(t *testing.T) {
 		return response(http.StatusOK, strings.ReplaceAll(validResponse, `"score":0.1`, `"score":0`)), nil
 	}))
 	var calls int
-	handler := gcpcaptcha.Middleware(verifier, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(0) })(func(http.ResponseWriter, *http.Request) error { calls++; return nil })
+	handler := gcpcaptcha.Middleware(verifier, headerToken, 0)(func(http.ResponseWriter, *http.Request) error { calls++; return nil })
 	request := httptest.NewRequest(http.MethodPost, "/login", nil)
 	request.Header.Set("X-Captcha-Token", "token")
 
@@ -392,7 +378,7 @@ func TestMiddlewareExplicitZeroAdmitsValidZeroScore(t *testing.T) {
 func TestMiddlewareNaNThresholdFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	handler := gcpcaptcha.Middleware(&gcpcaptcha.Verifier{}, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(math.NaN()) })(deniedHandler(t))
+	handler := gcpcaptcha.Middleware(&gcpcaptcha.Verifier{}, headerToken, math.NaN())(deniedHandler(t))
 
 	err := handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/login", nil))
 
@@ -404,7 +390,7 @@ func TestMiddlewareOutOfRangeThresholdsFailClosed(t *testing.T) {
 	t.Parallel()
 
 	for _, threshold := range []float64{-0.1, 1.1, math.Inf(1), math.Inf(-1)} {
-		handler := gcpcaptcha.Middleware(&gcpcaptcha.Verifier{}, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(threshold) })(deniedHandler(t))
+		handler := gcpcaptcha.Middleware(&gcpcaptcha.Verifier{}, headerToken, threshold)(deniedHandler(t))
 
 		err := handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/login", nil))
 
@@ -417,7 +403,7 @@ func TestMiddlewareLowScoreIsRejected(t *testing.T) {
 	t.Parallel()
 
 	verifier := newVerifier(t, roundTrip(func(*http.Request) (*http.Response, error) { return response(http.StatusOK, validResponse), nil }))
-	handler := gcpcaptcha.Middleware(verifier, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(0.7) })(deniedHandler(t))
+	handler := gcpcaptcha.Middleware(verifier, headerToken, 0.7)(deniedHandler(t))
 	request := httptest.NewRequest(http.MethodPost, "/login", nil)
 	request.Header.Set("X-Captcha-Token", "token")
 
@@ -429,7 +415,7 @@ func TestMiddlewareExtractionErrorKeepsCause(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("secret extraction details")
-	handler := gcpcaptcha.Middleware(&gcpcaptcha.Verifier{}, func(*http.Request) (string, error) { return "", cause }, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(0.7) })(deniedHandler(t))
+	handler := gcpcaptcha.Middleware(&gcpcaptcha.Verifier{}, func(*http.Request) (string, error) { return "", cause }, 0.7)(deniedHandler(t))
 
 	err := handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/login", nil))
 
@@ -445,7 +431,7 @@ func TestMiddlewareMissingTokenDoesNotReadForm(t *testing.T) {
 	t.Parallel()
 
 	verifier := newVerifier(t, roundTrip(func(*http.Request) (*http.Response, error) { t.Fatal("unexpected provider call"); return nil, nil }))
-	handler := gcpcaptcha.Middleware(verifier, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(0.7) })(deniedHandler(t))
+	handler := gcpcaptcha.Middleware(verifier, headerToken, 0.7)(deniedHandler(t))
 	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("g-recaptcha-response=token"))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
@@ -468,7 +454,7 @@ func TestMiddlewareOperationalFailureReturns503(t *testing.T) {
 
 	cause := errors.New("secret upstream diagnostic")
 	verifier := newVerifier(t, roundTrip(func(*http.Request) (*http.Response, error) { return nil, cause }))
-	handler := gcpcaptcha.Middleware(verifier, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(0.7) })(deniedHandler(t))
+	handler := gcpcaptcha.Middleware(verifier, headerToken, 0.7)(deniedHandler(t))
 	request := httptest.NewRequest(http.MethodPost, "/login", nil)
 	request.Header.Set("X-Captcha-Token", "token")
 
@@ -501,7 +487,7 @@ func TestMiddlewareAuthenticationFailureReturns500(t *testing.T) {
 	verifier := newVerifier(t, roundTrip(func(*http.Request) (*http.Response, error) {
 		return response(http.StatusForbidden, `secret credentials`), nil
 	}))
-	handler := gcpcaptcha.Middleware(verifier, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(0.7) })(deniedHandler(t))
+	handler := gcpcaptcha.Middleware(verifier, headerToken, 0.7)(deniedHandler(t))
 	request := httptest.NewRequest(http.MethodPost, "/login", nil)
 	request.Header.Set("X-Captcha-Token", "token")
 
@@ -513,7 +499,7 @@ func TestMiddlewareCancellationPreservesIdentity(t *testing.T) {
 	t.Parallel()
 
 	verifier := newVerifier(t, roundTrip(func(request *http.Request) (*http.Response, error) { return nil, request.Context().Err() }))
-	handler := gcpcaptcha.Middleware(verifier, headerToken, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(0.7) })(deniedHandler(t))
+	handler := gcpcaptcha.Middleware(verifier, headerToken, 0.7)(deniedHandler(t))
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/login", nil)
@@ -528,27 +514,23 @@ func TestMiddlewareCancellationPreservesIdentity(t *testing.T) {
 	}
 }
 
-// TestMiddlewareDraftPublication preserves callback order without retaining drafts.
-func TestMiddlewareDraftPublication(t *testing.T) {
+// TestMiddlewareLaterLayerWins checks that the last non-zero Action replaces an
+// earlier one and that an empty layer keeps it.
+func TestMiddlewareLaterLayerWins(t *testing.T) {
 	t.Parallel()
 
-	verifier := newVerifier(t, roundTrip(func(*http.Request) (*http.Response, error) { return response(http.StatusOK, validResponse), nil }))
-	var retained *gcpcaptcha.MiddlewareBuilder
-	var edits, nextCalls int
-	handler := gcpcaptcha.Middleware(verifier, headerToken,
-		func(policy *gcpcaptcha.MiddlewareBuilder) { retained = policy; edits++; policy.MinScore(0.7) },
-		func(policy *gcpcaptcha.MiddlewareBuilder) {
-			if edits != 1 {
-				t.Fatal("callback order")
-			}
+	var action string
+	verifier := newVerifier(t, roundTrip(func(request *http.Request) (*http.Response, error) {
+		body, _ := io.ReadAll(request.Body)
+		action = string(body)
 
-			edits++
-			policy.MinScore(0.1)
-			policy.Action("login")
-		},
-	)(func(http.ResponseWriter, *http.Request) error { nextCalls++; return nil })
-
-	retained.MinScore(1).Action("changed")
+		return response(http.StatusOK, validResponse), nil
+	}))
+	handler := gcpcaptcha.Middleware(verifier, headerToken, 0.1, {
+		Action: "signup",
+	}, {
+		Action: "login",
+	}, {})(func(http.ResponseWriter, *http.Request) error { return nil })
 	request := httptest.NewRequest(http.MethodPost, "/login", nil)
 	request.Header.Set("X-Captcha-Token", "token")
 
@@ -556,8 +538,8 @@ func TestMiddlewareDraftPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if edits != 2 || nextCalls != 1 {
-		t.Fatalf("edits=%d next=%d", edits, nextCalls)
+	if !strings.Contains(action, `"expectedAction":"login"`) {
+		t.Fatalf("request body %s does not carry the later action", action)
 	}
 }
 
@@ -565,7 +547,7 @@ func TestMiddlewareDraftPublication(t *testing.T) {
 func TestMiddlewareNilDependenciesFailClosed(t *testing.T) {
 	t.Parallel()
 
-	handler := gcpcaptcha.Middleware(nil, nil, func(policy *gcpcaptcha.MiddlewareBuilder) { policy.MinScore(0) })(deniedHandler(t))
+	handler := gcpcaptcha.Middleware(nil, nil, 0)(deniedHandler(t))
 
 	requireProblem(t, handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/login", nil)), http.StatusInternalServerError, gcpcaptcha.ErrConfiguration)
 }

@@ -23,8 +23,8 @@ func ExampleVerifier_Verify() {
 	client := &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
 	})}
-	verifier, err := cloudflarecaptcha.New("server-secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(client)
+	verifier, err := cloudflarecaptcha.New("server-secret", []string{"example.com"}, {
+		HTTPClient: client,
 	})
 
 	if err != nil {
@@ -63,10 +63,12 @@ const validResponse = `{"success":true,"hostname":"example.com","action":"signup
 func fixture(t *testing.T, body string) *cloudflarecaptcha.Verifier {
 	t.Helper()
 
-	verifier, err := cloudflarecaptcha.New("server-secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
-			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
-		})})
+	verifier, err := cloudflarecaptcha.New("server-secret", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: transport(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -76,36 +78,34 @@ func fixture(t *testing.T, body string) *cloudflarecaptcha.Verifier {
 	return verifier
 }
 
-// TestNewNoIOAndDetachedDraft verifies publication, positional slice ownership,
-// final-state validation, and synchronous ordered callbacks without wire traffic.
-func TestNewNoIOAndDetachedDraft(t *testing.T) {
+// TestNewNoIOAndDetachedOptions verifies publication, positional slice ownership,
+// layer merging and that construction makes no wire traffic.
+func TestNewNoIOAndDetachedOptions(t *testing.T) {
 	t.Parallel()
 
 	hostnames := []string{"example.com"}
-	var retained *cloudflarecaptcha.Builder
 	calls := 0
 	client := &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
 		calls++
 
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
 	})}
-	order := ""
+	initial := cloudflarecaptcha.Options{
+		HTTPClient: client,
+		Timeout:    -time.Second,
+	}
 
-	verifier, err := cloudflarecaptcha.New("secret", hostnames, func(connection *cloudflarecaptcha.Builder) {
-		order += "first"
-		retained = connection
-		connection.HTTPClient(client).Timeout(-time.Second)
-	}, func(connection *cloudflarecaptcha.Builder) {
-		order += "second"
-		connection.Timeout(time.Second)
+	verifier, err := cloudflarecaptcha.New("secret", hostnames, initial, {
+		Timeout: time.Second,
 	})
 
-	if err != nil || calls != 0 || order != "firstsecond" {
-		t.Fatalf("construction: %v, calls=%d, order=%s", err, calls, order)
+	if err != nil || calls != 0 {
+		t.Fatalf("construction: %v, calls=%d", err, calls)
 	}
 
 	hostnames[0] = "attacker.example"
-	retained.HTTPClient(nil).Timeout(-time.Second)
+	initial.HTTPClient = nil
+	initial.Timeout = -time.Second
 	client.Transport = transport(func(*http.Request) (*http.Response, error) {
 		t.Fatal("published verifier retained mutable client fields")
 
@@ -126,36 +126,38 @@ func TestVerifyWireAndEvidence(t *testing.T) {
 
 	calls := 0
 
-	verifier, err := cloudflarecaptcha.New("secret&value", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transport(func(request *http.Request) (*http.Response, error) {
-			calls++
+	verifier, err := cloudflarecaptcha.New("secret&value", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: transport(func(request *http.Request) (*http.Response, error) {
+				calls++
 
-			if request.URL.String() != "https://challenges.cloudflare.com/turnstile/v0/siteverify" {
-				t.Fatalf("endpoint: %s", request.URL)
-			}
+				if request.URL.String() != "https://challenges.cloudflare.com/turnstile/v0/siteverify" {
+					t.Fatalf("endpoint: %s", request.URL)
+				}
 
-			if request.Method != http.MethodPost || request.GetBody != nil {
-				t.Fatal("request must be a nonreplayable POST")
-			}
+				if request.Method != http.MethodPost || request.GetBody != nil {
+					t.Fatal("request must be a nonreplayable POST")
+				}
 
-			if request.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
-				t.Fatal("wrong content type")
-			}
+				if request.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+					t.Fatal("wrong content type")
+				}
 
-			if _, ok := request.Context().Deadline(); !ok {
-				t.Fatal("missing deadline")
-			}
+				if _, ok := request.Context().Deadline(); !ok {
+					t.Fatal("missing deadline")
+				}
 
-			if err := request.ParseForm(); err != nil {
-				t.Fatal(err)
-			}
+				if err := request.ParseForm(); err != nil {
+					t.Fatal(err)
+				}
 
-			if request.Form.Encode() != "remoteip=192.0.2.1&response=token%26value&secret=secret%26value" {
-				t.Fatal("form not encoded correctly")
-			}
+				if request.Form.Encode() != "remoteip=192.0.2.1&response=token%26value&secret=secret%26value" {
+					t.Fatal("form not encoded correctly")
+				}
 
-			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
-		})})
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -285,12 +287,14 @@ func TestVerifyMalformedResponses(t *testing.T) {
 func TestVerifyInputBounds(t *testing.T) {
 	t.Parallel()
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
-			t.Fatal("invalid input reached network")
+	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: transport(func(*http.Request) (*http.Response, error) {
+				t.Fatal("invalid input reached network")
 
-			return nil, errors.New("unexpected")
-		})})
+				return nil, errors.New("unexpected")
+			}),
+		},
 	})
 
 	if err != nil {
@@ -322,10 +326,12 @@ func TestVerifyUpstreamStatuses(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway, http.StatusBadRequest} {
-		verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-			connection.HTTPClient(&http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
-				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
-			})})
+		verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+			HTTPClient: &http.Client{
+				Transport: transport(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
+				}),
+			},
 		})
 
 		if err != nil {
@@ -345,10 +351,12 @@ func TestVerifyAuthStatuses(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
-		verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-			connection.HTTPClient(&http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
-				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
-			})})
+		verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+			HTTPClient: &http.Client{
+				Transport: transport(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
+				}),
+			},
 		})
 
 		if err != nil {
@@ -374,8 +382,12 @@ func TestVerifyNoRedirectOrRetry(t *testing.T) {
 			calls++
 
 			return &http.Response{StatusCode: http.StatusTemporaryRedirect,
-				Header: http.Header{"Location": {"https://attacker.example/"}},
-				Body:   io.NopCloser(strings.NewReader(""))}, nil
+				Header: http.Header{
+					"Location": {
+						"https://attacker.example/",
+					},
+				},
+				Body: io.NopCloser(strings.NewReader(""))}, nil
 		}),
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			t.Fatal("borrowed redirect hook called")
@@ -384,8 +396,8 @@ func TestVerifyNoRedirectOrRetry(t *testing.T) {
 		},
 	}
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(client)
+	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+		HTTPClient: client,
 	})
 
 	if err != nil {
@@ -411,12 +423,14 @@ func TestVerifyCancellationAndRedaction(t *testing.T) {
 	cause := errors.New("server-secret token-secret raw response")
 	calls := 0
 
-	verifier, err := cloudflarecaptcha.New("server-secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transport(func(request *http.Request) (*http.Response, error) {
-			calls++
+	verifier, err := cloudflarecaptcha.New("server-secret", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: transport(func(request *http.Request) (*http.Response, error) {
+				calls++
 
-			return nil, errors.Join(cause, request.Context().Err())
-		})})
+				return nil, errors.Join(cause, request.Context().Err())
+			}),
+		},
 	})
 
 	if err != nil {
@@ -441,10 +455,12 @@ func TestVerifyCancellationAndRedaction(t *testing.T) {
 func TestVerifyExpiredDeadline(t *testing.T) {
 	t.Parallel()
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transport(func(request *http.Request) (*http.Response, error) {
-			return nil, request.Context().Err()
-		})})
+	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: transport(func(request *http.Request) (*http.Response, error) {
+				return nil, request.Context().Err()
+			}),
+		},
 	})
 
 	if err != nil {
@@ -508,26 +524,13 @@ func TestNewInvalidConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.Timeout(-time.Second)
+	_, err = cloudflarecaptcha.New("secret", []string{"example.com"}, {
+		Timeout: -time.Second,
 	})
 
 	if !errors.Is(err, cloudflarecaptcha.ErrConfiguration) {
 		t.Fatal(err)
 	}
-}
-
-// TestNewNilCallbackPanics confirms nil callback misuse is not silently skipped.
-func TestNewNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected programmer misuse panic")
-		}
-	}()
-
-	_, _ = cloudflarecaptcha.New("secret", []string{"example.com"}, nil)
 }
 
 // TestVerifyZeroValueFailsClosed ensures unconstructed verifiers never authorize.
@@ -549,13 +552,15 @@ func TestVerifyConfiguredTimeout(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-			connection.Timeout(2 * time.Second)
-			connection.HTTPClient(&http.Client{Transport: transport(func(request *http.Request) (*http.Response, error) {
-				<-request.Context().Done()
+		verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+			Timeout: 2 * time.Second,
+			HTTPClient: &http.Client{
+				Transport: transport(func(request *http.Request) (*http.Response, error) {
+					<-request.Context().Done()
 
-				return nil, request.Context().Err()
-			})})
+					return nil, request.Context().Err()
+				}),
+			},
 		})
 
 		if err != nil {
@@ -623,8 +628,10 @@ func TestVerifyReadErrorAndOwnership(t *testing.T) {
 	cause := errors.New("sensitive-token sensitive-secret raw response")
 	wire := &trackedTransport{body: &trackedBody{cause: cause}}
 
-	verifier, err := cloudflarecaptcha.New("sensitive-secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: wire})
+	verifier, err := cloudflarecaptcha.New("sensitive-secret", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: wire,
+		},
 	})
 
 	if err != nil {

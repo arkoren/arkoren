@@ -75,10 +75,10 @@ func newMiniStackClient(t *testing.T, ctx context.Context) *Driver {
 func newMiniStackDriver(t *testing.T, ctx context.Context) *Driver {
 	t.Helper()
 
-	client, err := New(ctx, func(secrets *Builder) {
-		secrets.Region(miniStackRegion)
-		secrets.Endpoint(miniStackEndpoint)
-		secrets.Credentials(credentials.NewStaticCredentialsProvider(miniStackAccessKey, miniStackSecretKey, ""))
+	client, err := New(ctx, {
+		Region:      miniStackRegion,
+		Endpoint:    miniStackEndpoint,
+		Credentials: credentials.NewStaticCredentialsProvider(miniStackAccessKey, miniStackSecretKey, ""),
 	})
 
 	if err != nil {
@@ -353,7 +353,9 @@ func TestMiniStackConformance(t *testing.T) {
 
 	secrettest.Run(t, func(t *testing.T) secret.Driver {
 		return newMiniStackClient(t, t.Context())
-	}, secrettest.WithMissingVersion("00000000-0000-0000-0000-000000000000"))
+	}, secrettest.Options{
+		MissingVersion: "00000000-0000-0000-0000-000000000000",
+	})
 }
 
 // payloadRecorder captures the payload fields of create and put calls.

@@ -62,8 +62,8 @@ func TestEmbedBatchesKeepOrderAndSumUsage(t *testing.T) {
 	t.Parallel()
 
 	server, rec := serve(t, embedHandler(t))
-	driver := newDriver(t, server, openaillm.Responses, func(driver *openaillm.Builder) {
-		driver.EmbedBatchSize(2)
+	driver := newDriver(t, server, openaillm.Responses, {
+		EmbedBatchSize: 2,
 	})
 
 	result, err := driver.Embed(t.Context(), llm.EmbedRequest{

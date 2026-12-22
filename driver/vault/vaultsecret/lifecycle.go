@@ -3,7 +3,7 @@ package vaultsecret
 import "context"
 
 // Start logs in once with the configured auth method and renews renewable login
-// tokens until Stop; see Config.Auth. Repeated calls while ready are no-ops.
+// tokens until Stop; see Options.Auth. Repeated calls while ready are no-ops.
 // Static-token and NewFrom drivers are already ready and perform no login.
 // Malformed native renewability returns an error instead of disabling renewal.
 // ctx bounds the first login when the shared auth method honors cancellation;

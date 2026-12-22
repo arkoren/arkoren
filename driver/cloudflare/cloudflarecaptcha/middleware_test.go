@@ -20,20 +20,22 @@ func TestMiddlewareLeavesJSONBodyUntouched(t *testing.T) {
 
 	calls := 0
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transport(func(request *http.Request) (*http.Response, error) {
-			calls++
+	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: transport(func(request *http.Request) (*http.Response, error) {
+				calls++
 
-			if err := request.ParseForm(); err != nil {
-				t.Fatal(err)
-			}
+				if err := request.ParseForm(); err != nil {
+					t.Fatal(err)
+				}
 
-			if request.Form.Has("remoteip") {
-				t.Fatal("middleware trusted proxy headers")
-			}
+				if request.Form.Has("remoteip") {
+					t.Fatal("middleware trusted proxy headers")
+				}
 
-			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
-		})})
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(validResponse))}, nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -41,23 +43,17 @@ func TestMiddlewareLeavesJSONBodyUntouched(t *testing.T) {
 	}
 
 	extractions := 0
-	var retained *cloudflarecaptcha.MiddlewareBuilder
-	order := ""
 
 	protect := cloudflarecaptcha.Middleware(verifier, func(request *http.Request) (string, error) {
 		extractions++
 
 		return request.Header.Get("X-Turnstile-Token"), nil
-	}, func(policy *cloudflarecaptcha.MiddlewareBuilder) {
-		retained = policy
-		order += "first"
-		policy.Action("login")
-	}, func(policy *cloudflarecaptcha.MiddlewareBuilder) {
-		order += "second"
-		policy.Action("signup")
+	}, {
+		Action: "login",
+	}, {
+		Action: "signup",
 	})
 
-	retained.Action("different")
 	nextCalls := 0
 
 	handler := protect(func(_ http.ResponseWriter, request *http.Request) error {
@@ -87,8 +83,8 @@ func TestMiddlewareLeavesJSONBodyUntouched(t *testing.T) {
 		t.Fatalf("error=%v calls=%d extractions=%d", err, calls, extractions)
 	}
 
-	if nextCalls != 1 || order != "firstsecond" {
-		t.Fatalf("next=%d order=%s", nextCalls, order)
+	if nextCalls != 1 {
+		t.Fatalf("next=%d", nextCalls)
 	}
 }
 
@@ -220,12 +216,14 @@ func TestMiddlewareExtractionUnavailable(t *testing.T) {
 func TestMiddlewareExtractionCanceled(t *testing.T) {
 	t.Parallel()
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
-			t.Fatal("provider called after extraction cancellation")
+	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: transport(func(*http.Request) (*http.Response, error) {
+				t.Fatal("provider called after extraction cancellation")
 
-			return nil, errors.New("unexpected provider call")
-		})})
+				return nil, errors.New("unexpected provider call")
+			}),
+		},
 	})
 
 	if err != nil {
@@ -259,12 +257,14 @@ func TestMiddlewareExtractionCanceled(t *testing.T) {
 func TestMiddlewareExtractionDeadline(t *testing.T) {
 	t.Parallel()
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
-			t.Fatal("provider called after extraction deadline")
+	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+		HTTPClient: &http.Client{
+			Transport: transport(func(*http.Request) (*http.Response, error) {
+				t.Fatal("provider called after extraction deadline")
 
-			return nil, errors.New("unexpected provider call")
-		})})
+				return nil, errors.New("unexpected provider call")
+			}),
+		},
 	})
 
 	if err != nil {
@@ -355,21 +355,6 @@ func TestMiddlewareNilExtractorPanics(t *testing.T) {
 	}()
 
 	cloudflarecaptcha.Middleware(&cloudflarecaptcha.Verifier{}, nil)
-}
-
-// TestMiddlewareNilCallbackPanics ensures construction misuse is not ignored.
-func TestMiddlewareNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected nil callback panic")
-		}
-	}()
-
-	cloudflarecaptcha.Middleware(&cloudflarecaptcha.Verifier{}, func(*http.Request) (string, error) {
-		return "", nil
-	}, nil)
 }
 
 // TestMiddlewareNilNextPanics rejects an invalid router chain at wrapping time.

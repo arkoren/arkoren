@@ -12,23 +12,21 @@ configure HTTP pull consumers before consuming. The
 [Cloudflare queue guide](../../../cmd/arkoren/skills/arkoren/references/guides/queues/drivers.md#cloudflare)
 covers token permissions, worker wiring, and lease limits.
 
-`New(apiToken, accountID, queues, configure...)` needs an API token with Queues read
+`New(apiToken, accountID, queues, options...)` needs an API token with Queues read
 and write permission, the account ID, and a map from application queue names to
-Cloudflare queue IDs. `NewFrom(client, accountID, queues, configure...)` wraps a
-caller-owned client. Both take trailing `func(*cloudflarequeue.Builder)` callbacks:
+Cloudflare queue IDs. `NewFrom(client, accountID, queues, options...)` wraps a
+caller-owned client. Both take trailing `cloudflarequeue.Options` literals:
 
 ```go
-driver, err := cloudflarequeue.New(token, accountID, queues, func(consumer *cloudflarequeue.Builder) {
-	consumer.BatchSize(5)
+driver, err := cloudflarequeue.New(token, accountID, queues, {
+	BatchSize: 5,
 })
 ```
 
-Callbacks run directly once, synchronously in order on one fresh draft before
-validation. Nil entries panic; expanded nil/empty slices omit edits. Settings
-return the same draft. Both constructors copy the required queue map before
-callbacks, so a callback's edits to your original map cannot change routing.
-Do not mutate it concurrently with capture. Published settings are detached;
-retained drafts cannot change drivers. Native clients and loggers remain shared.
+When several literals are given, each non-zero field of a later one replaces the
+earlier value. Both constructors copy the required queue map, so later edits to
+your original map cannot change routing; do not mutate it concurrently with the
+call. Native clients and loggers remain shared.
 `NewFrom` ignores `Endpoint` and applies all other settings; `Client()` returns
 that same pointer without transferring ownership or closing its transport.
 

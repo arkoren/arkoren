@@ -62,7 +62,11 @@ func (client *fakePresigningClient) PresignPutObject(
 	}
 
 	if input.ContentType != nil {
-		signed.SignedHeader = http.Header{"Content-Type": {*input.ContentType}}
+		signed.SignedHeader = http.Header{
+			"Content-Type": {
+				*input.ContentType,
+			},
+		}
 	}
 
 	return signed, nil
@@ -95,15 +99,15 @@ func requireSignedWithMethod(t *testing.T, method, want string) {
 	t.Helper()
 
 	fake := &fakePresigningClient{}
-	driver, err := awsstorage.NewFrom(fake, "bucket", func(store *awsstorage.Builder) {
-		store.Prefix("tenant-a")
+	driver, err := awsstorage.NewFrom(fake, "bucket", {
+		Prefix: "tenant-a",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	signed, err := driver.SignURL(t.Context(), "reports/a.pdf", storage.SignOptions{
+	signed, err := driver.SignURL(t.Context(), "reports/a.pdf", storage.SignSpec{
 		Method: method,
 		TTL:    90 * time.Second,
 	})
@@ -143,7 +147,7 @@ func TestSignURLPut(t *testing.T) {
 }
 
 // requireSignRejected verifies SignURL fails with want before presigning.
-func requireSignRejected(t *testing.T, ctx context.Context, key string, options storage.SignOptions, want error) {
+func requireSignRejected(t *testing.T, ctx context.Context, key string, options storage.SignSpec, want error) {
 	t.Helper()
 
 	fake := &fakePresigningClient{}
@@ -165,28 +169,28 @@ func TestSignURLCanceledContextFailsBeforePresigning(t *testing.T) {
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	requireSignRejected(t, canceled, "", storage.SignOptions{}, context.Canceled)
+	requireSignRejected(t, canceled, "", storage.SignSpec{}, context.Canceled)
 }
 
 // TestSignURLInvalidKeyFailsBeforePresigning verifies key validation.
 func TestSignURLInvalidKeyFailsBeforePresigning(t *testing.T) {
 	t.Parallel()
 
-	requireSignRejected(t, t.Context(), "a//b", storage.SignOptions{}, storage.ErrInvalidKey)
+	requireSignRejected(t, t.Context(), "a//b", storage.SignSpec{}, storage.ErrInvalidKey)
 }
 
 // TestSignURLZeroTTLFailsBeforePresigning verifies a zero TTL is rejected.
 func TestSignURLZeroTTLFailsBeforePresigning(t *testing.T) {
 	t.Parallel()
 
-	requireSignRejected(t, t.Context(), "a", storage.SignOptions{}, storage.ErrInvalidTTL)
+	requireSignRejected(t, t.Context(), "a", storage.SignSpec{}, storage.ErrInvalidTTL)
 }
 
 // TestSignURLNegativeTTLFailsBeforePresigning verifies a negative TTL is rejected.
 func TestSignURLNegativeTTLFailsBeforePresigning(t *testing.T) {
 	t.Parallel()
 
-	requireSignRejected(t, t.Context(), "a", storage.SignOptions{
+	requireSignRejected(t, t.Context(), "a", storage.SignSpec{
 		TTL: -1,
 	}, storage.ErrInvalidTTL)
 }
@@ -195,7 +199,7 @@ func TestSignURLNegativeTTLFailsBeforePresigning(t *testing.T) {
 func TestSignURLTTLOverCapFailsBeforePresigning(t *testing.T) {
 	t.Parallel()
 
-	requireSignRejected(t, t.Context(), "a", storage.SignOptions{
+	requireSignRejected(t, t.Context(), "a", storage.SignSpec{
 		TTL: signURLCap + time.Second,
 	}, storage.ErrInvalidTTL)
 }
@@ -204,7 +208,7 @@ func TestSignURLTTLOverCapFailsBeforePresigning(t *testing.T) {
 func TestSignURLUnsupportedMethodFailsBeforePresigning(t *testing.T) {
 	t.Parallel()
 
-	requireSignRejected(t, t.Context(), "a", storage.SignOptions{
+	requireSignRejected(t, t.Context(), "a", storage.SignSpec{
 		Method: http.MethodDelete,
 		TTL:    time.Minute,
 	}, storage.ErrUnsupported)
@@ -224,7 +228,7 @@ func TestSignURLTTLAtCapIsAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := driver.SignURL(t.Context(), "a", storage.SignOptions{
+	if _, err := driver.SignURL(t.Context(), "a", storage.SignSpec{
 		TTL: signURLCap,
 	}); err != nil || fake.expires != signURLCap {
 		t.Fatalf("SignURL at the cap error = %v, expires %s", err, fake.expires)
@@ -244,7 +248,7 @@ func TestSignURLWrapsPresignerErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = driver.SignURL(t.Context(), "a", storage.SignOptions{
+	_, err = driver.SignURL(t.Context(), "a", storage.SignSpec{
 		Method: http.MethodPut,
 		TTL:    time.Minute,
 	})
@@ -268,13 +272,13 @@ func TestSignURLWithoutPresignerIsUnsupported(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := driver.SignURL(t.Context(), "a", storage.SignOptions{
+	if _, err := driver.SignURL(t.Context(), "a", storage.SignSpec{
 		TTL: time.Minute,
 	}); !errors.Is(err, storage.ErrUnsupported) {
 		t.Fatalf("error = %v, want ErrUnsupported", err)
 	}
 
-	if _, err := driver.SignURL(t.Context(), "", storage.SignOptions{
+	if _, err := driver.SignURL(t.Context(), "", storage.SignSpec{
 		TTL: time.Minute,
 	}); !errors.Is(err, storage.ErrInvalidKey) {
 		t.Fatalf("invalid key error = %v, want ErrInvalidKey", err)
@@ -294,7 +298,7 @@ func TestSignURLPutBindsContentTypeAndLength(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	options := storage.SignOptions{
+	options := storage.SignSpec{
 		Method:        http.MethodPut,
 		TTL:           time.Minute,
 		ContentType:   "image/png",
@@ -331,7 +335,7 @@ func TestSignURLPutSignsContentTypeWithoutLength(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signed, err := driver.SignURL(t.Context(), "a.png", storage.SignOptions{
+	signed, err := driver.SignURL(t.Context(), "a.png", storage.SignSpec{
 		Method:      http.MethodPut,
 		TTL:         time.Minute,
 		ContentType: "image/png",
@@ -370,7 +374,7 @@ func TestSignURLPutSignsContentTypeAndLength(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signed, err := driver.SignURL(t.Context(), "a.png", storage.SignOptions{
+	signed, err := driver.SignURL(t.Context(), "a.png", storage.SignSpec{
 		Method:        http.MethodPut,
 		TTL:           time.Minute,
 		ContentType:   "image/png",
@@ -421,7 +425,7 @@ func TestSignURLPutRejectsDroppedContentType(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signed, err := driver.SignURL(t.Context(), "a.png", storage.SignOptions{
+	signed, err := driver.SignURL(t.Context(), "a.png", storage.SignSpec{
 		Method:      http.MethodPut,
 		TTL:         time.Minute,
 		ContentType: "image/png",
@@ -454,7 +458,7 @@ func TestSignURLPutRejectsChangedContentType(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signed, err := driver.SignURL(t.Context(), "a.png", storage.SignOptions{
+	signed, err := driver.SignURL(t.Context(), "a.png", storage.SignSpec{
 		Method:      http.MethodPut,
 		TTL:         time.Minute,
 		ContentType: "image/png",
@@ -476,7 +480,7 @@ func TestSignURLPutUnboundLeavesInputEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := driver.SignURL(t.Context(), "a.png", storage.SignOptions{
+	if _, err := driver.SignURL(t.Context(), "a.png", storage.SignSpec{
 		Method: http.MethodPut,
 		TTL:    time.Minute,
 	}); err != nil {
@@ -492,7 +496,7 @@ func TestSignURLPutUnboundLeavesInputEmpty(t *testing.T) {
 func TestSignURLGetRejectsBinding(t *testing.T) {
 	t.Parallel()
 
-	requireSignRejected(t, t.Context(), "a.png", storage.SignOptions{
+	requireSignRejected(t, t.Context(), "a.png", storage.SignSpec{
 		TTL:         time.Minute,
 		ContentType: "image/png",
 	}, storage.ErrInvalidSignOptions)
@@ -503,7 +507,7 @@ func TestSignURLGetRejectsBinding(t *testing.T) {
 func TestSignURLPutRejectsNegativeLengthBeforePresigning(t *testing.T) {
 	t.Parallel()
 
-	requireSignRejected(t, t.Context(), "a.png", storage.SignOptions{
+	requireSignRejected(t, t.Context(), "a.png", storage.SignSpec{
 		Method:        http.MethodPut,
 		TTL:           time.Minute,
 		ContentType:   "image/png",
@@ -516,7 +520,7 @@ func TestSignURLPutRejectsNegativeLengthBeforePresigning(t *testing.T) {
 func TestSignURLUnsupportedMethodPrecedesBindingValidation(t *testing.T) {
 	t.Parallel()
 
-	requireSignRejected(t, t.Context(), "a.png", storage.SignOptions{
+	requireSignRejected(t, t.Context(), "a.png", storage.SignSpec{
 		Method:        http.MethodDelete,
 		TTL:           time.Minute,
 		ContentType:   "image/png",

@@ -7,18 +7,16 @@
 //
 // Cloudflare returns pull requests immediately instead of holding them open,
 // so [Driver.Consume] polls and backs off while a queue is empty. It cannot
-// extend a lease: a handler must finish within [Builder.VisibilityTimeout].
+// extend a lease: a handler must finish within [Options.VisibilityTimeout].
 //
 // The queue behind each name needs an HTTP pull consumer. Create it with
 // `wrangler queues consumer http add <queue>` or in the dashboard; add a
 // dead-letter queue there to keep rejected and exhausted messages.
 //
-// Both constructors invoke ordered Builder callbacks directly once on one fresh
-// draft. Nil entries panic; expanded nil/empty slices omit edits. Publication
-// captures routing before callbacks and copies completed settings, not clients
-// or loggers. NewFrom ignores
-// Endpoint and never closes the supplied client. Retained drafts cannot change
-// a constructed driver.
+// Both constructors take trailing [Options] literals; a later non-zero field
+// replaces an earlier one. NewFrom ignores Endpoint and never closes the
+// supplied client. Routing and settings are copied, so later edits to a literal
+// or map cannot change a constructed driver; clients and loggers stay shared.
 // Both constructors perform no network I/O and need no Start/Stop hook. The
 // caller owns Consume's context; cancellation stops remaining handlers in an
 // already-pulled batch and leaves their leases to expire for redelivery.
@@ -35,8 +33,8 @@
 //
 // Example:
 //
-//	driver, err := cloudflarequeue.New(token, accountID, queues, func(consumer *cloudflarequeue.Builder) {
-//		consumer.BatchSize(5)
+//	driver, err := cloudflarequeue.New(token, accountID, queues, {
+//		BatchSize: 5,
 //	})
 //	if err != nil {
 //		return err

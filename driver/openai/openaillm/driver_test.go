@@ -105,8 +105,8 @@ func TestChatStreamHookSeesConvertedRequest(t *testing.T) {
 
 	server, rec := serve(t, replay(t, http.StatusOK, "chat_stream_text.sse"))
 	calls := 0
-	driver := newDriver(t, server, openaillm.ChatCompletions, func(driver *openaillm.Builder) {
-		driver.ChatHook(func(params *openai.ChatCompletionNewParams) {
+	driver := newDriver(t, server, openaillm.ChatCompletions, {
+		ChatHook: func(params *openai.ChatCompletionNewParams) {
 			calls++
 
 			if params.Tools[0].OfFunction.Function.Name != "lookup_code" {
@@ -119,7 +119,7 @@ func TestChatStreamHookSeesConvertedRequest(t *testing.T) {
 
 			params.Store = openai.Bool(true)
 			params.StreamOptions.IncludeUsage = openai.Bool(false)
-		})
+		},
 	})
 
 	request := ask("hi")
@@ -148,8 +148,8 @@ func TestResponsesStreamHookSeesConvertedRequest(t *testing.T) {
 
 	server, rec := serve(t, replay(t, http.StatusOK, "responses_stream_text.sse"))
 	calls := 0
-	driver := newDriver(t, server, openaillm.Responses, func(driver *openaillm.Builder) {
-		driver.ResponsesHook(func(params *responses.ResponseNewParams) {
+	driver := newDriver(t, server, openaillm.Responses, {
+		ResponsesHook: func(params *responses.ResponseNewParams) {
 			calls++
 
 			if params.Tools[0].OfFunction.Name != "lookup_code" {
@@ -161,7 +161,7 @@ func TestResponsesStreamHookSeesConvertedRequest(t *testing.T) {
 			}
 
 			params.Store = openai.Bool(true)
-		})
+		},
 	})
 
 	request := ask("hi")
@@ -266,13 +266,25 @@ func TestResponsesHistoryFlushBoundaries(t *testing.T) {
 	server, rec := serve(t, replay(t, http.StatusOK, "responses_text.json"))
 
 	request := ask("hi")
-	request.Messages = []llm.Message{{Role: llm.RoleAssistant, Parts: []llm.Part{
-		llm.Text{Text: "A"}, llm.Text{Text: "B"},
-		llm.Reasoning{Text: "foreign"}, llm.Text{Text: "C"},
-		llm.ToolCall{ID: "call", Name: "lookup"},
-		llm.Text{Text: "D"}, llm.Reasoning{Signature: "rs:opaque:state"},
-	}}, llm.User(llm.Text{Text: "before"}, llm.ToolResult{CallID: "call", Content: "result"},
-		llm.Text{Text: "after"})}
+	request.Messages = []llm.Message{
+		{
+			Role: llm.RoleAssistant,
+			Parts: []llm.Part{
+				llm.Text{Text: "A"},
+				llm.Text{Text: "B"},
+				llm.Reasoning{Text: "foreign"},
+				llm.Text{Text: "C"},
+				llm.ToolCall{ID: "call", Name: "lookup"},
+				llm.Text{Text: "D"},
+				llm.Reasoning{Signature: "rs:opaque:state"},
+			},
+		},
+		llm.User(
+			llm.Text{Text: "before"},
+			llm.ToolResult{CallID: "call", Content: "result"},
+			llm.Text{Text: "after"},
+		),
+	}
 
 	if _, err := newDriver(t, server, openaillm.Responses).Generate(t.Context(), request); err != nil {
 		t.Fatal(err)
@@ -576,8 +588,8 @@ func TestChatStrictSchemasOn(t *testing.T) {
 	t.Parallel()
 
 	server, rec := serve(t, replay(t, http.StatusOK, "chat_text.json"))
-	driver := newDriver(t, server, openaillm.ChatCompletions, func(driver *openaillm.Builder) {
-		driver.StrictSchemas(true)
+	driver := newDriver(t, server, openaillm.ChatCompletions, {
+		StrictSchemas: openaillm.StrictOn,
 	})
 
 	request := ask("Extract")
@@ -749,11 +761,11 @@ func TestChatHookEditsParams(t *testing.T) {
 
 	server, rec := serve(t, replay(t, http.StatusOK, "chat_text.json"))
 	calls := 0
-	driver := newDriver(t, server, openaillm.ChatCompletions, func(driver *openaillm.Builder) {
-		driver.ChatHook(func(params *openai.ChatCompletionNewParams) {
+	driver := newDriver(t, server, openaillm.ChatCompletions, {
+		ChatHook: func(params *openai.ChatCompletionNewParams) {
 			calls++
 			params.Temperature = openai.Float(0.5)
-		})
+		},
 	})
 
 	if calls != 0 {
@@ -863,7 +875,7 @@ func TestChatStreamTruncatedIsUnavailable(t *testing.T) {
 // conformance runs the llmtest suite against the real endpoint named by
 // OPENAI_BASE_URL or authenticated by OPENAI_API_KEY (both are read by the
 // SDK). OPENAI_MODEL and OPENAI_EMBEDDING_MODEL choose the models.
-func conformance(t *testing.T, api openaillm.API, opts ...llmtest.Option) {
+func conformance(t *testing.T, api openaillm.API, layers ...llmtest.Options) {
 	t.Helper()
 
 	if testing.Short() {
@@ -874,14 +886,16 @@ func conformance(t *testing.T, api openaillm.API, opts ...llmtest.Option) {
 		t.Skip("set OPENAI_API_KEY or OPENAI_BASE_URL to run the conformance suite")
 	}
 
-	opts = append(opts,
-		llmtest.WithModel(cmp.Or(os.Getenv("OPENAI_MODEL"), "gpt-5-mini")),
-		llmtest.WithEmbeddingModel(cmp.Or(os.Getenv("OPENAI_EMBEDDING_MODEL"), "text-embedding-3-small")),
-	)
+	layers = append([]llmtest.Options{
+		{
+			Model:          cmp.Or(os.Getenv("OPENAI_MODEL"), "gpt-5-mini"),
+			EmbeddingModel: cmp.Or(os.Getenv("OPENAI_EMBEDDING_MODEL"), "text-embedding-3-small"),
+		},
+	}, layers...)
 
 	llmtest.Run(t, func(t *testing.T) llm.Driver {
-		driver, err := openaillm.New(func(driver *openaillm.Builder) {
-			driver.API(api)
+		driver, err := openaillm.New({
+			API: api,
 		})
 
 		if err != nil {
@@ -889,7 +903,7 @@ func conformance(t *testing.T, api openaillm.API, opts ...llmtest.Option) {
 		}
 
 		return driver
-	}, opts...)
+	}, layers...)
 }
 
 // TestConformanceResponses runs the shared LLM contract against the Responses
@@ -901,7 +915,10 @@ func TestConformanceResponses(t *testing.T) {
 // TestConformanceChatCompletions applies the same LLM contract to Chat mode.
 // Endpoint-specific unsupported capabilities remain explicit suite options.
 func TestConformanceChatCompletions(t *testing.T) {
-	conformance(t, openaillm.ChatCompletions, llmtest.WithoutDocuments(), llmtest.WithoutReasoning())
+	conformance(t, openaillm.ChatCompletions, llmtest.Options{
+		DisableDocuments: true,
+		DisableReasoning: true,
+	})
 }
 
 // TestNewDoesNoIO protects the constructor's network-free boundary.
@@ -911,9 +928,9 @@ func TestNewDoesNoIO(t *testing.T) {
 
 	server, rec := serve(t, replay(t, http.StatusOK, "models.json"))
 
-	if _, err := openaillm.New(func(driver *openaillm.Builder) {
-		driver.BaseURL(server.URL)
-		driver.APIKey("k")
+	if _, err := openaillm.New({
+		BaseURL: server.URL,
+		APIKey:  "k",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -928,22 +945,25 @@ func TestNewDoesNoIO(t *testing.T) {
 func TestNewRejectsInvalidSettings(t *testing.T) {
 	t.Parallel()
 
-	for _, configure := range []func(*openaillm.Builder){
-		func(driver *openaillm.Builder) {
-			driver.API(openaillm.API("unknown"))
+	for _, settings := range []openaillm.Options{
+		{
+			API: openaillm.API("unknown"),
 		},
-		func(driver *openaillm.Builder) {
-			driver.MaxRetries(-1)
+		{
+			StrictSchemas: openaillm.StrictMode("maybe"),
 		},
-		func(driver *openaillm.Builder) {
-			driver.EmbedBatchSize(-1)
+		{
+			MaxRetries: -1,
+		},
+		{
+			EmbedBatchSize: -1,
 		},
 	} {
-		if _, err := openaillm.New(configure); err == nil {
+		if _, err := openaillm.New(settings); err == nil {
 			t.Error("New accepted an invalid setting")
 		}
 
-		if _, err := openaillm.NewFrom(openai.NewClient(), configure); err == nil {
+		if _, err := openaillm.NewFrom(openai.NewClient(), settings); err == nil {
 			t.Error("NewFrom accepted an invalid setting")
 		}
 	}
@@ -1003,14 +1023,14 @@ func TestNewFromUsesTheGivenClient(t *testing.T) {
 	server, rec := serve(t, replay(t, http.StatusOK, "chat_text.json"))
 	client := openai.NewClient(option.WithBaseURL(server.URL), option.WithAPIKey("from-client"), option.WithMaxRetries(0))
 
-	driver, err := openaillm.NewFrom(client, func(driver *openaillm.Builder) {
-		driver.API(openaillm.ChatCompletions)
-		driver.APIKey("ignored")
-		driver.BaseURL("https://must-not-be-used.invalid")
-		driver.HTTPClient(&http.Client{})
-		driver.Organization("ignored-org")
-		driver.Project("ignored-project")
-		driver.MaxRetries(0)
+	driver, err := openaillm.NewFrom(client, {
+		API:          openaillm.ChatCompletions,
+		APIKey:       "ignored",
+		BaseURL:      "https://must-not-be-used.invalid",
+		HTTPClient:   &http.Client{},
+		Organization: "ignored-org",
+		Project:      "ignored-project",
+		MaxRetries:   0,
 	})
 
 	if err != nil {
@@ -1036,10 +1056,10 @@ func TestNewReadsSDKEnvironmentFallbacks(t *testing.T) {
 	server, rec := serve(t, replay(t, http.StatusOK, "models.json"))
 	t.Setenv("OPENAI_BASE_URL", server.URL)
 	t.Setenv("OPENAI_API_KEY", "environment-key")
-	driver, err := openaillm.New(func(driver *openaillm.Builder) {
-		driver.APIKey("")
-		driver.BaseURL("")
-		driver.MaxRetries(0)
+	driver, err := openaillm.New({
+		APIKey:     "",
+		BaseURL:    "",
+		MaxRetries: 0,
 	})
 
 	if err != nil {
@@ -1067,9 +1087,9 @@ func TestOrganizationAndProjectHeaders(t *testing.T) {
 		replay(t, http.StatusOK, "models.json")(w, r)
 	})
 
-	driver := newDriver(t, server, openaillm.Responses, func(driver *openaillm.Builder) {
-		driver.Organization("org-1")
-		driver.Project("proj-1")
+	driver := newDriver(t, server, openaillm.Responses, {
+		Organization: "org-1",
+		Project:      "proj-1",
 	})
 
 	if err := driver.Ping(t.Context()); err != nil {
@@ -1081,34 +1101,22 @@ func TestOrganizationAndProjectHeaders(t *testing.T) {
 	}
 }
 
-// TestBuilderPoliciesApplyInOrder combines reusable construction callbacks.
-// Later edits must win without replaying earlier policies during requests.
-func TestBuilderPoliciesApplyInOrder(t *testing.T) {
+// TestLaterLayerWins verifies later non-zero fields replace earlier ones before
+// the SDK client is built.
+func TestLaterLayerWins(t *testing.T) {
 	t.Parallel()
 
 	server, rec := serve(t, replay(t, http.StatusOK, "models.json"))
-	var retained *openaillm.Builder
-	calls := 0
-	driver, err := openaillm.New(func(driver *openaillm.Builder) {
-		calls++
-		retained = driver
-		driver.BaseURL(server.URL)
-		driver.APIKey("first")
-	}, func(driver *openaillm.Builder) {
-		calls++
-
-		if driver != retained || calls != 2 {
-			t.Fatal("callbacks did not share one ordered draft")
-		}
-
-		driver.APIKey("second")
+	driver, err := openaillm.New({
+		BaseURL: server.URL,
+		APIKey:  "first",
+	}, {
+		APIKey: "second",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	retained.APIKey("later")
 
 	if err := driver.Ping(t.Context()); err != nil {
 		t.Fatal(err)
@@ -1372,15 +1380,17 @@ func newDriver(
 	t *testing.T,
 	server *httptest.Server,
 	api openaillm.API,
-	configure ...func(*openaillm.Builder),
+	layers ...openaillm.Options,
 ) *openaillm.Driver {
 	t.Helper()
 
-	all := append([]func(*openaillm.Builder){func(driver *openaillm.Builder) {
-		driver.BaseURL(server.URL)
-		driver.APIKey("test-key")
-		driver.API(api)
-	}}, configure...)
+	all := append([]openaillm.Options{
+		{
+			BaseURL: server.URL,
+			APIKey:  "test-key",
+			API:     api,
+		},
+	}, layers...)
 
 	driver, err := openaillm.New(all...)
 
@@ -1825,8 +1835,8 @@ func TestResponsesStrictSchemasOff(t *testing.T) {
 	t.Parallel()
 
 	server, rec := serve(t, replay(t, http.StatusOK, "responses_text.json"))
-	driver := newDriver(t, server, openaillm.Responses, func(driver *openaillm.Builder) {
-		driver.StrictSchemas(false)
+	driver := newDriver(t, server, openaillm.Responses, {
+		StrictSchemas: openaillm.StrictOff,
 	})
 
 	request := ask("Extract")
@@ -1917,11 +1927,11 @@ func TestResponsesHookEditsParams(t *testing.T) {
 
 	server, rec := serve(t, replay(t, http.StatusOK, "responses_text.json"))
 	calls := 0
-	driver := newDriver(t, server, openaillm.Responses, func(driver *openaillm.Builder) {
-		driver.ResponsesHook(func(params *responses.ResponseNewParams) {
+	driver := newDriver(t, server, openaillm.Responses, {
+		ResponsesHook: func(params *responses.ResponseNewParams) {
 			calls++
 			params.Temperature = openai.Float(0.25)
-		})
+		},
 	})
 
 	if calls != 0 {
@@ -1977,10 +1987,10 @@ func TestResponsesHookCanOverrideHistoryStorage(t *testing.T) {
 	t.Parallel()
 
 	server, rec := serve(t, replay(t, http.StatusOK, "responses_text.json"))
-	driver := newDriver(t, server, openaillm.Responses, func(driver *openaillm.Builder) {
-		driver.ResponsesHook(func(params *responses.ResponseNewParams) {
+	driver := newDriver(t, server, openaillm.Responses, {
+		ResponsesHook: func(params *responses.ResponseNewParams) {
 			params.Store = openai.Bool(true)
-		})
+		},
 	})
 
 	if _, err := driver.Generate(t.Context(), ask("hi")); err != nil {
@@ -2202,7 +2212,12 @@ func TestNullToolSchemaIsRejectedBeforeRequest(t *testing.T) {
 	server, rec := serve(t, replay(t, http.StatusOK, "responses_text.json"))
 
 	request := ask("hi")
-	request.Tools = []llm.ToolSpec{{Name: "lookup", InputSchema: []byte(`null`)}}
+	request.Tools = []llm.ToolSpec{
+		{
+			Name:        "lookup",
+			InputSchema: []byte(`null`),
+		},
+	}
 
 	_, err := newDriver(t, server, openaillm.Responses).Generate(t.Context(), request)
 

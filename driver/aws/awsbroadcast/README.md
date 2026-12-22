@@ -32,18 +32,17 @@ Direct FIFO publishing groups by broadcast name and deduplicates by message ID,
 or a fresh native ID when omitted. Supplying the same ID on retries is the
 caller's responsibility; a send without an ID does not deduplicate later calls.
 
-`NewSQS` and `NewSQSFrom` accept trailing `func(*awsbroadcast.SQSBuilder)`
-callbacks. Use `Queues` for publisher routing and `QueueURL` for the consumer:
+`NewSQS` and `NewSQSFrom` accept trailing `awsbroadcast.SQSOptions` literals.
+Use `Queues` for publisher routing and `QueueURL` for the consumer:
 
 ```go
-driver, err := awsbroadcast.NewSQS(ctx, func(broker *awsbroadcast.SQSBuilder) {
-	broker.QueueURL("https://sqs.eu-west-1.amazonaws.com/123456789012/events")
-	broker.WaitTimeSeconds(20)
+driver, err := awsbroadcast.NewSQS(ctx, {
+	QueueURL:        "https://sqs.eu-west-1.amazonaws.com/123456789012/events",
+	WaitTimeSeconds: 20,
 })
 ```
 
-Callbacks run directly once, synchronously in order on one fresh draft. Nil
-entries panic; expanded nil/empty slices omit edits. Settings return the same
-draft; `Queues` copies its input and publication copies it again. Retained
-drafts cannot change a driver. All SQS settings apply to `NewSQSFrom`; native
-clients remain caller-owned. SNS has no optional settings and no builder.
+A later literal replaces the non-zero fields of an earlier one. `Queues` is
+copied at input and publication copies it again, so retaining a literal cannot
+change a driver. All SQS options apply to `NewSQSFrom`; native clients remain
+caller-owned. SNS has no options.

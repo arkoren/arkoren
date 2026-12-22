@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/queue"
 	receipt "arkoren.dev/driver/aws/awsqueue/internal/delivery"
 )
@@ -94,38 +95,6 @@ var (
 	ErrDeliverySettled = errors.New("job delivery already settled")
 )
 
-// settings holds the optional settings of an SQS-backed job [Driver]. The
-// required queue map is a positional argument of [New] and [NewFrom], not a
-// field here.
-type settings struct {
-	// FailureQueueURL receives terminal failure reports when non-empty. The
-	// default is empty, which sends no failure reports.
-	FailureQueueURL string
-
-	// WaitTimeSeconds controls SQS long polling. A zero value uses 20 seconds.
-	WaitTimeSeconds int32
-
-	// MaxMessages controls the maximum number of messages received per poll. A
-	// zero value uses one message.
-	MaxMessages int32
-
-	// Logger records delivery failures. Nil selects slog.Default at construction.
-	Logger *slog.Logger
-
-	// VisibilityTimeout is the requested lease and sets the half-timeout
-	// heartbeat interval. Zero uses 30 seconds; other values must be between
-	// one second and 12 hours. SQS requests round fractional seconds up.
-	VisibilityTimeout time.Duration
-}
-
-// defaultConfig returns SQS driver defaults.
-func defaultConfig() settings {
-	return settings{
-		WaitTimeSeconds: 20,
-		MaxMessages:     1,
-	}
-}
-
 // client defines the Amazon SQS operations used by Driver.
 type client interface {
 	// SendMessage dispatches a job envelope to an SQS queue.
@@ -190,27 +159,25 @@ func (driver *Driver) Client() *sqs.Client {
 // queues maps application queue names to SQS queue URLs. It is required: an
 // empty map, or any entry with a blank name or URL, returns an error wrapping
 // [ErrInvalidConfig]. The map is copied, so later changes by the caller do not
-// affect the driver. configure callbacks adjust optional settings directly once,
-// synchronously in order on one fresh draft. Nil entries panic; expanded nil or
-// empty slices supply no callbacks. Retained drafts cannot change the driver.
-// Queue mappings and completed settings are validated before AWS configuration
-// loading. VisibilityTimeout accepts zero (30 seconds) or one second through
-// 12 hours inclusive; other values wrap [ErrInvalidConfig]. Fractional seconds
-// round up in SQS requests; the heartbeat uses half the configured duration.
+// affect the driver. The [Options] layers merge in order; the queue mappings and
+// merged settings are validated before AWS configuration loading.
+// VisibilityTimeout accepts zero (30 seconds) or one second through 12 hours
+// inclusive; other values wrap [ErrInvalidConfig]. Fractional seconds round up
+// in SQS requests; the heartbeat uses half the configured duration.
 //
 // Example:
 //
 //	driver, err := awsqueue.New(ctx, map[string]string{
 //		"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
-//	}, func(consumer *awsqueue.Builder) {
-//		consumer.MaxMessages(5)
+//	}, {
+//		MaxMessages: 5,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(ctx context.Context, queues map[string]string, configure ...BuilderFunc) (*Driver, error) {
-	queues, config, err := normalizedSQSConfig(queues, configured(configure...))
+func New(ctx context.Context, queues map[string]string, layers ...Options) (*Driver, error) {
+	queues, settings, err := normalizedSQSConfig(queues, options.Merge(layers))
 
 	if err != nil {
 		return nil, err
@@ -222,17 +189,16 @@ func New(ctx context.Context, queues map[string]string, configure ...BuilderFunc
 		return nil, fmt.Errorf("load AWS configuration: %w", err)
 	}
 
-	return configuredDriver(sqs.NewFromConfig(awsConfig), queues, config), nil
+	return configuredDriver(sqs.NewFromConfig(awsConfig), queues, settings), nil
 }
 
 // NewFrom creates an SQS job driver using client. The caller retains ownership
 // of client.
 //
 // queues is required and validated and copied exactly as in [New]; a nil
-// client also returns an error wrapping [ErrInvalidConfig]. All Builder settings
+// client also returns an error wrapping [ErrInvalidConfig]. All [Options]
 // apply, including New's visibility bounds and zero default. Validation makes
-// no SQS requests and starts no goroutines. Callbacks follow New's ordered
-// once-only policy, including nil panics.
+// no SQS requests and starts no goroutines.
 // Native HTTP clients, credential providers, and middleware must honor operation
 // contexts: the driver cancels and joins heartbeat I/O rather than abandoning
 // goroutines when a supplied dependency ignores cancellation.
@@ -246,19 +212,19 @@ func New(ctx context.Context, queues map[string]string, configure ...BuilderFunc
 //		return err
 //	}
 //	_ = driver
-func NewFrom(client *sqs.Client, queues map[string]string, configure ...BuilderFunc) (*Driver, error) {
-	config := configured(configure...)
+func NewFrom(client *sqs.Client, queues map[string]string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if client == nil {
 		return nil, fmt.Errorf("%w: nil client", ErrInvalidConfig)
 	}
 
-	return newFrom(client, queues, config)
+	return newFrom(client, queues, settings)
 }
 
 // newFrom validates queues and config and builds a driver from an
 // SQS-compatible client.
-func newFrom(client client, queues map[string]string, config settings) (*Driver, error) {
+func newFrom(client client, queues map[string]string, config Options) (*Driver, error) {
 	if client == nil {
 		return nil, fmt.Errorf("%w: nil client", ErrInvalidConfig)
 	}
@@ -275,7 +241,7 @@ func newFrom(client client, queues map[string]string, config settings) (*Driver,
 // configuredDriver publishes already validated, defaulted settings and an owned
 // queue map without repeating normalization. Both construction paths use it;
 // the native client and logger remain shared, but the settings draft is detached.
-func configuredDriver(client client, queues map[string]string, config settings) *Driver {
+func configuredDriver(client client, queues map[string]string, config Options) *Driver {
 	return &Driver{
 		client:          client,
 		queues:          queues,
@@ -289,21 +255,21 @@ func configuredDriver(client client, queues map[string]string, config settings) 
 
 // normalizedSQSConfig validates queues and configuration, copies queues, and
 // applies SQS defaults.
-func normalizedSQSConfig(source map[string]string, config settings) (map[string]string, settings, error) {
+func normalizedSQSConfig(source map[string]string, config Options) (map[string]string, Options, error) {
 	if len(source) == 0 {
-		return nil, settings{}, fmt.Errorf("%w: no queues", ErrInvalidConfig)
+		return nil, Options{}, fmt.Errorf("%w: no queues", ErrInvalidConfig)
 	}
 
 	queues, err := copySQSQueues(source)
 
 	if err != nil {
-		return nil, settings{}, err
+		return nil, Options{}, err
 	}
 
 	config = defaultSQSConfig(config)
 
 	if err := validateSQSConfig(config); err != nil {
-		return nil, settings{}, err
+		return nil, Options{}, err
 	}
 
 	return queues, config, nil
@@ -335,7 +301,7 @@ func validSQSQueue(name, url string) bool {
 
 // defaultSQSConfig replaces zero polling and visibility settings with driver
 // defaults. Negative and out-of-range values remain for validateSQSConfig.
-func defaultSQSConfig(config settings) settings {
+func defaultSQSConfig(config Options) Options {
 	if config.WaitTimeSeconds == 0 {
 		config.WaitTimeSeconds = 20
 	}
@@ -352,7 +318,7 @@ func defaultSQSConfig(config settings) settings {
 // validateSQSConfig checks completed settings before SDK loading or driver
 // publication. The one-second minimum avoids sub-second heartbeat churn and
 // nonpositive ticker periods; the 12-hour maximum also bounds int32 conversion.
-func validateSQSConfig(config settings) error {
+func validateSQSConfig(config Options) error {
 	if !validSQSRange(config.WaitTimeSeconds, 1, 20) {
 		return fmt.Errorf("%w: wait time must be between 1 and 20 seconds", ErrInvalidConfig)
 	}

@@ -15,12 +15,12 @@ import (
 	"arkoren.dev/driver/aws/awsstorage"
 )
 
-// TestConfigRedactsCredentials checks ordinary, Go-syntax, and structured-log
+// TestOptionsRedactCredentials checks ordinary, Go-syntax, and structured-log
 // formatting for credential leaks while retaining the useful region setting.
-func TestConfigRedactsCredentials(t *testing.T) {
+func TestOptionsRedactCredentials(t *testing.T) {
 	t.Parallel()
 
-	config := awssecret.Config{
+	config := awssecret.Options{
 		Region:      "eu-west-1",
 		Credentials: credentials.NewStaticCredentialsProvider("AKIDEXAMPLE", "supersecretkey", "sessiontoken"),
 	}
@@ -58,33 +58,40 @@ func (diagnosticProvider *diagnosticProvider) Retrieve(context.Context) (aws.Cre
 	return aws.Credentials{AccessKeyID: "synthetic-key", SecretAccessKey: "synthetic-provider-secret"}, nil
 }
 
-// String represents the native owner's formatter, outside Config's redaction
-// contract. The public reporting records must use only its type, not this output.
+// String represents the native owner's formatter, outside Options' redaction
+// contract. The public options records must use only its type, not this output.
 func (diagnosticProvider *diagnosticProvider) String() string {
 	diagnosticProvider.formatted++
 
 	return "synthetic-provider-secret"
 }
 
-// TestConfigFormattingDoesNotInvokeCredentialOwner verifies both AWS reporting
+// TestOptionsFormattingDoesNotInvokeCredentialOwner verifies both AWS reporting
 // records through fmt and slog. Shared native ownership is preserved without
 // recursively inspecting, formatting, or retrieving provider credentials.
-func TestConfigFormattingDoesNotInvokeCredentialOwner(t *testing.T) {
+func TestOptionsFormattingDoesNotInvokeCredentialOwner(t *testing.T) {
 	t.Parallel()
 
 	provider := &diagnosticProvider{}
 
-	for _, record := range []any{awssecret.Config{Credentials: provider}, awsstorage.Config{Credentials: provider}} {
+	for _, record := range []any{
+		awssecret.Options{
+			Credentials: provider,
+		},
+		awsstorage.Options{
+			Credentials: provider,
+		},
+	} {
 		var output bytes.Buffer
 		slog.New(slog.NewJSONHandler(&output, nil)).InfoContext(t.Context(), "config", "record", record)
 		diagnostic := fmt.Sprintf("%v %+v %#v", record, record, record) + output.String()
 
 		if strings.Contains(diagnostic, "synthetic-provider-secret") {
-			t.Fatal("credential-owner diagnostics escaped Config redaction")
+			t.Fatal("credential-owner diagnostics escaped Options redaction")
 		}
 	}
 
 	if provider.formatted != 0 || provider.retrieved != 0 {
-		t.Fatal("Config reporting invoked the shared credential provider")
+		t.Fatal("Options formatting invoked the shared credential provider")
 	}
 }

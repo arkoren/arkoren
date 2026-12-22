@@ -3,7 +3,7 @@
 `arkoren.dev/driver/gcp/gcpsecret` implements `secret.Driver` with Google Cloud
 Secret Manager. gRPC `NotFound` responses wrap `secret.ErrNotFound`.
 
-`New` and `NewFrom` accept trailing `func(*gcpsecret.Builder)` callbacks:
+`New` and `NewFrom` accept trailing `gcpsecret.Options` literals:
 
 Install `go get arkoren.dev/driver/gcp` from your application's module directory
 and import `gcpsecret` from `arkoren.dev/driver/gcp/gcpsecret`. Configure
@@ -14,18 +14,16 @@ Import `application` from `arkoren.dev/core/application`:
 
 ```go
 err := app.Run(ctx, func(compose *application.Composer) {
-	driver := compose.Must(gcpsecret.New(compose.Context(), func(secrets *gcpsecret.Builder) {
-		secrets.Project("example-project")
+	driver := compose.Must(gcpsecret.New(compose.Context(), {
+		Project: "example-project",
 	}))
 	compose.Cleanup(driver.Stop)
 	// Pass driver to your secret facade here.
 })
 ```
 
-Callbacks run directly once, synchronously in order on one fresh draft before
-native client creation. Nil entries panic; expanded nil/empty slices omit edits.
-`Project` returns the same draft. Publication copies the completed naming policy,
-so retaining the draft cannot change a driver. Native clients are not cloned.
+Layers merge in order before native client creation; a later non-zero field
+replaces an earlier one. Native clients are not cloned.
 `Stop` closes native Secret Manager clients, including those supplied to `NewFrom`.
 Register one cleanup owner. Native Close waits for SDK connection/resolver
 teardown without accepting a context; an expired cleanup context does not skip
@@ -56,7 +54,7 @@ resource can therefore reuse numeric selectors at the same name. `latest` and
 custom version aliases are movable selectors, not immutable identities; retain
 the concrete version returned by the provider when pinning a value.
 
-`Builder.Project` supplies the project for unqualified reads, version writes,
+`Options.Project` supplies the project for unqualified reads, version writes,
 and deletion. `Put` also uses it to derive the `CreateSecret` parent when the
 name is unqualified. Qualified names retain their explicit project. Configure
 `Project` when using unqualified names; its empty default is not inferred from

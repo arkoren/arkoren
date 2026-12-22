@@ -10,40 +10,32 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 )
 
-// TestQueuePoliciesPublishDetachedSettings checks once-only callbacks on one
-// draft, replacement order, native-client identity, and required-map ownership.
-func TestQueuePoliciesPublishDetachedSettings(t *testing.T) {
+// TestQueueLayersPublishDetachedSettings checks that later layers replace
+// earlier fields (an invalid earlier value never reaches validation), the
+// native client keeps its identity, and the required map is copied.
+func TestQueueLayersPublishDetachedSettings(t *testing.T) {
 	t.Parallel()
 
 	routes := map[string]string{"work": "https://sqs.example/work"}
 	client := sqs.NewFromConfig(aws.Config{
 		Region: "eu-west-1",
 	})
-	var retained *Builder
-	calls := 0
+	base := Options{
+		MaxMessages: -1,
+	}
 
-	driver, err := NewFrom(client, routes, func(consumer *Builder) {
-		calls++
-		retained = consumer
-		consumer.MaxMessages(-1)
-	}, func(consumer *Builder) {
-		calls++
-
-		if consumer != retained {
-			t.Fatal("different drafts")
-		}
-
-		consumer.MaxMessages(5)
+	driver, err := NewFrom(client, routes, base, {
+		MaxMessages: 5,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.MaxMessages(9)
+	base.MaxMessages = 9
 	routes["work"] = "changed"
 
-	if calls != 2 || driver.maxMessages != 5 || driver.queues["work"] != "https://sqs.example/work" {
+	if driver.maxMessages != 5 || driver.queues["work"] != "https://sqs.example/work" {
 		t.Fatal("construction did not publish an independent snapshot")
 	}
 
@@ -52,72 +44,30 @@ func TestQueuePoliciesPublishDetachedSettings(t *testing.T) {
 	}
 }
 
-// TestQueueSettingsReturnReceiver checks every setting without depending on
-// optional chained usage in caller code.
-func TestQueueSettingsReturnReceiver(t *testing.T) {
+// TestQueueOmittedOptionsUseDefaults compares the omitted and empty forms.
+func TestQueueOmittedOptionsUseDefaults(t *testing.T) {
 	t.Parallel()
 
-	queue := &Builder{}
-
-	if queue.FailureQueueURL("") != queue || queue.WaitTimeSeconds(1) != queue {
-		t.Fatal("routing or polling replaced draft")
-	}
-
-	if queue.MaxMessages(2) != queue || queue.Logger(nil) != queue {
-		t.Fatal("batch or logger replaced draft")
-	}
-
-	if queue.VisibilityTimeout(time.Minute) != queue {
-		t.Fatal("visibility replaced draft")
-	}
-}
-
-// TestQueueCallbackOmissionPreservesDefaults compares all zero-policy forms.
-func TestQueueCallbackOmissionPreservesDefaults(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*Builder)
-
-	for _, callbacks := range [][]func(*Builder){nil, {}, omitted, {func(consumer *Builder) {
-		_ = consumer
-	}}} {
-		config := configured(callbacks...)
-
-		if config.WaitTimeSeconds != 20 || config.MaxMessages != 1 {
-			t.Fatalf("defaults changed: %+v", config)
-		}
-	}
-}
-
-// TestQueueNilCallbackPanicsBeforeValidation distinguishes nil policy misuse
-// from ordinary missing-client validation.
-func TestQueueNilCallbackPanicsBeforeValidation(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = NewFrom(nil, nil, nil)
-}
-
-// TestQueuePolicyPanicPropagates verifies that construction does not recover
-// application failures or begin credential loading ahead of callbacks.
-func TestQueuePolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() != "policy" {
-			t.Fatal("callback panic changed")
-		}
-	}()
-
-	_, _ = New(t.Context(), nil, func(consumer *Builder) {
-		consumer.MaxMessages(5)
-		panic("policy")
+	client := sqs.NewFromConfig(aws.Config{
+		Region: "eu-west-1",
 	})
+
+	for _, layers := range [][]Options{
+		nil,
+		{
+			{},
+		},
+	} {
+		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, layers...)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if driver.waitTimeSeconds != 20 || driver.maxMessages != 1 || driver.visibility != 30*time.Second {
+			t.Fatalf("defaults changed: wait=%d max=%d visibility=%s", driver.waitTimeSeconds, driver.maxMessages, driver.visibility)
+		}
+	}
 }
 
 // TestQueueNewFromRejectsUnsupportedVisibilityTimeouts covers ticker underflow,
@@ -134,8 +84,8 @@ func TestQueueNewFromRejectsUnsupportedVisibilityTimeouts(t *testing.T) {
 		13 * time.Hour, time.Duration(math.MaxInt32) * time.Second,
 		(time.Duration(math.MaxInt32) + 1) * time.Second, math.MaxInt64,
 	} {
-		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, func(consumer *Builder) {
-			consumer.VisibilityTimeout(timeout)
+		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, {
+			VisibilityTimeout: timeout,
 		})
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
@@ -156,8 +106,8 @@ func TestQueueNewRejectsUnsupportedVisibilityBeforeAWSConfiguration(t *testing.T
 		13 * time.Hour, time.Duration(math.MaxInt32) * time.Second,
 		(time.Duration(math.MaxInt32) + 1) * time.Second, math.MaxInt64,
 	} {
-		driver, err := New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, func(consumer *Builder) {
-			consumer.VisibilityTimeout(timeout)
+		driver, err := New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, {
+			VisibilityTimeout: timeout,
 		})
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
@@ -174,17 +124,17 @@ func TestQueueConstructorsRejectUnsupportedPollingWaits(t *testing.T) {
 	client := sqs.NewFromConfig(aws.Config{Region: "eu-west-1"})
 
 	for _, seconds := range []int32{math.MinInt32, -1, 21, math.MaxInt32} {
-		configure := func(consumer *Builder) {
-			consumer.WaitTimeSeconds(seconds)
+		settings := Options{
+			WaitTimeSeconds: seconds,
 		}
 
-		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, configure)
+		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, settings)
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("NewFrom wait %d: driver = %v, error = %v; want nil, ErrInvalidConfig", seconds, driver, err)
 		}
 
-		driver, err = New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, configure)
+		driver, err = New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, settings)
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("New wait %d: driver = %v, error = %v; want nil, ErrInvalidConfig", seconds, driver, err)
@@ -199,17 +149,17 @@ func TestQueueConstructorsRejectUnsupportedBatchSizes(t *testing.T) {
 	client := sqs.NewFromConfig(aws.Config{Region: "eu-west-1"})
 
 	for _, count := range []int32{math.MinInt32, -1, 11, math.MaxInt32} {
-		configure := func(consumer *Builder) {
-			consumer.MaxMessages(count)
+		settings := Options{
+			MaxMessages: count,
 		}
 
-		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, configure)
+		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, settings)
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("NewFrom batch %d: driver = %v, error = %v; want nil, ErrInvalidConfig", count, driver, err)
 		}
 
-		driver, err = New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, configure)
+		driver, err = New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, settings)
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("New batch %d: driver = %v, error = %v; want nil, ErrInvalidConfig", count, driver, err)
@@ -224,8 +174,20 @@ func TestQueueConstructorsRejectIncompleteRoutes(t *testing.T) {
 	client := sqs.NewFromConfig(aws.Config{Region: "eu-west-1"})
 
 	for _, routes := range []map[string]string{
-		nil, {}, {"": "https://sqs.example/work"}, {" ": "https://sqs.example/work"},
-		{"work": ""}, {"work": " \t"},
+		nil,
+		{},
+		{
+			"": "https://sqs.example/work",
+		},
+		{
+			" ": "https://sqs.example/work",
+		},
+		{
+			"work": "",
+		},
+		{
+			"work": " \t",
+		},
 	} {
 		driver, err := NewFrom(client, routes)
 
@@ -268,8 +230,8 @@ func TestQueueNewAcceptsSupportedVisibilityTimeouts(t *testing.T) {
 		0, time.Second, time.Second + time.Nanosecond, 1500 * time.Millisecond,
 		12*time.Hour - time.Nanosecond, 12 * time.Hour,
 	} {
-		driver, err := New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, func(consumer *Builder) {
-			consumer.VisibilityTimeout(timeout)
+		driver, err := New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, {
+			VisibilityTimeout: timeout,
 		})
 
 		if err != nil {

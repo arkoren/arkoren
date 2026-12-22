@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/feature"
 
 	"github.com/launchdarkly/go-sdk-common/v3/ldcontext"
@@ -68,20 +69,20 @@ var _ feature.Driver = (*Driver)(nil)
 // [Driver.Start] builds the client and waits for the first flags, and
 // [Driver.Stop] closes it. Until Start succeeds, [Driver.Evaluate] fails with
 // [feature.ErrNotReady]. New fails if sdkKey is empty.
-// Construction callbacks run directly once in order on one fresh Builder before
-// key validation. Nil entries panic; expanded nil or empty slices omit edits.
-// Retained drafts cannot change published settings. SDK hooks are stored until
-// Start, never invoked as construction policies.
+// The [Options] layers merge in order. The SDK hook is stored until Start and
+// never invoked during construction.
 //
-//	driver, err := launchdarklyfeature.New(os.Getenv("LAUNCHDARKLY_SDK_KEY"), func(features *launchdarklyfeature.Builder) {
-//		features.StartWait(10*time.Second)
+// Example:
+//
+//	driver, err := launchdarklyfeature.New(os.Getenv("LAUNCHDARKLY_SDK_KEY"), {
+//		StartWait: 10 * time.Second,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(sdkKey string, configure ...BuilderFunc) (*Driver, error) {
-	config := configureDriver(configure...)
+func New(sdkKey string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if sdkKey == "" {
 		return nil, errors.New("launchdarkly: SDK key is required")
@@ -90,8 +91,8 @@ func New(sdkKey string, configure ...BuilderFunc) (*Driver, error) {
 	return &Driver{
 		lifecycle: make(chan struct{}, 1),
 		sdkKey:    sdkKey,
-		startWait: cmp.Or(config.startWait, DefaultStartWait),
-		configure: config.sdk,
+		startWait: cmp.Or(settings.StartWait, DefaultStartWait),
+		configure: settings.SDK,
 		owned:     true,
 	}, nil
 }
@@ -121,14 +122,14 @@ func NewFrom(client *ld.LDClient) *Driver {
 	return driver
 }
 
-// Start builds the SDK client and waits up to [Builder.StartWait] for it to
+// Start builds the SDK client and waits up to [Options.StartWait] for it to
 // receive its first flags, so a wrong SDK key or an unreachable service fails
 // fast. If the client is not initialized by then, Start closes it and returns
 // an error; start again to retry. Starting a running driver fails. For a
 // driver built by [NewFrom] it does nothing.
 //
 // The SDK does not take a context, so ctx is checked only before the client is
-// built; the wait is bounded by [Builder.StartWait].
+// built; the wait is bounded by [Options.StartWait].
 // Concurrent owned lifecycle calls are serialized. Stop waits for an in-progress
 // acquisition, including its native hook; native hooks must not call Start/Stop
 // recursively. This serialization wait is not canceled by ctx.

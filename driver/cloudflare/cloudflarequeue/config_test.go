@@ -7,39 +7,32 @@ import (
 	"github.com/cloudflare/cloudflare-go/v7"
 )
 
-// TestPoliciesPublishDetachedSettings verifies same-draft composition, native
-// identity, required queue-map copies, and ignored NewFrom connection settings.
-func TestPoliciesPublishDetachedSettings(t *testing.T) {
+// TestLayersMergeAndDetach verifies that a later layer's non-zero field wins,
+// that an invalid earlier value is replaced before validation, that the native
+// client keeps its identity, that the queue map is copied and that NewFrom
+// ignores the connection endpoint.
+func TestLayersMergeAndDetach(t *testing.T) {
 	t.Parallel()
 
 	client := cloudflare.NewClient()
-	routes := map[string]string{"work": "original"}
-	var retained *Builder
-	calls := 0
+	routes := map[string]string{
+		"work": "original",
+	}
 
-	driver, err := NewFrom(client, "account", routes, func(consumer *Builder) {
-		calls++
-		retained = consumer
-		consumer.BatchSize(-1)
-		consumer.Endpoint(":invalid endpoint ignored")
-	}, func(consumer *Builder) {
-		calls++
-
-		if consumer != retained {
-			t.Fatal("different drafts")
-		}
-
-		consumer.BatchSize(5)
+	driver, err := NewFrom(client, "account", routes, {
+		BatchSize: -1,
+		Endpoint:  ":invalid endpoint ignored",
+	}, {
+		BatchSize: 5,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.BatchSize(9)
 	routes["work"] = "later"
 
-	if calls != 2 || driver.batchSize != 5 || driver.queueIDs["work"] != "original" {
+	if driver.batchSize != 5 || driver.queueIDs["work"] != "original" {
 		t.Fatal("construction did not publish detached settings")
 	}
 
@@ -48,73 +41,48 @@ func TestPoliciesPublishDetachedSettings(t *testing.T) {
 	}
 }
 
-// TestSettingsReturnReceiver checks all applicable settings return one draft.
-func TestSettingsReturnReceiver(t *testing.T) {
+// TestOmittedOptionsUseDefaults covers no layers and an empty layer.
+func TestOmittedOptionsUseDefaults(t *testing.T) {
 	t.Parallel()
 
-	queue := &Builder{}
-
-	if queue.Endpoint("") != queue || queue.BatchSize(1) != queue {
-		t.Fatal("endpoint or batch replaced draft")
+	routes := map[string]string{
+		"work": "queue",
 	}
 
-	if queue.VisibilityTimeout(time.Minute) != queue || queue.PollInterval(time.Second) != queue {
-		t.Fatal("lease or poll delay replaced draft")
-	}
-
-	if queue.MaxPollInterval(time.Minute) != queue || queue.Logger(nil) != queue {
-		t.Fatal("backoff or logger replaced draft")
-	}
-}
-
-// TestCallbackOmissionPreservesDefaults covers zero and expanded callback slices.
-func TestCallbackOmissionPreservesDefaults(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*Builder)
-
-	for _, callbacks := range [][]func(*Builder){nil, {}, omitted, {func(consumer *Builder) {
-		_ = consumer
-	}}} {
-		driver, err := NewFrom(cloudflare.NewClient(), "account", map[string]string{"work": "queue"}, callbacks...)
+	for _, driver := range []func() (*Driver, error){
+		func() (*Driver, error) { return NewFrom(cloudflare.NewClient(), "account", routes) },
+		func() (*Driver, error) { return NewFrom(cloudflare.NewClient(), "account", routes, {}) },
+	} {
+		built, err := driver()
 
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if driver.batchSize != 1 || driver.visibility != 30*time.Second || driver.pollInterval != time.Second {
+		if built.batchSize != 1 || built.visibility != 30*time.Second || built.pollInterval != time.Second || built.maxPollInterval != 10*time.Second {
 			t.Fatal("defaults changed")
 		}
 	}
 }
 
-// TestNilPolicyPanicsBeforeClientValidation distinguishes nil policy misuse
-// from normal invalid-client errors.
-func TestNilPolicyPanicsBeforeClientValidation(t *testing.T) {
+// TestNegativeIntervalsAreRejected keeps negative poll delays an error instead
+// of an unbounded or zero delay.
+func TestNegativeIntervalsAreRejected(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
+	routes := map[string]string{
+		"work": "queue",
+	}
 
-	_, _ = NewFrom(nil, "", nil, nil)
-}
+	if _, err := NewFrom(cloudflare.NewClient(), "account", routes, {
+		PollInterval: -time.Second,
+	}); err == nil {
+		t.Fatal("negative PollInterval accepted")
+	}
 
-// TestPolicyPanicPropagates verifies application failures are not translated
-// into ordinary invalid-token errors.
-func TestPolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() != "policy" {
-			t.Fatal("callback panic changed")
-		}
-	}()
-
-	_, _ = New("", "", nil, func(consumer *Builder) {
-		consumer.BatchSize(5)
-		panic("policy")
-	})
+	if _, err := NewFrom(cloudflare.NewClient(), "account", routes, {
+		MaxPollInterval: -time.Second,
+	}); err == nil {
+		t.Fatal("negative MaxPollInterval accepted")
+	}
 }

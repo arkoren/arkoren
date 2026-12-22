@@ -1,27 +1,15 @@
 package openaillm
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
-)
 
-// BuilderFunc is an ordinary callback alias for reusable construction policies.
-// New and NewFrom invoke policies once in order; nil entries panic.
-//
-// Example:
-//
-//	var local openaillm.BuilderFunc = func(driver *openaillm.Builder) {
-//		driver.API(openaillm.ChatCompletions)
-//	}
-//	driver, err := openaillm.New(local)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-type BuilderFunc = func(*Builder)
+	"arkoren.dev/core/options"
+)
 
 // API selects the OpenAI endpoint family a [Driver] speaks. Its string value
 // can be stored in configuration; an empty value selects [Responses].
@@ -94,288 +82,195 @@ const (
 	StrictOff StrictMode = "off"
 )
 
-// settings holds the private connection and request policy of a [Driver].
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value selects the default documented on the field. When a constructor
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value (see [options.Merge]). A field cannot be reset to its zero
+// value by a later layer.
 //
-// Fields marked as connection settings configure the SDK client built by
-// [New] and are ignored by [NewFrom], whose client the caller already
-// configured. Every other field applies to both constructors.
-type settings struct {
-	// APIKey is the bearer token (connection setting). The default, empty,
-	// lets the SDK read the OPENAI_API_KEY environment variable; servers
-	// without authentication need none.
+// Fields marked as connection settings configure the SDK client built by [New]
+// and are ignored by [NewFrom], whose client the caller already configured;
+// NewFrom still validates them. Every other field applies to both constructors.
+// Formatting and slog methods redact APIKey, so logging an Options value never
+// prints the key. The HTTP client, hooks and their captures remain shared, not
+// recursively cloned.
+//
+// Example:
+//
+//	driver, err := openaillm.New({
+//		BaseURL: "http://localhost:11434/v1",
+//		API:     openaillm.ChatCompletions,
+//	})
+//	if err != nil {
+//		return err
+//	}
+//	_ = driver
+type Options struct {
+	// APIKey is the bearer token (connection setting). The default, empty, lets
+	// the SDK read the OPENAI_API_KEY environment variable; servers without
+	// authentication need none. Formatting redacts it; reading the field returns
+	// the secret.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		APIKey: os.Getenv("OPENAI_API_KEY"),
+	//	}
+	//	_ = record.String() // Contains [REDACTED], not the key.
 	APIKey string
 
 	// BaseURL is the API root, such as "http://localhost:11434/v1" for Ollama
-	// (connection setting). The default, empty, lets the SDK read
-	// OPENAI_BASE_URL and otherwise use https://api.openai.com/v1.
+	// (connection setting). The default, empty, lets the SDK read OPENAI_BASE_URL
+	// and otherwise use https://api.openai.com/v1.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		BaseURL: "http://localhost:11434/v1",
+	//	}
+	//	_ = record.BaseURL
 	BaseURL string
 
-	// API selects the endpoint family. The default is [Responses].
+	// API selects the endpoint family. The default, empty, is [Responses].
+	// Unknown values fail construction.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		API: openaillm.ChatCompletions,
+	//	}
+	//	_ = record.API
 	API API
 
-	// MaxRetries is how many times the SDK retries a failed request
-	// (connection setting). The default, 0, turns the SDK's retries off,
-	// because the llm contract leaves retrying to the caller. Negative values
-	// are rejected by the constructors.
+	// MaxRetries is how many times the SDK retries a failed request (connection
+	// setting). The default, 0, turns the SDK's retries off, because the llm
+	// contract leaves retrying to the caller; an explicit 0 is the same, so a
+	// zero never enables the SDK's own retries. Negative values are rejected by
+	// the constructors.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		MaxRetries: 2,
+	//	}
+	//	_ = record.MaxRetries
 	MaxRetries int
 
 	// HTTPClient is the client used for requests (connection setting). The
 	// default, nil, uses the SDK's client.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		HTTPClient: http.DefaultClient,
+	//	}
+	//	_ = record.HTTPClient
 	HTTPClient *http.Client
 
 	// Organization is sent as the OpenAI-Organization header (connection
 	// setting). The default, empty, falls back to OPENAI_ORG_ID.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		Organization: "org-example",
+	//	}
+	//	_ = record.Organization
 	Organization string
 
 	// Project is sent as the OpenAI-Project header (connection setting). The
 	// default, empty, falls back to OPENAI_PROJECT_ID.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		Project: "proj-example",
+	//	}
+	//	_ = record.Project
 	Project string
 
-	// StrictSchemas selects strict-mode schemas. The default is
-	// [StrictDefault].
+	// StrictSchemas selects strict-mode schemas. The default, empty, is
+	// [StrictDefault]: strict for [Responses], not strict for [ChatCompletions].
+	// [StrictOff] explicitly disables rewriting, including for Responses, and
+	// [StrictOn] enables it for both. Unknown values fail construction.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		StrictSchemas: openaillm.StrictOff,
+	//	}
+	//	_ = record.StrictSchemas
 	StrictSchemas StrictMode
 
 	// EmbedBatchSize is the largest number of inputs sent in one embeddings
 	// request. The default, 0, is 2048, OpenAI's limit. Negative values are
 	// rejected by the constructors.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		EmbedBatchSize: 32,
+	//	}
+	//	_ = record.EmbedBatchSize
 	EmbedBatchSize int
 
 	// ResponsesHook, when non-nil, receives every [responses.ResponseNewParams]
 	// just before it is sent in [Responses] mode, to set sampling parameters,
-	// hosted tools, service tiers, and other native settings. It may modify
-	// the parameters; it must not retain them.
+	// hosted tools, service tiers, and other native settings. It may modify the
+	// parameters; it must not retain them. It runs per request, never during
+	// construction.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		ResponsesHook: func(params *responses.ResponseNewParams) {
+	//			params.Temperature = openai.Float(0.2)
+	//		},
+	//	}
+	//	_ = record.ResponsesHook
 	ResponsesHook func(*responses.ResponseNewParams)
 
 	// ChatHook, when non-nil, receives every [openai.ChatCompletionNewParams]
 	// just before it is sent in [ChatCompletions] mode. The same rules as
 	// ResponsesHook apply.
+	//
+	// Example:
+	//
+	//	record := openaillm.Options{
+	//		ChatHook: func(params *openai.ChatCompletionNewParams) {
+	//			params.Temperature = openai.Float(0.2)
+	//		},
+	//	}
+	//	_ = record.ChatHook
 	ChatHook func(*openai.ChatCompletionNewParams)
 }
 
 // defaultEmbedBatchSize is OpenAI's limit on inputs per embeddings request.
 const defaultEmbedBatchSize = 2048
 
-// Builder configures one driver construction. Callbacks run directly once in
-// order on one fresh draft, before validation. Nil entries panic; expanded nil
-// or empty slices omit edits. Retained drafts cannot change published settings.
-// SDK clients and function captures remain shared, not recursively cloned.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.API(openaillm.ChatCompletions)
-//	}
-//	_, err := openaillm.New(configure)
-//	if err != nil {
-//		return err
-//	}
-type Builder struct {
-	// config is the mutable root detached when the constructor publishes.
-	config settings
-}
+// resolve merges layers, validates the result and fills the defaults of the
+// settings shared by [New] and [NewFrom].
+func resolve(layers []Options) (Options, error) {
+	settings := options.Merge(layers)
 
-// configureDriver runs policies on one draft and returns its settings by value.
-// Native request hooks are stored here and are invoked only when sending requests.
-func configureDriver(configure ...BuilderFunc) settings {
-	driver := &Builder{
-		config: settings{
-			EmbedBatchSize: defaultEmbedBatchSize,
-		},
+	if err := settings.validate(); err != nil {
+		return Options{}, err
 	}
 
-	for _, configure := range configure {
-		configure(driver)
-	}
+	settings.API = cmp.Or(settings.API, Responses)
+	settings.StrictSchemas = cmp.Or(settings.StrictSchemas, StrictDefault)
+	settings.EmbedBatchSize = cmp.Or(settings.EmbedBatchSize, defaultEmbedBatchSize)
 
-	if driver.config.API == "" {
-		driver.config.API = Responses
-	}
-
-	if driver.config.StrictSchemas == "" {
-		driver.config.StrictSchemas = StrictDefault
-	}
-
-	return driver.config
-}
-
-// APIKey sets the SDK bearer token and returns the same draft. Empty preserves
-// OPENAI_API_KEY fallback. NewFrom ignores it, retaining its caller-owned client.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.APIKey("test-key")
-//	}
-//	_ = configure
-func (driver *Builder) APIKey(key string) *Builder {
-	driver.config.APIKey = key
-
-	return driver
-}
-
-// BaseURL sets the SDK API root and returns the same draft. Empty preserves
-// OPENAI_BASE_URL fallback, then the SDK default. NewFrom ignores this setting.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.BaseURL("http://localhost:11434/v1")
-//	}
-//	_ = configure
-func (driver *Builder) BaseURL(url string) *Builder {
-	driver.config.BaseURL = url
-
-	return driver
-}
-
-// API selects the endpoint family and returns the same draft. Responses is
-// the default; both constructors reject unknown values after all callbacks.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.API(openaillm.ChatCompletions)
-//	}
-//	_ = configure
-func (driver *Builder) API(api API) *Builder {
-	driver.config.API = api
-
-	return driver
-}
-
-// MaxRetries sets SDK retries and returns the same draft. Zero disables retries
-// and is the default. Both constructors reject negatives; NewFrom otherwise
-// ignores it because its client already owns its connection settings.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.MaxRetries(0)
-//	}
-//	_ = configure
-func (driver *Builder) MaxRetries(n int) *Builder {
-	driver.config.MaxRetries = n
-
-	return driver
-}
-
-// HTTPClient sets the shared HTTP client and returns the same draft. Nil uses
-// the SDK default; NewFrom ignores this setting. Client internals are not copied.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.HTTPClient(http.DefaultClient)
-//	}
-//	_ = configure
-func (driver *Builder) HTTPClient(client *http.Client) *Builder {
-	driver.config.HTTPClient = client
-
-	return driver
-}
-
-// Organization sets the organization header and returns the same draft. Empty
-// preserves OPENAI_ORG_ID fallback. NewFrom ignores this connection setting.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.Organization("org")
-//	}
-//	_ = configure
-func (driver *Builder) Organization(organization string) *Builder {
-	driver.config.Organization = organization
-
-	return driver
-}
-
-// Project sets the project header and returns the same draft. Empty preserves
-// OPENAI_PROJECT_ID fallback. NewFrom ignores this connection setting.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.Project("project")
-//	}
-//	_ = configure
-func (driver *Builder) Project(project string) *Builder {
-	driver.config.Project = project
-
-	return driver
-}
-
-// StrictSchemas overrides endpoint-specific schema defaults and returns the
-// same draft. Without an override only Responses is strict. False explicitly
-// disables rewriting, including for Responses; both constructors apply it.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.StrictSchemas(false)
-//	}
-//	_ = configure
-func (driver *Builder) StrictSchemas(strict bool) *Builder {
-	driver.config.StrictSchemas = StrictOff
-
-	if strict {
-		driver.config.StrictSchemas = StrictOn
-	}
-
-	return driver
-}
-
-// EmbedBatchSize sets the maximum inputs per embeddings request and returns
-// the same draft. Zero uses 2048; both constructors reject negative sizes.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.EmbedBatchSize(32)
-//	}
-//	_ = configure
-func (driver *Builder) EmbedBatchSize(n int) *Builder {
-	driver.config.EmbedBatchSize = n
-
-	return driver
-}
-
-// ResponsesHook stores a native hook and returns the same draft. A non-nil hook
-// runs just before each Responses request, never during construction. It may
-// modify parameters but must not retain them. Nil clears the hook.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.ResponsesHook(nil)
-//	}
-//	_ = configure
-func (driver *Builder) ResponsesHook(hook func(*responses.ResponseNewParams)) *Builder {
-	driver.config.ResponsesHook = hook
-
-	return driver
-}
-
-// ChatHook stores a native hook and returns the same draft. A non-nil hook runs
-// just before each Chat Completions request, never during construction. It may
-// modify parameters but must not retain them. Nil clears the hook.
-//
-// Example:
-//
-//	configure := func(driver *openaillm.Builder) {
-//		driver.ChatHook(nil)
-//	}
-//	_ = configure
-func (driver *Builder) ChatHook(hook func(*openai.ChatCompletionNewParams)) *Builder {
-	driver.config.ChatHook = hook
-
-	return driver
+	return settings, nil
 }
 
 // validate reports the first invalid setting.
-func (settings settings) validate() error {
+func (settings Options) validate() error {
 	switch {
-	case settings.API != Responses && settings.API != ChatCompletions:
+	case settings.API != "" && settings.API != Responses && settings.API != ChatCompletions:
 		return fmt.Errorf("openaillm: unknown API %q", settings.API)
+	case settings.StrictSchemas != "" && settings.StrictSchemas != StrictDefault && settings.StrictSchemas != StrictOn && settings.StrictSchemas != StrictOff:
+		return fmt.Errorf("openaillm: unknown StrictSchemas %q", settings.StrictSchemas)
 	case settings.MaxRetries < 0:
 		return fmt.Errorf("openaillm: MaxRetries %d is negative", settings.MaxRetries)
 	case settings.EmbedBatchSize < 0:

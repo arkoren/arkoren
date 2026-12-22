@@ -262,15 +262,15 @@ func TestStopWaitsForOwnedStartup(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		entered, release := make(chan struct{}), make(chan struct{})
-		driver, err := launchdarklyfeature.New("local-sdk-key", func(features *launchdarklyfeature.Builder) {
-			features.SDK(func(config *ld.Config) {
+		driver, err := launchdarklyfeature.New("local-sdk-key", {
+			SDK: func(config *ld.Config) {
 				close(entered)
 				<-release
 
 				config.DataSource = ldtestdata.DataSource()
 				config.Events = ldcomponents.NoEvents()
 				config.Logging = ldcomponents.NoLogging()
-			})
+			},
 		})
 
 		if err != nil {
@@ -829,19 +829,21 @@ func TestNewRejectsEmptySDKKey(t *testing.T) {
 func startable(
 	t *testing.T,
 	data *ldtestdata.TestDataSource,
-	configure ...func(*launchdarklyfeature.Builder),
+	layers ...launchdarklyfeature.Options,
 ) *launchdarklyfeature.Driver {
 	t.Helper()
 
-	policies := append([]func(*launchdarklyfeature.Builder){func(features *launchdarklyfeature.Builder) {
-		features.SDK(func(config *ld.Config) {
-			config.DataSource = data
-			config.Events = ldcomponents.NoEvents()
-			config.Logging = ldcomponents.NoLogging()
-		})
-	}}, configure...)
+	layers = append([]launchdarklyfeature.Options{
+		{
+			SDK: func(config *ld.Config) {
+				config.DataSource = data
+				config.Events = ldcomponents.NoEvents()
+				config.Logging = ldcomponents.NoLogging()
+			},
+		},
+	}, layers...)
 
-	driver, err := launchdarklyfeature.New("sdk-test-key", policies...)
+	driver, err := launchdarklyfeature.New("sdk-test-key", layers...)
 
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -915,16 +917,14 @@ func TestLifecycleOfOwnedClient(t *testing.T) {
 func TestStartFailsWhenClientDoesNotInitialize(t *testing.T) {
 	t.Parallel()
 
-	driver, err := launchdarklyfeature.New("sdk-test-key",
-		func(features *launchdarklyfeature.Builder) {
-			features.StartWait(-1)
-			features.SDK(func(config *ld.Config) {
-				config.DataSource = neverReady{}
-				config.Events = ldcomponents.NoEvents()
-				config.Logging = ldcomponents.NoLogging()
-			})
+	driver, err := launchdarklyfeature.New("sdk-test-key", {
+		StartWait: -1,
+		SDK: func(config *ld.Config) {
+			config.DataSource = neverReady{}
+			config.Events = ldcomponents.NoEvents()
+			config.Logging = ldcomponents.NoLogging()
 		},
-	)
+	})
 
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

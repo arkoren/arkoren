@@ -73,9 +73,9 @@ func (vaultClient) DeleteMetadata(context.Context, string) error {
 func newVaultClient(t *testing.T) *vaultsecret.Driver {
 	t.Helper()
 
-	client, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-		secrets.Address(vaultAddress)
-		secrets.Token(vaultRootToken)
+	client, err := vaultsecret.New({
+		Address: vaultAddress,
+		Token:   vaultRootToken,
 	})
 
 	if err != nil {
@@ -402,7 +402,9 @@ func TestVaultConformance(t *testing.T) {
 
 	secrettest.Run(t, func(t *testing.T) secret.Driver {
 		return newVaultClient(t)
-	}, secrettest.WithTextOnly())
+	}, secrettest.Options{
+		TextOnly: true,
+	})
 }
 
 // vaultTransport exercises real Vault SDK encoding and error handling without
@@ -445,8 +447,12 @@ func nativeVaultDriver(t *testing.T, transport http.RoundTripper) *vaultsecret.D
 func vaultResponse(status int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
-		Header:     http.Header{"Content-Type": {"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
+		Header: http.Header{
+			"Content-Type": {
+				"application/json",
+			},
+		},
+		Body: io.NopCloser(strings.NewReader(body)),
 	}
 }
 
@@ -775,9 +781,9 @@ func disposableVaultDriver(t *testing.T) *vaultsecret.Driver {
 		t.Fatal("disposable Vault endpoint must be loopback")
 	}
 
-	driver, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-		secrets.Address(endpoint)
-		secrets.Token("arkoren-integration")
+	driver, err := vaultsecret.New({
+		Address: endpoint,
+		Token:   "arkoren-integration",
 	})
 
 	if err != nil {

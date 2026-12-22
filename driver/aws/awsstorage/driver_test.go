@@ -36,7 +36,7 @@ func (storageHTTPFunc storageHTTPFunc) Do(request *http.Request) (*http.Response
 
 // nativeStorageDriver borrows a real SDK client using synthetic credentials and
 // the supplied HTTP transport; construction never resolves the AWS environment.
-func nativeStorageDriver(t *testing.T, transport aws.HTTPClient, configure ...awsstorage.BuilderFunc) *awsstorage.Driver {
+func nativeStorageDriver(t *testing.T, transport aws.HTTPClient, layers ...awsstorage.Options) *awsstorage.Driver {
 	t.Helper()
 
 	native := s3.NewFromConfig(aws.Config{
@@ -46,7 +46,7 @@ func nativeStorageDriver(t *testing.T, transport aws.HTTPClient, configure ...aw
 		RetryMaxAttempts: 1,
 	})
 
-	driver, err := awsstorage.NewFrom(native, "uploads", configure...)
+	driver, err := awsstorage.NewFrom(native, "uploads", layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestCanceledOperationsPrecedeInvalidStorageKeys(t *testing.T) {
 	_, open := driver.Open(ctx, "invalid:")
 	_, stat := driver.Stat(ctx, "invalid:")
 	deleted := driver.Delete(ctx, "invalid:")
-	_, listed := driver.List(ctx, storage.ListOptions{Prefix: "invalid:"})
+	_, listed := driver.List(ctx, storage.ListSpec{Prefix: "invalid:"})
 
 	for _, err := range []error{open, stat, deleted, listed} {
 		if !errors.Is(err, context.Canceled) {
@@ -132,14 +132,18 @@ func TestListOmitsCursorWhenOnlyNonportableKeysRemain(t *testing.T) {
 
 		return &http.Response{
 			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": {"application/xml"}},
-			Body:       io.NopCloser(strings.NewReader(body)),
+			Header: http.Header{
+				"Content-Type": {
+					"application/xml",
+				},
+			},
+			Body: io.NopCloser(strings.NewReader(body)),
 		}, nil
-	}), func(store *awsstorage.Builder) {
-		store.Prefix("tenant")
+	}), {
+		Prefix: "tenant",
 	})
 
-	page, err := driver.List(t.Context(), storage.ListOptions{Limit: 1})
+	page, err := driver.List(t.Context(), storage.ListSpec{Limit: 1})
 
 	if err != nil {
 		t.Fatal(err)
@@ -173,12 +177,16 @@ func TestListPreservesNativeCursorBeforeNextLogicalPage(t *testing.T) {
 
 		return &http.Response{
 			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": {"application/xml"}},
-			Body:       io.NopCloser(strings.NewReader(body)),
+			Header: http.Header{
+				"Content-Type": {
+					"application/xml",
+				},
+			},
+			Body: io.NopCloser(strings.NewReader(body)),
 		}, nil
 	}))
 
-	first, err := driver.List(t.Context(), storage.ListOptions{Limit: 1})
+	first, err := driver.List(t.Context(), storage.ListSpec{Limit: 1})
 
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +196,7 @@ func TestListPreservesNativeCursorBeforeNextLogicalPage(t *testing.T) {
 		t.Fatalf("cursor = %q, want native-third", first.NextCursor)
 	}
 
-	next, err := driver.List(t.Context(), storage.ListOptions{Limit: 1, Cursor: first.NextCursor})
+	next, err := driver.List(t.Context(), storage.ListSpec{Limit: 1, Cursor: first.NextCursor})
 
 	if err != nil {
 		t.Fatal(err)
@@ -332,8 +340,8 @@ func TestNewFromValidatesConfig(t *testing.T) {
 		t.Fatal("NewFrom accepted empty bucket")
 	}
 
-	if _, err := awsstorage.NewFrom(fake, "bucket", func(store *awsstorage.Builder) {
-		store.Prefix("../")
+	if _, err := awsstorage.NewFrom(fake, "bucket", {
+		Prefix: "../",
 	}); !errors.Is(err, storage.ErrInvalidKey) {
 		t.Fatalf("error = %v", err)
 	}
@@ -346,8 +354,8 @@ func TestClientMapsPrefixAndHeadsAfterPut(t *testing.T) {
 	ctx := newS3OperationContext(t)
 
 	fake := &fakeClient{}
-	client, err := awsstorage.NewFrom(fake, "bucket", func(store *awsstorage.Builder) {
-		store.Prefix("tenant-a")
+	client, err := awsstorage.NewFrom(fake, "bucket", {
+		Prefix: "tenant-a",
 	})
 
 	if err != nil {
@@ -656,7 +664,7 @@ func assertS3ClientPhysicalKeys(t *testing.T, client *fakeClient) {
 func s3ClientListPage(t *testing.T, client *awsstorage.Driver, ctx context.Context) storage.Page {
 	t.Helper()
 
-	page, err := client.List(ctx, storage.ListOptions{
+	page, err := client.List(ctx, storage.ListSpec{
 		Prefix: "reports/",
 		Cursor: "token",
 		Limit:  2,
@@ -852,7 +860,7 @@ func assertS3ObjectInfoWithTimestamp(t *testing.T, info storage.ObjectInfo, key 
 func s3TestListPage(t *testing.T, client *awsstorage.Driver, ctx context.Context) storage.Page {
 	t.Helper()
 
-	page, err := client.List(ctx, storage.ListOptions{
+	page, err := client.List(ctx, storage.ListSpec{
 		Prefix: "reports/",
 	})
 
@@ -894,11 +902,11 @@ func newS3TestStorageClient(
 ) *awsstorage.Driver {
 	t.Helper()
 
-	client, err := awsstorage.New(ctx, bucket, func(store *awsstorage.Builder) {
-		store.Region(s3TestRegion)
-		store.Endpoint(endpoint)
-		store.Prefix(fmt.Sprintf("integration/%s", s3TestName(t)))
-		store.Credentials(provider)
+	client, err := awsstorage.New(ctx, bucket, {
+		Region:      s3TestRegion,
+		Endpoint:    endpoint,
+		Prefix:      fmt.Sprintf("integration/%s", s3TestName(t)),
+		Credentials: provider,
 	})
 
 	if err != nil {

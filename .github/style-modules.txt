@@ -2,7 +2,30 @@
 # .agents/rework/go1.28.md). One module root per line, such as core or
 # foundation/query. `make style MODULE=...` fails for a listed module and only
 # prints a count for the others. Each rework task adds its module here.
+<<<<<<< HEAD
+=======
+>>>>>>> go1.28/driver-cloud
 core
+driver/aws
+driver/azure
+driver/cloudflare
+driver/filesystem
+driver/gcp
+driver/launchdarkly
+driver/meilisearch
+driver/mqtt
+driver/mysql
+driver/nats
+driver/openai
+driver/openfeature
+driver/opensearch
+driver/postgres
+driver/rabbitmq
+driver/redis
+driver/restate
+driver/sqlite
+driver/temporal
+driver/vault
 foundation/certificate
 foundation/collection
 foundation/key
@@ -10,14 +33,3 @@ foundation/problem
 foundation/query
 foundation/totp
 foundation/validate
-driver/sqlite
-driver/mysql
-driver/postgres
-driver/redis
-driver/meilisearch
-driver/opensearch
-driver/nats
-driver/rabbitmq
-driver/mqtt
-driver/temporal
-driver/restate

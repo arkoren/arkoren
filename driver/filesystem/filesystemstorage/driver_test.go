@@ -48,7 +48,7 @@ func TestListIncludesStoragePrefixedObject(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{Prefix: ".storage-"})
+	page, err := driver.List(t.Context(), storage.ListSpec{Prefix: ".storage-"})
 
 	if err != nil {
 		t.Fatal(err)
@@ -181,14 +181,14 @@ func TestDriverListsPrefixPages(t *testing.T) {
 	driver := newFilesystemDriver(t)
 	putFilesystemListObjects(t, driver)
 
-	first := filesystemListPage(t, driver, storage.ListOptions{
+	first := filesystemListPage(t, driver, storage.ListSpec{
 		Prefix: "reports/",
 		Limit:  1,
 	}, "first")
 
 	assertFilesystemPage(t, first, "reports/a", "reports/a", "first")
 
-	second := filesystemListPage(t, driver, storage.ListOptions{
+	second := filesystemListPage(t, driver, storage.ListSpec{
 		Prefix: "reports/",
 		Cursor: first.NextCursor,
 	}, "second")
@@ -368,12 +368,12 @@ func putFilesystemListObjects(t *testing.T, driver *filesystemstorage.Driver) {
 func filesystemListPage(
 	t *testing.T,
 	driver *filesystemstorage.Driver,
-	options storage.ListOptions,
+	spec storage.ListSpec,
 	name string,
 ) storage.Page {
 	t.Helper()
 
-	page, err := driver.List(context.Background(), options)
+	page, err := driver.List(context.Background(), spec)
 
 	if err != nil {
 		t.Fatalf("%s = %#v, err = %v", name, page, err)
@@ -450,7 +450,7 @@ func TestListSkipsTemporaryUploads(t *testing.T) {
 
 	<-started
 
-	page, err := driver.List(t.Context(), storage.ListOptions{})
+	page, err := driver.List(t.Context(), storage.ListSpec{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -491,7 +491,9 @@ func TestConformance(t *testing.T) {
 
 	storagetest.Run(t, func(t *testing.T) storage.Driver {
 		return newFilesystemDriver(t)
-	}, storagetest.WithoutSignURL())
+	}, storagetest.Options{
+		DisableSignURL: true,
+	})
 }
 
 // newDriverWithEscapeLink returns a started driver whose root holds "link", a
@@ -598,7 +600,7 @@ func TestSymlinkOutOfRootIsNotListed(t *testing.T) {
 
 	putFilesystemObject(t, driver, "own", []byte("own"))
 
-	page, err := driver.List(t.Context(), storage.ListOptions{})
+	page, err := driver.List(t.Context(), storage.ListSpec{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -608,7 +610,7 @@ func TestSymlinkOutOfRootIsNotListed(t *testing.T) {
 		t.Fatalf("keys = %v, want [own]", keys)
 	}
 
-	if _, err := driver.List(t.Context(), storage.ListOptions{
+	if _, err := driver.List(t.Context(), storage.ListSpec{
 		Prefix: "link/",
 	}); err == nil {
 		t.Fatal("List walked a symlink out of the root")
@@ -629,7 +631,7 @@ func TestListNestedPrefixes(t *testing.T) {
 	prefix := ""
 	want := []string{"a.txt", "a/b/c/x", "a/b/c1", "a/b/c2", "a/b/d", "a/e", "z"}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{
+	page, err := driver.List(t.Context(), storage.ListSpec{
 		Prefix: prefix,
 	})
 
@@ -656,7 +658,7 @@ func TestListNestedDirectoryPrefix(t *testing.T) {
 	prefix := "a/b/"
 	want := []string{"a/b/c/x", "a/b/c1", "a/b/c2", "a/b/d"}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{
+	page, err := driver.List(t.Context(), storage.ListSpec{
 		Prefix: prefix,
 	})
 
@@ -683,7 +685,7 @@ func TestListNestedPartialNamePrefix(t *testing.T) {
 	prefix := "a/b/c"
 	want := []string{"a/b/c/x", "a/b/c1", "a/b/c2"}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{
+	page, err := driver.List(t.Context(), storage.ListSpec{
 		Prefix: prefix,
 	})
 
@@ -710,7 +712,7 @@ func TestListDeepDirectoryPrefix(t *testing.T) {
 	prefix := "a/b/c/"
 	want := []string{"a/b/c/x"}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{
+	page, err := driver.List(t.Context(), storage.ListSpec{
 		Prefix: prefix,
 	})
 
@@ -737,7 +739,7 @@ func TestListRootDirectoryPrefix(t *testing.T) {
 	prefix := "a/"
 	want := []string{"a/b/c/x", "a/b/c1", "a/b/c2", "a/b/d", "a/e"}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{
+	page, err := driver.List(t.Context(), storage.ListSpec{
 		Prefix: prefix,
 	})
 
@@ -764,7 +766,7 @@ func TestListRootPartialNamePrefix(t *testing.T) {
 	prefix := "a"
 	want := []string{"a.txt", "a/b/c/x", "a/b/c1", "a/b/c2", "a/b/d", "a/e"}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{
+	page, err := driver.List(t.Context(), storage.ListSpec{
 		Prefix: prefix,
 	})
 
@@ -791,7 +793,7 @@ func TestListMissingNestedPrefixes(t *testing.T) {
 	var want []string
 
 	for _, prefix := range []string{"a/missing/", "nope/x"} {
-		page, err := driver.List(t.Context(), storage.ListOptions{
+		page, err := driver.List(t.Context(), storage.ListSpec{
 			Prefix: prefix,
 		})
 
@@ -820,7 +822,7 @@ func TestOperationsFailBeforeStartAndAfterStop(t *testing.T) {
 		t.Fatal("Put succeeded before Start")
 	}
 
-	if _, err := driver.List(t.Context(), storage.ListOptions{}); err == nil {
+	if _, err := driver.List(t.Context(), storage.ListSpec{}); err == nil {
 		t.Fatal("List succeeded before Start")
 	}
 

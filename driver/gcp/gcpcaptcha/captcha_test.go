@@ -298,10 +298,11 @@ func response(status int, body string) *http.Response {
 func newVerifier(t *testing.T, transport http.RoundTripper) *gcpcaptcha.Verifier {
 	t.Helper()
 
-	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", []string{"shop.example"},
-		func(access *gcpcaptcha.Builder) {
-			access.HTTPClient(&http.Client{Transport: transport})
-		})
+	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", []string{"shop.example"}, {
+		HTTPClient: &http.Client{
+			Transport: transport,
+		},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -347,9 +348,9 @@ func TestVerifySendsCurrentAssessment(t *testing.T) {
 		return response(http.StatusOK, validResponse), nil
 	})}
 
-	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", []string{"shop.example"}, func(access *gcpcaptcha.Builder) {
-		access.APIKey("api-secret")
-		access.HTTPClient(client)
+	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", []string{"shop.example"}, {
+		APIKey:     "api-secret",
+		HTTPClient: client,
 	})
 
 	if err != nil {
@@ -707,36 +708,35 @@ func TestVerifyPreauthenticatedClientRetainsAuth(t *testing.T) {
 	}
 }
 
-// TestNewCopiesAllowlistAndDraft verifies publication detaches mutable inputs.
-func TestNewCopiesAllowlistAndDraft(t *testing.T) {
+// TestNewCopiesAllowlistAndClient verifies publication detaches mutable inputs
+// and that a later layer's non-zero field wins.
+func TestNewCopiesAllowlistAndClient(t *testing.T) {
 	t.Parallel()
 
 	hostnames := []string{"shop.example"}
-	var retained *gcpcaptcha.Builder
-	var order []int
 	client := &http.Client{Transport: roundTrip(func(request *http.Request) (*http.Response, error) {
 		if request.Header.Get("X-Goog-Api-Key") != "final-key" {
-			t.Fatal("draft mutation leaked")
+			t.Fatal("later layer did not win")
 		}
 
 		return response(http.StatusOK, validResponse), nil
 	})}
+	initial := gcpcaptcha.Options{
+		APIKey:     "initial-key",
+		HTTPClient: client,
+	}
 
-	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", hostnames,
-		func(access *gcpcaptcha.Builder) {
-			order = append(order, 1)
-			retained = access
-			access.APIKey("initial-key")
-			access.HTTPClient(client)
-		},
-		func(access *gcpcaptcha.Builder) { order = append(order, 2); access.APIKey("final-key") })
+	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", hostnames, initial, {
+		APIKey: "final-key",
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	hostnames[0] = "evil.example"
-	retained.APIKey("mutated-key").HTTPClient(nil)
+	initial.APIKey = "mutated-key"
+	initial.HTTPClient = nil
 	client.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
 		t.Fatal("client mutation leaked")
 
@@ -746,21 +746,18 @@ func TestNewCopiesAllowlistAndDraft(t *testing.T) {
 	if _, err := verifier.Verify(t.Context(), gcpcaptcha.Input{Token: "token"}); err != nil {
 		t.Fatal(err)
 	}
-
-	if fmt.Sprint(order) != "[1 2]" {
-		t.Fatalf("callbacks: %v", order)
-	}
 }
 
-// TestNewInvalidConfigStillRunsCallbacks preserves direct once-only construction.
-func TestNewInvalidConfigStillRunsCallbacks(t *testing.T) {
+// TestNewInvalidConfigIsConfigurationError keeps validation errors free of input.
+func TestNewInvalidConfigIsConfigurationError(t *testing.T) {
 	t.Parallel()
 
-	var calls int
-	_, err := gcpcaptcha.New(t.Context(), "../secret-project", "", nil, func(access *gcpcaptcha.Builder) { calls++; access.APIKey("key") })
+	_, err := gcpcaptcha.New(t.Context(), "../secret-project", "", nil, {
+		APIKey: "key",
+	})
 
-	if calls != 1 || !errors.Is(err, gcpcaptcha.ErrConfiguration) {
-		t.Fatalf("calls=%d err=%v", calls, err)
+	if !errors.Is(err, gcpcaptcha.ErrConfiguration) {
+		t.Fatalf("err=%v", err)
 	}
 
 	if strings.Contains(err.Error(), "secret-project") {
@@ -772,8 +769,27 @@ func TestNewInvalidConfigStillRunsCallbacks(t *testing.T) {
 func TestNewRequiresTrustedHostnames(t *testing.T) {
 	t.Parallel()
 
-	for _, hostnames := range [][]string{nil, {""}, {"*.example"}, {"https://shop.example"}, {"shop.example:443"}, {"shop.example."}} {
-		_, err := gcpcaptcha.New(t.Context(), "shop-prod", "key", hostnames, func(access *gcpcaptcha.Builder) { access.APIKey("key") })
+	for _, hostnames := range [][]string{
+		nil,
+		{
+			"",
+		},
+		{
+			"*.example",
+		},
+		{
+			"https://shop.example",
+		},
+		{
+			"shop.example:443",
+		},
+		{
+			"shop.example.",
+		},
+	} {
+		_, err := gcpcaptcha.New(t.Context(), "shop-prod", "key", hostnames, {
+			APIKey: "key",
+		})
 
 		if !errors.Is(err, gcpcaptcha.ErrConfiguration) {
 			t.Fatalf("accepted %v: %v", hostnames, err)
@@ -924,8 +940,8 @@ func TestNewAPIKeyDoesNotDiscoverCredentials(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, func(access *gcpcaptcha.Builder) {
-		access.APIKey("api-key")
+	_, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, {
+		APIKey: "api-key",
 	})
 
 	if err != nil {

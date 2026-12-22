@@ -41,10 +41,10 @@ func TestDriverDeliversDirectMessageWithMiniStack(t *testing.T) {
 	config, client := miniStackSQS(t, ctx)
 	queueURL := miniStackQueue(t, ctx, client)
 
-	driver, err := NewSQSFrom(sqs.NewFromConfig(config), func(consumer *SQSBuilder) {
-		consumer.Queues(map[string]string{"users.created": queueURL})
-		consumer.QueueURL(queueURL)
-		consumer.WaitTimeSeconds(1)
+	driver, err := NewSQSFrom(sqs.NewFromConfig(config), {
+		Queues:          map[string]string{"users.created": queueURL},
+		QueueURL:        queueURL,
+		WaitTimeSeconds: 1,
 	})
 
 	if err != nil {
@@ -95,9 +95,9 @@ func TestDriverDeliversSNSWrapperWithMiniStack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	receiver, err := NewSQSFrom(sqs.NewFromConfig(config), func(consumer *SQSBuilder) {
-		consumer.QueueURL(queueURL)
-		consumer.WaitTimeSeconds(1)
+	receiver, err := NewSQSFrom(sqs.NewFromConfig(config), {
+		QueueURL:        queueURL,
+		WaitTimeSeconds: 1,
 	})
 
 	if err != nil {
@@ -239,10 +239,10 @@ func TestConformanceSQS(t *testing.T) {
 			queues[name] = queueURL
 		}
 
-		driver, err := NewSQSFrom(sqs.NewFromConfig(config), func(consumer *SQSBuilder) {
-			consumer.Queues(queues)
-			consumer.QueueURL(queueURL)
-			consumer.WaitTimeSeconds(1)
+		driver, err := NewSQSFrom(sqs.NewFromConfig(config), {
+			Queues:          queues,
+			QueueURL:        queueURL,
+			WaitTimeSeconds: 1,
 		})
 
 		if err != nil {
@@ -283,14 +283,18 @@ func TestSQSPublishSuppliesFIFOFields(t *testing.T) {
 
 			return &http.Response{
 				StatusCode: http.StatusOK,
-				Header:     http.Header{"Content-Type": {"application/x-amz-json-1.0"}},
-				Body:       io.NopCloser(strings.NewReader("{}")),
+				Header: http.Header{
+					"Content-Type": {
+						"application/x-amz-json-1.0",
+					},
+				},
+				Body: io.NopCloser(strings.NewReader("{}")),
 			}, nil
 		}),
 	})
 
-	driver, err := NewSQSFrom(native, func(broker *SQSBuilder) {
-		broker.Queues(map[string]string{"users.created": "https://sqs.example/events.fifo"})
+	driver, err := NewSQSFrom(native, {
+		Queues: map[string]string{"users.created": "https://sqs.example/events.fifo"},
 	})
 
 	if err != nil {
@@ -422,7 +426,7 @@ func TestPublishSendsCompleteEnvelope(t *testing.T) {
 func TestNewAllowsConsumerOnlyConfiguration(t *testing.T) {
 	t.Parallel()
 
-	driver, err := newSQSFrom(new(fakeSQSClient), sqsSettings{
+	driver, err := newSQSFrom(new(fakeSQSClient), SQSOptions{
 		QueueURL: "queue",
 	})
 
@@ -618,7 +622,7 @@ func TestConsumeReturnsReceiveFailure(t *testing.T) {
 func testDriver(t *testing.T, client *fakeSQSClient) *SQSDriver {
 	t.Helper()
 
-	driver, err := newSQSFrom(client, sqsSettings{
+	driver, err := newSQSFrom(client, SQSOptions{
 		Queues:   map[string]string{"users.created": "queue"},
 		QueueURL: "queue",
 	})

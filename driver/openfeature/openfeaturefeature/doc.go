@@ -22,8 +22,8 @@
 //		compose.Cleanup(driver.Stop)
 //		compose.Startup(driver.Start)
 //		compose.Check("flags", driver.Ping)
-//		flags := feature.New(driver, func(flags *feature.Builder) {
-//			flags.Telemetry(telemetry)
+//		flags := feature.New(driver, {
+//			Telemetry: telemetry,
 //		})
 //		// Pass flags to your application services here.
 //		_ = flags
@@ -37,10 +37,8 @@
 // nothing: [Driver.Start] and [Driver.Stop] do nothing, and the caller
 // remains responsible for the provider.
 //
-// New accepts Builder callbacks that run directly once in order on a fresh
-// draft. Nil entries panic; expanded nil or empty slices omit edits. Ambient
-// attribute maps are copied at input and publication, not nested application
-// values. Retained drafts cannot change published context. Owned providers
+// New accepts [Options] literals, merged in order. The ambient attribute map is
+// copied at construction, not nested application values. Owned providers
 // cannot restart after Stop; NewFrom has no optional settings.
 // Owned lifecycle calls serialize and readiness is published only after native
 // initialization succeeds. Legacy provider shutdown and serialization waits are

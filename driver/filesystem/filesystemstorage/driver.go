@@ -306,11 +306,11 @@ func (driver *Driver) Stat(ctx context.Context, key string) (storage.ObjectInfo,
 //
 // Example:
 //
-//	_, err := driver.SignURL(ctx, "reports/a.txt", storage.SignOptions{TTL: time.Minute})
+//	_, err := driver.SignURL(ctx, "reports/a.txt", storage.SignSpec{TTL: time.Minute})
 //	if !errors.Is(err, storage.ErrUnsupported) {
 //		return err
 //	}
-func (driver *Driver) SignURL(ctx context.Context, key string, options storage.SignOptions) (*url.URL, error) {
+func (driver *Driver) SignURL(ctx context.Context, key string, spec storage.SignSpec) (*url.URL, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -319,15 +319,15 @@ func (driver *Driver) SignURL(ctx context.Context, key string, options storage.S
 		return nil, err
 	}
 
-	if options.TTL <= 0 {
-		return nil, fmt.Errorf("sign %q: ttl %s must be positive: %w", key, options.TTL, storage.ErrInvalidTTL)
+	if spec.TTL <= 0 {
+		return nil, fmt.Errorf("sign %q: ttl %s must be positive: %w", key, spec.TTL, storage.ErrInvalidTTL)
 	}
 
-	if options.Method != "" && options.Method != http.MethodGet && options.Method != http.MethodPut {
-		return nil, fmt.Errorf("sign %q: method %q: %w", key, options.Method, storage.ErrUnsupported)
+	if spec.Method != "" && spec.Method != http.MethodGet && spec.Method != http.MethodPut {
+		return nil, fmt.Errorf("sign %q: method %q: %w", key, spec.Method, storage.ErrUnsupported)
 	}
 
-	if err := options.ValidateBinding(); err != nil {
+	if err := spec.ValidateBinding(); err != nil {
 		return nil, fmt.Errorf("sign %q: %w", key, err)
 	}
 
@@ -372,7 +372,7 @@ func (driver *Driver) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
-// List returns object metadata sorted by key for keys matching options.Prefix.
+// List returns object metadata sorted by key for keys matching spec.Prefix.
 // Only regular files with valid portable keys are listed. Unpublished staging
 // files have invalid portable names; valid .storage- keys are ordinary objects.
 // The walk starts at the deepest
@@ -382,13 +382,13 @@ func (driver *Driver) Delete(ctx context.Context, key string) error {
 //
 // Example:
 //
-//	page, err := driver.List(ctx, storage.ListOptions{Prefix: "reports/", Limit: 20})
+//	page, err := driver.List(ctx, storage.ListSpec{Prefix: "reports/", Limit: 20})
 //	if err != nil {
 //		return err
 //	}
 //	_ = page.NextCursor
-func (driver *Driver) List(ctx context.Context, options storage.ListOptions) (storage.Page, error) {
-	if err := validateListing(ctx, options); err != nil {
+func (driver *Driver) List(ctx context.Context, spec storage.ListSpec) (storage.Page, error) {
+	if err := validateListing(ctx, spec); err != nil {
 		return storage.Page{}, err
 	}
 
@@ -398,7 +398,7 @@ func (driver *Driver) List(ctx context.Context, options storage.ListOptions) (st
 		return storage.Page{}, fmt.Errorf("list objects: %w", errNotStarted)
 	}
 
-	objects, err := listingObjects(ctx, root.FS(), options)
+	objects, err := listingObjects(ctx, root.FS(), spec)
 
 	if err != nil {
 		return storage.Page{}, fmt.Errorf("list objects: %w", err)
@@ -410,7 +410,7 @@ func (driver *Driver) List(ctx context.Context, options storage.ListOptions) (st
 		return strings.Compare(left.Key, right.Key)
 	})
 
-	return filesystemStoragePage(objects, options.Limit), nil
+	return filesystemStoragePage(objects, spec.Limit), nil
 }
 
 // resolve checks ctx, validates key, and returns the open root. A validated key

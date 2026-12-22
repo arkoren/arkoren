@@ -47,7 +47,7 @@ type Driver struct {
 // It has no safe default, so it is a required positional argument. New returns
 // an error naming VaultURL when it is empty, is not a valid URL, or is not an
 // absolute https URL with a host. The driver has no other settings, so New
-// takes no callbacks or empty builder. Credential creation does not contact Azure.
+// takes no options. Credential creation does not contact Azure.
 //
 // Example:
 //
@@ -83,7 +83,7 @@ func New(ctx context.Context, vaultURL string) (*Driver, error) {
 }
 
 // NewFrom wraps an existing Azure Key Vault client without copying or closing
-// it. There are no optional settings or configuration callbacks; native client
+// it. There are no optional settings; native client
 // configuration remains the caller's responsibility.
 //
 // Example:

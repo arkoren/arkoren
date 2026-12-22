@@ -2,16 +2,17 @@ package openaillm
 
 import (
 	"encoding/json/v2"
-	"net/http"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
 )
 
-// TestBuilderDefaultsAndExplicitZero checks endpoint defaults separately from
-// explicit false and zero overrides, which must not be normalized away.
-func TestBuilderDefaultsAndExplicitZero(t *testing.T) {
+// TestDefaultsAndExplicitSettings checks the endpoint defaults and that the
+// explicit StrictOff, zero retries and zero batch size keep their meanings.
+func TestDefaultsAndExplicitSettings(t *testing.T) {
 	t.Parallel()
 
 	driver, err := New()
@@ -24,188 +25,95 @@ func TestBuilderDefaultsAndExplicitZero(t *testing.T) {
 		t.Fatal("default settings changed")
 	}
 
-	driver, err = New(func(driver *Builder) {
-		driver.StrictSchemas(false)
-		driver.MaxRetries(0)
-		driver.EmbedBatchSize(0)
+	driver, err = New({
+		StrictSchemas:  StrictOff,
+		MaxRetries:     0,
+		EmbedBatchSize: 0,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if driver.strict || driver.config.MaxRetries != 0 || driver.config.EmbedBatchSize != 0 {
-		t.Fatal("explicit false or zero was overwritten")
+	if driver.strict || driver.config.MaxRetries != 0 || driver.config.EmbedBatchSize != 2048 {
+		t.Fatal("StrictOff or the zero values were overwritten")
 	}
 }
 
-// TestBuilderMethodsReturnDraft checks receiver identity without invoking native
-// hooks, which are runtime request policies rather than construction callbacks.
-func TestBuilderMethodsReturnDraft(t *testing.T) {
+// TestNewFromAppliesLayersAndDefersHooks checks that later layers replace
+// earlier fields, that native hooks do not run during construction, and that
+// the injected SDK client is used as given.
+func TestNewFromAppliesLayersAndDefersHooks(t *testing.T) {
 	t.Parallel()
 
-	driver := &Builder{}
-	drafts := []*Builder{
-		driver.APIKey("key"), driver.BaseURL("https://api.example/v1"),
-		driver.API(ChatCompletions), driver.MaxRetries(0), driver.HTTPClient(http.DefaultClient),
-		driver.Organization("org"), driver.Project("project"), driver.StrictSchemas(false),
-		driver.EmbedBatchSize(1), driver.ResponsesHook(nil), driver.ChatHook(nil),
-	}
-
-	for _, draft := range drafts {
-		if draft != driver {
-			t.Fatal("setting returned another draft")
-		}
-	}
-}
-
-// TestNewFromPublishesCompletedDraft checks one ordered callback execution and
-// native-hook deferral while preserving the injected SDK client's identity.
-func TestNewFromPublishesCompletedDraft(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	calls := 0
 	hooks := 0
 	client := openai.NewClient()
-	driver, err := NewFrom(client, func(driver *Builder) {
-		retained = driver
-		calls++
-		driver.API(ChatCompletions)
-		driver.ResponsesHook(func(*responses.ResponseNewParams) {
+	driver, err := NewFrom(client, {
+		API: ChatCompletions,
+		ResponsesHook: func(*responses.ResponseNewParams) {
 			hooks++
-		})
-	}, func(driver *Builder) {
-		calls++
-
-		if driver != retained || calls != 2 {
-			t.Fatal("callbacks were replayed or reordered")
-		}
-
-		driver.ChatHook(func(*openai.ChatCompletionNewParams) {
+		},
+	}, {
+		ChatHook: func(*openai.ChatCompletionNewParams) {
 			hooks++
-		})
+		},
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.API(Responses).ChatHook(nil)
-
-	if driver.config.API != ChatCompletions || driver.config.ChatHook == nil || hooks != 0 {
-		t.Fatal("publication retained a mutable root or invoked a request hook")
+	if driver.config.API != ChatCompletions || driver.config.ChatHook == nil || driver.config.ResponsesHook == nil || hooks != 0 {
+		t.Fatal("construction lost a layer or invoked a request hook")
 	}
 }
 
-// TestConstructorsOmitEmptyCallbackSlices verifies both expansion forms supply
-// zero callbacks and preserve the ordinary constructor defaults.
-func TestConstructorsOmitEmptyCallbackSlices(t *testing.T) {
+// TestConstructorsAcceptNoLayers verifies omitted and empty layers construct
+// drivers with the ordinary defaults.
+func TestConstructorsAcceptNoLayers(t *testing.T) {
 	t.Parallel()
 
-	var configure []func(*Builder)
-
-	if _, err := New(configure...); err != nil {
+	if _, err := New(); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := NewFrom(openai.NewClient(), []func(*Builder){}...); err != nil {
+	if _, err := New({}); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := New([]func(*Builder){}...); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := NewFrom(openai.NewClient(), configure...); err != nil {
+	if _, err := NewFrom(openai.NewClient()); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// TestNewNilCallbackPanics verifies supplied nil is application misuse, not a
-// default configuration or validation error.
-func TestNewNilCallbackPanics(t *testing.T) {
+// TestInvalidSettingsAreRejectedBeforeDefaults verifies validation covers a
+// connection value that NewFrom otherwise ignores.
+func TestInvalidSettingsAreRejectedBeforeDefaults(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = New(nil)
-}
-
-// TestNewFromNilCallbackPanics checks the injected-client constructor applies
-// the same direct-call misuse semantics as New.
-func TestNewFromNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = NewFrom(openai.NewClient(), nil)
-}
-
-// TestInvalidSettingsStillRunAllCallbacks verifies final validation follows all
-// policies, including when a prior policy supplied an invalid connection value.
-func TestInvalidSettingsStillRunAllCallbacks(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	_, err := NewFrom(openai.NewClient(), func(driver *Builder) {
-		calls++
-		driver.MaxRetries(-1)
-	}, func(driver *Builder) {
-		calls++
-		driver.Project("ignored")
+	_, err := NewFrom(openai.NewClient(), {
+		MaxRetries: -1,
+	}, {
+		Project: "ignored",
 	})
 
-	if err == nil || calls != 2 {
-		t.Fatal("validation ran before all callbacks")
+	if err == nil {
+		t.Fatal("negative MaxRetries accepted")
 	}
 }
 
-// TestBuilderApplicationPanicPropagates checks constructors do not recover or
-// replace application panics from construction callbacks.
-func TestBuilderApplicationPanicPropagates(t *testing.T) {
+// TestOptionsRedactAPIKey verifies formatting never prints the API key.
+func TestOptionsRedactAPIKey(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if got := recover(); got != "application panic" {
-			t.Fatalf("panic = %v", got)
+	settings := Options{
+		APIKey: "sk-secret-value",
+	}
+
+	for _, text := range []string{settings.String(), settings.GoString(), fmt.Sprintf("%v", settings), fmt.Sprint(settings.LogValue())} {
+		if strings.Contains(text, "sk-secret-value") {
+			t.Fatalf("formatted options leaked the key: %s", text)
 		}
-	}()
-
-	_, _ = New(func(driver *Builder) {
-		panic("application panic")
-	})
-}
-
-// TestBuilderReusablePolicyGetsFreshDraft checks shared construction policies
-// never reuse a retained root across independently constructed components.
-func TestBuilderReusablePolicyGetsFreshDraft(t *testing.T) {
-	t.Parallel()
-
-	var drafts []*Builder
-	configure := func(driver *Builder) {
-		drafts = append(drafts, driver)
-		driver.APIKey("key")
-	}
-
-	if _, err := New(configure); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := New(configure); err != nil {
-		t.Fatal(err)
-	}
-
-	if len(drafts) != 2 || drafts[0] == drafts[1] {
-		t.Fatal("construction reused a draft")
 	}
 }
 
@@ -251,21 +159,19 @@ func TestStrictModeJSONUsesNames(t *testing.T) {
 	}
 }
 
-// TestEmptyAPISelectsResponses verifies an explicit empty configuration retains
-// the formerly numeric-zero endpoint default, including strict schemas.
+// TestEmptyAPISelectsResponses verifies an omitted endpoint selects Responses
+// with strict schemas.
 func TestEmptyAPISelectsResponses(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New(func(driver *Builder) {
-		driver.API("")
-	})
+	driver, err := New({})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if driver.config.API != Responses || driver.config.StrictSchemas != StrictDefault || !driver.strict {
-		t.Fatal("empty endpoint did not retain Responses and strict schemas")
+		t.Fatal("omitted endpoint did not select Responses and strict schemas")
 	}
 }
 
@@ -274,8 +180,8 @@ func TestEmptyAPISelectsResponses(t *testing.T) {
 func TestChatDefaultDisablesStrictSchemas(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New(func(driver *Builder) {
-		driver.API(ChatCompletions)
+	driver, err := New({
+		API: ChatCompletions,
 	})
 
 	if err != nil {
@@ -284,5 +190,23 @@ func TestChatDefaultDisablesStrictSchemas(t *testing.T) {
 
 	if driver.config.StrictSchemas != StrictDefault || driver.strict {
 		t.Fatal("Chat Completions enabled strict schemas by default")
+	}
+}
+
+// TestStrictOnOverridesChatDefault verifies StrictOn applies to Chat Completions.
+func TestStrictOnOverridesChatDefault(t *testing.T) {
+	t.Parallel()
+
+	driver, err := New({
+		API:           ChatCompletions,
+		StrictSchemas: StrictOn,
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !driver.strict {
+		t.Fatal("StrictOn did not enable strict schemas")
 	}
 }

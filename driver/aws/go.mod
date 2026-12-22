@@ -5,7 +5,7 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.23.0
+	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
 	github.com/aws/aws-sdk-go-v2 v1.47.5
 	github.com/aws/aws-sdk-go-v2/config v1.33.12
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.12
@@ -19,8 +19,8 @@ require (
 
 require (
 	arkoren.dev/foundation/collection v0.1.0 // indirect
-	arkoren.dev/foundation/problem v0.1.0 // indirect
-	arkoren.dev/foundation/validate v0.1.0 // indirect
+	arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8 // indirect
+	arkoren.dev/foundation/validate v0.1.1-0.20261222012102-c9ad7dc9e139 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.25 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.5 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.8 // indirect

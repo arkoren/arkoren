@@ -8,7 +8,7 @@
 // [New] builds a [Driver] and does no I/O; [Driver.Ping] lists the models to
 // check the connection. The driver translates [llm.Request] values and
 // nothing else: defaults come from the [llm.New] facade, and the SDK's own
-// retries are off ([Builder.MaxRetries]) so the caller decides what to retry.
+// retries are off ([Options.MaxRetries]) so the caller decides what to retry.
 //
 //	driver, err := openaillm.New() // reads OPENAI_API_KEY and OPENAI_BASE_URL
 //	if err != nil {
@@ -39,7 +39,7 @@
 // Output schemas go out as json_schema response formats, and a server that
 // rejects the format yields [llm.ErrUnsupported]; there is no prompt-based
 // fallback. With strict schemas on (the default for [Responses], see
-// [Builder.StrictSchemas]) the driver rewrites tool and output schemas: every
+// [Options.StrictSchemas]) the driver rewrites tool and output schemas: every
 // property is required, optional properties accept null, and
 // additionalProperties is false.
 //
@@ -54,12 +54,11 @@
 //
 // # Native settings
 //
-// The llm request has no sampling parameters. [Builder.ResponsesHook] and
-// [Builder.ChatHook] expose the SDK's parameter structs just before they are sent,
+// The llm request has no sampling parameters. [Options.ResponsesHook] and
+// [Options.ChatHook] expose the SDK's parameter structs just before they are sent,
 // and [Driver.Client] exposes the client.
 //
-// Constructors invoke supplied Builder callbacks directly once in order on a
-// fresh draft before validation. Nil entries panic; expanded nil or empty slices
-// omit edits. Retained drafts cannot change a driver's published settings. Native
-// hooks run at request time, not during construction; SDK objects stay shared.
+// Constructors take trailing [Options] literals; a later non-zero field replaces
+// an earlier one. Native hooks run at request time, not during construction; SDK
+// objects stay shared.
 package openaillm

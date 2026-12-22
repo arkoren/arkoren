@@ -12,41 +12,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager/types"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/secret"
 )
-
-// Config is a redacted reporting record for AWS Secrets Manager settings. It is
-// not a constructor input: configure clients through Builder callbacks instead.
-// Credentials remain shared native providers; formatting never reveals them.
-//
-// Example:
-//
-//	record := awssecret.Config{
-//		Region: "eu-west-1",
-//		Endpoint: "https://example.test",
-//	}
-//	slog.Info("secret settings", "config", record)
-type Config struct {
-	// Region selects the AWS region for secret operations.
-	// Empty follows the default AWS chain when configuring a new client.
-	// Example: record := awssecret.Config{Region: "eu-west-1"}
-	Region string
-
-	// Endpoint overrides the AWS service endpoint when non-empty.
-	// This diagnostic string is not redacted; keep credentials out of URLs.
-	// Example: record.Endpoint = "http://localhost:4566"
-	Endpoint string
-
-	// Name is caller-authored diagnostic text only. Constructors and operations
-	// do not use it to select a secret. Avoid putting secret values in this field.
-	// Example: record.Name = "application"
-	Name string
-
-	// Credentials overrides the AWS default credential chain when non-nil.
-	// Formatting records only its type; the provider itself remains shared.
-	// Example: record.Credentials = provider
-	Credentials aws.CredentialsProvider
-}
 
 // client defines the AWS Secrets Manager operations used by [Driver].
 type client interface {
@@ -77,23 +45,21 @@ type Driver struct {
 }
 
 // New creates an AWS Secrets Manager client using configured or default credentials.
-// Callbacks run directly once, synchronously in order on one fresh draft before
-// loading AWS configuration. Nil entries panic; nil/empty slice expansion omits
-// edits. Completed settings are copied; credential providers remain shared.
+// The [Options] layers merge in order before AWS configuration loads; credential
+// providers remain shared, not copied. It sends no request.
 //
 // Example:
 //
-//	driver, err := awssecret.New(ctx, func(secrets *awssecret.Builder) {
-//		secrets.Region("eu-west-1")
+//	driver, err := awssecret.New(ctx, {
+//		Region: "eu-west-1",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(ctx context.Context, configure ...BuilderFunc) (*Driver, error) {
-	config := configured(configure...)
-
-	awsConfig, err := loadConfig(ctx, config)
+func New(ctx context.Context, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
+	awsConfig, err := loadConfig(ctx, settings)
 
 	if err != nil {
 		return nil, fmt.Errorf("load AWS configuration: %w", err)
@@ -103,26 +69,26 @@ func New(ctx context.Context, configure ...BuilderFunc) (*Driver, error) {
 }
 
 // loadConfig applies driver configuration to the AWS default credential chain.
-func loadConfig(ctx context.Context, config Config) (aws.Config, error) {
-	options := make([]func(*awsconfig.LoadOptions) error, 0, 3)
+func loadConfig(ctx context.Context, settings Options) (aws.Config, error) {
+	loadOptions := make([]func(*awsconfig.LoadOptions) error, 0, 3)
 
-	if config.Region != "" {
-		options = append(options, awsconfig.WithRegion(config.Region))
+	if settings.Region != "" {
+		loadOptions = append(loadOptions, awsconfig.WithRegion(settings.Region))
 	}
 
-	if config.Endpoint != "" {
-		options = append(options, awsconfig.WithBaseEndpoint(config.Endpoint))
+	if settings.Endpoint != "" {
+		loadOptions = append(loadOptions, awsconfig.WithBaseEndpoint(settings.Endpoint))
 	}
 
-	if config.Credentials != nil {
-		options = append(options, awsconfig.WithCredentialsProvider(config.Credentials))
+	if settings.Credentials != nil {
+		loadOptions = append(loadOptions, awsconfig.WithCredentialsProvider(settings.Credentials))
 	}
 
-	return awsconfig.LoadDefaultConfig(ctx, options...)
+	return awsconfig.LoadDefaultConfig(ctx, loadOptions...)
 }
 
 // NewFrom wraps an existing AWS Secrets Manager client without copying or
-// closing it. It has no optional settings or callbacks: native configuration
+// closing it. It has no options: native configuration
 // belongs to the caller, and operations retain their explicit secret names.
 //
 // Example:

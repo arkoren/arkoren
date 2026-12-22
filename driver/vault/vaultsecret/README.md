@@ -1,14 +1,14 @@
 # HashiCorp Vault Driver
 
 `arkoren.dev/driver/vault/vaultsecret` implements `secret.Driver` with Vault KV v2. An empty
-`Builder.Mount` uses `secret`. Missing or HTTP 404 secrets wrap
+`Options.Mount` uses `secret`. Missing or HTTP 404 secrets wrap
 `secret.ErrNotFound`.
 
 ## Authentication
 
-A static token (`Builder.Token`) is the caller's to renew. With `Builder.Auth`, `Start` logs in, renews a renewable token in
+A static token (`Options.Token`) is the caller's to renew. With `Options.Auth`, `Start` logs in, renews a renewable token in
 the background, and logs in again with backoff when renewal ends. `Stop` signals
-renewal and waits for both the owner and native watcher. `Builder.Logger`
+renewal and waits for both the owner and native watcher. `Options.Logger`
 (default `slog.Default`) receives failed stages and retry delays, not native
 diagnostic text, tokens, or response bodies.
 
@@ -17,18 +17,17 @@ and import `vaultsecret "arkoren.dev/driver/vault/vaultsecret"`.
 With an existing KV v2 mount and a caller-managed token, configure the driver:
 
 ```go
-driver, err := vaultsecret.New(func(secrets *vaultsecret.Builder) {
-	secrets.Address("https://vault.internal:8200")
-	secrets.Mount("application")
-	secrets.Token(os.Getenv("VAULT_TOKEN"))
+driver, err := vaultsecret.New({
+	Address: "https://vault.internal:8200",
+	Mount:   "application",
+	Token:   os.Getenv("VAULT_TOKEN"),
 })
 ```
 
-Callbacks run directly once in order on one fresh draft before SDK validation.
-Nil entries panic; expanded nil or empty slices omit edits. Published settings
-do not retain the draft; native auth methods and loggers remain shared. `NewFrom`
-still takes only an existing KV v2 client. The exported redacted `Config` record
-is not constructor input.
+When several `vaultsecret.Options` literals are given, each non-zero field of a
+later one replaces the earlier value. Native auth methods and loggers remain
+shared. `NewFrom` still takes only an existing KV v2 client. `Options` formatting
+redacts the static `Token`.
 
 ## Provider limitations
 
@@ -61,9 +60,9 @@ name/version pair is not an identity for the old secret after deletion/recreatio
 CAS likewise compares the current numeric version, not a global generation token.
 
 Pass the driver to `secret.New` from `arkoren.dev/core/service/secret`.
-The Vault SDK loads `VAULT_TOKEN` automatically; a nonempty `Builder.Token`
-overrides it. Successful `Builder.Auth` login replaces either token. Static
-tokens are not renewed by the driver. With `Builder.Auth`,
+The Vault SDK loads `VAULT_TOKEN` automatically; a nonempty `Options.Token`
+overrides it. Successful `Options.Auth` login replaces either token. Static
+tokens are not renewed by the driver. With `Options.Auth`,
 register `driver.Start` before secret-loading startup hooks and `driver.Stop`
 after its consumers; operations before login return `vaultsecret.ErrNotStarted`.
 A nonrenewable login token is not automatically refreshed. `Delete` removes
@@ -78,7 +77,7 @@ and restart is rejected until it has drained. Call Stop again to wait longer.
 Static-token and NewFrom drivers have no managed renewal; Start/Stop are no-ops
 and do not close the caller-owned native HTTP transport.
 
-`Config` formatting masks only its static Token field. Native Auth methods and
+`Options` formatting masks only its static Token field. Native Auth methods and
 their formatters remain shared and caller-owned; do not put credentials in their
 diagnostic formatting or in Address. Returned operation errors can retain native
 provider details even though automatic renewal logs exclude those details.

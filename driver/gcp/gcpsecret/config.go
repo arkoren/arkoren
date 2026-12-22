@@ -1,56 +1,30 @@
 package gcpsecret
 
-// Builder holds optional secret naming settings during construction. Callbacks
-// share one fresh draft; publication copies settings, not native clients.
+// Options configures [New] and [NewFrom]. Every field is optional. When a
+// constructor receives several literals, each non-zero field of a later one
+// replaces the earlier value (see [options.Merge]). Options holds no native
+// clients and no credentials.
 //
 // Example:
 //
-//	driver := NewFrom(client, func(secrets *Builder) {
-//		secrets.Project("example-project")
+//	driver, err := gcpsecret.New(ctx, {
+//		Project: "example-project",
 //	})
-//	_ = driver
-type Builder struct {
-	// config holds the default project until publication.
-	config settings
-}
-
-// BuilderFunc edits the naming draft once in argument order. Nil entries panic;
-// publication copies the project setting without copying the native client.
-//
-// Example:
-//
-//	var configure gcpsecret.BuilderFunc = func(secrets *gcpsecret.Builder) {
-//		secrets.Project("example-project")
+//	if err != nil {
+//		return err
 //	}
-//	driver := gcpsecret.NewFrom(client, configure)
 //	_ = driver
-type BuilderFunc = func(*Builder)
-
-// Project replaces the fallback project for unqualified names. Empty requires
-// fully qualified resource names; it does not discover a project through ADC.
-// Fully qualified names always retain their explicit project. It returns the
-// same draft and does not contact Google.
-//
-// Example:
-//
-//	driver := NewFrom(client, func(secrets *Builder) {
-//		secrets.Project("example-project")
-//	})
-//	_ = driver
-func (secrets *Builder) Project(project string) *Builder {
-	secrets.config.Project = project
-
-	return secrets
-}
-
-// configured invokes each policy directly once in order. A nil entry panics;
-// expanding an empty or nil slice supplies no policies.
-func configured(configure ...BuilderFunc) settings {
-	secret := &Builder{}
-
-	for _, configure := range configure {
-		configure(secret)
-	}
-
-	return secret.config
+type Options struct {
+	// Project is the fallback project for unqualified secret names. Empty, the
+	// default, requires fully qualified resource names and does not discover a
+	// project through ADC. Fully qualified names always retain their explicit
+	// project.
+	//
+	// Example:
+	//
+	//	record := gcpsecret.Options{
+	//		Project: "example-project",
+	//	}
+	//	_ = record.Project
+	Project string
 }

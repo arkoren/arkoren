@@ -16,14 +16,14 @@ import (
 )
 
 // SignURL returns an AWS Signature Version 4 presigned URL that grants GET or
-// PUT on key until options.TTL elapses. Validation follows
+// PUT on key until spec.TTL elapses. Validation follows
 // [storage.Driver.SignURL]; the TTL may not exceed seven days, the SigV4
 // limit, and a longer one returns an error wrapping [storage.ErrInvalidTTL].
-// [Config.Prefix] applies, so the URL addresses the object that [Driver.Put]
+// [Options.Prefix] applies, so the URL addresses the object that [Driver.Put]
 // would store for key. A driver built by [NewFrom] from a client that cannot
 // presign returns an error wrapping [storage.ErrUnsupported].
 //
-// For PUT, a nonempty options.ContentType and a positive options.ContentLength
+// For PUT, a nonempty spec.ContentType and a positive spec.ContentLength
 // bind the Content-Type and Content-Length headers. Zero leaves length unbound;
 // a type can be bound independently. If the presigner drops or changes the
 // requested type, signing returns an error wrapping [storage.ErrUnsupported]
@@ -42,7 +42,7 @@ import (
 //
 // Example:
 //
-//	link, err := store.SignURL(ctx, "avatars/ada.png", storage.SignOptions{
+//	link, err := store.SignURL(ctx, "avatars/ada.png", storage.SignSpec{
 //		Method:        http.MethodPut,
 //		TTL:           10 * time.Minute,
 //		ContentType:   "image/png",
@@ -52,7 +52,7 @@ import (
 //		return err
 //	}
 //	_ = link // Give the uploader this URL and the bound header values.
-func (driver *Driver) SignURL(ctx context.Context, key string, options storage.SignOptions) (*url.URL, error) {
+func (driver *Driver) SignURL(ctx context.Context, key string, spec storage.SignSpec) (*url.URL, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func (driver *Driver) SignURL(ctx context.Context, key string, options storage.S
 		return nil, err
 	}
 
-	if err := validateSignOptions(key, options); err != nil {
+	if err := validateSignSpec(key, spec); err != nil {
 		return nil, err
 	}
 
@@ -73,17 +73,17 @@ func (driver *Driver) SignURL(ctx context.Context, key string, options storage.S
 
 	var signed *v4.PresignedHTTPRequest
 
-	if options.Method == http.MethodPut {
-		signed, err = driver.presignPutObject(ctx, physicalKey, options)
+	if spec.Method == http.MethodPut {
+		signed, err = driver.presignPutObject(ctx, physicalKey, spec)
 	} else {
 		signed, err = driver.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
 			Bucket: aws.String(driver.bucket),
 			Key:    aws.String(physicalKey),
-		}, s3.WithPresignExpires(options.TTL))
+		}, s3.WithPresignExpires(spec.TTL))
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("presign %s %q: %w", cmp.Or(options.Method, http.MethodGet), key, err)
+		return nil, fmt.Errorf("presign %s %q: %w", cmp.Or(spec.Method, http.MethodGet), key, err)
 	}
 
 	signedURL, err := url.Parse(signed.URL)
@@ -95,27 +95,27 @@ func (driver *Driver) SignURL(ctx context.Context, key string, options storage.S
 	return signedURL, nil
 }
 
-// validateSignOptions checks the portable signing policy after context and key
+// validateSignSpec checks the portable signing policy after context and key
 // validation. It preserves TTL, method, then binding error precedence, including
 // the S3 seven-day cap, before SignURL checks for an available presigner.
-func validateSignOptions(key string, options storage.SignOptions) error {
-	if options.TTL <= 0 || options.TTL > maxSignTTL {
+func validateSignSpec(key string, spec storage.SignSpec) error {
+	if spec.TTL <= 0 || spec.TTL > maxSignTTL {
 		return fmt.Errorf("sign %q: ttl %s must be positive and at most %s: %w",
-			key, options.TTL, maxSignTTL, storage.ErrInvalidTTL)
+			key, spec.TTL, maxSignTTL, storage.ErrInvalidTTL)
 	}
 
-	if options.Method != "" && options.Method != http.MethodGet && options.Method != http.MethodPut {
-		return fmt.Errorf("sign %q: method %q: %w", key, options.Method, storage.ErrUnsupported)
+	if spec.Method != "" && spec.Method != http.MethodGet && spec.Method != http.MethodPut {
+		return fmt.Errorf("sign %q: method %q: %w", key, spec.Method, storage.ErrUnsupported)
 	}
 
-	if err := options.ValidateBinding(); err != nil {
+	if err := spec.ValidateBinding(); err != nil {
 		return fmt.Errorf("sign %q: %w", key, err)
 	}
 
 	return nil
 }
 
-// presignPutObject builds the upload request from validated options and checks
+// presignPutObject builds the upload request from validated spec and checks
 // the presigner's signed headers before exposing a URL. Native middleware may
 // remove Content-Type for an empty signing body; that profile is unsupported
 // when a type was requested. The borrowed client and its middleware are unchanged.
@@ -123,22 +123,22 @@ func validateSignOptions(key string, options storage.SignOptions) error {
 func (driver *Driver) presignPutObject(
 	ctx context.Context,
 	physicalKey string,
-	options storage.SignOptions,
+	spec storage.SignSpec,
 ) (*v4.PresignedHTTPRequest, error) {
 	input := &s3.PutObjectInput{
 		Bucket: aws.String(driver.bucket),
 		Key:    aws.String(physicalKey),
 	}
 
-	if options.ContentType != "" {
-		input.ContentType = aws.String(options.ContentType)
+	if spec.ContentType != "" {
+		input.ContentType = aws.String(spec.ContentType)
 	}
 
-	if options.ContentLength > 0 {
-		input.ContentLength = aws.Int64(options.ContentLength)
+	if spec.ContentLength > 0 {
+		input.ContentLength = aws.Int64(spec.ContentLength)
 	}
 
-	signed, err := driver.presigner.PresignPutObject(ctx, input, s3.WithPresignExpires(options.TTL))
+	signed, err := driver.presigner.PresignPutObject(ctx, input, s3.WithPresignExpires(spec.TTL))
 
 	if err != nil {
 		return nil, err
@@ -147,7 +147,7 @@ func (driver *Driver) presignPutObject(
 	// exact binding check merely because the first value matches.
 	contentType := signed.SignedHeader.Values("Content-Type")
 
-	if options.ContentType != "" && !slices.Equal(contentType, []string{options.ContentType}) {
+	if spec.ContentType != "" && !slices.Equal(contentType, []string{spec.ContentType}) {
 		return nil, fmt.Errorf("S3 presigner did not bind requested content type: %w", storage.ErrUnsupported)
 	}
 

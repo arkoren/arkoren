@@ -1,10 +1,9 @@
 // Package gcpsecret provides a Google Cloud Secret Manager [secret.Driver]. It
-// accepts qualified resource names, or unqualified names when Builder.Project
+// accepts qualified resource names, or unqualified names when Options.Project
 // supplies their project, and returns [secret.ErrNotFound] for missing secrets.
 // Payloads are arbitrary bytes: text and binary values both round-trip.
-// Constructors invoke ordered Builder callbacks directly once on one fresh
-// draft before native client creation. Nil entries panic; expanded nil/empty
-// slices omit edits. Completed naming settings are copied, not native clients.
+// Constructors merge their [Options] layers in order before native client
+// creation; later non-zero fields win.
 // Stop closes native Secret Manager clients, including NewFrom clients; it is a
 // no-op for SDK-shaped test doubles. Project qualifies unqualified secret names;
 // fully qualified names retain their explicit project.
@@ -17,8 +16,8 @@
 //
 // Example:
 //
-//	driver, err := gcpsecret.New(ctx, func(secrets *gcpsecret.Builder) {
-//		secrets.Project("example-project")
+//	driver, err := gcpsecret.New(ctx, {
+//		Project: "example-project",
 //	})
 //	if err != nil {
 //		return err

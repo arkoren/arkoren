@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/broadcast"
 )
 
@@ -45,22 +46,6 @@ var ErrUnknownName = errors.New("unknown broadcast name")
 // batch immediately instead of honoring SQS long polling.
 const emptyPollDelay = 10 * time.Millisecond
 
-// sqsSettings holds private queue mappings and long-poll settings until driver
-// publication. Construction drafts and published drivers own separate maps.
-type sqsSettings struct {
-	// Queues maps broadcast names to SQS queue URLs.
-	Queues map[string]string
-	// QueueURL binds a consumer to one queue.
-	QueueURL string
-	// WaitTimeSeconds controls long polling and defaults to 20.
-	WaitTimeSeconds int32
-	// MaxMessages controls batch size and defaults to 1.
-	MaxMessages int32
-	// Logger records dropped messages and handler failures. Nil uses
-	// slog.Default.
-	Logger *slog.Logger
-}
-
 // sqsClient is the native SDK surface used for publishing and consuming.
 // Keeping the surface narrow allows transport-free tests with scripted batches.
 type sqsClient interface {
@@ -77,8 +62,8 @@ type sqsClient interface {
 //
 // Example:
 //
-//	driver, err := awsbroadcast.NewSQSFrom(client, func(broker *awsbroadcast.SQSBuilder) {
-//		broker.QueueURL("https://sqs.eu-west-1.amazonaws.com/123456789012/events")
+//	driver, err := awsbroadcast.NewSQSFrom(client, {
+//		QueueURL: "https://sqs.eu-west-1.amazonaws.com/123456789012/events",
 //	})
 //	if err != nil {
 //		return err
@@ -108,57 +93,56 @@ var _ broadcast.ConsumerDriver = (*SQSDriver)(nil)
 
 // NewSQS creates the driver with credentials and region from the default AWS
 // configuration chain (environment, shared config, instance role).
-// Callbacks run directly once, synchronously in order on one fresh draft before
-// configuration loading. Nil entries panic; nil/empty slice expansion omits
-// edits. Publication copies routing maps, not loggers or native clients.
+// The [SQSOptions] layers merge in order and are validated after AWS
+// configuration loads, as before. Publication copies routing maps, not loggers
+// or native clients.
 //
 // Example:
 //
-//	driver, err := awsbroadcast.NewSQS(ctx, func(broker *awsbroadcast.SQSBuilder) {
-//		broker.QueueURL("https://sqs.eu-west-1.amazonaws.com/123456789012/events")
+//	driver, err := awsbroadcast.NewSQS(ctx, {
+//		QueueURL: "https://sqs.eu-west-1.amazonaws.com/123456789012/events",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func NewSQS(ctx context.Context, configure ...SQSBuilderFunc) (*SQSDriver, error) {
-	config := configuredSQS(configure...)
-
+func NewSQS(ctx context.Context, layers ...SQSOptions) (*SQSDriver, error) {
+	settings := options.Merge(layers)
 	awsConfig, err := awsconfig.LoadDefaultConfig(ctx)
 
 	if err != nil {
 		return nil, fmt.Errorf("load AWS configuration: %w", err)
 	}
 
-	return newSQSFrom(sqs.NewFromConfig(awsConfig), config)
+	return newSQSFrom(sqs.NewFromConfig(awsConfig), settings)
 }
 
 // NewSQSFrom creates an SQS driver using client. The caller retains ownership
-// of client. All SQSBuilder settings apply, with the same callback and snapshot
-// rules as NewSQS. Nil callbacks panic even when client is invalid.
+// of client. All [SQSOptions] apply, with the same merge and snapshot rules as
+// [NewSQS]. A nil client returns an error wrapping [ErrInvalidConfig].
 //
 // Example:
 //
-//	driver, err := awsbroadcast.NewSQSFrom(sqs.NewFromConfig(cfg), func(broker *awsbroadcast.SQSBuilder) {
-//		broker.QueueURL("queue-url")
+//	driver, err := awsbroadcast.NewSQSFrom(sqs.NewFromConfig(cfg), {
+//		QueueURL: "queue-url",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func NewSQSFrom(client *sqs.Client, configure ...SQSBuilderFunc) (*SQSDriver, error) {
-	config := configuredSQS(configure...)
+func NewSQSFrom(client *sqs.Client, layers ...SQSOptions) (*SQSDriver, error) {
+	settings := options.Merge(layers)
 
 	if client == nil {
 		return nil, fmt.Errorf("%w: nil client", ErrInvalidConfig)
 	}
 
-	return newSQSFrom(client, config)
+	return newSQSFrom(client, settings)
 }
 
 // newSQSFrom validates and publishes completed settings for a borrowed client.
 // Routing is detached here as well as at input capture to isolate retained drafts.
-func newSQSFrom(sqsClient sqsClient, config sqsSettings) (*SQSDriver, error) {
+func newSQSFrom(sqsClient sqsClient, config SQSOptions) (*SQSDriver, error) {
 	if sqsClient == nil {
 		return nil, fmt.Errorf("%w: client is required", ErrInvalidConfig)
 	}
@@ -187,7 +171,7 @@ func newSQSFrom(sqsClient sqsClient, config sqsSettings) (*SQSDriver, error) {
 
 // validateSQSSettings validates completed routing and normalized polling limits.
 // It neither copies maps nor contacts SQS; all errors wrap ErrInvalidConfig.
-func validateSQSSettings(config sqsSettings) error {
+func validateSQSSettings(config SQSOptions) error {
 	if len(config.Queues) == 0 && strings.TrimSpace(config.QueueURL) == "" {
 		return fmt.Errorf("%w: queue mapping or consumer queue URL is required", ErrInvalidConfig)
 	}

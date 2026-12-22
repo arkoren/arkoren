@@ -12,15 +12,15 @@
 // This package holds two driver types because both are the AWS broadcast
 // implementation; it is the documented exception to the one-Driver rule.
 //
-// SNS has required routing only, with no construction builder. SQS constructors
-// accept ordered SQSBuilder callbacks invoked directly once on one fresh draft.
-// Nil entries panic; nil/empty slice expansion supplies no edits. Queues copies
-// its input and publication detaches routing again. Native clients stay shared.
+// SNS has required routing only, with no options. SQS constructors accept
+// trailing SQSOptions literals; a later non-zero field replaces an earlier one.
+// Queues is copied at input and publication detaches routing again. Native
+// clients stay shared.
 //
 // Example:
 //
-//	driver, err := awsbroadcast.NewSQS(ctx, func(broker *awsbroadcast.SQSBuilder) {
-//		broker.QueueURL("https://sqs.eu-west-1.amazonaws.com/123456789012/events")
+//	driver, err := awsbroadcast.NewSQS(ctx, {
+//		QueueURL: "https://sqs.eu-west-1.amazonaws.com/123456789012/events",
 //	})
 //	if err != nil {
 //		return err

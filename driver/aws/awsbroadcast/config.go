@@ -1,154 +1,81 @@
 package awsbroadcast
 
-import (
-	"log/slog"
-	"maps"
-)
+import "log/slog"
 
-// SQSBuilder configures SQS routing and polling on a fresh construction draft.
-// Callbacks share the draft in order; published drivers never retain it. SNS
-// has no optional settings and intentionally has no builder.
+// SQSOptions configures [NewSQS] and [NewSQSFrom]. Every field is optional at
+// the type level and its zero value selects the default documented on the field,
+// but construction still requires routing: at least one Queues entry or a
+// QueueURL. When a constructor receives several literals, each non-zero field of
+// a later one replaces the earlier value, the Queues map whole (see
+// [options.Merge]). A field cannot be reset to its zero value by a later layer.
+//
+// SNS has required routing only, so [NewSNS] and [NewSNSFrom] take no options.
 //
 // Example:
 //
-//	configure := func(broker *SQSBuilder) {
-//		broker.QueueURL("https://sqs.eu-west-1.amazonaws.com/123456789012/events")
-//	}
-//	driver, err := NewSQS(ctx, configure)
+//	driver, err := awsbroadcast.NewSQS(ctx, {
+//		QueueURL: "https://sqs.eu-west-1.amazonaws.com/123456789012/events",
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-type SQSBuilder struct {
-	// config owns routing settings until publication.
-	config sqsSettings
-}
+type SQSOptions struct {
+	// Queues maps broadcast names to SQS queue URLs for publishing. Names must
+	// be valid broadcast names and URLs nonblank. The map is copied at input and
+	// again at publication. The default, empty, publishes nowhere.
+	//
+	// Example:
+	//
+	//	record := awsbroadcast.SQSOptions{
+	//		Queues: {
+	//			"users.created": "https://sqs.eu-west-1.amazonaws.com/123456789012/users",
+	//		},
+	//	}
+	//	_ = record.Queues
+	Queues map[string]string
 
-// SQSBuilderFunc edits the shared construction draft once in argument order.
-// Nil entries panic; native clients and loggers remain shared after publication.
-//
-// Example:
-//
-//	var configure awsbroadcast.SQSBuilderFunc = func(broker *awsbroadcast.SQSBuilder) {
-//		broker.QueueURL("https://sqs.eu-west-1.amazonaws.com/123456789012/events")
-//	}
-//	driver, err := awsbroadcast.NewSQS(ctx, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-type SQSBuilderFunc = func(*SQSBuilder)
+	// QueueURL binds a consumer to one queue. The default, empty, is valid only
+	// when Queues is not empty.
+	//
+	// Example:
+	//
+	//	record := awsbroadcast.SQSOptions{
+	//		QueueURL: "https://sqs.eu-west-1.amazonaws.com/123456789012/events",
+	//	}
+	//	_ = record.QueueURL
+	QueueURL string
 
-// Queues replaces and copies the name-to-URL map. Empty removes publisher
-// routes; a consumer QueueURL can still be supplied. It returns the same draft.
-//
-// Example:
-//
-//	configure := func(broker *SQSBuilder) {
-//		broker.Queues(map[string]string{"users.created": "queue-url"})
-//	}
-//	driver, err := NewSQS(ctx, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *SQSBuilder) Queues(queues map[string]string) *SQSBuilder {
-	broker.config.Queues = maps.Clone(queues)
+	// WaitTimeSeconds controls long polling. The default, zero, uses 20
+	// seconds; construction rejects other values outside 1 through 20.
+	//
+	// Example:
+	//
+	//	record := awsbroadcast.SQSOptions{
+	//		WaitTimeSeconds: 5,
+	//	}
+	//	_ = record.WaitTimeSeconds
+	WaitTimeSeconds int32
 
-	return broker
-}
+	// MaxMessages controls the receive batch size. The default, zero, uses one
+	// message; construction rejects other values outside 1 through 10.
+	//
+	// Example:
+	//
+	//	record := awsbroadcast.SQSOptions{
+	//		MaxMessages: 5,
+	//	}
+	//	_ = record.MaxMessages
+	MaxMessages int32
 
-// QueueURL replaces the consumer queue URL. Empty removes the consumer binding;
-// publisher routes can still be supplied. It returns the same draft.
-//
-// Example:
-//
-//	configure := func(broker *SQSBuilder) {
-//		broker.QueueURL("queue-url")
-//	}
-//	driver, err := NewSQS(ctx, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *SQSBuilder) QueueURL(url string) *SQSBuilder {
-	broker.config.QueueURL = url
-
-	return broker
-}
-
-// WaitTimeSeconds replaces long polling in seconds. Zero selects 20; validation
-// rejects values outside 1–20. It returns the same construction draft.
-//
-// Example:
-//
-//	configure := func(broker *SQSBuilder) {
-//		broker.WaitTimeSeconds(1)
-//	}
-//	driver, err := NewSQS(ctx, func(broker *SQSBuilder) {
-//		broker.QueueURL("queue-url")
-//	}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *SQSBuilder) WaitTimeSeconds(seconds int32) *SQSBuilder {
-	broker.config.WaitTimeSeconds = seconds
-
-	return broker
-}
-
-// MaxMessages replaces the pull batch size. Zero selects one; validation rejects
-// values outside 1–10. It returns the same draft without polling SQS.
-//
-// Example:
-//
-//	configure := func(broker *SQSBuilder) {
-//		broker.MaxMessages(5)
-//	}
-//	driver, err := NewSQS(ctx, func(broker *SQSBuilder) {
-//		broker.QueueURL("queue-url")
-//	}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *SQSBuilder) MaxMessages(count int32) *SQSBuilder {
-	broker.config.MaxMessages = count
-
-	return broker
-}
-
-// Logger replaces the shared delivery logger. Nil selects slog.Default at
-// construction. It returns the same draft and does not mutate the logger.
-//
-// Example:
-//
-//	configure := func(broker *SQSBuilder) {
-//		broker.Logger(slog.New(slog.DiscardHandler))
-//	}
-//	driver, err := NewSQS(ctx, func(broker *SQSBuilder) {
-//		broker.QueueURL("queue-url")
-//	}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (broker *SQSBuilder) Logger(logger *slog.Logger) *SQSBuilder {
-	broker.config.Logger = logger
-
-	return broker
-}
-
-// configuredSQS applies policies directly once in order and returns completed
-// settings for newSQSFrom to validate and detach at driver publication. Nil
-// entries panic; empty or nil slice expansion supplies no policies.
-func configuredSQS(configure ...SQSBuilderFunc) sqsSettings {
-	broker := &SQSBuilder{}
-
-	for _, configure := range configure {
-		configure(broker)
-	}
-
-	return broker.config
+	// Logger records dropped messages and handler failures. The default, nil,
+	// selects [slog.Default] at construction. The logger is shared, not copied.
+	//
+	// Example:
+	//
+	//	record := awsbroadcast.SQSOptions{
+	//		Logger: slog.New(slog.DiscardHandler),
+	//	}
+	//	_ = record.Logger
+	Logger *slog.Logger
 }

@@ -14,15 +14,15 @@ import (
 	"arkoren.dev/core/service/secret"
 )
 
-// TestNewAppliesCallbacksBeforeValidation verifies that a later address replaces
+// TestNewMergesLayersBeforeValidation verifies that a later address replaces
 // an invalid earlier address before SDK validation of the completed settings.
-func TestNewAppliesCallbacksBeforeValidation(t *testing.T) {
+func TestNewMergesLayersBeforeValidation(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New(func(secrets *Builder) {
-		secrets.Address("://invalid")
-	}, func(secrets *Builder) {
-		secrets.Address("http://127.0.0.1:8200")
+	driver, err := New({
+		Address: "://invalid",
+	}, {
+		Address: "http://127.0.0.1:8200",
 	})
 
 	if err != nil || driver == nil {
@@ -43,8 +43,8 @@ func (failingAuth) Login(context.Context, *api.Client) (*api.Secret, error) {
 func TestNewWithAuthReturnsNotStartedBeforeStart(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New(func(secrets *Builder) {
-		secrets.Auth(failingAuth{})
+	driver, err := New({
+		Auth: failingAuth{},
 	})
 
 	if err != nil {
@@ -60,8 +60,8 @@ func TestNewWithAuthReturnsNotStartedBeforeStart(t *testing.T) {
 func TestStartFailsWhenLoginFails(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New(func(secrets *Builder) {
-		secrets.Auth(failingAuth{})
+	driver, err := New({
+		Auth: failingAuth{},
 	})
 
 	if err != nil {
@@ -73,9 +73,10 @@ func TestStartFailsWhenLoginFails(t *testing.T) {
 	}
 }
 
-// TestBuilderCallbacksPublishDetachedSettings checks ordered once-only edits
-// and uses a local Vault-shaped response to observe the completed mount/token.
-func TestBuilderCallbacksPublishDetachedSettings(t *testing.T) {
+// TestNewPublishesMergedMountAndToken uses a local Vault-shaped response to
+// observe the merged mount and token, and that later edits to a literal the
+// caller kept cannot change a published driver.
+func TestNewPublishesMergedMountAndToken(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -89,38 +90,25 @@ func TestBuilderCallbacksPublishDetachedSettings(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	var retained *Builder
-	calls := 0
-	driver, err := New(func(secrets *Builder) {
-		calls++
-		retained = secrets
-		secrets.Address(server.URL)
-		secrets.Token("original")
-	}, func(secrets *Builder) {
-		calls++
-
-		if secrets != retained || secrets.config.Token != "original" {
-			t.Fatal("callbacks did not share the ordered draft")
-		}
-
-		secrets.Mount("application")
+	base := Options{
+		Address: server.URL,
+		Token:   "original",
+	}
+	driver, err := New(base, {
+		Mount: "application",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Token("later")
-	retained.Mount("later")
+	base.Token = "later"
+	base.Mount = "later"
 
 	if _, err := driver.Get(t.Context(), secret.Reference{
 		Name: "name",
 	}); err != nil {
 		t.Fatal(err)
-	}
-
-	if calls != 2 {
-		t.Fatalf("callback calls = %d, want 2", calls)
 	}
 }
 
@@ -139,29 +127,23 @@ func (auth *builderAuth) Login(context.Context, *api.Client) (*api.Secret, error
 	return nil, errors.New("builder login denied")
 }
 
-// TestBuilderAuthIsSharedAndDeferred checks that retained root changes cannot
-// redirect authentication or logging, while the native auth handle stays live.
-func TestBuilderAuthIsSharedAndDeferred(t *testing.T) {
+// TestAuthIsSharedAndDeferred checks that construction retains the native auth
+// handle without calling it and that Start then uses it.
+func TestAuthIsSharedAndDeferred(t *testing.T) {
 	t.Parallel()
 
 	auth := &builderAuth{}
-	logger := slog.New(slog.DiscardHandler)
-	var retained *Builder
-	driver, err := New(func(secrets *Builder) {
-		retained = secrets
-		secrets.Auth(auth)
-		secrets.Logger(logger)
+	driver, err := New({
+		Auth:   auth,
+		Logger: slog.New(slog.DiscardHandler),
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Auth(nil)
-	retained.Logger(nil)
-
 	if auth.calls != 0 || driver.renewal == nil {
-		t.Fatal("construction invoked auth or retained the settings root")
+		t.Fatal("construction invoked auth or lost managed authentication")
 	}
 
 	if err := driver.Start(t.Context()); err == nil {
@@ -173,113 +155,40 @@ func TestBuilderAuthIsSharedAndDeferred(t *testing.T) {
 	}
 }
 
-// TestBuilderEmptyExpansionsOmitEdits verifies nil and empty slices construct
-// independent static-token drivers without an empty native-client builder.
-func TestBuilderEmptyExpansionsOmitEdits(t *testing.T) {
+// TestOmittedOptionsConstructStaticDrivers verifies no layers and an empty
+// layer construct independent static-token drivers with the default mount.
+func TestOmittedOptionsConstructStaticDrivers(t *testing.T) {
 	t.Parallel()
 
-	var callbacks []func(*Builder)
-	first, err := New(callbacks...)
+	first, err := New()
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second, err := New([]func(*Builder){}...)
+	second, err := New({})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if first == second || first.renewal != nil || second.renewal != nil {
-		t.Fatal("empty expansions did not publish independent static drivers")
+	if first == second || first.renewal != nil || second.renewal != nil || !first.started.Load() {
+		t.Fatal("empty options did not publish independent static drivers")
 	}
 }
 
-// TestBuilderNilCallbackPanics distinguishes an explicit nil entry from an
-// omitted callback slice, before SDK configuration validation.
-func TestBuilderNilCallbackPanics(t *testing.T) {
+// TestInvalidAddressFailsAfterMerge preserves SDK validation timing: the merged
+// address is validated, not an earlier layer's.
+func TestInvalidAddressFailsAfterMerge(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = New(nil)
-}
-
-// TestBuilderCallbackPanicPropagates ensures user failures are not recovered or
-// converted into SDK validation errors by the constructor.
-func TestBuilderCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recovered := recover(); recovered != "policy failed" {
-			t.Fatalf("panic = %v, want policy failed", recovered)
-		}
-	}()
-
-	_, _ = New(func(secrets *Builder) {
-		secrets.Mount("unused")
-		panic("policy failed")
-	})
-}
-
-// TestBuilderNilAuthClearsManagedAuthentication checks a nil SDK hook is a
-// valid edit rather than callback misuse, and restores static-token readiness.
-func TestBuilderNilAuthClearsManagedAuthentication(t *testing.T) {
-	t.Parallel()
-
-	driver, err := New(func(secrets *Builder) {
-		secrets.Auth(&builderAuth{})
-	}, func(secrets *Builder) {
-		secrets.Auth(nil)
+	_, err := New({
+		Address: "://invalid",
+	}, {
+		Mount: "application",
 	})
 
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if driver.renewal != nil || !driver.started.Load() {
-		t.Fatal("nil auth did not restore static-token readiness")
-	}
-}
-
-// TestBuilderInvalidAddressFailsAfterAllCallbacks preserves SDK validation
-// timing while ensuring no callback is skipped because an earlier edit is bad.
-func TestBuilderInvalidAddressFailsAfterAllCallbacks(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	_, err := New(func(secrets *Builder) {
-		calls++
-		secrets.Address("://invalid")
-	}, func(secrets *Builder) {
-		calls++
-		secrets.Mount("application")
-	})
-
-	if err == nil || calls != 2 {
-		t.Fatalf("New error = %v, callbacks = %d", err, calls)
-	}
-}
-
-// TestBuilderSettingsReturnReceiver verifies every setting mutates the same
-// draft and accepts empty values and nil hooks without eager validation.
-func TestBuilderSettingsReturnReceiver(t *testing.T) {
-	t.Parallel()
-
-	secrets := &Builder{}
-	results := []*Builder{
-		secrets.Address(""), secrets.Token(""), secrets.Mount(""),
-		secrets.Auth(nil), secrets.Logger(nil),
-	}
-
-	for _, result := range results {
-		if result != secrets {
-			t.Fatal("setting did not return the same receiver")
-		}
+	if err == nil {
+		t.Fatal("invalid address accepted")
 	}
 }

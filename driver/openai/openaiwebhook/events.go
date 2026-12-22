@@ -32,7 +32,7 @@ type Response struct {
 //
 // Example:
 //
-//	receiver.Handle(openaiwebhook.ResponseCompleted, accept)
+//	webhook.Handle(openaiwebhook.ResponseCompleted, accept)
 var ResponseCompleted = webhook.NewEvent("response.completed", decodeResponse)
 
 // ResponseFailed identifies a failed background response. The payload references
@@ -40,7 +40,7 @@ var ResponseCompleted = webhook.NewEvent("response.completed", decodeResponse)
 //
 // Example:
 //
-//	receiver.Handle(openaiwebhook.ResponseFailed, accept)
+//	webhook.Handle(openaiwebhook.ResponseFailed, accept)
 var ResponseFailed = webhook.NewEvent("response.failed", decodeResponse)
 
 // ResponseCanceled identifies a canceled background response. The native key
@@ -48,7 +48,7 @@ var ResponseFailed = webhook.NewEvent("response.failed", decodeResponse)
 //
 // Example:
 //
-//	receiver.Handle(openaiwebhook.ResponseCanceled, accept)
+//	webhook.Handle(openaiwebhook.ResponseCanceled, accept)
 var ResponseCanceled = webhook.NewEvent("response.cancelled", decodeResponse)
 
 // ResponseIncomplete identifies an interrupted background response. Inspect the
@@ -56,7 +56,7 @@ var ResponseCanceled = webhook.NewEvent("response.cancelled", decodeResponse)
 //
 // Example:
 //
-//	receiver.Handle(openaiwebhook.ResponseIncomplete, accept)
+//	webhook.Handle(openaiwebhook.ResponseIncomplete, accept)
 var ResponseIncomplete = webhook.NewEvent("response.incomplete", decodeResponse)
 
 // errResponse marks an invalid bound response reference without exposing JSON.

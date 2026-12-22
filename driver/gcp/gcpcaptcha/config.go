@@ -8,68 +8,54 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"arkoren.dev/core/options"
 )
 
-// Builder is a construction-only authentication draft. Later calls replace
-// earlier settings. Publication detaches this draft, not borrowed transports.
+// Options configures [New]. Every field is optional. When New receives several
+// literals, each non-zero field of a later one replaces the earlier value (see
+// [options.Merge]). Formatting and slog methods redact APIKey, so logging an
+// Options value never prints the credential. The HTTPClient transport is
+// borrowed and shared, never deep-cloned or closed.
 //
 // Example:
 //
-//	configure := func(access *gcpcaptcha.Builder) {
-//		access.APIKey("restricted-key")
-//	}
-//	_, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, configure)
+//	verifier, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, {
+//		APIKey: "restricted-key",
+//	})
 //	if err != nil {
 //		return err
 //	}
-type Builder struct {
-	// key is an optional API credential, never included in diagnostics.
-	key string
-	// client bypasses ADC when supplied; its transport is borrowed.
-	client *http.Client
-}
+//	_ = verifier
+type Options struct {
+	// APIKey selects API-key authentication. Empty selects Application Default
+	// Credentials unless HTTPClient supplies authentication. The key is sent as
+	// X-Goog-Api-Key, never in the URL, and is redacted when Options is
+	// formatted; reading the field returns the secret.
+	//
+	// Example:
+	//
+	//	record := gcpcaptcha.Options{
+	//		APIKey: "restricted-key",
+	//	}
+	//	_ = record.String() // Contains [REDACTED], not the key.
+	APIKey string
 
-// BuilderFunc edits one fresh draft once, synchronously in argument order.
-// Nil callbacks panic; an expanded nil slice makes no edits.
-//
-// Example:
-//
-//	var configure gcpcaptcha.BuilderFunc = func(access *gcpcaptcha.Builder) {
-//		access.APIKey("restricted-key")
-//	}
-type BuilderFunc = func(*Builder)
-
-// APIKey selects API-key authentication. Empty selects ADC unless HTTPClient
-// supplies authentication. The key is sent as X-Goog-Api-Key, not in the URL.
-//
-// Example:
-//
-//	configure := func(access *gcpcaptcha.Builder) {
-//		access.APIKey("restricted-key")
-//	}
-func (access *Builder) APIKey(key string) *Builder {
-	access.key = key
-
-	return access
-}
-
-// HTTPClient borrows a client's transport and snapshots its other fields at New.
-// A nonnil client bypasses ADC: without APIKey it must authenticate requests
-// itself. With APIKey, the key is added and existing transport auth is retained.
-// Redirects are always disabled and timeouts capped at ten seconds. The jar is
-// discarded. The package never closes the client or its transport. Custom
-// transports must respect context, be concurrency-safe and never retry tokens.
-// Nil restores the default transport/ADC selection.
-//
-// Example:
-//
-//	configure := func(access *gcpcaptcha.Builder) {
-//		access.HTTPClient(authenticatedClient)
-//	}
-func (access *Builder) HTTPClient(client *http.Client) *Builder {
-	access.client = client
-
-	return access
+	// HTTPClient borrows a client's transport and snapshots its other fields at
+	// New. A non-nil client bypasses ADC: without APIKey it must authenticate
+	// requests itself. With APIKey, the key is added and existing transport
+	// auth is retained. Redirects are always disabled and timeouts capped at ten
+	// seconds. The jar is discarded. The package never closes the client or its
+	// transport. Custom transports must respect context, be concurrency-safe and
+	// never retry tokens. Nil, the default, selects the default transport and ADC.
+	//
+	// Example:
+	//
+	//	record := gcpcaptcha.Options{
+	//		HTTPClient: authenticatedClient,
+	//	}
+	//	_ = record.HTTPClient
+	HTTPClient *http.Client
 }
 
 // requestTimeout bounds calls even when an injected client has no timeout.
@@ -84,8 +70,9 @@ var hostnameLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z
 // New creates an immutable, concurrently usable verifier. Hostnames must be
 // nonempty DNS names (no scheme, port or wildcard); the copied allowlist matches
 // case-insensitively and exactly, never including subdomains automatically.
-// Callbacks run once in order before validation, including invalid arguments.
-// Nil callbacks panic. No assessment or readiness I/O occurs during construction.
+// The [Options] layers merge in order before validation, and the project, site
+// key and hostnames are validated even when the layers are valid. No assessment
+// or readiness I/O occurs during construction.
 // Without APIKey or HTTPClient, Google's native ADC discovery uses cloud-platform
 // scope and may perform credential-loading I/O. Its synchronous discovery API
 // has no context parameter; ctx is checked before and after discovery and passed
@@ -96,10 +83,9 @@ var hostnameLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z
 //
 // Example:
 //
-//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"},
-//		func(access *gcpcaptcha.Builder) {
-//			access.APIKey(apiKey)
-//		})
+//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, {
+//		APIKey: apiKey,
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -107,25 +93,21 @@ var hostnameLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z
 //	if err != nil {
 //		return err
 //	}
-func New(ctx context.Context, projectID, siteKey string, hostnames []string, configure ...BuilderFunc) (*Verifier, error) {
+func New(ctx context.Context, projectID, siteKey string, hostnames []string, layers ...Options) (*Verifier, error) {
 	hostnames = slices.Clone(hostnames)
-	access := &Builder{}
-
-	for _, configure := range configure {
-		configure(access)
-	}
+	settings := options.Merge(layers)
 
 	if err := validateConfig(projectID, siteKey, hostnames); err != nil {
 		return nil, err
 	}
 
-	client, err := access.httpClient(ctx)
+	client, err := settings.httpClient(ctx)
 
 	if err != nil {
 		return nil, err
 	}
 
-	return &Verifier{client: client, key: access.key, siteKey: siteKey,
+	return &Verifier{client: client, key: settings.APIKey, siteKey: siteKey,
 		endpoint:  "https://recaptchaenterprise.googleapis.com/v1/projects/" + projectID + "/assessments",
 		hostnames: hostnames}, nil
 }
@@ -165,10 +147,10 @@ func validHostname(hostname string) bool {
 }
 
 // httpClient snapshots client policy without taking ownership of its transport.
-func (access *Builder) httpClient(ctx context.Context) (*http.Client, error) {
-	client := access.client
+func (settings Options) httpClient(ctx context.Context) (*http.Client, error) {
+	client := settings.HTTPClient
 
-	if client == nil && access.key == "" {
+	if client == nil && settings.APIKey == "" {
 		var err error
 		client, err = defaultClient(ctx)
 

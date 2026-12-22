@@ -26,23 +26,21 @@ reports without an envelope use the `failed` group and a fresh deduplication ID.
 Failure archives contain job payloads and error text; secure them like the source
 queue rather than treating them as ordinary diagnostic logs.
 
-Pass optional settings as trailing `func(*awsqueue.Builder)` callbacks:
+Pass optional settings as trailing `awsqueue.Options` literals:
 
 ```go
 driver, err := awsqueue.New(ctx, map[string]string{
 	"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
-}, func(consumer *awsqueue.Builder) {
-	consumer.MaxMessages(5)
+}, {
+	MaxMessages: 5,
 })
 ```
 
-Callbacks run directly once, synchronously in order on one fresh draft. Nil
-entries panic; expanded nil/empty slices omit edits. Settings return that draft;
-publication copies the completed settings and required queue map. Retaining a
-draft or changing the original map cannot change a driver. All settings also
-apply to `NewFrom(client, queues, configure...)`; the client is not copied or closed.
+A later literal replaces the non-zero fields of an earlier one. The required
+queue map is copied, so changing the original map cannot change a driver. All
+options also apply to `NewFrom(client, queues, layers...)`; the client is not copied or closed.
 
-`VisibilityTimeout(0)` selects 30 seconds. Other values must be from one second
+An omitted (zero) `VisibilityTimeout` selects 30 seconds. Other values must be from one second
 through 12 hours inclusive; native requests round fractions upward, while the
 heartbeat runs at half the configured duration. Invalid settings fail before
 AWS configuration loading. Nil Logger selects `slog.Default()`.

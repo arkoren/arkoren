@@ -3,106 +3,38 @@ package awssecret
 import (
 	"testing"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/credentials"
+	"arkoren.dev/core/options"
 )
 
-// TestConstructionPoliciesPublishIndependentSettings checks ordered direct
-// callbacks, receiver identity, and detachment from a retained draft.
-func TestConstructionPoliciesPublishIndependentSettings(t *testing.T) {
+// TestOptionsMergeLayers checks that later non-zero fields replace earlier ones
+// and that an empty layer changes nothing, without credentials or network.
+func TestOptionsMergeLayers(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
-
-	config := configured(func(secrets *Builder) {
-		calls++
-		retained = secrets
-
-		if secrets.Region("old") != secrets {
-			t.Fatal("Region returned another draft")
-		}
-	}, func(secrets *Builder) {
-		calls++
-
-		if secrets != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		secrets.Region("new")
+	settings := options.Merge([]Options{
+		{
+			Region:   "old",
+			Endpoint: "http://localhost:4566",
+		},
+		{
+			Region: "new",
+		},
+		{},
 	})
 
-	retained.Region("later")
-
-	if calls != 2 || config.Region != "new" {
-		t.Fatalf("calls = %d, region = %q", calls, config.Region)
+	if settings.Region != "new" || settings.Endpoint != "http://localhost:4566" {
+		t.Fatalf("region = %q, endpoint = %q", settings.Region, settings.Endpoint)
 	}
 }
 
-// TestConstructionNilPolicyPanics distinguishes supplied nil from omission.
-func TestConstructionNilPolicyPanics(t *testing.T) {
+// TestOmittedOptionsKeepDefaults checks that omitted options leave the AWS
+// default chain in charge.
+func TestOmittedOptionsKeepDefaults(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
+	settings := options.Merge[Options](nil)
 
-	_, _ = New(t.Context(), nil)
-}
-
-// TestSecretSettingsReturnReceiverAndRetainNativeProvider checks the complete
-// setting surface while preserving native provider ownership.
-func TestSecretSettingsReturnReceiverAndRetainNativeProvider(t *testing.T) {
-	t.Parallel()
-
-	secret := &Builder{}
-	provider := aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider("test", "test", ""))
-
-	if secret.Region("") != secret || secret.Endpoint("") != secret {
-		t.Fatal("connection settings replaced draft")
+	if settings.Region != "" || settings.Endpoint != "" || settings.Credentials != nil {
+		t.Fatal("defaults changed")
 	}
-
-	if secret.Name("application") != secret || secret.Credentials(provider) != secret {
-		t.Fatal("secret settings replaced draft")
-	}
-
-	if secret.config.Credentials != provider {
-		t.Fatal("credential provider replaced")
-	}
-}
-
-// TestSecretCallbackOmissionPreservesDefaults checks all zero-policy forms.
-func TestSecretCallbackOmissionPreservesDefaults(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*Builder)
-
-	for _, callbacks := range [][]func(*Builder){nil, {}, omitted, {func(secrets *Builder) {
-		_ = secrets
-	}}} {
-		config := configured(callbacks...)
-
-		if config.Name != "" || config.Region != "" || config.Credentials != nil {
-			t.Fatal("defaults changed")
-		}
-	}
-}
-
-// TestSecretPolicyPanicPropagates verifies that application panics occur before
-// credential loading and are not converted into AWS configuration errors.
-func TestSecretPolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() != "policy" {
-			t.Fatal("callback panic changed")
-		}
-	}()
-
-	_, _ = New(t.Context(), func(secrets *Builder) {
-		secrets.Region("eu-west-1")
-		panic("policy")
-	})
 }

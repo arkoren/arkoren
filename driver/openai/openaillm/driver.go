@@ -17,7 +17,7 @@ import (
 //
 // A Driver is safe for concurrent use. It translates and does nothing else:
 // the [llm.Model] facade supplies defaults, and the SDK's retries are off
-// unless [Builder.MaxRetries] turns them on.
+// unless [Options.MaxRetries] turns them on.
 //
 // # Strict schemas
 //
@@ -35,21 +35,25 @@ import (
 //
 // Example
 //
-//	driver, err := openaillm.New(func(driver *openaillm.Builder) {
-//		driver.APIKey(os.Getenv("OPENAI_API_KEY"))
+//	driver, err := openaillm.New({
+//		APIKey: os.Getenv("OPENAI_API_KEY"),
 //	})
 //	if err != nil {
 //		return err
 //	}
 //
 //	model := llm.New(driver, "gpt-5.2")
-//	response, err := model.Generate(ctx, llm.Request{Messages: []llm.Message{llm.UserText("Hello")}})
+//	response, err := model.Generate(ctx, llm.Request{
+//		Messages: []llm.Message{
+//			llm.UserText("Hello"),
+//		},
+//	})
 type Driver struct {
 	// client is the SDK client every call goes through.
 	client openai.Client
 
-	// config holds the validated settings.
-	config settings
+	// config holds the validated settings with their defaults applied.
+	config Options
 
 	// strict is the resolved strict-schema setting.
 	strict bool
@@ -57,30 +61,29 @@ type Driver struct {
 
 var _ llm.Driver = (*Driver)(nil)
 
-// New builds a Driver and its SDK client from construction callbacks. It does no I/O; use
-// [Driver.Ping] to check the connection. It fails when a setting is invalid:
-// an unknown API, or a negative MaxRetries or EmbedBatchSize.
+// New builds a Driver and its SDK client from [Options] layers. It does no I/O;
+// use [Driver.Ping] to check the connection. It fails when a setting is invalid:
+// an unknown API or StrictSchemas value, or a negative MaxRetries or
+// EmbedBatchSize.
 //
-// Without [Builder.APIKey] and [Builder.BaseURL] the SDK reads OPENAI_API_KEY and
-// OPENAI_BASE_URL from the environment.
-// Callbacks run directly once in order on a fresh Builder before validation.
-// Nil entries panic; expanded nil or empty slices omit edits. Retained drafts
-// cannot change published settings; native hooks remain deferred until requests.
+// Without [Options.APIKey] and [Options.BaseURL] the SDK reads OPENAI_API_KEY and
+// OPENAI_BASE_URL from the environment. Native hooks remain deferred until
+// requests are sent.
 //
 // Example
 //
-//	driver, err := openaillm.New(func(driver *openaillm.Builder) {
-//		driver.BaseURL("http://localhost:11434/v1")
-//		driver.API(openaillm.ChatCompletions)
+//	driver, err := openaillm.New({
+//		BaseURL: "http://localhost:11434/v1",
+//		API:     openaillm.ChatCompletions,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(configure ...BuilderFunc) (*Driver, error) {
-	config := configureDriver(configure...)
+func New(layers ...Options) (*Driver, error) {
+	config, err := resolve(layers)
 
-	if err := config.validate(); err != nil {
+	if err != nil {
 		return nil, err
 	}
 
@@ -110,32 +113,31 @@ func New(configure ...BuilderFunc) (*Driver, error) {
 }
 
 // NewFrom wraps a caller-owned SDK client. The connection settings of
-// [Builder] (APIKey, BaseURL, MaxRetries, HTTPClient, Organization, Project)
-// are ignored because the client carries its own; API, StrictSchemas,
-// EmbedBatchSize and the hooks apply. It validates like [New].
-// Callbacks run directly once in order, before validation; nil entries panic.
+// [Options] (APIKey, BaseURL, MaxRetries, HTTPClient, Organization, Project)
+// are ignored because the client carries its own, but they are validated; API,
+// StrictSchemas, EmbedBatchSize and the hooks apply. It validates like [New].
 //
 // Example:
 //
-//	driver, err := openaillm.NewFrom(openai.NewClient(), func(driver *openaillm.Builder) {
-//		driver.API(openaillm.ChatCompletions)
+//	driver, err := openaillm.NewFrom(openai.NewClient(), {
+//		API: openaillm.ChatCompletions,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func NewFrom(client openai.Client, configure ...BuilderFunc) (*Driver, error) {
-	config := configureDriver(configure...)
+func NewFrom(client openai.Client, layers ...Options) (*Driver, error) {
+	config, err := resolve(layers)
 
-	if err := config.validate(); err != nil {
+	if err != nil {
 		return nil, err
 	}
 
 	return newDriver(client, config), nil
 }
 
-// newDriver resolves the derived settings of an already validated config.
-func newDriver(client openai.Client, config settings) *Driver {
+// newDriver resolves the derived settings of already validated, defaulted settings.
+func newDriver(client openai.Client, config Options) *Driver {
 	strict := config.StrictSchemas == StrictOn ||
 		(config.StrictSchemas == StrictDefault && config.API == Responses)
 

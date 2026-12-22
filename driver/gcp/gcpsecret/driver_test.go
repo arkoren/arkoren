@@ -36,8 +36,8 @@ func TestGoogleConformance(t *testing.T) {
 	t.Parallel()
 
 	secrettest.Run(t, func(t *testing.T) secret.Driver {
-		driver, err := New(t.Context(), func(secrets *Builder) {
-			secrets.Project(project)
+		driver, err := New(t.Context(), {
+			Project: project,
 		})
 
 		if err != nil {
@@ -269,8 +269,8 @@ func TestClientSetCreatesSecretAndAddsVersion(t *testing.T) {
 			Name: name + "/versions/1",
 		},
 	}
-	driver := NewFrom(client, func(secrets *Builder) {
-		secrets.Project("unused")
+	driver := NewFrom(client, {
+		Project: "unused",
 	})
 
 	value, err := driver.Put(ctx, name, []byte("postgres://database"))
@@ -401,8 +401,8 @@ func TestClientDeleteMapsNotFoundResponse(t *testing.T) {
 func TestQualifiedNameUsesConfiguredProject(t *testing.T) {
 	t.Parallel()
 
-	driver := NewFrom(nil, func(secrets *Builder) {
-		secrets.Project("demo")
+	driver := NewFrom(nil, {
+		Project: "demo",
 	})
 
 	if got := driver.qualified("api-key"); got != "projects/demo/secrets/api-key" {

@@ -204,7 +204,9 @@ func TestNewFromPreservesSDKLoggingPolicy(t *testing.T) {
 	t.Parallel()
 
 	var output bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	logger := slog.New(slog.NewTextHandler(&output, &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+	}))
 	native, err := secretmanager.NewClient(t.Context(),
 		option.WithGRPCConn(localSecretConnection(t)), option.WithLogger(logger))
 

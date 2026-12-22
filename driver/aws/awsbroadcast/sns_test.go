@@ -74,9 +74,9 @@ func TestConformanceSNSToSQS(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		consumer, err := NewSQSFrom(sqs.NewFromConfig(config), func(consumer *SQSBuilder) {
-			consumer.QueueURL(queueURL)
-			consumer.WaitTimeSeconds(1)
+		consumer, err := NewSQSFrom(sqs.NewFromConfig(config), {
+			QueueURL:        queueURL,
+			WaitTimeSeconds: 1,
 		})
 
 		if err != nil {

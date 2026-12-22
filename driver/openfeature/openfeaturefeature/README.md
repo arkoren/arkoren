@@ -32,14 +32,16 @@ import (
 	"arkoren.dev/driver/openfeature/openfeaturefeature"
 )
 
-driver := openfeaturefeature.New(provider, func(features *openfeaturefeature.Builder) {
-	features.EvaluationContext(openfeature.NewTargetlessEvaluationContext(map[string]any{"env": "prod"}))
+driver := openfeaturefeature.New(provider, {
+	EvaluationContext: openfeature.NewTargetlessEvaluationContext(map[string]any{
+		"env": "prod",
+	}),
 })
 ```
 
-Callbacks run directly once in order on one fresh draft. Nil entries panic; expanded nil or empty
-slices omit edits. The ambient attribute map is copied at input and publication; arbitrary nested
-values stay shared. Retained drafts cannot change the driver's context. Per-evaluation subjects
+When several literals are given, each non-zero field of a later one replaces the earlier
+value. The ambient attribute map is copied at construction; arbitrary nested
+values stay shared. Per-evaluation subjects
 override ambient attributes and nonempty targeting keys. An owned provider cannot restart after
 `Stop`. `NewFrom(client)` retains no optional settings and leaves provider lifecycle to the caller.
 

@@ -56,8 +56,8 @@ func TestNativeRefreshUsesVerifyDeadline(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		verifier, err := New(t.Context(), "shop-prod", "site-key", []string{"shop.example"}, func(access *Builder) {
-			access.HTTPClient(client)
+		verifier, err := New(t.Context(), "shop-prod", "site-key", []string{"shop.example"}, {
+			HTTPClient: client,
 		})
 
 		if err != nil {

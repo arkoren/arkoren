@@ -10,15 +10,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/mail"
 )
-
-// settings holds optional SES settings until the native client is constructed.
-// It is copied from the draft and is not an exported configuration input.
-type settings struct {
-	// Region selects the AWS region; an empty value uses the default chain.
-	Region string
-}
 
 // client submits SES v2 send-email requests.
 type client interface {
@@ -40,29 +34,28 @@ type Driver struct {
 	client client
 }
 
-// New creates an SES v2 Driver using the AWS default credential chain. It runs
-// callbacks directly once in order before loading credentials. Nil entries
-// panic; expanded nil or empty slices supply no callbacks.
+// New creates an SES v2 Driver using the AWS default credential chain. The
+// [Options] layers merge in order before credentials are loaded; the region
+// override, when set, is the only change to the chain. It performs no request.
 //
 // Example:
 //
-//	driver, err := awsmail.New(context.Background(), func(mailer *awsmail.Builder) {
-//		mailer.Region("eu-west-1")
+//	driver, err := awsmail.New(context.Background(), {
+//		Region: "eu-west-1",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(ctx context.Context, configure ...BuilderFunc) (*Driver, error) {
-	config := configured(configure...)
+func New(ctx context.Context, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
+	loadOptions := []func(*awsconfig.LoadOptions) error{}
 
-	options := []func(*awsconfig.LoadOptions) error{}
-
-	if config.Region != "" {
-		options = append(options, awsconfig.WithRegion(config.Region))
+	if settings.Region != "" {
+		loadOptions = append(loadOptions, awsconfig.WithRegion(settings.Region))
 	}
 
-	awsConfig, err := awsconfig.LoadDefaultConfig(ctx, options...)
+	awsConfig, err := awsconfig.LoadDefaultConfig(ctx, loadOptions...)
 
 	if err != nil {
 		return nil, fmt.Errorf("load AWS configuration: %w", err)
@@ -73,7 +66,7 @@ func New(ctx context.Context, configure ...BuilderFunc) (*Driver, error) {
 
 // NewFrom wraps an existing SES v2 client without copying or closing it. The
 // client already carries Region and other native settings, so this constructor
-// has no optional settings or construction callbacks.
+// has no options.
 //
 // Example:
 //
@@ -92,10 +85,18 @@ func NewFrom(client client) *Driver {
 //
 // Example using a configured driver and request context:
 //
-//	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-//		letter.From(mail.Address{Email: "sender@example.com"})
+//	message := mail.NewMessage({
+//		To: {
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}, {
+//		Text: "Hello.",
+//	}, {
+//		From: {
+//			Email: "sender@example.com",
+//		},
 //	})
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {

@@ -10,12 +10,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 )
 
-// TestConfigRedactsCredentials checks ordinary, Go-syntax, and structured-log
+// TestOptionsRedactCredentials checks ordinary, Go-syntax, and structured-log
 // formatting for credential leaks while retaining the useful region setting.
-func TestConfigRedactsCredentials(t *testing.T) {
+func TestOptionsRedactCredentials(t *testing.T) {
 	t.Parallel()
 
-	config := Config{
+	config := Options{
 		Region:      "eu-west-1",
 		Credentials: credentials.NewStaticCredentialsProvider("AKIDEXAMPLE", "supersecretkey", "sessiontoken"),
 	}

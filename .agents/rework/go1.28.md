@@ -299,6 +299,11 @@ package's `ErrInvalidConfig`.
   Whenever a numeric zero was a weaker guarantee, zero becomes the default and `-1`
   selects the weak one.
 
+- A setting that must be a conscious choice and whose zero is the weakest value is an
+  argument, not a field: `gcpcaptcha.Middleware(verifier, extract, minScore, ...)`.
+- A switch whose default depends on another setting is a named mode with an empty
+  default, such as `openaillm.Options.StrictSchemas`.
+
 ### Contract changes for drivers
 
 Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,

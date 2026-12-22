@@ -9,8 +9,10 @@
 //	if err != nil {
 //		return err
 //	}
-//	endpoint, err := webhook.Handler(source, func(receiver *webhook.Builder[openaiwebhook.Envelope]) {
-//		receiver.Handle(openaiwebhook.ResponseCompleted, accept)
+//	endpoint, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Handle(openaiwebhook.ResponseCompleted, accept),
+//		},
 //	})
 //	if err != nil {
 //		return err

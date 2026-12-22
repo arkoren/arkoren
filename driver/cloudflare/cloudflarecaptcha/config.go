@@ -1,81 +1,66 @@
 package cloudflarecaptcha
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
+
+	"arkoren.dev/core/options"
 )
 
-// Builder configures a new verifier. Retained drafts cannot change published
-// verifiers; native transports remain shared and must be concurrency-safe.
+// Options configures [New]. Every field is optional. When New receives several
+// literals, each non-zero field of a later one replaces the earlier value (see
+// [options.Merge]). Native transports remain shared and must be
+// concurrency-safe. The server secret is a required argument of New, not a
+// field, so formatting an Options value never prints a credential.
 //
 // Example:
 //
-//	v, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-//		connection.Timeout(3 * time.Second)
+//	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+//		Timeout: 3 * time.Second,
 //	})
-//	_, _ = v, err
-type Builder struct {
-	// client is borrowed and shallow-copied at publication.
-	client *http.Client
-	// timeout bounds the complete verification, including response reading.
-	timeout time.Duration
-}
+//	_, _ = verifier, err
+type Options struct {
+	// HTTPClient is borrowed without changing it. New snapshots its fields,
+	// replaces CheckRedirect to reject redirects, and retains its transport and
+	// jar; configure those before construction. Neither client nor transport is
+	// closed. A shorter native timeout still wins. Nil, the default, selects a
+	// fresh standard client.
+	//
+	// Example:
+	//
+	//	record := cloudflarecaptcha.Options{
+	//		HTTPClient: &http.Client{
+	//			Timeout: time.Second,
+	//		},
+	//	}
+	//	_ = record.HTTPClient
+	HTTPClient *http.Client
 
-// BuilderFunc edits one construction draft. New calls callbacks directly once,
-// synchronously in order; nil callbacks panic and callback panics propagate.
-//
-// Example:
-//
-//	var policy cloudflarecaptcha.BuilderFunc = func(connection *cloudflarecaptcha.Builder) {
-//		connection.Timeout(time.Second)
-//	}
-//	_, err := cloudflarecaptcha.New("secret", []string{"example.com"}, policy)
-//	_ = err
-type BuilderFunc = func(*Builder)
-
-// HTTPClient borrows client without changing it. Nil selects a fresh standard
-// client. New snapshots its fields, replaces CheckRedirect to reject redirects,
-// and retains its transport and jar; configure those before construction.
-// Neither client nor transport is closed. A shorter native timeout still wins.
-//
-// Example:
-//
-//	_, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-//		connection.HTTPClient(&http.Client{Timeout: time.Second})
-//	})
-//	_ = err
-func (connection *Builder) HTTPClient(client *http.Client) *Builder {
-	connection.client = client
-
-	return connection
-}
-
-// Timeout sets the total operation limit. Zero restores ten seconds; negative
-// values fail construction with ErrConfiguration. Earlier context deadlines win.
-//
-// Example:
-//
-//	_, err := cloudflarecaptcha.New("secret", []string{"example.com"}, func(connection *cloudflarecaptcha.Builder) {
-//		connection.Timeout(2 * time.Second)
-//	})
-//	_ = err
-func (connection *Builder) Timeout(timeout time.Duration) *Builder {
-	connection.timeout = timeout
-
-	return connection
+	// Timeout is the total operation limit, including response reading.
+	// Zero, the default, selects ten seconds; negative values fail construction
+	// with ErrConfiguration, so no value removes the limit. Earlier context
+	// deadlines win.
+	//
+	// Example:
+	//
+	//	record := cloudflarecaptcha.Options{
+	//		Timeout: 2 * time.Second,
+	//	}
+	//	_ = record.Timeout
+	Timeout time.Duration
 }
 
 // New validates completed settings without network I/O. Secret must be nonblank;
 // hostnames must contain at least one nonempty exact hostname, without schemes,
 // ports, wildcards, paths or whitespace. Matching is case-sensitive and has no
-// implicit subdomain support. The allowlist is copied before callbacks run.
-// Callbacks run once in order even when required inputs are invalid; nil entries
-// panic. Empty callback slices omit edits. The returned verifier owns its settings
-// independently of retained drafts and has no lifecycle or readiness methods.
+// implicit subdomain support. The allowlist is copied before the [Options]
+// layers merge. The returned verifier owns its settings independently of the
+// caller's literals and has no lifecycle or readiness methods.
 //
 // Example:
 //
@@ -85,13 +70,9 @@ func (connection *Builder) Timeout(timeout time.Duration) *Builder {
 //	}
 //	_, err = v.Verify(ctx, cloudflarecaptcha.Input{Token: token})
 //	return err
-func New(secret string, hostnames []string, configure ...BuilderFunc) (*Verifier, error) {
+func New(secret string, hostnames []string, layers ...Options) (*Verifier, error) {
 	hostnames = slices.Clone(hostnames)
-	connection := &Builder{}
-
-	for _, configure := range configure {
-		configure(connection)
-	}
+	settings := options.Merge(layers)
 
 	if strings.TrimSpace(secret) == "" || len(hostnames) == 0 {
 		return nil, fmt.Errorf("turnstile secret and hostnames required: %w", ErrConfiguration)
@@ -101,25 +82,22 @@ func New(secret string, hostnames []string, configure ...BuilderFunc) (*Verifier
 		return nil, err
 	}
 
-	if connection.timeout < 0 {
+	if settings.Timeout < 0 {
 		return nil, fmt.Errorf("turnstile timeout must not be negative: %w", ErrConfiguration)
 	}
 
-	if connection.timeout == 0 {
-		connection.timeout = 10 * time.Second
-	}
-
+	settings.Timeout = cmp.Or(settings.Timeout, 10*time.Second)
 	client := http.Client{}
 
-	if connection.client != nil {
-		client = *connection.client
+	if settings.HTTPClient != nil {
+		client = *settings.HTTPClient
 	}
 
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
 
-	return &Verifier{secret: secret, hostnames: hostnames, client: client, timeout: connection.timeout}, nil
+	return &Verifier{secret: secret, hostnames: hostnames, client: client, timeout: settings.Timeout}, nil
 }
 
 // validateHostnames rejects unsafe allowlist syntax without including configured

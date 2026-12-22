@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-// TestConfigRedactsToken checks every diagnostic formatting path for token
+// TestOptionsRedactsToken checks every diagnostic formatting path for token
 // leaks and verifies an empty token does not produce a misleading redaction.
-func TestConfigRedactsToken(t *testing.T) {
+func TestOptionsRedactsToken(t *testing.T) {
 	t.Parallel()
 
-	config := Config{
+	config := Options{
 		Address: "https://vault.example",
 		Token:   "s.supersecret",
 	}
@@ -31,7 +31,7 @@ func TestConfigRedactsToken(t *testing.T) {
 		}
 	}
 
-	if out := fmt.Sprintf("%+v", Config{}); strings.Contains(out, redacted) {
+	if out := fmt.Sprintf("%+v", Options{}); strings.Contains(out, redacted) {
 		t.Fatalf("empty token redacted: %s", out)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/feature"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -68,18 +69,22 @@ var _ feature.Driver = (*Driver)(nil)
 //
 // A provider can belong to one driver only, and a driver cannot be restarted
 // after [Driver.Stop].
-// Construction callbacks run directly once in order on one fresh Builder.
-// Nil entries panic; expanded nil or empty slices omit edits. Ambient maps copy
-// at input and publication, so retained drafts cannot change the context. Nested
-// application values remain shared rather than recursively cloned.
+// The [Options] layers merge in order. The ambient attribute map is copied at
+// construction, so later edits cannot change the context; nested application
+// values remain shared rather than recursively cloned.
 //
-//	driver := openfeaturefeature.New(flagdProvider, func(features *openfeaturefeature.Builder) {
-//		features.EvaluationContext(openfeature.NewTargetlessEvaluationContext(map[string]any{"env": "prod"}))
+// Example:
+//
+//	driver := openfeaturefeature.New(flagdProvider, {
+//		EvaluationContext: openfeature.NewTargetlessEvaluationContext(map[string]any{
+//			"env": "prod",
+//		}),
 //	})
-func New(provider openfeature.FeatureProvider, configure ...BuilderFunc) *Driver {
-	config := configureDriver(configure...)
+//	_ = driver
+func New(provider openfeature.FeatureProvider, layers ...Options) *Driver {
+	settings := options.Merge(layers)
 	api := isolated.NewAPI()
-	api.SetEvaluationContext(config)
+	api.SetEvaluationContext(cloneContext(settings.EvaluationContext))
 
 	return &Driver{
 		lifecycle: make(chan struct{}, 1),

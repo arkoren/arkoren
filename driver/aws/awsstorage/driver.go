@@ -17,43 +17,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/storage"
 )
-
-// Config is a redacted reporting record for optional S3 settings. It is not a
-// constructor input: use Builder callbacks and pass the required bucket directly
-// to New or NewFrom. Formatting redacts credentials, but not endpoint or prefix;
-// do not store secrets in those strings.
-//
-// Example:
-//
-//	record := awsstorage.Config{
-//		Region: "eu-west-1",
-//		Prefix: "uploads",
-//	}
-//	slog.Info("storage settings", "config", record)
-type Config struct {
-	// Region selects the AWS region for requests. The default is the region
-	// resolved by the AWS default configuration chain.
-	// Example: record := awsstorage.Config{Region: "eu-west-1"}
-	Region string
-
-	// Endpoint overrides the AWS service endpoint and enables path-style
-	// addressing. The default is the regular AWS endpoint for Region.
-	// Example: record.Endpoint = "http://localhost:9000"
-	Endpoint string
-
-	// Prefix scopes logical object keys within the bucket. The default is
-	// empty, which stores keys at the bucket root.
-	// Example: record.Prefix = "tenant-a"
-	Prefix string
-
-	// Credentials provides request credentials when the default chain is
-	// unsuitable. The default is nil, which uses the AWS default credential
-	// chain.
-	// Example: record.Credentials = provider // Shared, not recursively copied.
-	Credentials aws.CredentialsProvider
-}
 
 // client defines the S3 operations used by Driver.
 type client interface {
@@ -112,76 +78,73 @@ type Driver struct {
 // default credential chain.
 //
 // bucket is required and has no default; an empty bucket returns an error
-// naming the S3 bucket. configure adjusts the optional settings; an
-// invalid [Config.Prefix] also returns an error. No request is sent until the
-// first operation. Callbacks run directly once, synchronously in order on a
-// fresh draft before validation. Nil entries panic; expanded nil/empty slices
-// omit edits. Completed settings are copied, not native credential providers.
+// naming the S3 bucket. The [Options] layers merge in order before validation
+// and loading AWS configuration; an invalid [Options.Prefix] also returns an
+// error. No request is sent until the first operation. Credential providers
+// remain shared, not copied.
 //
 // Example:
 //
-//	store, err := awsstorage.New(ctx, "uploads", func(store *awsstorage.Builder) {
-//		store.Prefix("tenant-a")
+//	store, err := awsstorage.New(ctx, "uploads", {
+//		Prefix: "tenant-a",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = store
-func New(ctx context.Context, bucket string, configure ...BuilderFunc) (*Driver, error) {
-	config := configured(configure...)
+func New(ctx context.Context, bucket string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
-	if err := validateConfig(bucket, config); err != nil {
+	if err := validateOptions(bucket, settings); err != nil {
 		return nil, err
 	}
 
-	awsConfig, err := awsconfig.LoadDefaultConfig(ctx, awsLoadOptions(config)...)
+	awsConfig, err := awsconfig.LoadDefaultConfig(ctx, awsLoadOptions(settings)...)
 
 	if err != nil {
 		return nil, fmt.Errorf("load AWS configuration: %w", err)
 	}
 
-	return newDriver(s3.NewFromConfig(awsConfig, s3ClientOptions(config)...), bucket, config), nil
+	return newDriver(s3.NewFromConfig(awsConfig, s3ClientOptions(settings)...), bucket, settings), nil
 }
 
-// awsLoadOptions returns AWS configuration options for config.
-func awsLoadOptions(config Config) []func(*awsconfig.LoadOptions) error {
-	options := make([]func(*awsconfig.LoadOptions) error, 0, 3)
+// awsLoadOptions returns AWS configuration spec for settings.
+func awsLoadOptions(settings Options) []func(*awsconfig.LoadOptions) error {
+	loadOptions := make([]func(*awsconfig.LoadOptions) error, 0, 3)
 
-	if config.Region != "" {
-		options = append(options, awsconfig.WithRegion(config.Region))
+	if settings.Region != "" {
+		loadOptions = append(loadOptions, awsconfig.WithRegion(settings.Region))
 	}
 
-	if config.Endpoint != "" {
-		options = append(options, awsconfig.WithBaseEndpoint(config.Endpoint))
+	if settings.Endpoint != "" {
+		loadOptions = append(loadOptions, awsconfig.WithBaseEndpoint(settings.Endpoint))
 	}
 
-	if config.Credentials != nil {
-		options = append(options, awsconfig.WithCredentialsProvider(config.Credentials))
+	if settings.Credentials != nil {
+		loadOptions = append(loadOptions, awsconfig.WithCredentialsProvider(settings.Credentials))
 	}
 
-	return options
+	return loadOptions
 }
 
-// s3ClientOptions returns S3 client options for config.
-func s3ClientOptions(config Config) []func(*s3.Options) {
-	options := make([]func(*s3.Options), 0, 1)
+// s3ClientOptions returns S3 client spec for settings.
+func s3ClientOptions(settings Options) []func(*s3.Options) {
+	clientOptions := make([]func(*s3.Options), 0, 1)
 
-	if config.Endpoint != "" {
-		options = append(options, func(options *s3.Options) {
-			options.UsePathStyle = true
+	if settings.Endpoint != "" {
+		clientOptions = append(clientOptions, func(clientOptions *s3.Options) {
+			clientOptions.UsePathStyle = true
 		})
 	}
 
-	return options
+	return clientOptions
 }
 
 // NewFrom creates a [Driver] for bucket from a caller-owned S3 client.
 //
 // The client is not copied or closed by the driver. bucket is validated like
-// in [New]. Only [Builder.Prefix] applies from configure; Region, Endpoint, and
-// Credentials are already carried by the client and are ignored. A nil client
-// returns an error. Callbacks follow New's once-only, ordered draft rules;
-// supplied nil entries panic before client validation.
+// in [New]. Only [Options.Prefix] applies; Region, Endpoint, and Credentials are
+// already carried by the client and are ignored. A nil client returns an error.
 //
 // URL signing uses the client's own presigner: an *s3.Client is wrapped with
 // s3.NewPresignClient, and any other client that also implements
@@ -195,25 +158,25 @@ func s3ClientOptions(config Config) []func(*s3.Options) {
 //		return err
 //	}
 //	_ = store
-func NewFrom(injectedClient client, bucket string, configure ...BuilderFunc) (*Driver, error) {
-	config := configured(configure...)
+func NewFrom(injectedClient client, bucket string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if injectedClient == nil {
 		return nil, errors.New("S3 client is nil")
 	}
 
-	if err := validateConfig(bucket, config); err != nil {
+	if err := validateOptions(bucket, settings); err != nil {
 		return nil, err
 	}
 
-	return newDriver(injectedClient, bucket, config), nil
+	return newDriver(injectedClient, bucket, settings), nil
 }
 
 // newDriver publishes already validated completed settings without replaying
 // construction policies or validating them twice. It borrows the native client
 // and detects its existing signing capabilities.
-func newDriver(injectedClient client, bucket string, config Config) *Driver {
-	prefix := config.Prefix
+func newDriver(injectedClient client, bucket string, settings Options) *Driver {
+	prefix := settings.Prefix
 
 	if prefix != "" {
 		prefix = strings.TrimSuffix(prefix, "/") + "/"
@@ -381,7 +344,7 @@ func (driver *Driver) Delete(ctx context.Context, key string) error {
 	return err
 }
 
-// List returns objects whose portable logical keys match options.Prefix. Native
+// List returns objects whose portable logical keys match spec.Prefix. Native
 // objects outside that syntax are omitted. Continuation checks can read ahead
 // through physical pages containing only omitted objects; cursors retain their
 // native S3 representation and are empty when no further logical object exists.
@@ -389,28 +352,28 @@ func (driver *Driver) Delete(ctx context.Context, key string) error {
 //
 // Example:
 //
-//	page, err := driver.List(ctx, storage.ListOptions{Prefix: "reports/", Limit: 20})
+//	page, err := driver.List(ctx, storage.ListSpec{Prefix: "reports/", Limit: 20})
 //	if err != nil {
 //		return err
 //	}
 //	_ = page.Objects
 //	_ = page.NextCursor // Continue with the same driver and logical prefix.
-func (driver *Driver) List(ctx context.Context, options storage.ListOptions) (storage.Page, error) {
+func (driver *Driver) List(ctx context.Context, spec storage.ListSpec) (storage.Page, error) {
 	if err := ctx.Err(); err != nil {
 		return storage.Page{}, err
 	}
 
-	if err := storage.ValidatePrefix(options.Prefix); err != nil {
+	if err := storage.ValidatePrefix(spec.Prefix); err != nil {
 		return storage.Page{}, err
 	}
 
-	page, err := driver.listPage(ctx, options)
+	page, err := driver.listPage(ctx, spec)
 
 	if err != nil {
 		return storage.Page{}, err
 	}
 
-	page.NextCursor, err = driver.logicalContinuation(ctx, options, page.NextCursor)
+	page.NextCursor, err = driver.logicalContinuation(ctx, spec, page.NextCursor)
 
 	if err != nil {
 		return storage.Page{}, err
@@ -421,15 +384,15 @@ func (driver *Driver) List(ctx context.Context, options storage.ListOptions) (st
 
 // listPage reads one physical S3 page and filters its keys into logical objects.
 // Its cursor is still physical; List validates logical continuation separately.
-func (driver *Driver) listPage(ctx context.Context, options storage.ListOptions) (storage.Page, error) {
-	output, err := driver.client.ListObjectsV2(ctx, driver.listObjectsInput(options))
+func (driver *Driver) listPage(ctx context.Context, spec storage.ListSpec) (storage.Page, error) {
+	output, err := driver.client.ListObjectsV2(ctx, driver.listObjectsInput(spec))
 
 	if err != nil {
 		return storage.Page{}, err
 	}
 
 	return storage.Page{
-		Objects:    driver.storageObjects(options.Prefix, output.Contents),
+		Objects:    driver.storageObjects(spec.Prefix, output.Contents),
 		NextCursor: aws.ToString(output.NextContinuationToken),
 	}, nil
 }
@@ -437,14 +400,14 @@ func (driver *Driver) listPage(ctx context.Context, options storage.ListOptions)
 // logicalContinuation skips physical pages without portable matching objects.
 // It returns the input token of the next usable page, not the token after that
 // page, so read-ahead never skips an object or changes deployed cursor encoding.
-func (driver *Driver) logicalContinuation(ctx context.Context, options storage.ListOptions, cursor string) (string, error) {
+func (driver *Driver) logicalContinuation(ctx context.Context, spec storage.ListSpec, cursor string) (string, error) {
 	for cursor != "" {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
 
-		options.Cursor = cursor
-		page, err := driver.listPage(ctx, options)
+		spec.Cursor = cursor
+		page, err := driver.listPage(ctx, spec)
 
 		if err != nil {
 			return "", err
@@ -460,19 +423,19 @@ func (driver *Driver) logicalContinuation(ctx context.Context, options storage.L
 	return "", nil
 }
 
-// listObjectsInput creates the S3 request for options.
-func (driver *Driver) listObjectsInput(options storage.ListOptions) *s3.ListObjectsV2Input {
+// listObjectsInput creates the S3 request for spec.
+func (driver *Driver) listObjectsInput(spec storage.ListSpec) *s3.ListObjectsV2Input {
 	input := &s3.ListObjectsV2Input{
 		Bucket: aws.String(driver.bucket),
-		Prefix: aws.String(driver.prefix + options.Prefix),
+		Prefix: aws.String(driver.prefix + spec.Prefix),
 	}
 
-	if options.Cursor != "" {
-		input.ContinuationToken = aws.String(options.Cursor)
+	if spec.Cursor != "" {
+		input.ContinuationToken = aws.String(spec.Cursor)
 	}
 
-	if options.Limit > 0 {
-		input.MaxKeys = aws.Int32(int32(options.Limit))
+	if spec.Limit > 0 {
+		input.MaxKeys = aws.Int32(int32(spec.Limit))
 	}
 
 	return input
@@ -541,14 +504,14 @@ func (driver *Driver) logicalKey(physicalKey string) (string, bool) {
 	return key, storage.ValidateKey(key) == nil
 }
 
-// validateConfig reports an error when bucket is empty or config.Prefix is not
+// validateOptions reports an error when bucket is empty or settings.Prefix is not
 // a valid storage prefix.
-func validateConfig(bucket string, config Config) error {
+func validateOptions(bucket string, settings Options) error {
 	if bucket == "" {
 		return errors.New("S3 bucket is empty")
 	}
 
-	return storage.ValidatePrefix(config.Prefix)
+	return storage.ValidatePrefix(settings.Prefix)
 }
 
 // mapNotFound maps S3 missing-object errors to the storage sentinel.

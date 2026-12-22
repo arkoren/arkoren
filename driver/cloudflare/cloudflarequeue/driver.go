@@ -15,13 +15,14 @@ import (
 	"github.com/cloudflare/cloudflare-go/v7/option"
 	"github.com/cloudflare/cloudflare-go/v7/queues"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/queue"
 	"arkoren.dev/driver/cloudflare/cloudflarequeue/internal/delivery"
 )
 
 const (
 	// defaultBatchSize is the number of messages pulled per request when
-	// [Builder.BatchSize] is zero. One keeps a pulled message from waiting
+	// [Options.BatchSize] is zero. One keeps a pulled message from waiting
 	// behind the handlers of its batch while its lease runs down.
 	defaultBatchSize = 1
 
@@ -29,18 +30,18 @@ const (
 	maxBatchSize = 100
 
 	// defaultVisibilityTimeout is the lease length when
-	// [Builder.VisibilityTimeout] is zero, matching Cloudflare's default.
+	// [Options.VisibilityTimeout] is zero, matching Cloudflare's default.
 	defaultVisibilityTimeout = 30 * time.Second
 
 	// maxVisibilityTimeout is the longest lease Cloudflare grants.
 	maxVisibilityTimeout = 12 * time.Hour
 
 	// defaultPollInterval is the wait after an empty pull when
-	// [Builder.PollInterval] is zero.
+	// [Options.PollInterval] is zero.
 	defaultPollInterval = time.Second
 
 	// defaultMaxPollInterval caps the wait between empty pulls when
-	// [Builder.MaxPollInterval] is zero.
+	// [Options.MaxPollInterval] is zero.
 	defaultMaxPollInterval = 10 * time.Second
 )
 
@@ -94,48 +95,13 @@ var (
 	ErrDeliverySettled = errors.New("job delivery already settled")
 )
 
-// settings holds the optional settings of a Cloudflare Queues [Driver]. The API
-// token, account ID, and queue map are positional arguments of [New] and
-// [NewFrom], not fields here.
-type settings struct {
-	// Endpoint overrides the Cloudflare API base URL. The default is empty,
-	// which uses https://api.cloudflare.com/client/v4/. [NewFrom] ignores it,
-	// because the caller's client already has its endpoint.
-	Endpoint string
-
-	// BatchSize is the number of messages requested per pull, from 1 to 100.
-	// The handlers of one batch run one after another, so a large batch can
-	// outlast the leases of its later messages. Zero uses 1.
-	BatchSize int
-
-	// VisibilityTimeout is how long a pulled message stays leased to this
-	// consumer, from 1ms to 12 hours. Cloudflare cannot extend a lease, so a
-	// handler (and the handlers before it in the batch) must finish within it
-	// or the message is delivered again. Zero uses 30 seconds.
-	VisibilityTimeout time.Duration
-
-	// PollInterval is the wait after an empty pull. It doubles on each
-	// further empty pull up to MaxPollInterval and resets after a message
-	// arrives. Zero uses 1 second.
-	PollInterval time.Duration
-
-	// MaxPollInterval caps the wait between empty pulls. A value below
-	// PollInterval is raised to it. Zero uses 10 seconds.
-	MaxPollInterval time.Duration
-
-	// Logger records delivery failures. The default is nil, which uses
-	// [slog.Default].
-	Logger *slog.Logger
-}
-
 // Driver implements [queue.DispatcherDriver] and [queue.ConsumerDriver] using
 // Cloudflare Queues over its REST API: messages are pushed with the send
 // endpoint and consumed as an HTTP pull consumer.
 //
 // Delivery is at least once. A message that is not settled before its lease
-// ends is delivered again; see [Builder.VisibilityTimeout].
-// Construction captures routing before callbacks. Native clients and loggers are
-// shared dependencies: configure them before use. The driver opens no background
+// ends is delivered again; see [Options.VisibilityTimeout].
+// Native clients and loggers are shared dependencies: configure them before use. The driver opens no background
 // worker, owns no closeable connection, and has no Start or Stop method; callers
 // own Consume's context and native transport lifecycle. Do not copy Driver values.
 //
@@ -201,28 +167,26 @@ func (driver *Driver) Client() *cloudflare.Client {
 // to Cloudflare queue IDs; every queue to be consumed needs an HTTP pull
 // consumer. All three are required: an empty token, account ID, or queue map,
 // or an entry with a blank name or ID, returns an error wrapping
-// [ErrInvalidConfig]. The map is copied before callbacks, so caller edits made
-// during a callback or afterwards do not affect routing. Callers must not mutate
-// it concurrently with input capture. configure callbacks run directly once, synchronously in
-// order on one fresh draft. Nil entries panic; expanded nil/empty slices supply
-// no callbacks. Retained drafts cannot change the driver. New makes no request.
+// [ErrInvalidConfig]. The map is copied, so caller edits made
+// afterwards do not affect routing. Callers must not mutate it concurrently with
+// the call. The [Options] layers merge in order. New makes no request.
 //
 // Example:
 //
 //	driver, err := cloudflarequeue.New(os.Getenv("CLOUDFLARE_API_TOKEN"),
 //		os.Getenv("CLOUDFLARE_ACCOUNT_ID"),
 //		map[string]string{"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c"},
-//		func(consumer *cloudflarequeue.Builder) {
-//			consumer.BatchSize(10)
+//		{
+//			BatchSize: 10,
 //		},
 //	)
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(apiToken, accountID string, queueIDs map[string]string, configure ...BuilderFunc) (*Driver, error) {
+func New(apiToken, accountID string, queueIDs map[string]string, layers ...Options) (*Driver, error) {
 	queueIDs = maps.Clone(queueIDs)
-	config := configured(configure...)
+	settings := options.Merge(layers)
 
 	if apiToken == "" {
 		return nil, fmt.Errorf("%w: API token is required", ErrInvalidConfig)
@@ -230,11 +194,11 @@ func New(apiToken, accountID string, queueIDs map[string]string, configure ...Bu
 
 	clientOptions := []option.RequestOption{option.WithAPIToken(apiToken)}
 
-	if config.Endpoint != "" {
-		clientOptions = append(clientOptions, option.WithBaseURL(config.Endpoint))
+	if settings.Endpoint != "" {
+		clientOptions = append(clientOptions, option.WithBaseURL(settings.Endpoint))
 	}
 
-	return newDriver(cloudflare.NewClient(clientOptions...), accountID, queueIDs, config)
+	return newDriver(cloudflare.NewClient(clientOptions...), accountID, queueIDs, settings)
 }
 
 // NewFrom creates a driver that calls the Cloudflare API through client. The
@@ -242,9 +206,8 @@ func New(apiToken, accountID string, queueIDs map[string]string, configure ...Bu
 //
 // accountID and queues are required and validated and copied exactly as in
 // [New]; a nil client also returns an error wrapping [ErrInvalidConfig]. All
-// Builder settings apply except [Builder.Endpoint]. Callbacks follow New's
-// ordered once-only policy, including nil-entry panics before validation.
-// Routing is captured before those callbacks. Loggers and the native client stay
+// Options settings apply except [Options.Endpoint]; layers merge as in [New].
+// Loggers and the native client stay
 // shared; the driver neither closes nor recursively sanitizes their contents.
 //
 // Example:
@@ -257,40 +220,40 @@ func New(apiToken, accountID string, queueIDs map[string]string, configure ...Bu
 //		return err
 //	}
 //	_ = driver
-func NewFrom(client *cloudflare.Client, accountID string, queueIDs map[string]string, configure ...BuilderFunc) (*Driver, error) {
+func NewFrom(client *cloudflare.Client, accountID string, queueIDs map[string]string, layers ...Options) (*Driver, error) {
 	queueIDs = maps.Clone(queueIDs)
-	config := configured(configure...)
+	settings := options.Merge(layers)
 
 	if client == nil {
 		return nil, fmt.Errorf("%w: nil client", ErrInvalidConfig)
 	}
 
-	return newDriver(client, accountID, queueIDs, config)
+	return newDriver(client, accountID, queueIDs, settings)
 }
 
 // newDriver validates the settings shared by New and NewFrom and applies
 // defaults. It takes ownership of the routing snapshot already detached by its
 // callers before their callbacks; no caller can mutate that private map.
-func newDriver(client *cloudflare.Client, accountID string, queueIDs map[string]string, config settings) (*Driver, error) {
+func newDriver(client *cloudflare.Client, accountID string, queueIDs map[string]string, settings Options) (*Driver, error) {
 	if err := validateRouting(accountID, queueIDs); err != nil {
 		return nil, err
 	}
 
-	batchSize := cmp.Or(config.BatchSize, defaultBatchSize)
+	batchSize := cmp.Or(settings.BatchSize, defaultBatchSize)
 
 	if batchSize < 1 || batchSize > maxBatchSize {
 		return nil, fmt.Errorf("%w: batch size must be between 1 and %d", ErrInvalidConfig, maxBatchSize)
 	}
 
-	visibility := cmp.Or(config.VisibilityTimeout, defaultVisibilityTimeout)
+	visibility := cmp.Or(settings.VisibilityTimeout, defaultVisibilityTimeout)
 
 	if visibility < time.Millisecond || visibility > maxVisibilityTimeout {
 		return nil, fmt.Errorf("%w: visibility timeout must be between 1ms and %s", ErrInvalidConfig, maxVisibilityTimeout)
 	}
 
-	pollInterval := cmp.Or(config.PollInterval, defaultPollInterval)
+	pollInterval := cmp.Or(settings.PollInterval, defaultPollInterval)
 
-	if pollInterval < 0 || config.MaxPollInterval < 0 {
+	if pollInterval < 0 || settings.MaxPollInterval < 0 {
 		return nil, fmt.Errorf("%w: poll intervals must not be negative", ErrInvalidConfig)
 	}
 
@@ -301,8 +264,8 @@ func newDriver(client *cloudflare.Client, accountID string, queueIDs map[string]
 		batchSize:       batchSize,
 		visibility:      visibility,
 		pollInterval:    pollInterval,
-		maxPollInterval: max(cmp.Or(config.MaxPollInterval, defaultMaxPollInterval), pollInterval),
-		logger:          cmp.Or(config.Logger, slog.Default()),
+		maxPollInterval: max(cmp.Or(settings.MaxPollInterval, defaultMaxPollInterval), pollInterval),
+		logger:          cmp.Or(settings.Logger, slog.Default()),
 	}, nil
 }
 
@@ -388,8 +351,8 @@ func (driver *Driver) Dispatch(ctx context.Context, message queue.Message) error
 
 // Consume pulls messages from the named queue and passes each to handler
 // until ctx is canceled or a pull fails. Cloudflare answers a pull at once
-// even when the queue is empty, so Consume waits [Builder.PollInterval],
-// doubling up to [Builder.MaxPollInterval], between empty pulls.
+// even when the queue is empty, so Consume waits [Options.PollInterval],
+// doubling up to [Options.MaxPollInterval], between empty pulls.
 //
 // Handlers run one after another within a batch. A handler error is logged and
 // leaves the delivery unsettled: Cloudflare delivers it again when its lease

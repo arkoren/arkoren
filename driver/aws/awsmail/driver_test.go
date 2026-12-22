@@ -98,23 +98,27 @@ func sendRawMIME(t *testing.T, sdk *captureClient) mail.Receipt {
 				Email: "hidden@example.com",
 			},
 		},
-	}, mail.Body{Text: "Hello.", HTML: `<img src="cid:logo">`}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.ReplyTo(mail.Address{Email: "reply@example.com"})
-		letter.Attachments(
-			mail.Attachment{
+	}, mail.Body{Text: "Hello.", HTML: `<img src="cid:logo">`}, {
+		From: mail.Address{Email: "sender@example.com"},
+		ReplyTo: {
+			{
+				Email: "reply@example.com",
+			},
+		},
+		Attachments: {
+			{
 				Filename:    "report.txt",
 				ContentType: "text/plain",
 				Data:        []byte("report"),
 			},
-			mail.Attachment{
+			{
 				Filename:    "logo",
 				ContentType: "image/png",
 				Data:        []byte("image"),
 				Disposition: mail.AttachmentDispositionInline,
 				ContentID:   "logo",
 			},
-		)
+		},
 	}))
 
 	if err != nil {
@@ -207,8 +211,8 @@ func TestClientSendWrapsSESError(t *testing.T) {
 				Email: "person@example.com",
 			},
 		},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+	}, mail.Body{Text: "Hello."}, {
+		From: mail.Address{Email: "sender@example.com"},
 	}))
 
 	if !errors.Is(err, sdk.err) {
@@ -270,9 +274,9 @@ func miniStackMessage(name string) mail.Message {
 				Email: fmt.Sprintf("recipient-%s@example.test", name),
 			},
 		},
-	}, mail.Body{Text: fmt.Sprintf("MiniStack SES body %s", name)}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: fmt.Sprintf("sender-%s@example.test", name)})
-		letter.Subject(fmt.Sprintf("MiniStack SES %s", name))
+	}, mail.Body{Text: fmt.Sprintf("MiniStack SES body %s", name)}, {
+		From:    mail.Address{Email: fmt.Sprintf("sender-%s@example.test", name)},
+		Subject: fmt.Sprintf("MiniStack SES %s", name),
 	})
 }
 

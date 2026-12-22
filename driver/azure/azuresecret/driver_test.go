@@ -306,7 +306,10 @@ func TestAzureConformance(t *testing.T) {
 		}
 
 		return driver
-	}, secrettest.WithTextOnly(), secrettest.WithMissingVersion("00000000000000000000000000000000"))
+	}, secrettest.Options{
+		TextOnly:       true,
+		MissingVersion: "00000000000000000000000000000000",
+	})
 }
 
 // azureHTTPFunc handles real SDK requests in memory. No default Azure
@@ -335,7 +338,9 @@ func nativeAzureDriver(t *testing.T, transport policy.Transporter) *azuresecret.
 	t.Helper()
 
 	native, err := azsecrets.NewClient("https://vault.example", syntheticCredential{}, &azsecrets.ClientOptions{
-		ClientOptions: azcore.ClientOptions{Transport: transport},
+		ClientOptions: azcore.ClientOptions{
+			Transport: transport,
+		},
 	})
 
 	if err != nil {
@@ -356,8 +361,12 @@ func TestPutRejectsInvalidUTF8BeforeNativeWrite(t *testing.T) {
 
 		return &http.Response{
 			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": {"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"id":"https://vault.example/secrets/example/version-1","value":"replacement"}`)),
+			Header: http.Header{
+				"Content-Type": {
+					"application/json",
+				},
+			},
+			Body: io.NopCloser(strings.NewReader(`{"id":"https://vault.example/secrets/example/version-1","value":"replacement"}`)),
 		}, nil
 	}))
 

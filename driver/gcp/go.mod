@@ -5,8 +5,8 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.23.0
-	arkoren.dev/foundation/problem v0.1.0
+	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
+	arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8
 	cloud.google.com/go/auth v0.24.2
 	cloud.google.com/go/secretmanager v1.23.1
 	github.com/googleapis/gax-go/v2 v2.27.0
@@ -17,7 +17,7 @@ require (
 
 require (
 	arkoren.dev/foundation/collection v0.1.0 // indirect
-	arkoren.dev/foundation/validate v0.1.0 // indirect
+	arkoren.dev/foundation/validate v0.1.1-0.20261222012102-c9ad7dc9e139 // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.1 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	cloud.google.com/go/iam v1.15.1 // indirect

@@ -61,8 +61,10 @@ func newHandler(t *testing.T, definition webhook.Event[openaiwebhook.Envelope, o
 		t.Fatal(err)
 	}
 
-	endpoint, err := webhook.Handler(source, func(receiver *webhook.Builder[openaiwebhook.Envelope]) {
-		receiver.Handle(definition, accept)
+	endpoint, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(definition, accept),
+		},
 	})
 
 	if err != nil {
@@ -388,9 +390,14 @@ func TestReplayWithinWindowUsesApplicationDeduplication(t *testing.T) {
 		return nil
 	}
 
-	endpoint, err := webhook.Handler(source, func(receiver *webhook.Builder[openaiwebhook.Envelope]) {
-		receiver.Handle(openaiwebhook.ResponseCompleted, accept)
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("openai-project"))
+	endpoint, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(openaiwebhook.ResponseCompleted, accept),
+		},
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("openai-project"),
+		},
 	})
 
 	if err != nil {

@@ -34,11 +34,11 @@ import (
 	"arkoren.dev/driver/launchdarkly/launchdarklyfeature"
 )
 
-driver, err := launchdarklyfeature.New(sdkKey, func(features *launchdarklyfeature.Builder) {
-	features.StartWait(10 * time.Second)
-	features.SDK(func(config *ld.Config) {
+driver, err := launchdarklyfeature.New(sdkKey, {
+	StartWait: 10 * time.Second,
+	SDK: func(config *ld.Config) {
 		config.Events = ldcomponents.NoEvents()
-	})
+	},
 })
 ```
 
@@ -48,8 +48,7 @@ driver's lifecycle hooks as shown in the guide, and pass it to `feature.New`.
 client is not immediately initialized. `NoEvents` disables analytics, not flag
 evaluation. Keep SDK analytics enabled when you need experiment reporting.
 
-Callbacks run directly once in order on one fresh draft before key validation. Nil entries panic;
-expanded nil or empty slices omit edits. Retained drafts cannot change constructed settings.
+When several literals are given, each non-zero field of a later one replaces the earlier value.
 The native SDK hook is stored until `Start`, not invoked during construction. Zero `StartWait`
 uses five seconds; a negative wait returns immediately. `NewFrom(client)` has no optional settings
 and leaves client lifecycle to the caller. Native SDK internals and function captures stay shared.

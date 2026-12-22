@@ -2,10 +2,9 @@
 //
 // [New] loads the default AWS configuration. [NewFrom]
 // accepts a caller-owned SDK client.
-// Both accept ordered Builder callbacks invoked directly once on one fresh
-// draft. Nil entries panic; expanded nil/empty slices omit edits. Publication
-// copies the required routing map and completed settings, not clients/loggers.
-// Queue mappings and completed settings are validated before New loads AWS
+// Both accept trailing Options literals; a later non-zero field replaces an
+// earlier one. Publication copies the required routing map, not clients or
+// loggers. Queue mappings and merged settings are validated before New loads AWS
 // configuration; NewFrom performs no network I/O. VisibilityTimeout defaults
 // to 30 seconds when zero, otherwise it must be one second through 12 hours
 // inclusive. Requests round fractional seconds up; renewal ticks use half the
@@ -29,8 +28,8 @@
 //
 // Example:
 //
-//	driver, err := awsqueue.New(ctx, map[string]string{"emails": "queue-url"}, func(consumer *awsqueue.Builder) {
-//		consumer.MaxMessages(5)
+//	driver, err := awsqueue.New(ctx, map[string]string{"emails": "queue-url"}, {
+//		MaxMessages: 5,
 //	})
 //	if err != nil {
 //		return err

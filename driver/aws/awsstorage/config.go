@@ -2,124 +2,70 @@ package awsstorage
 
 import "github.com/aws/aws-sdk-go-v2/aws"
 
-// Builder configures S3 construction. NewFrom applies Prefix only: its borrowed
-// client already owns connection settings. Publication copies settings, not
-// native credential providers or clients.
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value selects the default documented on the field. When a constructor receives
+// several literals, each non-zero field of a later one replaces the earlier
+// value (see [options.Merge]). The bucket is required and passed positionally.
+//
+// [NewFrom] applies only Prefix: the client it wraps already carries its region,
+// endpoint and credentials. Formatting redacts Credentials to its type, but not
+// Endpoint or Prefix; do not store secrets in those strings.
 //
 // Example:
 //
-//	configure := func(store *Builder) {
-//		store.Prefix("tenant-a")
-//	}
-//	driver, err := New(ctx, "uploads", configure)
+//	store, err := awsstorage.New(ctx, "uploads", {
+//		Region: "eu-west-1",
+//		Prefix: "tenant-a",
+//	})
 //	if err != nil {
 //		return err
 //	}
-//	_ = driver
-type Builder struct {
-	// config holds settings until client and driver construction.
-	config Config
-}
+//	_ = store
+type Options struct {
+	// Region selects the AWS region for requests. The default, empty, is the
+	// region resolved by the AWS default configuration chain.
+	//
+	// Example:
+	//
+	//	record := awsstorage.Options{
+	//		Region: "eu-west-1",
+	//	}
+	//	_ = record.Region
+	Region string
 
-// BuilderFunc edits one S3 construction draft in argument order. Nil entries
-// panic. NewFrom applies Prefix only; connection settings belong to its client.
-//
-// Example:
-//
-//	var configure awsstorage.BuilderFunc = func(store *awsstorage.Builder) {
-//		store.Prefix("tenant-a")
-//	}
-//	driver, err := awsstorage.New(ctx, "uploads", configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-type BuilderFunc = func(*Builder)
+	// Endpoint overrides the AWS service endpoint and enables path-style
+	// addressing. The default, empty, is the regular AWS endpoint for Region.
+	//
+	// Example:
+	//
+	//	record := awsstorage.Options{
+	//		Endpoint: "http://localhost:9000",
+	//	}
+	//	_ = record.Endpoint
+	Endpoint string
 
-// Region replaces the AWS region. Empty uses the default chain; NewFrom ignores
-// this setting. It returns the same draft without changing a native client.
-//
-// Example:
-//
-//	configure := func(store *Builder) {
-//		store.Region("eu-west-1")
-//	}
-//	driver, err := New(ctx, "uploads", configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (store *Builder) Region(region string) *Builder {
-	store.config.Region = region
+	// Prefix scopes logical object keys within the bucket. The default, empty,
+	// stores keys at the bucket root. It must be a valid storage prefix; a
+	// trailing slash is added when missing. Object keys and presigned URLs
+	// therefore address the same physical keys as before.
+	//
+	// Example:
+	//
+	//	record := awsstorage.Options{
+	//		Prefix: "tenant-a",
+	//	}
+	//	_ = record.Prefix
+	Prefix string
 
-	return store
-}
-
-// Endpoint replaces the service endpoint and enables path-style addressing in
-// New. Empty uses AWS endpoints; NewFrom ignores it. It returns the same draft.
-//
-// Example:
-//
-//	configure := func(store *Builder) {
-//		store.Endpoint("http://localhost:4566")
-//	}
-//	driver, err := New(ctx, "uploads", configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (store *Builder) Endpoint(endpoint string) *Builder {
-	store.config.Endpoint = endpoint
-
-	return store
-}
-
-// Prefix replaces the logical object-key scope. Empty selects the bucket root;
-// constructors validate it and normalize a trailing slash. It returns the draft.
-//
-// Example:
-//
-//	configure := func(store *Builder) {
-//		store.Prefix("tenant-a")
-//	}
-//	driver, err := New(ctx, "uploads", configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (store *Builder) Prefix(prefix string) *Builder {
-	store.config.Prefix = prefix
-
-	return store
-}
-
-// Credentials replaces the shared provider; nil selects AWS's default chain.
-// NewFrom ignores this setting. It returns the same construction draft.
-//
-// Example:
-//
-//	configure := func(store *Builder) {
-//		store.Credentials(nil)
-//	}
-//	driver, err := New(ctx, "uploads", configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (store *Builder) Credentials(credentials aws.CredentialsProvider) *Builder {
-	store.config.Credentials = credentials
-
-	return store
-}
-
-// configured invokes policies directly once in order on a fresh draft. Nil
-// entries panic; empty or nil slice expansion supplies no policies.
-func configured(configure ...BuilderFunc) Config {
-	storage := &Builder{}
-
-	for _, configure := range configure {
-		configure(storage)
-	}
-
-	return storage.config
+	// Credentials provides request credentials when the default chain is
+	// unsuitable. The default, nil, uses the AWS default credential chain. The
+	// provider is shared, not copied.
+	//
+	// Example:
+	//
+	//	record := awsstorage.Options{
+	//		Credentials: provider,
+	//	}
+	//	_ = record.Credentials
+	Credentials aws.CredentialsProvider
 }

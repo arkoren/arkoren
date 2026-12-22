@@ -5,151 +5,88 @@ import (
 	"time"
 )
 
-// Builder holds optional SQS construction settings. Callbacks share one fresh
-// draft initialized with polling defaults; publication does not retain it.
+// Options configures [New] and [NewFrom]. Every field is optional and its zero
+// value selects the default documented on the field. When a constructor
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value (see [options.Merge]). The required queue map is a positional
+// argument, not a field here. A field cannot be reset to its zero value by a
+// later layer, and no field has a meaning for a negative or zero value other
+// than the default or an error, so no protection can be weakened by omission.
 //
 // Example:
 //
-//	configure := func(consumer *Builder) {
-//		consumer.MaxMessages(5)
-//	}
-//	driver, err := New(ctx, map[string]string{"emails": "queue-url"}, configure)
+//	driver, err := awsqueue.New(ctx, map[string]string{
+//		"emails": "queue-url",
+//	}, {
+//		MaxMessages:       5,
+//		VisibilityTimeout: time.Minute,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-type Builder struct {
-	// config holds settings separately from the constructed driver.
-	config settings
-}
+type Options struct {
+	// FailureQueueURL receives terminal failure reports when non-empty. The
+	// default, empty, sends no failure reports. No queue is created.
+	//
+	// Example:
+	//
+	//	record := awsqueue.Options{
+	//		FailureQueueURL: "https://sqs.eu-west-1.amazonaws.com/123456789012/failures",
+	//	}
+	//	_ = record.FailureQueueURL
+	FailureQueueURL string
 
-// BuilderFunc edits one fresh SQS construction draft in argument order.
-// Nil entries panic; publication detaches completed settings, not native clients.
-//
-// Example:
-//
-//	var configure awsqueue.BuilderFunc = func(consumer *awsqueue.Builder) {
-//		consumer.VisibilityTimeout(time.Minute)
-//	}
-//	driver, err := awsqueue.New(ctx, map[string]string{"emails": "queue-url"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-type BuilderFunc = func(*Builder)
+	// WaitTimeSeconds controls SQS long polling. The default, zero, uses 20
+	// seconds; construction rejects other values outside 1 through 20.
+	//
+	// Example:
+	//
+	//	record := awsqueue.Options{
+	//		WaitTimeSeconds: 1,
+	//	}
+	//	_ = record.WaitTimeSeconds
+	WaitTimeSeconds int32
 
-// FailureQueueURL replaces the terminal-report destination. Empty disables
-// reports. The same draft is returned; no queue is created.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.FailureQueueURL("")
-//	}
-//	driver, err := New(ctx, map[string]string{"emails": "queue-url"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) FailureQueueURL(url string) *Builder {
-	consumer.config.FailureQueueURL = url
+	// MaxMessages controls the maximum number of messages received per poll. The
+	// default, zero, uses one message; construction rejects other values outside
+	// 1 through 10.
+	//
+	// Example:
+	//
+	//	record := awsqueue.Options{
+	//		MaxMessages: 5,
+	//	}
+	//	_ = record.MaxMessages
+	MaxMessages int32
 
-	return consumer
-}
+	// Logger records delivery failures. The default, nil, selects the driver's
+	// existing default logging policy at construction. The logger is shared, not
+	// copied.
+	//
+	// Example:
+	//
+	//	record := awsqueue.Options{
+	//		Logger: slog.New(slog.DiscardHandler),
+	//	}
+	//	_ = record.Logger
+	Logger *slog.Logger
 
-// WaitTimeSeconds replaces the long-poll duration in seconds. Zero selects 20;
-// construction rejects values outside 1–20. It returns the same draft.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.WaitTimeSeconds(1)
-//	}
-//	driver, err := New(ctx, map[string]string{"emails": "queue-url"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) WaitTimeSeconds(seconds int32) *Builder {
-	consumer.config.WaitTimeSeconds = seconds
-
-	return consumer
-}
-
-// MaxMessages replaces the pull batch limit. Zero selects one; construction
-// rejects values outside 1–10. It returns the same construction draft.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.MaxMessages(5)
-//	}
-//	driver, err := New(ctx, map[string]string{"emails": "queue-url"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) MaxMessages(count int32) *Builder {
-	consumer.config.MaxMessages = count
-
-	return consumer
-}
-
-// Logger replaces the shared delivery logger. Nil selects the driver's existing
-// default logging policy. It returns the draft without changing a live logger.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.Logger(slog.New(slog.DiscardHandler))
-//	}
-//	driver, err := New(ctx, map[string]string{"emails": "queue-url"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) Logger(logger *slog.Logger) *Builder {
-	consumer.config.Logger = logger
-
-	return consumer
-}
-
-// VisibilityTimeout replaces the requested lease duration. Zero selects the
-// 30-second default, not immediate visibility or disabled renewal. [New] and
-// [NewFrom] reject nonzero values outside one second through 12 hours inclusive
-// with [ErrInvalidConfig] before loading AWS configuration or making requests.
-// Fractional seconds round up for SQS; heartbeat ticks use half the configured
-// duration, not half the rounded value. Each renewal SDK operation is bounded
-// by that half duration or ten seconds, whichever is shorter. Renewal errors
-// are logged and can allow redelivery; see [Driver.Consume]. It returns the same
-// draft.
-//
-// Example:
-//
-//	configure := func(consumer *Builder) {
-//		consumer.VisibilityTimeout(time.Minute)
-//	}
-//	driver, err := New(ctx, map[string]string{"emails": "queue-url"}, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = driver
-func (consumer *Builder) VisibilityTimeout(timeout time.Duration) *Builder {
-	consumer.config.VisibilityTimeout = timeout
-
-	return consumer
-}
-
-// configured runs policies directly once in order on a fresh default draft.
-// Nil entries panic; empty or nil slice expansion supplies no policies.
-func configured(configure ...BuilderFunc) settings {
-	queue := &Builder{
-		config: defaultConfig(),
-	}
-
-	for _, configure := range configure {
-		configure(queue)
-	}
-
-	return queue.config
+	// VisibilityTimeout is the requested lease and sets the half-timeout
+	// heartbeat interval. The default, zero, is 30 seconds, not immediate
+	// visibility or disabled renewal. [New] and [NewFrom] reject other values
+	// outside one second through 12 hours inclusive with [ErrInvalidConfig]
+	// before loading AWS configuration or making requests. Fractional seconds
+	// round up for SQS; heartbeat ticks use half the configured duration, not
+	// half the rounded value. Each renewal SDK operation is bounded by that half
+	// duration or ten seconds, whichever is shorter. Renewal errors are logged
+	// and can allow redelivery; see [Driver.Consume].
+	//
+	// Example:
+	//
+	//	record := awsqueue.Options{
+	//		VisibilityTimeout: time.Minute,
+	//	}
+	//	_ = record.VisibilityTimeout
+	VisibilityTimeout time.Duration
 }

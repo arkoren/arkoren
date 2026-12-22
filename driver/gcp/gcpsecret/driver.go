@@ -14,15 +14,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/secret"
 )
-
-// settings holds optional naming policy until publication. It is copied from
-// the construction draft without retaining the draft or cloning native clients.
-type settings struct {
-	// Project identifies the default project for unqualified secret names.
-	Project string
-}
 
 // client defines the Google Cloud Secret Manager operations used by [Driver].
 type client interface {
@@ -57,25 +51,23 @@ type Driver struct {
 }
 
 // New creates a Google Cloud Secret Manager client using application default credentials.
-// Callbacks run directly once, synchronously in order on one fresh draft before
-// native client creation. Nil entries panic; nil/empty slice expansion omits
-// edits. Stop releases native clients, including those supplied to NewFrom.
-// Completed project settings are copied, never replayed as callbacks.
+// The [Options] layers merge in order before native client creation. Stop
+// releases native clients, including those supplied to NewFrom.
 // New installs a discard SDK logger because debug request/response and credential
 // logs can contain secrets. GOOGLE_SDK_GO_LOGGING_LEVEL does not enable those
 // logs for this client. ADC discovery and its construction context are unchanged.
 //
 // Example:
 //
-//	driver, err := gcpsecret.New(ctx, func(secrets *gcpsecret.Builder) {
-//		secrets.Project("example-project")
+//	driver, err := gcpsecret.New(ctx, {
+//		Project: "example-project",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(ctx context.Context, configure ...BuilderFunc) (*Driver, error) {
-	config := configured(configure...)
+func New(ctx context.Context, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	client, err := secretmanager.NewClient(ctx, option.WithLogger(slog.New(slog.DiscardHandler)))
 
@@ -85,15 +77,14 @@ func New(ctx context.Context, configure ...BuilderFunc) (*Driver, error) {
 
 	return &Driver{
 		client:  client,
-		project: config.Project,
+		project: settings.Project,
 	}, nil
 }
 
 // NewFrom creates a client from an existing Google Cloud Secret Manager client.
 // It retains client without copying it and applies Project to naming policy
 // only. Stop closes a native Secret Manager client, including one supplied here.
-// Callbacks follow New's ordered once-only rules; retained drafts cannot change
-// the driver.
+// Layers merge as in New.
 // NewFrom does not change the supplied client's logging policy. Configure a
 // discard SDK logger before passing a native client: SDK debug logs can include
 // secret payloads, including when enabled by GOOGLE_SDK_GO_LOGGING_LEVEL.
@@ -105,22 +96,22 @@ func New(ctx context.Context, configure ...BuilderFunc) (*Driver, error) {
 //	if err != nil {
 //		return err
 //	}
-//	driver := gcpsecret.NewFrom(client, func(secrets *gcpsecret.Builder) {
-//		secrets.Project("example-project")
+//	driver := gcpsecret.NewFrom(client, {
+//		Project: "example-project",
 //	})
 //	_ = driver
-func NewFrom(client client, configure ...BuilderFunc) *Driver {
-	config := configured(configure...)
+func NewFrom(client client, layers ...Options) *Driver {
+	settings := options.Merge(layers)
 
 	return &Driver{
 		client:  client,
-		project: config.Project,
+		project: settings.Project,
 	}
 }
 
 // Get retrieves reference. An empty version selects latest.
 // Returned bytes are detached. Fully qualified names preserve their project;
-// unqualified names require Builder.Project. Missing versions wrap ErrNotFound.
+// unqualified names require Options.Project. Missing versions wrap ErrNotFound.
 //
 // Example:
 //
