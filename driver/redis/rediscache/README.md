@@ -22,8 +22,8 @@ import (
 )
 
 err := app.Run(ctx, func(compose *application.Composer) {
-	driver := rediscache.New(func(store *rediscache.Builder) {
-		store.Addr("127.0.0.1:6379")
+	driver := rediscache.New({
+		Addr: "127.0.0.1:6379",
 	})
 	compose.Cleanup(driver.Stop)
 	compose.Startup(driver.Start)
@@ -40,9 +40,8 @@ to verify the facade. Configure TLS and credentials for a remote service. The
 [Redis guide](../../../cmd/arkoren/skills/arkoren/references/guides/cache/drivers.md#redis)
 includes disposable local setup, native commands, and limits.
 
-`New` accepts `func(store *rediscache.Builder)` callbacks. They run once in order
-on a fresh draft; nil entries panic and expanded nil slices omit edits. Native
-TLS objects remain shared. `NewFrom(client)` remains a settings-free native
+`New` accepts trailing `rediscache.Options` literals; a later literal replaces the
+non-zero fields of an earlier one. Native TLS objects remain shared. `NewFrom(client)` remains a settings-free native
 conversion; `Stop` closes the supplied client, so do not share it with code
 that must outlive the driver. The redacted
 `Config` record is diagnostic data, not a constructor input.
@@ -67,9 +66,9 @@ one argument in an atomic script using exact native integer operations. For
 example, `MinInt64 - MinInt64` produces zero without resetting an existing expiry.
 
 Cache namespaces join names in the facade, not Redis, and default to `":"`.
-Keep deployed dot joins with `NamespaceBuilder.Separator(".")` when upgrading;
+Keep deployed dot joins with `Separator: "."` in `cache.NamespaceOptions`;
 standalone key bytes stay unchanged. A name change also changes `Remember`'s
-coordination key and can make existing webhook receipts invisible. See the
-[namespace migration guidance](../../../cmd/arkoren/skills/arkoren/references/guides/cache/overview.md#choosing-names-and-separators).
+coordination key and can make existing webhook receipts invisible. See
+[preserving names](../../../cmd/arkoren/skills/arkoren/references/guides/cache/keys.md#preserving-names).
 
 See the [driver API reference](https://pkg.go.dev/arkoren.dev/driver/redis/rediscache).

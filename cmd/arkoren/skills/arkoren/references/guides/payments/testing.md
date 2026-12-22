@@ -202,26 +202,26 @@ nor invents the relationship.
 
 | Option | Declared limitation |
 | --- | --- |
-| `WithoutApproval()` | Omits lifecycle journeys, retaining validation and standalone unsupported subscription/refund-lookup checks. Completion/refund-creation checks are omitted with their journey; it does not declare approval unsupported. |
-| `WithoutCompletion()` | Requires `ErrUnsupported` and an unchanged approved checkout that does not need completion. |
-| `WithoutRefunds()` | Requires unsupported refund creation without changing the original payment. |
-| `WithoutRefundLookup()` | Requires unsupported refund reads; creation still runs unless separately disabled. |
-| `WithoutSubscriptions()` | Requires unsupported enrollment, lookup, and cancellation; no plan/activation hook is needed. |
-| `WithoutPreparation()` | Requires unsupported valid preparation with no handoff; preparation checks remain independent of hosted approval. |
+| `DisableApproval` | Omits lifecycle journeys, retaining validation and standalone unsupported subscription/refund-lookup checks. Completion/refund-creation checks are omitted with their journey; it does not declare approval unsupported. |
+| `DisableCompletion` | Requires `ErrUnsupported` and an unchanged approved checkout that does not need completion. |
+| `DisableRefunds` | Requires unsupported refund creation without changing the original payment. |
+| `DisableRefundLookup` | Requires unsupported refund reads; creation still runs unless separately disabled. |
+| `DisableSubscriptions` | Requires unsupported enrollment, lookup, and cancellation; no plan/activation hook is needed. |
+| `DisablePreparation` | Requires unsupported valid preparation with no handoff; preparation checks remain independent of hosted approval. |
 
 With `factory func(*testing.T) paymenttest.Harness` supplying fresh controlled
 Mollie fixtures, supported EUR amounts, and approval/settlement hooks, declare
 only the operations actually unsupported:
 
 ```go
-paymenttest.Run(t, factory,
-    paymenttest.WithoutPreparation(),
-    paymenttest.WithoutCompletion(),
-    paymenttest.WithoutSubscriptions(),
-)
+paymenttest.Run(t, factory, {
+    DisablePreparation:   true,
+    DisableCompletion:    true,
+    DisableSubscriptions: true,
+})
 ```
 
-This still exercises one-off payments and refunds. Do not add WithoutApproval
+This still exercises one-off payments and refunds. Do not set `DisableApproval`
 to hide absent hooks: doing so omits the journey rather than proving it.
 
 ## Sandbox Boundaries

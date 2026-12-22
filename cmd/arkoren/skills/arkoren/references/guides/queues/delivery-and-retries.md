@@ -126,20 +126,24 @@ Set attempts and backoff on a fresh job declaration, using `queue` from
 allows one initial run and four retries:
 
 ```go
-var BuildReportJob = queue.NewJob[BuildReport]("build-report", func(job *queue.JobBuilder) {
-	job.OnQueue("reports")
-	job.Retry(5)
-	job.Backoff(2*time.Second, 2, 10*time.Second)
+var BuildReportJob = queue.NewJob[BuildReport]("build-report", {
+	Queue:    "reports",
+	Attempts: 5,
+	Backoff: {
+		Initial: 2 * time.Second,
+		Factor:  2,
+		Max:     10 * time.Second,
+	},
 })
 ```
 
-The four retries request delays of 2, 4, 8, and 10 seconds. `Retry(n)` counts
+The four retries request delays of 2, 4, 8, and 10 seconds. `Attempts: n` counts
 the first attempt. Zero, the default, imposes no facade cap; native caps and
 retention can still end delivery. All shipped drivers report attempt counts.
 A custom driver reporting zero cannot support facade attempt-limit enforcement.
 
-`Backoff` takes an initial delay, multiplier, and maximum. A multiplier below one
-or NaN becomes one; a zero maximum removes the cap. Negative durations are
+`Backoff` takes an `Initial` delay, a `Factor`, and a `Max`. A factor below one
+or NaN becomes one; a zero `Max` removes the cap. Negative durations are
 invalid. Without backoff, the driver's default timing applies: memory can retry
 immediately without a native attempt cap, so always choose a finite policy for
 work that may keep failing.
@@ -147,19 +151,19 @@ work that may keep failing.
 For a custom curve, use an alternative construction with `BackoffFunc`:
 
 ```go
-var BuildReportJob = queue.NewJob[BuildReport]("build-report", func(job *queue.JobBuilder) {
-	job.OnQueue("reports")
-	job.Retry(4)
-	job.BackoffFunc(func(attempt int) time.Duration {
+var BuildReportJob = queue.NewJob[BuildReport]("build-report", {
+	Queue:    "reports",
+	Attempts: 4,
+	BackoffFunc: func(attempt int) time.Duration {
 		return time.Duration(attempt-1) * 5 * time.Second
-	})
+	},
 })
 ```
 
-The callback receives the attempt about to run, at least two, so these retries
-request 5, 10, then 15 seconds. A negative result becomes zero; a nil callback
-restores driver timing. It replaces any earlier `Backoff`, and vice versa.
-The callback's captured state remains shared and must support concurrent use.
+The function receives the attempt about to run, at least two, so these retries
+request 5, 10, then 15 seconds. A negative result becomes zero; a nil function
+uses `Backoff`, or driver timing when that is unset too. `BackoffFunc` takes
+precedence when both are set. The function's captured state remains shared and must support concurrent use.
 
 Check [driver bounds](drivers.md) before choosing delays. RabbitMQ buckets delays
 and has TTL/forwarding limits; NATS uses delayed negative acknowledgement; SQS
@@ -169,8 +173,8 @@ settlement can fail even though the application correctly requested a retry.
 
 ## Execution Deadlines
 
-Set `job.Timeout(duration)` in the definition callback to bound one attempt's
-context. Zero means no deadline. Execution is synchronous: passing the deadline
+Set `Timeout` in the job options to bound one attempt's
+context. Zero means no deadline, and a negative value makes `job.Err()` report an error. Execution is synchronous: passing the deadline
 does not force a return. If the handler returns an error after the deadline,
 normal outcome and attempt policy apply. If it returns `nil`, the consumer still
 acknowledges success. Panics are recovered as ordinary errors with stack text and
@@ -227,12 +231,12 @@ reaches ten, then requests terminal failure with `queue.ErrUnknownName`.
 For a longer deployment window, construct a consumer with a different cap:
 
 ```go
-consumer := queue.NewConsumer(driver, func(worker *queue.ConsumerBuilder) {
-	worker.UnknownNameAttempts(20)
+consumer := queue.NewConsumer(driver, {
+	UnknownNameAttempts: 20,
 })
 ```
 
-Zero restores ten; a negative value removes the facade cap, not broker limits.
+Zero is the default of ten; a negative value removes the facade cap, not broker limits.
 The cap relies on reported attempts. Native delivery-limit exhaustion, such as
 JetStream `MaxDeliver`, does not itself invoke the facade's terminal failure path
 or create its failure record. Deploy compatible workers first and investigate

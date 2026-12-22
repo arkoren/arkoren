@@ -52,16 +52,17 @@ A missing, expired or used nonce, a bad token or a nonce mismatch returns
 ## Accept Audiences
 
 An **audience** names a token's intended recipient. List the audiences your apps
-request tokens for with `ClientBuilder.NativeAudiences`. Without them the
+request tokens for with the `NativeAudiences` option. Without them the
 handlers return `ErrNoNativeAudiences`, and a token for any other audience,
 including the browser client ID, is rejected:
 
 ```go
-client, err := oauth.New(oauth.Google(), cipher, webClientID,
-	func(login *oauth.ClientBuilder) {
-		login.NativeAudiences(webClientID, iosClientID)
+client, err := oauth.New(oauth.Google(), cipher, webClientID, {
+	NativeAudiences: {
+		webClientID,
+		iosClientID,
 	},
-)
+})
 ```
 
 - **Google.** The ID token's audience is the server client ID the app configures

@@ -81,8 +81,8 @@ outcomes, before tool execution or final-output decoding.
 If all calls need an output cap, publish it with the model:
 
 ```go
-model := llm.New(driver, modelID, func(model *llm.ModelBuilder) {
-	model.MaxTokens(1024)
+model := llm.New(driver, modelID, {
+	MaxTokens: 1024,
 })
 ```
 
@@ -92,9 +92,9 @@ tokens of an agent run. Reaching it can leave incomplete output.
 `Request.Model` similarly overrides the facade's model ID for one request.
 
 Construction does no I/O. An empty model ID or nil driver is reported when you
-call the facade. Share the model when its driver and shared callbacks support
+call the facade. Share the model when its driver and hooks support
 concurrent use; the acquiring owner manages the driver's lifetime separately.
-Construction callbacks publish copied settings, not a reconfigurable facade.
+`llm.New` copies the options, so the model is not a reconfigurable facade.
 
 ## Handling Failures
 
@@ -121,7 +121,7 @@ an agent has performed tool effects; cancellation cannot undo those effects.
 `Response.Usage` reports input, output, cache, and reasoning tokens. Counts the
 provider omits stay zero. `Result.Usage` sums the turns of an agent run.
 
-Set `ModelBuilder.Events(bus)` to publish standalone response outcomes and agent
+Set `Events` in `llm.Options` to publish standalone response outcomes and agent
 or tool outcomes. Agent turns do not also publish standalone response events.
 An embedder has its own event setting. See [built-in LLM events](../events/built-in-events.md#language-models)
 for payloads and topics, and [stream outcomes](streaming.md#stopping-streams)

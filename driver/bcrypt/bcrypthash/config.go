@@ -11,9 +11,8 @@ package bcrypthash
 //	})
 //	_ = hasher.NeedsRehash([]byte("invalid")) // true
 type Options struct {
-	// Cost is the bcrypt work factor. Zero selects [DefaultCost]. Any other
-	// value is clamped to the range [bcrypt.MinCost, bcrypt.MaxCost], so a
-	// negative or miscalculated cost yields the minimum, never an error;
-	// measure the cost you choose. A later literal cannot reset it to zero.
+	// Cost is the bcrypt work factor. Zero or a negative value selects
+	// [DefaultCost], so a miscalculated cost never weakens the hash. Any other
+	// value is clamped to the range [bcrypt.MinCost, bcrypt.MaxCost]; measure the cost you choose. A later literal cannot reset it to zero.
 	Cost int
 }

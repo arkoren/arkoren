@@ -103,10 +103,10 @@ in that service path too. Discovery filtering is not a substitute.
 With a configured `shipments *ShipmentService`, publish the operation:
 
 ```go
-read := mcp.NewTool("shipments.read", shipments.Read, func(action *mcp.ToolBuilder[ReadShipment, Shipment]) {
-	action.Description("Read the state of a shipment the caller may access.")
-	action.ReadOnly(true)
-	action.Available(trackingAvailable)
+read := mcp.NewTool("shipments.read", shipments.Read, {
+	Description: "Read the state of a shipment the caller may access.",
+	ReadOnly:    true,
+	Available:   trackingAvailable,
 })
 ```
 
@@ -114,9 +114,7 @@ Availability controls discovery and execution; `shipments.Read` still owns the
 selected-record decision. Add ID validation using the
 [input-schema pattern](tools.md#input-rules). `ReadOnly` remains a hint, not a guard.
 
-Omitting `Available` permits every admitted caller. Explicit `Available(nil)`
-instead records a sticky declaration error, even if a later callback provides
-a valid policy.
+Omitting `Available` (the default, nil) permits every admitted caller.
 
 ## Guarded Copies
 

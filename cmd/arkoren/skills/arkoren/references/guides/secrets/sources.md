@@ -24,10 +24,12 @@ Register one driver per scheme. The mux splits a reference at its first colon
 and passes the rest to that driver as its name:
 
 ```go
-sources, err := secretmux.New(func(sources *secretmux.Builder) {
-	sources.Source("file", filesecret.New())
-	sources.Source("env", envsecret.New(os.LookupEnv))
-	sources.Source("aws", awsDriver)
+sources, err := secretmux.New({
+	Sources: {
+		"file": filesecret.New(),
+		"env":  envsecret.New(os.LookupEnv),
+		"aws":  awsDriver,
+	},
 })
 secrets := secret.New(sources)
 ```
@@ -37,7 +39,7 @@ and `aws:billing/key` reads `billing/key` from the AWS driver. A name may contai
 more colons: `vault:app:db` reaches the Vault driver as `app:db`.
 
 `New` rejects a configuration with no sources, an empty scheme, a scheme that
-contains a colon, a nil driver, or a duplicate scheme, wrapping
+contains a colon, or a nil driver, wrapping
 `secretmux.ErrInvalidConfig`. A reference whose scheme is not registered, or that
 has no scheme, fails with `secretmux.ErrUnknownScheme`; the message lists the
 registered schemes in sorted order. Results from each driver pass through
@@ -85,8 +87,8 @@ A **binding** names a setting instead, and the deployment supplies the reference
 ```go
 password := secret.NewBinding[string]("DATABASE_PASSWORD")
 
-secrets := secret.New(sources, func(secrets *secret.Builder) {
-	secrets.Bindings(os.LookupEnv)
+secrets := secret.New(sources, {
+	Bindings: os.LookupEnv,
 })
 ```
 
@@ -109,13 +111,15 @@ environment:
 
 ```go
 var Secrets = application.Provide(func(compose *application.Composer) *secret.Store {
-	driver := compose.Must(secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("file", filesecret.New())
-		sources.Source("env", envsecret.New(os.LookupEnv))
+	driver := compose.Must(secretmux.New({
+		Sources: {
+			"file": filesecret.New(),
+			"env":  envsecret.New(os.LookupEnv),
+		},
 	}))
 
-	return secret.New(driver, func(secrets *secret.Builder) {
-		secrets.Bindings(os.LookupEnv)
+	return secret.New(driver, {
+		Bindings: os.LookupEnv,
 	})
 })
 ```
@@ -145,7 +149,7 @@ LINK_KEY=aws:billing/link-key
 
 The generated provider registers neither `aws` nor `vault`: the CLI does not add
 secrets-manager drivers. Install the driver, construct it as the
-[driver guide](drivers.md) shows and add it with `sources.Source("aws", driver)`.
+[driver guide](drivers.md) shows and add it to `Sources` under `"aws"`.
 A driver with a lifecycle, such as Vault, needs `compose.Startup(driver.Start)` and
 `compose.Cleanup(driver.Stop)` in `Secrets` before the store is used. Keep a ring
 in the manager as one secret whose text is the comma-separated ring, and rotate it
@@ -154,7 +158,7 @@ with the [ring commands](../cli/keys.md#rotate-rings).
 ## Testing
 
 `memorysecret` is a driver, so a test can register it under a scheme (for example
-`sources.Source("memory", memorysecret.New(...))`) and read the same references
+`Sources: {"memory": memorysecret.New(...)}`) and read the same references
 the application uses. A driver of your own must pass the `secrettest` conformance
 suite; its options describe read-only sources, text-only backends, and a mux that
 needs the scheme prefix.

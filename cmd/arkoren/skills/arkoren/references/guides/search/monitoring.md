@@ -24,14 +24,16 @@ when constructing the engine. With an existing `driver`, the
 imported from `arkoren.dev/core/service/search`:
 
 ```go
-engine := search.New(driver, func(settings *search.Builder) {
-	settings.Indexes(Products)
-	settings.Telemetry(app.Telemetry())
-	settings.Name("catalog")
+engine := search.New(driver, {
+	Indexes: {
+		Products,
+	},
+	Telemetry: app.Telemetry(),
+	Name:      "catalog",
 })
 ```
 
-`Telemetry(nil)`, including the omitted setting, resolves `telemetry.Default()`
+A nil `Telemetry`, including the omitted field, resolves `telemetry.Default()`
 per operation rather than freezing the default at construction. Disabled
 telemetry emits no signals. `Name` is a stable engine label, not an index rename;
 empty uses `search.DefaultName`, which is `default`.
@@ -61,13 +63,15 @@ Import `event` from `arkoren.dev/core/event`:
 
 ```go
 events := event.New()
-engine := search.New(driver, func(settings *search.Builder) {
-	settings.Indexes(Products)
-	settings.Events(events)
+engine := search.New(driver, {
+	Indexes: {
+		Products,
+	},
+	Events: events,
 })
 ```
 
-These are alternative engine constructions; combine settings in one callback
+These are alternative engine constructions; set both fields in one literal
 if you need both telemetry and events. Omitted or nil `Events` disables
 notifications independently of telemetry.
 

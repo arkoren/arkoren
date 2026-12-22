@@ -20,8 +20,10 @@ Import `mcpserver` from `arkoren.dev/ark/mcp/mcpserver` and `mcp` from
 `routes *router.Router`, register only the operations intended for this endpoint:
 
 ```go
-endpoint, err := mcpserver.New("catalog", "1.0", func(listener *mcpserver.Builder) {
-    listener.Tools(lookup) // A published core/mcp.Tool.
+endpoint, err := mcpserver.New("catalog", "1.0", {
+	Tools: {
+		lookup, // A published core/mcp.Tool.
+	},
 })
 // Put authentication, Origin validation and timeouts on the group.
 routes.With(auth.Middleware(verifier), auth.Require()).Group("/mcp", endpoint.Register)
@@ -90,10 +92,10 @@ return an error before registration, rather than panic. This declaration-only
 probe discards its decoded values; it does not round published schema bytes or
 restrict emitted numbers to `float64` range. Client decoder limits remain separate.
 
-Use `ToolBuilder.Available(func(context.Context) (bool, error))` for capability
+Set `Available` (a `func(context.Context) (bool, error)`) in the `mcp.ToolOptions` literal for capability
 visibility based on the caller's role or plan. The policy is observational,
 concurrency-safe, and evaluated per list request and again before calls, without
-cross-request caching. Construction never evaluates it. A false result hides
+cross-request caching. A nil `Available` offers the tool to everyone. Construction never evaluates it. A false result hides
 the managed tool from `tools/list`; direct calls return "tool unavailable"
 before argument decoding, normalization, or handler execution. Policy errors
 and panics fail the entire list request with sanitized text, and fail calls
@@ -101,7 +103,7 @@ without exposing even `ToolError` policy diagnostics. Keep argument-dependent
 resource authorization inside handlers.
 Use `tool.WithAvailability(policy)` to add application policy to a tool returned
 by another package. The returned copy requires both policies; it cannot bypass
-the owner's policy. Nil is invalid and construction evaluates neither callback.
+the owner's policy. A nil policy is invalid and construction evaluates neither function.
 
 Tool discovery is deliberately unpaginated: one response contains the complete
 filtered catalog, even above the SDK's default page size. No cursor is emitted;
@@ -119,9 +121,9 @@ return 405. There is no session persistence, event-store replay, server-initiate
 request support, or managed resources/prompts API.
 
 `tools/list` is the only catalog; listing never calls handlers. Optional
-`ToolBuilder.CLI(group, operation)` presentation appears under tool
-`_meta["arkoren.dev/cli"]`, independently of exact protocol names. Configure
-`GroupSummary`, `Role`, `Cursor`, `Positional`, and `Example` on the same draft.
+`CLI` presentation (`mcp.CLIInfo` with `Group` and `Operation`) appears under tool
+`_meta["arkoren.dev/cli"]`, independently of exact protocol names. Set
+`Summary`, `Role`, `Cursor`, `Positional`, and `Examples` in the same literal.
 Publication copies positional names and example bytes. Positional names must
 exist in the final input schema. Examples must decode strictly into the input
 type; contextual validation rules and handlers never run during construction.

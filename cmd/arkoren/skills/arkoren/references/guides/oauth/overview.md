@@ -57,12 +57,10 @@ loaded from your configuration or secret provider:
 ```go
 import oauth "arkoren.dev/ark/oauth/oauthauth"
 
-client, err := oauth.New(oauth.Google(), cipher, clientID,
-	func(login *oauth.ClientBuilder) {
-		login.ClientSecret(clientSecret)
-		login.RedirectURL("https://app.example.com/oauth/callback")
-	},
-)
+client, err := oauth.New(oauth.Google(), cipher, clientID, {
+	ClientSecret: clientSecret,
+	RedirectURL:  "https://app.example.com/oauth/callback",
+})
 ```
 
 Handle the constructor error before using `client`. Construction validates
@@ -72,24 +70,21 @@ provisioning belongs in [Encryption Keys](../encryption/keys.md), not in each
 request handler.
 
 For OIDC, the positional `clientID` is the required browser ID-token audience,
-the token's intended recipient. `ClientBuilder.Audiences` configures only
+the token's intended recipient. `Options.Audiences` configures only
 [API verification](bearer-tokens.md#prepare-verification), never this callback
-check. PKCE starts enabled; disable it only for a provider that cannot support
-it. Apple forces it off independently of this setting.
+check. PKCE starts enabled; set `DisablePKCE` only for a provider that cannot support
+it, and note that a later literal cannot turn it back on. Apple forces it off independently of this setting.
 
 Each client has a name, returned by `client.Name()`: the preset's name from the
 [provider matrix](providers.md#compatibility-matrix), or `oauth` for generic
-providers. Set `ClientBuilder.Name` to override it. The name prefixes the login
+providers. Set `Name` in the options to override it. The name prefixes the login
 cookies, so give each provider client of one application a distinct name;
 an invalid cookie name fails construction. Applications that mount several
-providers can use the name in the route, for example `/auth/{name}`. `Name`
-replaced the cookie-prefix setting of the same name, whose default was
-`arkoren.oauth`.
+providers can use the name in the route, for example `/auth/{name}`.
 
-Configuration callbacks run once, in order, and a nil callback entry panics. The
-published client copies its settings and its scope and audience slices, so a
-retained builder cannot change it; services and captured application state stay
-shared.
+The client copies its options and their lists; the event bus and captured
+application state stay shared. When you pass several literals, a later non-zero
+field replaces the earlier one whole.
 
 ## Start Discovery
 

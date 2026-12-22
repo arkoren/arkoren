@@ -52,9 +52,7 @@ The whole-body limit does not express an avatar policy. Define a separate
 policy requiring a PNG of at most 2 MiB:
 
 ```go
-avatar := validate.File(func(upload *validate.FileBuilder) {
-	upload.Required().Max(2 << 20).Types("image/png")
-})
+avatar := validate.File().Required().Max(2 << 20).Types("image/png")
 ```
 
 Validate the actual `*multipart.FileHeader` before storage. A missing field

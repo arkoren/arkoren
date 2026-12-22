@@ -45,13 +45,12 @@ For a tenant-scoped catalog search box, take `tenantID` from trusted,
 authorized application state and combine it with the text and price filter:
 
 ```go
-query := search.NewQuery(Products, "red shoes", func(selection *search.QueryBuilder) {
-	selection.Where("tenant_id", tenantID)
-	selection.Where("price", "<=", 100)
-})
+query := search.NewQuery(Products, "red shoes").
+	Where("tenant_id", tenantID).
+	Where("price", "<=", 100)
 ```
 
-This publishes an immutable query without performing I/O. It requires both
+Every method returns a new immutable query without performing I/O. It requires both
 words, allows the last word to match a prefix, and limits matches to products
 in that tenant costing at most 100. Run it to fetch one window:
 

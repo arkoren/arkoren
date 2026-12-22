@@ -144,15 +144,9 @@ type Signup struct {
 	Password string
 }
 
-var signup = validate.Struct(func(object *validate.StructBuilder[Signup]) {
-	object.Field("Email", func(email *validate.StringBuilder[string]) {
-		email.Required()
-		email.Email()
-	})
-	object.Field("Password", func(password *validate.StringBuilder[string]) {
-		password.Required()
-		password.Min(12)
-	})
+var signup = validate.Struct[Signup]({
+	"Email":    validate.String().Required().Email(),
+	"Password": validate.String().Required().Min(12),
 })
 
 value, err := signup.Parse(ctx, input)`,
@@ -164,12 +158,11 @@ value, err := signup.Parse(ctx, input)`,
     code: `
 import "arkoren.dev/foundation/query"
 
-posts := query.Table("posts", func(statement *query.Builder) {
-	statement.Select("id", "title")
-	statement.Where("author_id", author)
-	statement.OrderByDesc("created_at")
-	statement.Limit(20)
-})
+posts := query.Table("posts").
+	Select("id", "title").
+	Where("author_id", author).
+	OrderByDesc("created_at").
+	Limit(20)
 statement, err := posts.BuildFor(query.Postgres)
 
 // SQL text and bound arguments stay separate:
@@ -189,15 +182,15 @@ import (
 )
 
 // ErrUserNotFound identifies a missing user.
-var ErrUserNotFound = problem.New(func(details *problem.Builder) {
-	details.Type("https://api.example.com/problems/user-not-found")
-	details.Title("User not found")
-	details.Status(http.StatusNotFound)
+var ErrUserNotFound = problem.New({
+	Type:   "https://api.example.com/problems/user-not-found",
+	Title:  "User not found",
+	Status: http.StatusNotFound,
 })
 
-ErrUserNotFound.Derive(func(details *problem.Builder) {
-	details.Error(sql.ErrNoRows)
-	details.Detail("The requested user does not exist.")
+ErrUserNotFound.Derive({
+	Cause:  sql.ErrNoRows,
+	Detail: "The requested user does not exist.",
 }).ServeHTTP(writer, request)
 
 // The cause stays in the error chain, not the response.`,

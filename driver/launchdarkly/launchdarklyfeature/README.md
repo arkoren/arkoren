@@ -22,7 +22,7 @@ an inherited fallback, not native LaunchDarkly namespaces. Create the exact
 final key in your environment. Prefer subject targeting over per-user dynamic
 keys; constructing a namespace neither creates flags nor changes targeting.
 
-Set the startup wait and native SDK policy with a construction callback:
+Set the startup wait and native SDK policy with an options literal:
 
 ```go
 import (

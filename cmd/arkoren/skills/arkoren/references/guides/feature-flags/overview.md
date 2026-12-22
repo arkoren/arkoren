@@ -172,22 +172,22 @@ Namespaces add neither provider isolation nor targeting or authorization.
 If the provider uses dotted keys, derive a separate naming policy:
 
 ```go
-dotted := checkoutFlags.Derive(func(names *feature.NamespaceBuilder) {
-	names.Separator(".")
+dotted := checkoutFlags.Derive({
+	Separator: ".",
 })
 refunds := dotted.Subnamespace("payments").Flag("refunds")
 ```
 
 The resulting key is `checkout.payments.refunds`; the original namespace is
 unchanged. A subnamespace joins its own name using the parent's separator before
-applying child callbacks to future joins. An empty separator concatenates names.
+applying child options to future joins. Set `DisableSeparator: true` to
+concatenate names with no separator.
 Names are literal: no trimming, escaping, or normalization prevents collisions
 such as `a:b` plus `c` and `a` plus `b:c`.
 
 Empty prefixes or child names and zero namespaces retain `ErrInvalidFlag` through
-all descendants. Construction callbacks run once in order, including for invalid
-definitions; nil callbacks panic, and retained drafts cannot change published
-values. Namespace formatting and structured logging redact names and fallbacks;
+all descendants. Published definitions are values: a literal you keep cannot
+change them. Namespace formatting and structured logging redact names and fallbacks;
 explicit `Name()` and `Fallback()` accessors expose them.
 
 Prefer stable flag keys with subject targeting over per-account keys. If dynamic
@@ -223,8 +223,8 @@ attention. At facade construction, connect an existing `*event.Bus` named `bus`
 from `arkoren.dev/core/event`:
 
 ```go
-flags := feature.New(driver, func(client *feature.Builder) {
-	client.Events(bus)
+flags := feature.New(driver, {
+	Events: bus,
 })
 ```
 
@@ -242,8 +242,8 @@ failures rather than alerting once per evaluation. See
 ## Telemetry
 
 Evaluations follow the [shared telemetry handle](../observability/telemetry.md#shared-handle)
-unless construction explicitly supplies `Builder.Telemetry`. The process default
-is resolved on each evaluation and is a no-op until configured. `Builder.Name`
+unless construction explicitly supplies `Options.Telemetry`. The process default
+is resolved on each evaluation and is a no-op until configured. `Options.Name`
 sets a fixed provider label; its default is `default`.
 
 When enabled, each evaluation records an internal `feature evaluate` span,

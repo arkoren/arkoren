@@ -26,10 +26,12 @@ each send; it records nothing until its instrumentation is active. With import
 `*application.Application` named `app`, attach the application's handles:
 
 ```go
-mailer := mail.New(driver, func(sender *mail.Builder) {
-	sender.From(mail.Address{Email: "notifications@acme.test"})
-	sender.Events(app.Events())
-	sender.Telemetry(app.Telemetry())
+mailer := mail.New(driver, {
+	From: mail.Address{
+		Email: "notifications@acme.test",
+	},
+	Events:    app.Events(),
+	Telemetry: app.Telemetry(),
 })
 ```
 
@@ -171,7 +173,7 @@ client := &http.Client{
 ```
 
 Configure it before concurrent use. Postmark accepts it through
-`postmarkmail.Builder.HTTPClient` during construction. For Resend, Mailgun,
+the `HTTPClient` option of `postmarkmail.New`. For Resend, Mailgun,
 or SES, configure the native SDK with this client before `NewFrom`; the
 [driver sections](drivers.md) explain the respective constructor and borrowed
 ownership. HTTP spans nest under `mail send`. SMTP does not use HTTP and has

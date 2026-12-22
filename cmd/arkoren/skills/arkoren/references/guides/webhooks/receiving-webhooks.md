@@ -58,11 +58,13 @@ does not roll back your work. A 503 permits redelivery but cannot make the
 provider retry. Use [queued handling](delivery-policies.md#queued-handling) for
 slow work rather than making the provider wait.
 
-Bind that function while constructing the receiver:
+Bind that function in `Bindings` while constructing the receiver:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-	receiver.Handle(resendwebhook.EmailDelivered, accept)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(resendwebhook.EmailDelivered, accept),
+	},
 })
 ```
 
@@ -173,31 +175,35 @@ returned by handlers.
 Event keys are case-sensitive provider strings, not queue names or diagnostic
 categories. Empty keys, control characters, and nil decoders are invalid.
 Types connect a handler to its payload, not to a particular account or secret.
-Bind `ShipmentDispatched` through `receiver.Handle` in the same way as the shipped
+Bind `ShipmentDispatched` through `webhook.Handle` in the same way as the shipped
 Resend event above.
 
 ## Shared Bindings
 
 A library can publish its source constructor and credential-free event
-definitions. To share application bindings, return a `webhook.BuilderFunc` rather
+definitions. To share application bindings, return a `[]webhook.Binding` rather
 than hiding endpoint policy inside the source. With an application-owned
 `acceptShipment` of type `func(context.Context, webhook.Delivery[Shipment]) error`:
 
 ```go
-bindings := func(receiver *webhook.Builder[Envelope]) {
-	receiver.Handle(ShipmentDispatched, acceptShipment)
+bindings := []webhook.Binding{
+	webhook.Handle(ShipmentDispatched, acceptShipment),
 }
-handler, err := webhook.Handler(source, bindings)
+handler, err := webhook.Handler(source, {
+	Bindings: bindings,
+})
 ```
 
-Additional callbacks run once in order on the same construction draft, so the
-application can add receipt policy without redefining the binding. Publication
-copies binding and rejection containers, not functions or captured dependencies.
+The application adds receipt policy in the same literal, without redefining the
+binding. A later `webhook.Options` literal replaces `Bindings` and `Reject` whole,
+so join lists from several places with `slices.Concat` first. Construction copies
+binding and rejection lists, not functions or captured dependencies.
 There is no receiver lifecycle; the owners of those dependencies manage them.
 
 `Handler` reports invalid sources, events, bindings, or policy with `ErrInvalid`.
-At least one event must be bound. The first invalid setting is retained, later
-callbacks still run, and a supplied nil callback panics. Fix construction errors
+At least one event must be bound, and each key can be bound once. `Options` is
+not generic, so a binding for a different envelope type fails here, at
+construction, and not when you write the literal. Fix construction errors
 before serving requests rather than waiting for a provider delivery to reveal them.
 
 For every function and option, see the

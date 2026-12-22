@@ -129,10 +129,10 @@ If every rule needs a deployment fact, supply it once at construction. Import
 `openfeature` from `github.com/open-feature/go-sdk/openfeature`:
 
 ```go
-driver := openfeaturefeature.New(provider, func(features *openfeaturefeature.Builder) {
-	features.EvaluationContext(openfeature.NewTargetlessEvaluationContext(
-		map[string]any{"environment": "production"},
-	))
+driver := openfeaturefeature.New(provider, {
+	EvaluationContext: openfeature.NewTargetlessEvaluationContext(map[string]any{
+		"environment": "production",
+	}),
 })
 ```
 
@@ -142,10 +142,10 @@ targeting key. An empty key leaves the ambient key in effect. If neither provide
 a key, providers that require one report `feature.ErrInvalidSubject`.
 
 Construction copies outer attribute maps at input and publication, not nested
-values. Retained drafts cannot change the published context; keep shared nested
-values immutable. Construction callbacks run once in order; nil callbacks panic.
-Configure credentials, polling, and network budgets on the provider, not on the
-Arkoren builder.
+values, so editing the map you passed changes nothing; keep shared nested
+values immutable. A later literal replaces the context whole.
+Configure credentials, polling, and network budgets on the provider, not in the
+Arkoren options.
 
 ### Evaluation Results
 
@@ -269,8 +269,8 @@ synchronization budget, configure it when constructing the driver. Import
 standard-library `time`:
 
 ```go
-driver, err := launchdarklyfeature.New(sdkKey, func(features *launchdarklyfeature.Builder) {
-	features.StartWait(10 * time.Second)
+driver, err := launchdarklyfeature.New(sdkKey, {
+	StartWait: 10 * time.Second,
 })
 ```
 
@@ -288,16 +288,15 @@ import (
 	"github.com/launchdarkly/go-server-sdk/v7/ldcomponents"
 )
 
-driver, err := launchdarklyfeature.New(sdkKey, func(features *launchdarklyfeature.Builder) {
-	features.SDK(func(config *ld.Config) {
+driver, err := launchdarklyfeature.New(sdkKey, {
+	SDK: func(config *ld.Config) {
 		config.Events = ldcomponents.NoEvents()
-	})
+	},
 })
 ```
 
-The hook runs at `Start`, not at construction. Published settings are detached
-from the construction draft, but native objects and captured state remain shared.
-All construction callbacks run once in order; nil callbacks panic.
+The hook runs at `Start`, not at construction. The options are copied at construction, but native objects and captured state
+remain shared. A later literal replaces `SDK` whole.
 
 ### Evaluation Results
 

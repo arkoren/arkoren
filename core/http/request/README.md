@@ -39,7 +39,7 @@ The generic message does not expose native error text, submitted values, or Go
 type names. Add a `decode` entry to your validation catalog to translate it;
 without one, the message stays English. Schema `type` translations do not apply.
 
-The Go 1.27 JSON-v2 API does not support `format:*` field-tag options, including
+The Go 1.28 JSON-v2 API does not support `format:*` field-tag options, including
 `format:array`. `time.Duration` has no default JSON representation; use an
 application decoder or convert an explicitly represented DTO field.
 

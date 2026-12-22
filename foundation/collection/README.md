@@ -13,7 +13,7 @@ go get arkoren.dev/foundation/collection
 
 ## Requirements
 
-Go 1.27 or later.
+Go 1.28 or later.
 
 ## Filtering application data
 
@@ -151,7 +151,7 @@ validate values or alter encoding options. Lazy collections do not implement it.
 
 ## Development
 
-Go 1.27 or later is required. Run the checks directly:
+Go 1.28 or later is required. Run the checks directly:
 
 ```sh
 gofmt -w *.go

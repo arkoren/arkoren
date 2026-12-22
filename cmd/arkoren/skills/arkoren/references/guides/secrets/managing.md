@@ -159,9 +159,9 @@ existing telemetry service and event bus when constructing the facade. Here
 `arkoren.dev/core/event`:
 
 ```go
-secrets := secret.New(driver, func(store *secret.Builder) {
-	store.Telemetry(observability)
-	store.Events(bus)
+secrets := secret.New(driver, {
+	Telemetry: observability,
+	Events:    bus,
 })
 ```
 

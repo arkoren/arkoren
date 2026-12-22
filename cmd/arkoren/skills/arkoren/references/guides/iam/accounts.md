@@ -17,25 +17,27 @@ IAM separates **login records** (stored in your cache) from **users and credenti
 
 ## Inspecting the Current Account
 
-Front ends often need a lightweight endpoint that returns who is signed in, whether their email is verified, what roles they hold, and whether two-factor is active. Enable `GET /account` with `identity.Account(...)`:
+Front ends often need a lightweight endpoint that returns who is signed in, whether their email is verified, what roles they hold, and whether two-factor is active. Enable `GET /account` with the `Account` part:
 
 ```go
-identity.Account(func(view *iam.AccountBuilder) {
-	view.Permissions(true)
-	view.TwoFactor(true)
-	view.Login(true)
+identity, err := iam.New(db, store, {
+	Account: iam.NewAccount({
+		Permissions: true,
+		TwoFactor:   true,
+		Login:       true,
+	}),
 })
 ```
 
-`GET /account` responds with `200` for both browser sessions and API tokens (`401` for anonymous requests or pending two-factor logins). Without calling `identity.Account(...)`, the route is not mounted.
+`GET /account` responds with `200` for both browser sessions and API tokens (`401` for anonymous requests or pending two-factor logins). Without an `Account` part, the route is not mounted.
 
-By default, the response contains `subject` and the user's email facts (`email`, `email_verified`, plus `verified_at` and `created_at` with the built-in directory). Each optional builder method adds one section:
+By default, the response contains `subject` and the user's email facts (`email`, `email_verified`, plus `verified_at` and `created_at` with the built-in directory). Each optional field adds one section:
 
 | Option | Fields added |
 | --- | --- |
-| `Permissions(true)` | `roles` and `permissions` (same as `GET /me/permissions`) |
-| `TwoFactor(true)` | `two_factor` boolean (whether an authenticator is confirmed) |
-| `Login(true)` | `login` object: `session`, `level` (`none`, `single`, `multi`), and core `methods` (`pwd`, `otp`, `hwk`, `swk`) |
+| `Permissions` | `roles` and `permissions` (same as `GET /me/permissions`) |
+| `TwoFactor` | `two_factor` boolean (whether an authenticator is confirmed) |
+| `Login` | `login` object: `session`, `level` (`none`, `single`, `multi`), and core `methods` (`pwd`, `otp`, `hwk`, `swk`) |
 
 With everything enabled for a built-in user signed in with a password and TOTP:
 
@@ -53,9 +55,9 @@ With everything enabled for a built-in user signed in with a password and TOTP:
 }
 ```
 
-For an API token request, `login` reports `{"session": false, "level": "none", "methods": []}`. Calling `Permissions(true)` without `identity.Permissions` or `TwoFactor(true)` without `identity.TwoFactor` is ignored with one warning.
+For an API token request, `login` reports `{"session": false, "level": "none", "methods": []}`. Setting `Permissions` without the `Permissions` part of `iam.New`, or `TwoFactor` without its `TwoFactor` part, is ignored with one warning.
 
-IAM never encodes your application's profile fields (like display name or billing plan). To combine `iam.AccountView` with your own profile data in a custom `GET /me` handler, call `identity.Account(r.Context())`; it works even when `GET /account` is not mounted. See [Building Your Own `/me` Endpoint](own-users.md#building-your-own-me-endpoint).
+IAM never encodes your application's profile fields (like display name or billing plan). To combine `iam.AccountView` with your own profile data in a custom `GET /me` handler, call `identity.Account(r.Context())` (a method, not the `Account` option); it works even when `GET /account` is not mounted. See [Building Your Own `/me` Endpoint](own-users.md#building-your-own-me-endpoint).
 
 ## Managing Active Sessions
 
@@ -72,18 +74,22 @@ These endpoints manage browser sessions only. Mobile logins that were exchanged 
 IAM keeps the guard and session middleware synchronized on one absolute session lifetime, **24 hours** by default. Change it in one place:
 
 ```go
-identity.SessionLifetime(7 * 24 * time.Hour)
-```
-
-This sets the maximum lifetime; idle expiry, cache eviction, manual revocation, or credential changes can still end a session sooner. To customize cookie settings such as the cookie name, idle lifetime, or renewal, use `identity.Session(...)` with `session` from `arkoren.dev/core/http/session`:
-
-```go
-identity.Session(func(cookies *session.Builder) {
-	cookies.Name("__Host-acme.session")
+identity, err := iam.New(db, store, {
+	SessionLifetime: 7 * 24 * time.Hour,
 })
 ```
 
-Keep required `__Host-` cookie invariants (secure, root path, no domain). IAM applies its shared lifetime and session handle after your `Session` and `Guard` callbacks so they stay consistent. See [Sessions](../http-capabilities/sessions.md) for cookie and storage behavior.
+This sets the maximum lifetime; idle expiry, cache eviction, manual revocation, or credential changes can still end a session sooner. To customize cookie settings such as the cookie name, idle lifetime, or renewal, set `Session`, a `session.Options` from `arkoren.dev/core/http/session`:
+
+```go
+identity, err := iam.New(db, store, {
+	Session: {
+		Name: "__Host-acme.session",
+	},
+})
+```
+
+Keep required `__Host-` cookie invariants (secure, root path, no domain). IAM applies its shared lifetime and session handle after your `Session` and `Guard` literals so they stay consistent. A later `iam.New` literal that sets `Session` or `Guard` replaces the whole group, not single fields. See [Sessions](../http-capabilities/sessions.md) for cookie and storage behavior.
 
 ## Credential-Change Revocation
 
@@ -99,10 +105,12 @@ When a user secures their account, IAM revokes older sessions and credentials by
 If your users rely on long-lived personal access tokens for scripts and you explicitly accept the risk that an attacker with the old password could have minted one, preserve personal tokens across password changes and two-factor enrollment:
 
 ```go
-identity.KeepPersonalTokens()
+identity, err := iam.New(db, store, {
+	KeepPersonalTokens: true,
+})
 ```
 
-Device tokens are still revoked, and `KeepPersonalTokens()` never exempts any token from a password reset, version rotation, or account deletion.
+Device tokens are still revoked, and `KeepPersonalTokens` never exempts any token from a password reset, version rotation, or account deletion.
 
 ## Suspending Users
 
@@ -136,10 +144,12 @@ If any hook returns an error, the SQL transaction rolls back and the user stays 
 
 ## Security Events
 
-To send security alert emails or record audit observations, attach your application's [event bus](../events/overview.md) to IAM:
+To send security alert emails or record audit observations, set your application's [event bus](../events/overview.md) as `Events`:
 
 ```go
-identity.Events(bus)
+identity, err := iam.New(db, store, {
+	Events: bus,
+})
 ```
 
 IAM events carry only local `subject` identifiers, never emails, passwords, tokens, codes, or external IDs:

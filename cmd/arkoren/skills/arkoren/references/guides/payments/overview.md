@@ -76,14 +76,10 @@ unknown currencies return `ErrUnsupported`, and providers can accept fewer.
 ## Request Values
 
 Construct operation inputs with their typed `New*Request` functions rather than
-assigning request fields. Required values are positional; optional settings use
-construction callbacks. Published requests expose getters and are immutable.
-Callbacks run once synchronously in order, even if required input is invalid;
-a supplied nil callback panics, while an expanded empty/nil callback slice does
-not supply an edit.
+assigning request fields. Required values are positional; optional settings go in a trailing options literal.
+Published requests expose getters and are immutable.
 
-`Err()` preserves the first invalid construction input, even after a later
-setting replaces it. Build a new request to correct it. `Validate(ctx)` checks
+`Err()` preserves the first invalid construction input. Build a new request to correct it. `Validate(ctx)` checks
 the context before construction validity, and facade calls validate before
 dispatch. Valid request JSON preserves its field names; encoding invalid
 requests fails, and decoding validates temporary state before replacing a value.

@@ -22,26 +22,22 @@ Register your application with each provider and whitelist the exact callback UR
 Import `oauthauth` from `arkoren.dev/ark/oauth/oauthauth` and construct each client:
 
 ```go
-google, err := oauthauth.New(oauthauth.Google(), cipher, googleID,
-	func(client *oauthauth.ClientBuilder) {
-		client.ClientSecret(googleSecret)
-		client.RedirectURL("https://app.example.com/auth/google/callback")
-		client.ChallengeURL("/login/challenge")
-	},
-)
+google, err := oauthauth.New(oauthauth.Google(), cipher, googleID, {
+	ClientSecret: googleSecret,
+	RedirectURL:  "https://app.example.com/auth/google/callback",
+	ChallengeURL: "/login/challenge",
+})
 ```
 
 ```go
-github, err := oauthauth.New(oauthauth.GitHub(), cipher, githubID,
-	func(client *oauthauth.ClientBuilder) {
-		client.ClientSecret(githubSecret)
-		client.RedirectURL("https://app.example.com/auth/github/callback")
-		client.ChallengeURL("/login/challenge")
-	},
-)
+github, err := oauthauth.New(oauthauth.GitHub(), cipher, githubID, {
+	ClientSecret: githubSecret,
+	RedirectURL:  "https://app.example.com/auth/github/callback",
+	ChallengeURL: "/login/challenge",
+})
 ```
 
-Each preset gives the client a default name (`google`, `github`) that IAM uses in its route paths. Generic OIDC clients default to `oauth`, so rename them with `client.Name(...)` if you mount more than one. Configure `ChallengeURL` whenever users may have local two-factor enabled; without it, a callback for a two-factor user fails rather than bypassing the challenge.
+Each preset gives the client a default name (`google`, `github`) that IAM uses in its route paths. Generic OIDC clients default to `oauth`, so set `Name` in the client's options if you mount more than one. Configure `ChallengeURL` whenever users may have local two-factor enabled; without it, a callback for a two-factor user fails rather than bypassing the challenge.
 
 Start each client before serving requests (or wire `Start` into your [application startup lifecycle](../oauth/overview.md#start-discovery)):
 
@@ -54,14 +50,18 @@ Google uses OIDC discovery and returns `503` until `Start` succeeds; GitHub uses
 
 ## Registering Providers with IAM
 
-Pass each client to `identity.Provider(...)` inside `iam.New`:
+List each client with `iam.NewProvider` in the `Providers` field of the `iam.New` options:
 
 ```go
-identity.Provider(google)
-identity.Provider(github)
+identity, err := iam.New(db, store, {
+	Providers: {
+		iam.NewProvider(google),
+		iam.NewProvider(github),
+	},
+})
 ```
 
-Each `*oauthauth.Client` satisfies `iam.Provider`, so you do not write a custom resolver. Provider names must be unique URL-safe segments (letters, digits, hyphens, underscores).
+Each `*oauthauth.Client` satisfies `iam.ProviderClient`, so you do not write a custom resolver. Provider names must be unique URL-safe segments (letters, digits, hyphens, underscores).
 
 When you mount IAM at `/auth` with `web.Group("/auth", identity.Register)`, IAM automatically mounts `GET /auth/{name}` and both `GET` and `POST /auth/{name}/callback` for every registered provider. Add a link on your login page to start the browser flow:
 
@@ -75,12 +75,16 @@ When you mount IAM at `/auth` with `web.Group("/auth", identity.Register)`, IAM 
 
 By default, external providers only sign in users who are **already connected** to a local account. An unknown identity returns `403` `federation:no-account`: authenticating at Google or GitHub does not automatically grant membership in your app.
 
-To allow new users to join automatically through a specific provider, enable `SignUp(true)` on that provider alone:
+To allow new users to join automatically through a specific provider, set `SignUp: true` on that provider alone:
 
 ```go
-identity.Provider(google)
-identity.Provider(github, func(login *iam.ProviderBuilder) {
-	login.SignUp(true)
+identity, err := iam.New(db, store, {
+	Providers: {
+		iam.NewProvider(google),
+		iam.NewProvider(github, {
+			SignUp: true,
+		}),
+	},
 })
 ```
 
@@ -94,12 +98,16 @@ Sign-up rules:
 
 ### Custom Sign-Up Rules
 
-To enforce an extra condition on first-time sign-up, such as checking an invitation list, attach a `Create` hook to the provider:
+To enforce an extra condition on first-time sign-up, such as checking an invitation list, set a `Create` hook in the provider's options:
 
 ```go
-identity.Provider(github, func(login *iam.ProviderBuilder) {
-	login.SignUp(true)
-	login.Create(checkInvitation)
+identity, err := iam.New(db, store, {
+	Providers: {
+		iam.NewProvider(github, {
+			SignUp: true,
+			Create: checkInvitation,
+		}),
+	},
 })
 ```
 
@@ -109,7 +117,7 @@ identity.Provider(github, func(login *iam.ProviderBuilder) {
 - Return `"", nil` to let IAM create the user normally.
 - Return a **newly created subject** to handle user creation yourself (never return an existing user matched by email).
 
-Multiple `Create` hooks run in order until one returns a subject. This hook runs only during new-user sign-up, not on subsequent logins.
+This hook runs only during new-user sign-up, not on subsequent logins.
 
 ## Unverified Account Takeover
 
@@ -118,7 +126,7 @@ There is one deliberate email-based exception. If someone previously registered 
 In a single database transaction, IAM marks the address verified, deletes the old password, connections, two-factor enrollment, recovery codes, and tokens, rotates the credential version (invalidating prior sessions), and links the owner's external identity. It emits `federation.AccountClaimed` alongside `federation.LinkCreated`.
 
 > [!WARNING]
-> Because this rule trusts the provider's verified-email claim with account ownership, enable `TrustEmail(true)` on generic OIDC providers only after verifying their email-verification policy. Google, GitHub, Apple, and Microsoft presets derive verification from their own provider checks (Microsoft requires `xms_edov`).
+> Because this rule trusts the provider's verified-email claim with account ownership, set `TrustEmail` on generic OIDC providers only after verifying their email-verification policy. Google, GitHub, Apple, and Microsoft presets derive verification from their own provider checks (Microsoft requires `xms_edov`).
 
 This takeover applies even when `SignUp` is disabled (since no new user is created), never affects already verified or disabled accounts, and is available only with the built-in directory. If your application stores its own credentials outside IAM, register [`OnEmailProven`](own-users.md#custom-credentials) so they are purged in the same transaction.
 
@@ -149,11 +157,18 @@ To display and remove connections in settings:
 
 ## Keeping Provider Profile Claims
 
-By default, IAM stores no profile data on connections. If you want to prefill a profile form with fields like `name` or `picture`, allowlist them per provider:
+By default, IAM stores no profile data on connections. If you want to prefill a profile form with fields like `name` or `picture`, allowlist them per provider with `KeepClaims`:
 
 ```go
-identity.Provider(google, func(login *iam.ProviderBuilder) {
-	login.KeepClaims("name", "picture")
+identity, err := iam.New(db, store, {
+	Providers: {
+		iam.NewProvider(google, {
+			KeepClaims: {
+				"name",
+				"picture",
+			},
+		}),
+	},
 })
 ```
 
@@ -171,7 +186,7 @@ Google and Apple also support native ID-token login from mobile SDKs. When a pro
 1. `GET /auth/{name}/nonce` returns a nonce and binds it to a temporary session. Pass it to the mobile SDK (raw for Google, hashed for Apple; see [Native Login](../oauth/native-login.md)).
 2. `POST /auth/{name}/native` accepts `{"id_token": "..."}` and responds with `204` (or `202` when a second-factor challenge remains).
 
-Keep the same cookie jar across the nonce, native login, and any challenge, then [exchange the login for a device token](tokens.md#mobile-device-tokens). Configure accepted mobile client IDs with `NativeAudiences` on the OAuth client. Because `*oauthauth.Client` implements `NativeProvider` structurally, presets without native support still mount these paths and return `oauthauth.ErrUnsupported`.
+Keep the same cookie jar across the nonce, native login, and any challenge, then [exchange the login for a device token](tokens.md#mobile-device-tokens). Configure accepted mobile client IDs with the `NativeAudiences` option of the OAuth client. Because `*oauthauth.Client` implements `NativeProvider` structurally, presets without native support still mount these paths and return `oauthauth.ErrUnsupported`.
 
 ## Apple's Cross-Site Callback
 
@@ -185,8 +200,8 @@ engine.AddInsecureBypassPattern("POST /auth/apple/callback")
 Pass `engine` into `csrf.Middleware`:
 
 ```go
-web := routes.With(csrf.Middleware(func(protection *csrf.Builder) {
-	protection.Protection(engine)
+web := routes.With(csrf.Middleware({
+	Protection: engine,
 }), identity.Middleware())
 web.Group("/auth", identity.Register)
 ```

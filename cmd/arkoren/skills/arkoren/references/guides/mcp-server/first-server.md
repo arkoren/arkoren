@@ -14,7 +14,7 @@ Build a small server that returns a fixed service label through MCP. This
 walkthrough takes you from an empty Go project to client discovery and a tool
 call over HTTP. It needs no database, model API key, or Arkoren CLI.
 
-Use Go 1.27 or later. For the client checks, install Node.js 22.19 or later and
+Use Go 1.28 or later. For the client checks, install Node.js 22.19 or later and
 npm to run the [MCP Inspector](https://modelcontextprotocol.io/docs/tools/inspector).
 The Inspector is a client, not a server dependency.
 
@@ -71,10 +71,10 @@ process. `mcp.NoInput` represents an empty object, `{}`, not JSON `null`.
 Publish the handler below it in `tools.go`:
 
 ```go
-var describe = mcp.NewTool("service.describe", describeService, func(action *mcp.ToolBuilder[mcp.NoInput, ServiceInfo]) {
-	action.Description("Return the public name of this sample service.")
-	action.ReadOnly(true)
-	action.OpenWorld(false)
+var describe = mcp.NewTool("service.describe", describeService, {
+	Description: "Return the public name of this sample service.",
+	ReadOnly:    true,
+	ClosedWorld: true,
 })
 ```
 
@@ -103,8 +103,10 @@ Add a constructor that explicitly registers the tool:
 
 ```go
 func newEndpoint() (*mcpserver.Server, error) {
-	return mcpserver.New("parcel-demo", "1.0.0", func(listener *mcpserver.Builder) {
-		listener.Tools(describe)
+	return mcpserver.New("parcel-demo", "1.0.0", {
+		Tools: {
+			describe,
+		},
 	})
 }
 ```

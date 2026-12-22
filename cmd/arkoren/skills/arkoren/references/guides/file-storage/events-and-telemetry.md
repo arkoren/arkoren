@@ -26,10 +26,10 @@ Examples use `storage` from `arkoren.dev/core/service/storage`, your
 Pass the application's bus and telemetry when constructing the facade:
 
 ```go
-files := storage.New(driver, func(store *storage.Builder) {
-	store.Events(app.Events())
-	store.Telemetry(app.Telemetry())
-	store.Name("uploads")
+files := storage.New(driver, {
+	Events:    app.Events(),
+	Telemetry: app.Telemetry(),
+	Name:      "uploads",
 })
 ```
 
@@ -45,7 +45,7 @@ its instrumentation and notifications.
 ## Object Events
 
 When your application needs to react to storage changes, subscribe to the typed
-topics on the same bus passed to `Builder.Events`:
+topics on the same bus passed as `Options.Events`:
 
 | Topic | Payload | Successful Observation |
 | --- | --- | --- |
@@ -164,9 +164,9 @@ For a test with `t *testing.T`, import `telemetrytest` from
 
 ```go
 fake := telemetrytest.New()
-files := storage.New(memorystorage.New(), func(store *storage.Builder) {
-	store.Telemetry(fake.Telemetry(t))
-	store.Name("uploads")
+files := storage.New(memorystorage.New(), {
+	Telemetry: fake.Telemetry(t),
+	Name:      "uploads",
 })
 ```
 

@@ -27,27 +27,46 @@ var (
 	UsersManage   = gate.NewPermission("users:manage")
 	BillingExport = gate.NewPermission("billing:export")
 
-	Viewer = gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(PostsRead)
+	Viewer = gate.NewRole("viewer", {
+		Grants: {
+			PostsRead,
+		},
 	})
-	Editor = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(Viewer).Grants(PostsWrite)
+	Editor = gate.NewRole("editor", {
+		Includes: {
+			Viewer,
+		},
+		Grants: {
+			PostsWrite,
+		},
 	})
-	Admin = gate.NewRole("admin", func(role *gate.RoleBuilder) {
-		role.Includes(Editor).Grants(UsersManage)
+	Admin = gate.NewRole("admin", {
+		Includes: {
+			Editor,
+		},
+		Grants: {
+			UsersManage,
+		},
 	})
 )
 ```
 
-Because `Admin` includes `Editor` and `Editor` includes `Viewer`, passing the top-level role to IAM registers the entire hierarchy automatically. Use `Define` for standalone permissions that no role grants directly. Import `permission` from `arkoren.dev/ark/iam/permission`:
+Because `Admin` includes `Editor` and `Editor` includes `Viewer`, listing the top-level role in `Roles` registers the entire hierarchy automatically. Use the `Define` list for standalone permissions that no role grants directly. Pass the roles to `iam.NewPermissions`:
 
 ```go
-identity.Permissions(func(policy *permission.Builder) {
-	policy.Roles(Admin).Define(BillingExport)
+identity, err := iam.New(db, store, {
+	Permissions: iam.NewPermissions({
+		Roles: {
+			Admin,
+		},
+		Define: {
+			BillingExport,
+		},
+	}),
 })
 ```
 
-Invalid definitions or duplicate role names cause `iam.New` to fail with `iam.ErrInvalidConfig`. Any grant stored in the database that is later removed from your code is ignored everywhere (failing closed).
+Setting `Instance` inside the part, invalid definitions or duplicate role names cause `iam.New` to fail with `iam.ErrInvalidConfig`. Any grant stored in the database that is later removed from your code is ignored everywhere (failing closed).
 
 ## Granting and Revoking Access
 
@@ -58,17 +77,24 @@ err = identity.GrantRole(ctx, subject, Editor)
 err = identity.Grant(ctx, subject, BillingExport)
 ```
 
-Both methods require an existing user (`auth.ErrUserNotFound` otherwise) and a defined role or permission (`permission.ErrUnknownGrant` otherwise). Granting something a user already holds is a no-op; `RevokeRole` and `Revoke` are likewise idempotent. Every write joins the active [database transaction](../database/transactions.md) in `ctx` and publishes `permission.GrantCreated` or `permission.GrantRevoked` after commit when `identity.Events` is configured.
+Both methods require an existing user (`auth.ErrUserNotFound` otherwise) and a defined role or permission (`permission.ErrUnknownGrant` otherwise). Granting something a user already holds is a no-op; `RevokeRole` and `Revoke` are likewise idempotent. Every write joins the active [database transaction](../database/transactions.md) in `ctx` and publishes `permission.GrantCreated` or `permission.GrantRevoked` after commit when the `Events` bus of `iam.Options` is set.
 
 Revoking `Editor` leaves `PostsRead` intact if the user also holds `Viewer` or a direct grant to `PostsRead`. To inspect stored assignments, use `identity.Permissions().Assignments(ctx, subject)` or `identity.Permissions().Holders(ctx, role)`.
 
 ### Protecting Critical Roles
 
-Some roles, such as `Admin`, should never become empty, or no one will be left to administer the app. Protect them with `KeepOne`:
+Some roles, such as `Admin`, should never become empty, or no one will be left to administer the app. Protect them with the `KeepOne` list:
 
 ```go
-identity.Permissions(func(policy *permission.Builder) {
-	policy.Roles(Admin).KeepOne(Admin)
+identity, err := iam.New(db, store, {
+	Permissions: iam.NewPermissions({
+		Roles: {
+			Admin,
+		},
+		KeepOne: {
+			Admin,
+		},
+	}),
 })
 ```
 
@@ -99,11 +125,16 @@ private.With(gate.Require(gate.HasPermission(PostsWrite))).Post("/posts", create
 
 Prefer checking **permissions** (`gate.HasPermission`) over roles (`gate.HasRole`): permissions stay stable when you reorganize roles, and they work identically for both browser sessions and API tokens.
 
-Changes apply on the user's very next request. If the database cannot be read, the request fails closed rather than continuing without permissions. To avoid a database lookup on every request, cache grants in your facade's cache:
+Changes apply on the user's very next request. If the database cannot be read, the request fails closed rather than continuing without permissions. To avoid a database lookup on every request, set `CacheTTL` to cache grants in your facade's cache:
 
 ```go
-identity.Permissions(func(policy *permission.Builder) {
-	policy.Roles(Admin).CacheTTL(time.Minute)
+identity, err := iam.New(db, store, {
+	Permissions: iam.NewPermissions({
+		Roles: {
+			Admin,
+		},
+		CacheTTL: time.Minute,
+	}),
 })
 ```
 
@@ -122,30 +153,43 @@ allowed, err := identity.HasPermission(ctx, subject, BillingExport)
 
 ## How Permissions Govern API Tokens
 
-When you enable both `identity.Permissions(...)` and `identity.Tokens()`, IAM wires them together automatically:
+When you set both the `Permissions` and `Tokens` parts, IAM wires them together automatically:
 
 - The API token scope catalog becomes every permission defined in your permission store.
 - Users can only request scopes they personally hold.
 - Revoking a user's role removes those permissions from their existing tokens on the next request.
 - Tokens carry scopes only, never roles, so `gate.HasPermission` works on tokens while `gate.HasRole` always denies them.
 
-Keep the token `GrantTTL` at its default (`0`) when using `policy.CacheTTL` so revocations do not wait through two stacked cache windows. Calling `tokens.Grants(...)` explicitly overrides this automatic ceiling.
+Keep the token `GrantTTL` at its default (zero) when you set `CacheTTL` so revocations do not wait through two stacked cache windows. Setting `Grants` in the options of `iam.NewTokens` explicitly overrides this automatic ceiling.
 
 ## Self-Service and Management Routes
 
-Both route groups are off by default. Enable `SelfService(true)` to mount `GET /me/permissions`, which returns `{"roles": [...], "permissions": [...]}` directly from the request identity (tokens see their own scopes and no roles):
+Both route groups are off by default. Set `SelfService: true` to mount `GET /me/permissions`, which returns `{"roles": [...], "permissions": [...]}` directly from the request identity (tokens see their own scopes and no roles):
 
 ```go
-identity.Permissions(func(policy *permission.Builder) {
-	policy.Roles(Admin).SelfService(true)
+identity, err := iam.New(db, store, {
+	Permissions: iam.NewPermissions({
+		Roles: {
+			Admin,
+		},
+		SelfService: true,
+	}),
 })
 ```
 
-Enable `Management(UsersManage)` to mount administrator endpoints for viewing and changing other users' grants:
+Set `Management` to the permission that administrators hold, here `UsersManage`, to mount administrator endpoints for viewing and changing other users' grants:
 
 ```go
-identity.Permissions(func(policy *permission.Builder) {
-	policy.Roles(Admin).KeepOne(Admin).Management(UsersManage)
+identity, err := iam.New(db, store, {
+	Permissions: iam.NewPermissions({
+		Roles: {
+			Admin,
+		},
+		KeepOne: {
+			Admin,
+		},
+		Management: UsersManage,
+	}),
 })
 ```
 

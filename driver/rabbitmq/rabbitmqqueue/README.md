@@ -15,7 +15,7 @@ shows the required queue map, lifecycle hooks, failure handling, and local broke
 
 ## Supply trusted routing
 
-Pass the required queue map to `New(url, queues, configure...)` or
+Pass the required queue map to `New(url, queues, options...)` or
 `NewFrom(connection, queues, ...)`. The optional `Options` literal tunes the
 exchange, prefetch, retry limits, archive, and logger; it has no queue setting.
 For example, given your secret-loaded `url`:

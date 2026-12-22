@@ -50,8 +50,11 @@ With import `arkoren.dev/core/service/mail`, connect your successfully construct
 driver to a sender verified with the chosen provider:
 
 ```go
-mailer := mail.New(driver, func(sender *mail.Builder) {
-	sender.From(mail.Address{Name: "Acme", Email: "notifications@acme.test"})
+mailer := mail.New(driver, {
+	From: mail.Address{
+		Name:  "Acme",
+		Email: "notifications@acme.test",
+	},
 })
 ```
 
@@ -119,10 +122,10 @@ named `logger` and import `log/slog`. Body logging can expose reset links and
 other credentials; enable it only for safe fixture messages:
 
 ```go
-driver := slogmail.New(func(output *slogmail.Builder) {
-	output.Logger(logger)
-	output.Level(slog.LevelDebug)
-	output.Detail(slogmail.DetailBody)
+driver := slogmail.New({
+	Logger: logger,
+	Level:  slog.LevelDebug,
+	Detail: slogmail.DetailBody,
 })
 ```
 
@@ -149,9 +152,9 @@ settings without connecting:
 ```go
 import "arkoren.dev/driver/smtp/smtpmail"
 
-driver, err := smtpmail.New("smtp.example.com", 587, func(transport *smtpmail.Builder) {
-	transport.Username(os.Getenv("SMTP_USER"))
-	transport.Password(os.Getenv("SMTP_PASSWORD"))
+driver, err := smtpmail.New("smtp.example.com", 587, {
+	Username: os.Getenv("SMTP_USER"),
+	Password: os.Getenv("SMTP_PASSWORD"),
 })
 ```
 
@@ -166,11 +169,11 @@ If the relay requires TLS from the first byte, commonly on port 465, use a
 separate implicit-TLS construction. Import `time` for a shorter exchange bound:
 
 ```go
-driver, err := smtpmail.New("smtp.example.com", 465, func(transport *smtpmail.Builder) {
-	transport.TLSMode(smtpmail.TLSModeImplicit)
-	transport.Username(os.Getenv("SMTP_USER"))
-	transport.Password(os.Getenv("SMTP_PASSWORD"))
-	transport.Timeout(10 * time.Second)
+driver, err := smtpmail.New("smtp.example.com", 465, {
+	TLSMode:  smtpmail.TLSModeImplicit,
+	Username: os.Getenv("SMTP_USER"),
+	Password: os.Getenv("SMTP_PASSWORD"),
+	Timeout:  10 * time.Second,
 })
 ```
 
@@ -180,9 +183,10 @@ offered. `TLSModeNone` is an explicit plaintext choice only for trusted local,
 unauthenticated servers; the constructor rejects credentials in that mode.
 
 The default timeout is 30 seconds for dialing and the entire SMTP exchange.
-Zero restores it; negative disables that bound, not context cancellation or an
-earlier context deadline. Cancellation interrupts greeting, TLS negotiation,
-authentication, envelope commands, and DATA reads or writes.
+Zero selects it, and so does any negative value except `-1`. Exactly `-1`
+disables that bound, not context cancellation or an earlier context deadline.
+Cancellation interrupts greeting, TLS negotiation, authentication, envelope
+commands, and DATA reads or writes.
 
 ### Submission Limits
 
@@ -214,8 +218,8 @@ docker run --detach --rm --name acme-mailpit --publish 127.0.0.1:1025:1025 --pub
 Connect without credentials or TLS:
 
 ```go
-driver, err := smtpmail.New("localhost", 1025, func(transport *smtpmail.Builder) {
-	transport.TLSMode(smtpmail.TLSModeNone)
+driver, err := smtpmail.New("localhost", 1025, {
+	TLSMode: smtpmail.TLSModeNone,
 })
 ```
 
@@ -292,8 +296,10 @@ if err != nil {
 Bind delivery events, check the receiver, then mount it on the existing router `r`:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-	receiver.Handle(resendwebhook.EmailDelivered, accept)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(resendwebhook.EmailDelivered, accept),
+	},
 })
 if err != nil {
 	return err
@@ -341,10 +347,9 @@ Both domain and key are required. For an EU account, use this alternative
 construction before wrapping the driver:
 
 ```go
-driver, err := mailgunmail.New("mg.acme.test", os.Getenv("MAILGUN_API_KEY"),
-	func(transport *mailgunmail.Builder) {
-		transport.Endpoint("https://api.eu.mailgun.net")
-	})
+driver, err := mailgunmail.New("mg.acme.test", os.Getenv("MAILGUN_API_KEY"), {
+	Endpoint: "https://api.eu.mailgun.net",
+})
 ```
 
 Supply a trusted absolute API base URL without a version suffix such as `/v3`.
@@ -392,8 +397,10 @@ if err != nil {
 Bind it using the [shared receiver prerequisites](#provider-notifications):
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[mailgunwebhook.Envelope]) {
-	receiver.Handle(mailgunwebhook.Delivered, accept)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(mailgunwebhook.Delivered, accept),
+	},
 })
 if err != nil {
 	return err
@@ -409,9 +416,9 @@ within a day.
 
 Signature freshness defaults to thirty minutes in either direction, separately
 from event age. If delayed attempts need a wider window, construct the source
-with a callback calling `signature.Tolerance(time.Hour)` on
-`*mailgunwebhook.Builder` (`time` is the standard-library package). Zero restores
-thirty minutes; negative fails construction. Subaccounts need their own signing
+with `Tolerance: time.Hour` in the `mailgunwebhook.Options` literal passed to
+`mailgunwebhook.New` (`time` is the standard-library package). Zero restores
+thirty minutes and never disables the check; negative fails construction. Subaccounts need their own signing
 key; `parent-signature` is not substituted. There is no token cache.
 
 See the [Mailgun mail API](https://pkg.go.dev/arkoren.dev/driver/mailgun/mailgunmail)
@@ -449,8 +456,8 @@ an instrumented transport, import `net/http` and `time` and use the loaded `toke
 
 ```go
 client := &http.Client{Timeout: 10 * time.Second}
-driver, err := postmarkmail.New(token, func(transport *postmarkmail.Builder) {
-	transport.HTTPClient(client)
+driver, err := postmarkmail.New(token, {
+	HTTPClient: client,
 })
 ```
 
@@ -459,10 +466,10 @@ and replaces only the copy's redirect policy: every redirect is rejected,
 including same-origin redirects, without invoking your `CheckRedirect` callback.
 The original client is not changed or closed; its transport and cookie jar remain
 shared and caller-owned. Configure them before concurrent use and trust the
-transport with the token and message. Nil `HTTPClient` restores a fresh default
+transport with the token and message. A nil `HTTPClient` uses a fresh default
 client. The driver has no `NewFrom` or client accessor.
 
-`Builder.Endpoint` can replace `https://api.postmarkapp.com/email`; empty restores
+`Endpoint` can replace `https://api.postmarkapp.com/email`; empty keeps
 it. Only use a trusted final URL: the token and message go directly there, and
 redirect rejection does not make arbitrary endpoints safe. Malformed URL errors
 are deferred until sending. Use synthetic credentials and messages for local
@@ -494,8 +501,10 @@ if err != nil {
 Bind delivery notifications and mount the receiver:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[postmarkwebhook.Envelope]) {
-	receiver.Handle(postmarkwebhook.Delivered, accept)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(postmarkwebhook.Delivered, accept),
+	},
 })
 if err != nil {
 	return err
@@ -532,9 +541,11 @@ Bind the parsed inbound message. This example raises the body allowance to
 10 MiB; choose a limit within your own resource budget:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[postmarkwebhook.Envelope]) {
-	receiver.Handle(postmarkwebhook.Inbound, acceptEmail)
-	receiver.MaxBodySize(10 << 20)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(postmarkwebhook.Inbound, acceptEmail),
+	},
+	MaxBodySize: 10 << 20,
 })
 if err != nil {
 	return err
@@ -577,8 +588,8 @@ configuration and credential chain:
 ```go
 import "arkoren.dev/driver/aws/awsmail"
 
-driver, err := awsmail.New(ctx, func(transport *awsmail.Builder) {
-	transport.Region("eu-west-1")
+driver, err := awsmail.New(ctx, {
+	Region: "eu-west-1",
 })
 ```
 
@@ -600,7 +611,7 @@ client := sesv2.NewFromConfig(config, func(options *sesv2.Options) {
 driver := awsmail.NewFrom(client)
 ```
 
-`NewFrom` has no settings callbacks and neither copies nor closes the client.
+`NewFrom` takes no options and neither copies nor closes the client.
 `driver.Client()` returns the live SES client, or nil when wrapped around a test
 double. Configure native policies before sharing; AWS SDK retry policies remain
 in effect. Use the [welcome send](overview.md#sending-mail) with a verified

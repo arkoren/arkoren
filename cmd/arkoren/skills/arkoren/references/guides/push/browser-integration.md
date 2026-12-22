@@ -232,7 +232,9 @@ func registrationHandler(keyID string, save func(context.Context, RegistrationDr
 		if err != nil {
 			return err
 		}
-		subscription, err := request.JSON[push.Subscription](incoming, request.MaxSize(8<<10))
+		subscription, err := request.JSON[push.Subscription](incoming, request.BodyOptions{
+			MaxSize: 8 << 10,
+		})
 		if err != nil {
 			return err
 		}

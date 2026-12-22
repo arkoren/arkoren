@@ -12,8 +12,8 @@ import Step from "./Step.astro";
 
 /** Equivalent facade types expose a stable application boundary, not identical backends. */
 const memoryCode = `store := cache.New(memorycache.New())`;
-const redisCode = `driver := rediscache.New(func(store *rediscache.Builder) {
-	store.Addr("cache:6379")
+const redisCode = `driver := rediscache.New({
+	Addr: "cache:6379",
 })
 store := cache.New(driver)`;
 

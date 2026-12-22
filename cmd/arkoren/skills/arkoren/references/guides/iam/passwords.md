@@ -12,7 +12,7 @@ summary:
 
 # Passwords & Registration
 
-Once you enable `identity.Password(hasher)` and [mount IAM's routes](overview.md#mounting-routes-and-protecting-endpoints), users with a password can sign in, sign out, and update their password. Self-service registration stays closed until you turn it on explicitly.
+Once you set `Password: iam.NewPassword(hasher)` and [mount IAM's routes](overview.md#mounting-routes-and-protecting-endpoints), users with a password can sign in, sign out, and update their password. Self-service registration stays closed until you turn it on explicitly.
 
 Every route on this page expects `Content-Type: application/json`. Browsers carry the session cookie automatically on same-origin requests; non-browser clients must keep a cookie jar across login steps.
 
@@ -89,11 +89,13 @@ checkPassword := func(ctx context.Context, value string) error {
 }
 ```
 
-Attach it inside your `Password` callback:
+Set it as `Policy` in the options of `iam.NewPassword`:
 
 ```go
-identity.Password(hasher, func(passwords *password.Builder) {
-	passwords.Policy(checkPassword)
+identity, err := iam.New(db, store, {
+	Password: iam.NewPassword(hasher, {
+		Policy: checkPassword,
+	}),
 })
 ```
 
@@ -115,22 +117,24 @@ A successful password check refunds the attempt and clears the combined identifi
 
 ## Self-Service Registration
 
-Leave registration closed if invitations, administrators, or external providers control who can join. When your application allows public sign-up, enable registration explicitly after configuring [password recovery and email verification](email-links.md).
+Leave registration closed if invitations, administrators, or external providers control who can join. When your application allows public sign-up, set `Registration` explicitly after configuring [password recovery and email verification](email-links.md).
 
-With the built-in directory, `Registration(true)` requires `Reset(...)` so an address owner can always recover an account someone else registered first. If `Reset` is missing, `iam.New` logs a warning, ignores `Registration(true)`, and does not mount `POST /register`.
+With the built-in directory, `Registration: true` requires `Reset` so an address owner can always recover an account someone else registered first. If `Reset` is missing, `iam.New` logs a warning, ignores `Registration`, and does not mount `POST /register`.
 
 ```go
-identity.Queue(dispatcher)
-identity.Password(hasher, func(passwords *password.Builder) {
-	passwords.Reset(signer, mailer, "https://app.example.com/reset-password")
-	passwords.Registration(true)
-})
-identity.Directory(func(accounts *account.Builder) {
-	accounts.Verification(signer, mailer, "https://app.example.com/verify-email")
+identity, err := iam.New(db, store, {
+	Queue: dispatcher,
+	Password: iam.NewPassword(hasher, {
+		Reset:        iam.NewReset(signer, mailer, "https://app.example.com/reset-password"),
+		Registration: true,
+	}),
+	Directory: iam.NewDirectory({
+		Verification: iam.NewVerification(signer, mailer, "https://app.example.com/verify-email"),
+	}),
 })
 ```
 
-Turning registration off later removes `POST /register` without affecting existing accounts or their ability to sign in. Provider sign-up is configured separately on [External Sign-In](federated-sign-in.md#first-time-sign-in).
+Leaving `Registration` out later removes `POST /register` without affecting existing accounts or their ability to sign in. Provider sign-up is configured separately on [External Sign-In](federated-sign-in.md#first-time-sign-in).
 
 ### Submitting a Registration
 
@@ -158,7 +162,7 @@ What IAM queues on `POST /register` depends on which email flows you enabled:
 
 When verification is enabled, both branches enqueue a background job so the request does comparable work either way. On the taken-address branch, `password.ResetMessage.Notice` is `true` so your email template can explain that someone tried to register with that address and offer a recovery link. If queueing fails, IAM logs the error and still answers `202` so the response cannot reveal whether the address exists.
 
-With [your own users](own-users.md), `UsersBuilder.Create` is required and IAM does not queue registration emails automatically; supply your own `Registered` and `Taken` hooks with comparable work on both paths.
+With [your own users](own-users.md), `UsersOptions.Create` is required and IAM does not queue registration emails automatically; supply your own `Registered` and `Taken` hooks with comparable work on both paths.
 
 ### Honest Sign-Up UX and Enumeration
 

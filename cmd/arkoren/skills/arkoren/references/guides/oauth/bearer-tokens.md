@@ -37,14 +37,11 @@ registered `clientID`, configure the verifier:
 ```go
 import oauth "arkoren.dev/ark/oauth/oauthauth"
 
-client, err := oauth.New(
-	oauth.OIDC("https://id.example.com/realms/invoices"),
-	cipher,
-	clientID,
-	func(verification *oauth.ClientBuilder) {
-		verification.Audiences("https://api.example.com/invoices")
+client, err := oauth.New(oauth.OIDC("https://id.example.com/realms/invoices"), cipher, clientID, {
+	Audiences: {
+		"https://api.example.com/invoices",
 	},
-)
+})
 ```
 
 Handle the constructor error before use. The API-only path still requires a
@@ -88,7 +85,7 @@ does not expose.
 Time checks use the service's wall clock. The current native verifier rejects
 expired tokens and allows five minutes of tolerance for a future `nbf`
 (not-before) claim; that is not a general five-minute expiry grace period.
-There is no clock or skew setting on `ClientBuilder`. Keep service clocks
+There is no clock or skew setting in the client options. Keep service clocks
 synchronized, and do not assume signature/expiry checks enforce a maximum token
 age or every provider's additional time policy.
 
@@ -125,9 +122,12 @@ verifyExternal := func(ctx context.Context, token string) (auth.Identity, error)
 
 	scope, _ := external.Claims["scope"].(string)
 
-	return auth.NewIdentity(external.Subject, func(principal *auth.IdentityBuilder) {
-		principal.Scopes(strings.Fields(scope)...)
-		principal.Record(auth.UserRecord{Subject: external.Subject, Value: external})
+	return auth.NewIdentity(external.Subject, {
+		Scopes: strings.Fields(scope),
+		Record: auth.UserRecord{
+			Subject: external.Subject,
+			Value:   external,
+		},
 	}), nil
 }
 
@@ -193,9 +193,12 @@ verifyUser := func(ctx context.Context, token string) (auth.Identity, error) {
 
 	scope, _ := external.Claims["scope"].(string)
 
-	return auth.NewIdentity(subject, func(principal *auth.IdentityBuilder) {
-		principal.Scopes(strings.Fields(scope)...)
-		principal.Record(auth.UserRecord{Subject: subject, Value: User{ID: account.ID}})
+	return auth.NewIdentity(subject, {
+		Scopes: strings.Fields(scope),
+		Record: auth.UserRecord{
+			Subject: subject,
+			Value:   User{ID: account.ID},
+		},
 	}), nil
 }
 ```

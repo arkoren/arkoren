@@ -82,8 +82,8 @@ without encrypting that context. For a calendar-only driver, use a stable
 purpose string when constructing it instead of the unconfigured constructor:
 
 ```go
-driver, err := aescrypto.New(ring, func(encrypter *aescrypto.Builder) {
-	encrypter.AdditionalData([]byte("calendar-credentials:v1"))
+driver, err := aescrypto.New(ring, {
+	AdditionalData: []byte("calendar-credentials:v1"),
 })
 ```
 
@@ -151,8 +151,8 @@ consumers finish. The facade does not own cleanup. Use the shared
 To restrict this driver to calendar credentials, use the alternative constructor:
 
 ```go
-driver, err := chacha20crypto.New(ring, func(encrypter *chacha20crypto.Builder) {
-	encrypter.AdditionalData([]byte("calendar-credentials:v1"))
+driver, err := chacha20crypto.New(ring, {
+	AdditionalData: []byte("calendar-credentials:v1"),
 })
 ```
 
@@ -185,8 +185,8 @@ To observe logical encryption and decryption calls, pass your configured
 [telemetry service](../observability/telemetry.md), named `metrics`, to the facade:
 
 ```go
-enc, err := crypto.New(driver, func(encrypter *crypto.Builder) {
-	encrypter.Telemetry(metrics)
+enc, err := crypto.New(driver, {
+	Telemetry: metrics,
 })
 ```
 

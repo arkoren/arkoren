@@ -198,12 +198,14 @@ For asynchronously refreshed fixtures, give the suite an observation budget.
 With standard-library `time` imported:
 
 ```go
-featuretest.Run(t, newHarness, featuretest.WithPropagation(2*time.Second))
+featuretest.Run(t, newHarness, {
+	Propagation: 2 * time.Second,
+})
 ```
 
 Reads after fixture installation or deletion retry every 100 milliseconds until
 the expected state appears or that budget expires. This does not configure
-provider retries. `WithoutUpdates()` skips cases that update or delete a served
+provider retries. `DisableUpdates: true` skips cases that update or delete a served
 flag when the backend cannot expose those changes in the test; report that
 coverage limit rather than treating it as verified refresh behavior.
 

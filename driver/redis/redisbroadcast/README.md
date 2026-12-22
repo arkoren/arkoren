@@ -10,9 +10,9 @@ Install with `go get arkoren.dev/driver/redis` and import
 shows facade wiring and a standalone local Redis server. Pub/Sub ignores database
 numbers; use disjoint prefixes and broker ACLs where publishers are untrusted.
 
-Configure `New` with `func(broker *redisbroadcast.Builder)` callbacks. They
-run once in order on a fresh draft; nil entries panic and expanded nil slices
-omit edits. `NewFrom` applies only Prefix and Logger and borrows the client.
+Configure `New` and `NewFrom` with trailing `redisbroadcast.Options` literals; a
+later literal replaces the non-zero fields of an earlier one. `NewFrom` applies
+only Prefix and Logger and borrows the client.
 Native TLS configurations remain shared objects. The redacted `Config` record
 is diagnostic data, not a constructor input.
 

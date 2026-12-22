@@ -25,13 +25,15 @@ scheme := totp.New("Acme")
 
 By default, `totp.New` uses SHA-1, six digits, a 30-second period, and one step of clock-drift tolerance, matching standard authenticator apps.
 
-Enable two-factor in your `iam.New` callback using a `*crypto.Encrypter` (`cipher`) with a key ring reserved for authenticator secrets. Parse the ring with `key.ParseRing` from `arkoren.dev/foundation/key` and build the encrypter from it with `aescrypto` from `arkoren.dev/driver/aes/aescrypto`:
+Enable two-factor in your `iam.New` options using a `*crypto.Encrypter` (`cipher`) with a key ring reserved for authenticator secrets. Parse the ring with `key.ParseRing` from `arkoren.dev/foundation/key` and build the encrypter from it with `aescrypto` from `arkoren.dev/driver/aes/aescrypto`:
 
 ```go
 ring, err := key.ParseRing[key.Shared](string(text))
 driver, err := aescrypto.New(ring)
 cipher, err := crypto.New(driver)
-identity.TwoFactor(scheme, cipher)
+identity, err := iam.New(db, store, {
+	TwoFactor: iam.NewTwoFactor(scheme, cipher),
+})
 ```
 
 An invalid scheme or nil cipher makes `iam.New` fail with `iam.ErrInvalidConfig`. Each user can enroll one authenticator, and IAM encrypts every TOTP secret before storing it.
@@ -118,11 +120,13 @@ If the user lost their authenticator app, they can sign in with a recovery code 
 
 Both endpoints return `409` if two-factor is not enabled. Remember to include `Content-Type: application/json` on `POST /two-factor/recovery-codes` even without a body.
 
-If you shorten the guard's freshness window, consider tightening the separate second-factor management window too using `twofactor` from `arkoren.dev/ark/iam/twofactor`:
+If you shorten the guard's freshness window, consider tightening the separate second-factor management window too with `StepUpWindow` in the options of `iam.NewTwoFactor`:
 
 ```go
-identity.TwoFactor(scheme, cipher, func(factors *twofactor.Builder) {
-	factors.StepUpWindow(5 * time.Minute)
+identity, err := iam.New(db, store, {
+	TwoFactor: iam.NewTwoFactor(scheme, cipher, {
+		StepUpWindow: 5 * time.Minute,
+	}),
 })
 ```
 

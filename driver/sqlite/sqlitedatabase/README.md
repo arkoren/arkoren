@@ -15,7 +15,7 @@ driver, err := sqlitedatabase.New(dsn)
 
 Check `err` before use. `Start(ctx)`, `Ping(ctx)`, or the first operation opens
 the database; construction does not open files or run schema DDL. Register
-`Stop` with your application's cleanup. `NewFrom(pool, configure...)` takes
+`Stop` with your application's cleanup. `NewFrom(pool, options...)` takes
 ownership of the supplied `*sql.DB` and applies only positive pool settings;
 it does not rewrite the DSN or apply the memory-connection default.
 Its native connections must implement `database/sql/driver.ConnBeginTx`, as the

@@ -41,9 +41,8 @@ With an existing `scheduler`, define a cleanup entry using your application's
 `time` and `arkoren.dev/core/service/schedule`:
 
 ```go
-prune := schedule.NewEntry("prune-sessions", pruneSessions, func(entry *schedule.EntryBuilder) {
-	entry.When(schedule.UTC().Every(5 * time.Minute))
-	entry.Timeout(time.Minute)
+prune := schedule.NewEntry("prune-sessions", schedule.UTC().Every(5*time.Minute), pruneSessions, {
+	Timeout: time.Minute,
 })
 ```
 
@@ -101,7 +100,7 @@ err := scheduler.RunNow(ctx, "prune-sessions")
 `RunNow` waits for the function and applies its timeout, panic recovery,
 logging, events, and telemetry. It works independently of `Run` and preserves
 caller cancellation. It bypasses the driver's calendar and overlap guards,
-so it can overlap a scheduled run even with `WithoutOverlapping`. Use
+so it can overlap a scheduled run even with `DisableOverlap`. Use
 application-level coordination if that concurrency would be unsafe.
 
 For remote operations, `scheduler.MCPTools("jobs")` supplies an `entries` tool
@@ -132,9 +131,9 @@ If you need run notifications, select an event bus when constructing the
 scheduler. With an existing `driver` and application `app`:
 
 ```go
-scheduler := schedule.New(driver, func(clock *schedule.Builder) {
-	clock.Events(app.Events())
-	clock.Telemetry(app.Telemetry())
+scheduler := schedule.New(driver, {
+	Events:    app.Events(),
+	Telemetry: app.Telemetry(),
 })
 ```
 

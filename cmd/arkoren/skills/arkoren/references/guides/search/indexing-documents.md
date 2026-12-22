@@ -55,15 +55,28 @@ ID from the source record:
 ```go
 var Products = search.NewIndex("products", func(product Product) string {
 	return product.ID
-}, func(fields *search.IndexBuilder) {
-	fields.Searchable("title", "description")
-	fields.Filterable("tenant_id", "category", "price", "in_stock", "backorder", "created_at")
-	fields.Sortable("price", "created_at")
+}, {
+	Searchable: {
+		"title",
+		"description",
+	},
+	Filterable: {
+		"tenant_id",
+		"category",
+		"price",
+		"in_stock",
+		"backorder",
+		"created_at",
+	},
+	Sortable: {
+		"price",
+		"created_at",
+	},
 })
 ```
 
-`Products` is immutable. Builder methods append fields; publication copies
-field lists and detaches retained drafts. Field getters and `Schema()` return
+`Products` is immutable. A later `search.IndexOptions` literal replaces each
+list it sets whole; construction copies the lists. Field getters and `Schema()` return
 sorted, deduplicated copies. The key function and its captured state are not
 cloned, so keep identity selection stable and safe for concurrent calls.
 
@@ -75,10 +88,7 @@ both source and tenant identity into an allowed stable ID.
 Index and field names are 1–64 bytes of lowercase letters, digits, and
 underscores. A declaration needs a key function and at least one searchable
 field. `Products.Err()` wraps `search.ErrInvalidName` for an invalid declaration.
-Callbacks run synchronously once in order; supplied nil callbacks panic, while
-expanded empty callback slices add no edits. Validation uses the completed draft.
-
-Register `Products` with `Builder.Indexes` when constructing the engine in
+Register `Products` with `Indexes` in `search.Options` when constructing the engine in
 [Search Drivers](drivers.md), then [synchronize it](deploying.md) before writes.
 Duplicate names and invalid registrations fail every operational engine call.
 Custom `search.Indexer` implementations must provide both `Schema()` and `Err()`;

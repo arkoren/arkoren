@@ -51,7 +51,9 @@ func onboard(c *workflow.Context, user User) (string, error) {
 		return "", err
 	}
 
-	token, err := c.Wait(EmailConfirmed, workflow.Timeout(72*time.Hour))
+	token, err := c.Wait(EmailConfirmed, {
+		Timeout: 72 * time.Hour,
+	})
 	if errors.Is(err, workflow.ErrTimeout) && c.Err() == nil {
 		return "expired", nil
 	}
@@ -64,8 +66,8 @@ Publish that function under the same definition shape, retaining a maximum that
 exceeds the confirmation wait:
 
 ```go
-var Onboard = workflow.New("onboard", onboard, func(definition *workflow.Builder) {
-	definition.MaxDuration(96 * time.Hour)
+var Onboard = workflow.New("onboard", onboard, {
+	MaxDuration: 96 * time.Hour,
 })
 ```
 

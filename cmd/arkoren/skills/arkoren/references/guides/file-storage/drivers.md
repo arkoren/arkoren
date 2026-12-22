@@ -68,12 +68,12 @@ If housekeeping needs a different default page size, configure the driver at
 construction:
 
 ```go
-driver := memorystorage.New(func(store *memorystorage.Builder) {
-	store.ListLimit(500)
+driver := memorystorage.New({
+	ListLimit: 500,
 })
 ```
 
-The default is 100; nonpositive configured values restore it. An explicit
+The default is 100; zero and negative values select it. An explicit
 positive `ListOptions.Limit` overrides it for that request.
 
 See the [`memorystorage` API](https://pkg.go.dev/arkoren.dev/core/service/storage/memorystorage).
@@ -171,9 +171,9 @@ Import `awsstorage` from `arkoren.dev/driver/aws/awsstorage`. Configure a region
 and optional namespace while constructing the driver:
 
 ```go
-driver, err := awsstorage.New(ctx, "private-documents", func(store *awsstorage.Builder) {
-	store.Region("eu-west-1")
-	store.Prefix("reports")
+driver, err := awsstorage.New(ctx, "private-documents", {
+	Region: "eu-west-1",
+	Prefix: "reports",
 })
 ```
 
@@ -184,7 +184,7 @@ begin with operations, not construction. No `Start` or `Stop` is required, and
 construction does not verify bucket access.
 
 Credentials and an omitted region use the AWS default configuration chain,
-including environment, shared files, and workload roles. `Builder.Credentials`
+including environment, shared files, and workload roles. `Options.Credentials`
 accepts a shared `aws.CredentialsProvider` when that chain is unsuitable.
 
 The prefix defaults empty; a configured `reports` becomes `reports/` before
@@ -220,14 +220,14 @@ To use another S3 implementation, set its endpoint. This also enables path-style
 addressing. For the disposable local server below:
 
 ```go
-driver, err := awsstorage.New(ctx, "dev", func(store *awsstorage.Builder) {
-	store.Endpoint("http://localhost:9001")
-	store.Region("us-east-1")
+driver, err := awsstorage.New(ctx, "dev", {
+	Endpoint: "http://localhost:9001",
+	Region:   "us-east-1",
 })
 ```
 
 Supply that service's credentials through the default chain or
-`Builder.Credentials`. Check its persistence, listing, SigV4, and signed-header
+`Options.Credentials`. Check its persistence, listing, SigV4, and signed-header
 enforcement rather than assuming all S3 behavior. A successful emulator test
 does not establish cloud IAM permissions or durability.
 
@@ -246,8 +246,8 @@ if err != nil {
 	return err
 }
 client := s3.NewFromConfig(settings)
-driver, err := awsstorage.NewFrom(client, "private-documents", func(store *awsstorage.Builder) {
-	store.Prefix("reports")
+driver, err := awsstorage.NewFrom(client, "private-documents", {
+	Prefix: "reports",
 })
 ```
 

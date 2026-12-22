@@ -40,8 +40,8 @@ A typed key supplies the exact storage name, value type, and write lifetime.
 Declare a ten-minute copy of March's report:
 
 ```go
-key := cache.NewKey[Report]("reports.v1:2026-03", func(entry *cache.KeyBuilder) {
-	entry.TTL(10 * time.Minute)
+key := cache.NewKey[Report]("reports.v1:2026-03", {
+	TTL: 10 * time.Minute,
 })
 ```
 

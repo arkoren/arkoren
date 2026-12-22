@@ -34,11 +34,11 @@ For an explicit application handle, configure both sides. With an existing
 ```go
 import "arkoren.dev/core/service/broadcast"
 
-publisher := broadcast.NewPublisher(driver, func(sender *broadcast.PublisherBuilder) {
-	sender.Telemetry(app.Telemetry())
+publisher := broadcast.NewPublisher(driver, {
+	Telemetry: app.Telemetry(),
 })
-consumer := broadcast.NewConsumer(driver, func(receiver *broadcast.ConsumerBuilder) {
-	receiver.Telemetry(app.Telemetry())
+consumer := broadcast.NewConsumer(driver, {
+	Telemetry: app.Telemetry(),
 })
 ```
 
@@ -137,7 +137,7 @@ listener effect occurs.
 
 Driver systems are `memory`, `redis`, `nats`, `rabbitmq`, `mqtt`, `aws_sns`, and
 `aws_sqs`. SNS publication followed by SQS consumption correctly shows different
-systems on the two sides. `PublisherBuilder.System` and `ConsumerBuilder.System`
+systems on the two sides. `System` in `broadcast.PublisherOptions` and `broadcast.ConsumerOptions`
 override the driver name. If neither supplies one, the value is `_OTHER`.
 Broadcast spans do not include queue job or attempt attributes.
 
@@ -203,11 +203,11 @@ import (
 signals := telemetrytest.New()
 fake := broadcasttest.New()
 recorder := signals.Telemetry(t)
-publisher := broadcast.NewPublisher(fake, func(sender *broadcast.PublisherBuilder) {
-	sender.Telemetry(recorder)
+publisher := broadcast.NewPublisher(fake, {
+	Telemetry: recorder,
 })
-consumer := broadcast.NewConsumer(fake, func(receiver *broadcast.ConsumerBuilder) {
-	receiver.Telemetry(recorder)
+consumer := broadcast.NewConsumer(fake, {
+	Telemetry: recorder,
 })
 ```
 

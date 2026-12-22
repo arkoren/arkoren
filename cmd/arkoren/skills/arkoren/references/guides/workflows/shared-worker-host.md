@@ -32,11 +32,10 @@ construction can fail. Use `composer.Must` for fallible construction there;
 startup callbacks complete before application runners begin. See
 [Lifecycle and Ownership](../application/lifecycle-and-ownership.md).
 
-Builder callbacks run synchronously once, in order, on one fresh draft. Nil
-entries panic; expanded nil or empty slices supply no edits. Publication detaches
-owned settings and containers from the retained draft, not native SDK internals,
-hooks, clients, or captured services. Finish configuring shared native objects
-before publishing them.
+`temporal.New` and `restate.New` take optional `Options` literals; a later literal
+replaces the non-zero fields of an earlier one, and SDK option records are
+replaced whole. Native SDK internals, hooks, clients, and captured services stay
+shared: finish configuring them before publishing them.
 
 ## Temporal
 
@@ -46,9 +45,9 @@ Within your composer, create and register it before either driver:
 ```go
 import "arkoren.dev/driver/temporal"
 
-host := temporal.New(func(host *temporal.Builder) {
-	host.HostPort("temporal:7233")
-	host.TaskQueue("app")
+host := temporal.New({
+	HostPort:  "temporal:7233",
+	TaskQueue: "app",
 })
 composer.Cleanup(host.Stop)
 ```
@@ -81,7 +80,7 @@ own run lifecycle is separate and uses the already-started host.
 
 ### Connection Policy
 
-Defaults are `HostPort("localhost:7233")`, namespace `default`, and task queue
+Defaults are `HostPort: "localhost:7233"`, namespace `default`, and task queue
 `arkoren`. Configure TLS, credentials, interceptors, and other native settings
 through `ClientOptions` and `WorkerOptions`. When dialing, host address and
 namespace override matching native fields, including when using host defaults.
@@ -92,13 +91,13 @@ recursive snapshots.
 If you already own a native client, wrap it instead:
 
 ```go
-host := temporal.NewFrom(client, func(host *temporal.Builder) {
-	host.TaskQueue("app")
+host := temporal.NewFrom(client, {
+	TaskQueue: "app",
 })
 ```
 
 Stop leaves this borrowed client open. Only TaskQueue, WorkerOptions,
-WorkerStopTimeout, and NoWorker apply; host logger and connection settings do
+WorkerStopTimeout, and DisableWorker apply; host logger and connection settings do
 not. Configure the borrowed client's logger before wrapping it: the worker
 inherits that logger. `host.Client()` is available immediately for NewFrom,
 but is nil before Start for a dialing host. A nil borrowed client fails startup.
@@ -111,7 +110,7 @@ so cancellation during that call is observed only after it returns, followed by
 resource cleanup. Registration callbacks and SDK hooks must return. Registration
 panics propagate after owned-client cleanup.
 
-`WorkerStopTimeout` defaults to ten seconds; zero restores the default and a
+`WorkerStopTimeout` defaults to ten seconds; zero is the default and a
 negative host value disables grace. A nonzero native
 `WorkerOptions.WorkerStopTimeout` wins. Native grace can apply separately to
 internal workers before activity contexts are canceled: it is not a total
@@ -138,20 +137,20 @@ request-identity public keys (`publickeyv1_...`):
 ```go
 import "arkoren.dev/driver/restate"
 
-host := restate.New(func(host *restate.Builder) {
-	host.Addr(":9080")
-	host.IngressURL("http://restate:8080")
-	host.AdminURL("http://restate:9070")
-	host.AdvertisedURL("http://app:9080")
-	host.IdentityKeys(identityKeys...)
-	host.Register(true)
+host := restate.New({
+	Addr:          ":9080",
+	IngressURL:    "http://restate:8080",
+	AdminURL:      "http://restate:9070",
+	AdvertisedURL: "http://app:9080",
+	IdentityKeys:  identityKeys,
+	Register:      true,
 })
 composer.Cleanup(host.Stop)
 ```
 
 Here `identityKeys` is your configured `[]string` of server public keys. A serving
 host without keys fails Start with `restate.ErrNoIdentityKeys`.
-`AllowInsecure(true)` skips verification and permits anyone who can reach the
+`AllowInsecure: true` skips verification and permits anyone who can reach the
 listener to invoke handlers; use it only for
 [isolated local development](drivers.md#local-engine-1), never as a production
 startup repair. The endpoint supports HTTP/1.1 and unencrypted HTTP/2; establish
@@ -181,7 +180,7 @@ reach the application there.
 
 ### Deployment Policy
 
-`Register(true)` asks Serve to register a deployment; otherwise operators must
+`Register: true` asks Serve to register a deployment; otherwise operators must
 register it. Each rollout creates a new deployment. `RegisterForce` overwrites
 a deployment at the same URL and is appropriate only when none of the old work
 is in flight. `RegisterBreaking` permits registration that removes services.
@@ -213,18 +212,18 @@ queries from untrusted callers. See the
 ## Client-Only Hosts
 
 A web process can start work without serving it. For Temporal, set
-`temporal.Builder.NoWorker(true)` and construct `temporalworkflow.NewDriver`.
-For Restate, set `restate.Builder.ClientOnly(true)` and construct
+`DisableWorker: true` in `temporal.Options` and construct `temporalworkflow.NewDriver`.
+For Restate, set `ClientOnly: true` in `restate.Options` and construct
 `restateworkflow.NewDriver`. These host settings skip the worker or listener;
 native connection and authentication still belong to the host.
 
 Use the workflow driver's [client-only setup](drivers.md), not NewRunner.
-Temporal rejects a runner on a NoWorker host. Scheduler drivers register work,
+Temporal rejects a runner on a `DisableWorker` host. Scheduler drivers register work,
 so construct those in the serving process instead. Match codec, prefix, and
 native routing across producers and workers.
 
-A host with no registered work also behaves client-only. NoWorker defaults false;
-setting it false later restores permission but never forces a worker without
+A host with no registered work also behaves client-only. `DisableWorker` defaults to false;
+leaving it out later restores permission but never forces a worker without
 registrations. Temporal's WorkerDisabled reports the stored flag, not liveness.
 
 Continue with [Running Workflows](running-workflows.md) once the host is started,

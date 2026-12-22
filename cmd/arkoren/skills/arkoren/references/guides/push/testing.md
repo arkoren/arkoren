@@ -52,11 +52,16 @@ func TestOrderNotice(t *testing.T) {
 	sender := push.New(fake)
 	recipient := push.Token("test-device")
 	notice := OrderNotice{OrderID: "123", Path: "/orders/123"}
-	message := push.NewMessage(recipient, "Order shipped", func(notification *push.MessageBuilder) {
-		notification.Body("Your order is on its way.")
-		notification.Data(map[string]string{"order_id": notice.OrderID, "url": notice.Path})
+	message := push.NewMessage(recipient, "Order shipped", {
+		Body: "Your order is on its way.",
+		Data: {
+			"order_id": notice.OrderID,
+			"url":      notice.Path,
+		},
 	})
-	if _, err := sender.Send(t.Context(), message, push.TTL(5*time.Minute)); err != nil {
+	if _, err := sender.Send(t.Context(), message, {
+		TTL: 5 * time.Minute,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	fake.AssertSentCount(t, 1)

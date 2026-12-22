@@ -55,12 +55,15 @@ an application-owned outbox or equivalent durable mechanism. A successful Start
 also does not make every external effect exactly once; steps still need
 [idempotency](steps.md#defining-steps).
 
-For a deferred start, add a delay without sleeping in the caller:
+For a deferred start, pass `workflow.StartOptions` to add a delay without sleeping in the caller:
 
 ```go
-run, err := client.Start(ctx, Onboard, "user-42", user,
-	workflow.Delay(time.Minute),
-	workflow.Metadata(map[string]string{"source": "signup"}))
+run, err := client.Start(ctx, Onboard, "user-42", user, {
+	Delay: time.Minute,
+	Metadata: {
+		"source": "signup",
+	},
+})
 ```
 
 The driver schedules the delay. Metadata copies the outer map and is visible
@@ -142,7 +145,7 @@ you constructed at startup:
 
 ```go
 retried := registry.Steps().Filter(func(_ int, handler workflow.StepHandler) bool {
-	return handler.Options.Attempts > 1
+	return handler.Spec.Attempts > 1
 })
 ```
 
@@ -151,7 +154,7 @@ filtering preserves that order. You can group workflows by their run budget:
 
 ```go
 byDuration := registry.Workflows().GroupBy(func(_ int, handler workflow.WorkflowHandler) time.Duration {
-	return handler.Options.MaxDuration
+	return handler.Spec.MaxDuration
 })
 ```
 
@@ -166,8 +169,8 @@ Client events describe successful local calls, not engine transitions. Given
 your application `app`, enable them when constructing its client:
 
 ```go
-client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-	client.Events(app.Events())
+client := workflow.NewClient(driver, {
+	Events: app.Events(),
 })
 ```
 
@@ -184,19 +187,18 @@ workers. Given a started service `observations`, replace ordinary registry
 construction with worker registration:
 
 ```go
-registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome},
-	func(worker *workflow.RegistryBuilder) {
-		worker.Telemetry(observations)
-	})
+registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, {
+	Telemetry: observations,
+})
 ```
 
 Pass the validated registry to the driver or native runner. Configure the client
 separately, even if both roles share a process:
 
 ```go
-client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-	client.Telemetry(observations)
-	client.Events(app.Events())
+client := workflow.NewClient(driver, {
+	Telemetry: observations,
+	Events:    app.Events(),
 })
 ```
 

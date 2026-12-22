@@ -1,13 +1,13 @@
 # Examples
 
-A small shop service shaped by the arkoren-structure rules: a `server` with HTTP routes and an event listener, a `worker` consuming jobs, and a `migrate` one-shot. Every file compiles and passes `go vet` and `arkoren check` against `arkoren.dev/core` v0.19.0 (the identity files against `arkoren.dev/ark/iam` v0.6.1), and the tests at the end pass. Drivers are SQLite and the memory queue; swap them inside the bootstrap providers without touching features. Generated files keep their long doc comments in a real project; they are shortened here.
+A small shop service shaped by the arkoren-structure rules: a `server` with HTTP routes and an event listener, a `worker` consuming jobs, and a `migrate` one-shot. Every file compiles and passes `go vet` and `arkoren check` against the Arkoren modules of this release, and the tests at the end pass. Drivers are SQLite and the memory queue; swap them inside the bootstrap providers without touching features. Generated files keep their long doc comments in a real project; they are shortened here.
 
 ## Contents
 
 - Processes: thin `main`, the `App` provider and the `Compose` of each process
 - Bootstrap providers: database (two singletons, one constructor), queue, migrator, router
 - Feature wiring: the providers in `internal/bootstrap/<feature>.go` that build each feature and make its surfaces live
-- Identity (`ark/iam`): the `IAM` provider, fragment providers that return construction callbacks, the router, the email jobs, the shared providers they use
+- Identity (`ark/iam`): the `IAM` provider, part providers that return a finished part, the router, the email jobs, the shared providers they use
 - Migrations: schema-builder operations extracted into exported variables
 - Feature roots: plain Go with dependencies as constructor arguments, a store with exported query functions, a service with an extracted transaction body and an after-commit event, a cross-feature interface
 - Web surface: handlers using the request and response helpers, a validation schema, problems
@@ -69,10 +69,10 @@ import (
 // application.Run or application.Start that receives it. Debug is enabled only
 // when APP_DEBUG is exactly "true".
 var App = application.Provide(func(compose *application.Composer) *application.Application {
-	return application.New(func(app *application.Builder) {
-		app.Name("shop")
-		app.Debug(os.Getenv("APP_DEBUG") == "true")
-		app.LogHandler(compose.Use(bootstrap.LogHandler))
+	return application.New({
+		Name:       "shop",
+		Debug:      os.Getenv("APP_DEBUG") == "true",
+		LogHandler: compose.Use(bootstrap.LogHandler),
 	})
 })
 ```
@@ -408,13 +408,13 @@ var NotificationsListeners = application.Provide(func(compose *application.Compo
 
 ## Identity
 
-`arkoren add ark oauth github` writes the `GitHub` client and its `GitHubSignUp` fragment, then `arkoren add ark iam --with reset,verification,two-factor,tokens,permissions,account` writes these files, wires the client it finds, inserts `compose.Use(bootstrap.Migrate)`, `IAMRouter`, `IAMJobs` and `Work` into the server's `Compose`, and appends `DATABASE_URL`, `PASSWORD_RESET_URL`, `EMAIL_VERIFY_URL` and `GITHUB_REDIRECT_URL` to `.env` with local defaults (never a secret or a key path). Run `arkoren add ark oauth google` (or `microsoft`, `apple`, `oidc`) after the module to add another sign-in client; it inserts the `identity.Provider` call itself. The routes are mounted under `/auth`, so login is `POST /auth/login` and the GitHub callback is `GET /auth/github/callback`. The module's migrations are listed in the `Migrator` shown under Bootstrap providers, and `Migrate` applies them when the server starts. The tests in this reference compare the files below with that command's output.
+`arkoren add ark oauth github` writes the `GitHub` client, then `arkoren add ark iam --with reset,verification,two-factor,tokens,permissions,account` writes these files, lists the client it finds in `Providers` with `SignUp: true`, inserts `compose.Use(bootstrap.Migrate)`, `IAMRouter`, `IAMJobs` and `Work` into the server's `Compose`, and appends `DATABASE_URL`, `PASSWORD_RESET_URL`, `EMAIL_VERIFY_URL` and `GITHUB_REDIRECT_URL` to `.env` with local defaults (never a secret or a key path). Run `arkoren add ark oauth google` (or `microsoft`, `apple`, `oidc`) after the module to add another sign-in client; it inserts the `identity.Provider` call itself. The routes are mounted under `/auth`, so login is `POST /auth/login` and the GitHub callback is `GET /auth/github/callback`. The module's migrations are listed in the `Migrator` shown under Bootstrap providers, and `Migrate` applies them when the server starts. The tests in this reference compare the files below with that command's output.
 
 The `Migrator` and `Migrate` providers in `internal/bootstrap/migrator.go`, and an empty `All` in `internal/migrations/migrations.go`, are written only when the project has no `Migrator`; with one, the command inserts `compose.Require(migrator.Add(compose.Use(IAM).Migrations()...))` into it. `Up` holds the migration lock, so replicas starting together are safe. For production, take `Migrate` out of the server's `Compose` and run the `migrate` process before the deploy.
 
-The `IAM` provider calls `iam.New` over `Database` and `Cache`, publishes the module's events on the application's bus and registers its readiness check. Each optional feature takes the settings of one fragment provider: `PasswordReset` returns the `password.BuilderFunc` that turns on registration and reset, `EmailVerification` the `account.BuilderFunc` for verification, and so on. A fragment provider returns a construction callback instead of a component, and `IAM` resolves it with `compose.Use` inside the facade's own callback, which runs once, synchronously, during composition. Plain settings stay `os.Getenv` inside their provider; only a real need turns one into a provider of its own.
+The `IAM` provider calls `iam.New` over `Database` and `Cache`, publishes the module's events on the application's bus and registers its readiness check. Each optional feature is one field of the `iam.Options` literal, built by a part provider that holds its settings: `PasswordReset` returns the `*iam.Password` that turns on registration and reset, `EmailVerification` the `*iam.Directory` for verification, and so on. `IAM` resolves each with `compose.Use`. A part always comes from its `iam.New...` constructor; an empty part such as `Password: {}` compiles but fails construction. A part never sets `Instance` or `Queue`, which belong to `iam.Options`. Plain settings stay `os.Getenv` inside their provider; only a real need turns one into a provider of its own.
 
-`IAMRouter` returns the shared router wrapped in the identity middleware after mounting the module's routes on it, so routes that need the signed-in user mount on it. `IAMJobs` registers the module's email jobs on the consumer: the module stores them on the `Dispatcher` from the request and sends them through the `Mailer`, and the process that lists `IAMJobs` and `Work` in its `Compose` sends the emails. With the memory queue that is the server. When the `Queue` driver becomes a networked one, move `IAMJobs` and `Work` to the worker's `Compose` and deploy the worker before enabling a new email feature. A consumer restricted with `Queues(...)` must list `iam.QueueName` (`"iam"`).
+`IAMRouter` returns the shared router wrapped in the identity middleware after mounting the module's routes on it, so routes that need the signed-in user mount on it. `IAMJobs` registers the module's email jobs on the consumer: the module stores them on the `Dispatcher` from the request and sends them through the `Mailer`, and the process that lists `IAMJobs` and `Work` in its `Compose` sends the emails. With the memory queue that is the server. When the `Queue` driver becomes a networked one, move `IAMJobs` and `Work` to the worker's `Compose` and deploy the worker before enabling a new email feature. A consumer restricted with its `Queues` option must list `iam.QueueName` (`"iam"`).
 
 `internal/bootstrap/iam.go`
 
@@ -432,8 +432,8 @@ import (
 // IAM is the process's one identity module: password login, the sessions and
 // guard behind it, and every feature this provider enables. It reads the
 // database and cache through providers and publishes its events on the
-// application's bus. Each optional feature is configured by the fragment
-// provider that its callback receives, so a feature's settings live in one
+// application's bus. Each optional feature is a field of the options literal,
+// built by the fragment provider that holds that feature's settings in one
 // small file. The module does no I/O when built; the Migrator provider adds
 // IAM.Migrations and the Migrate provider applies them at startup, and the
 // readiness check registered here fails until they have run.
@@ -441,21 +441,25 @@ import (
 // Sessions and counters live in the Cache provider. The default memory cache is
 // private to this process; use a shared cache driver before running more than
 // one process or replica. Behind a reverse proxy, set the client address source
-// with identity.ClientIP, and keep CSRF protection on every route a session can
+// with the ClientIP option, and keep CSRF protection on every route a session can
 // reach.
 var IAM = application.Provide(func(compose *application.Composer) *iam.IAM {
 	events := compose.App().Events()
 
-	identity := compose.Must(iam.New(compose.Use(Database), compose.Use(Cache), func(identity *iam.Builder) {
-		identity.Events(events)
-		identity.Queue(compose.Use(Dispatcher))
-		identity.Password(compose.Use(Hasher), compose.Use(PasswordReset))
-		identity.Directory(compose.Use(EmailVerification))
-		identity.TwoFactor(totp.New("shop"), compose.Use(TwoFactorKey))
-		identity.Tokens(compose.Use(TokenScopes))
-		identity.Permissions(compose.Use(Roles))
-		identity.Provider(compose.Use(GitHub), compose.Use(GitHubSignUp))
-		identity.Account(compose.Use(AccountView))
+	identity := compose.Must(iam.New(compose.Use(Database), compose.Use(Cache), {
+		Events:      events,
+		Queue:       compose.Use(Dispatcher),
+		Password:    compose.Use(PasswordReset),
+		Directory:   compose.Use(EmailVerification),
+		TwoFactor:   iam.NewTwoFactor(totp.New("shop"), compose.Use(TwoFactorKey)),
+		Tokens:      compose.Use(TokenScopes),
+		Permissions: compose.Use(Roles),
+		Account:     compose.Use(AccountView),
+		Providers: {
+			iam.NewProvider(compose.Use(GitHub), {
+				SignUp: true,
+			}),
+		},
 	}))
 
 	compose.Check("iam", identity.Ping)
@@ -506,7 +510,7 @@ package bootstrap
 import (
 	"os"
 
-	"arkoren.dev/ark/iam/password"
+	"arkoren.dev/ark/iam"
 	"arkoren.dev/core/application"
 )
 
@@ -517,17 +521,17 @@ import (
 // https://app.example.com/reset-password. That page reads the signed value from
 // the fragment and posts it to POST /auth/password/reset. Registration with the
 // built-in users requires reset, because the reset notice is how the owner of an
-// address someone else registered learns of it; remove the Registration call
+// address someone else registered learns of it; remove the Registration field
 // when users are added another way.
-var PasswordReset = application.Provide(func(compose *application.Composer) password.BuilderFunc {
+var PasswordReset = application.Provide(func(compose *application.Composer) *iam.Password {
+	hasher := compose.Use(Hasher)
 	signer := compose.Use(LinkSigner)
 	mailer := compose.Use(Mailer)
-	resetURL := os.Getenv("PASSWORD_RESET_URL")
 
-	return func(passwords *password.Builder) {
-		passwords.Registration(true)
-		passwords.Reset(signer, mailer, resetURL)
-	}
+	return iam.NewPassword(hasher, {
+		Registration: true,
+		Reset:        iam.NewReset(signer, mailer, os.Getenv("PASSWORD_RESET_URL")),
+	})
 })
 ```
 
@@ -539,7 +543,7 @@ package bootstrap
 import (
 	"os"
 
-	"arkoren.dev/ark/iam/account"
+	"arkoren.dev/ark/iam"
 	"arkoren.dev/core/application"
 )
 
@@ -550,14 +554,13 @@ import (
 // https://app.example.com/verify-email. That page reads the signed value from
 // the fragment and posts it to POST /auth/email/verify. Verification never blocks
 // login; protect routes that need a verified email with IAM.RequireVerified.
-var EmailVerification = application.Provide(func(compose *application.Composer) account.BuilderFunc {
+var EmailVerification = application.Provide(func(compose *application.Composer) *iam.Directory {
 	signer := compose.Use(LinkSigner)
 	mailer := compose.Use(Mailer)
-	verifyURL := os.Getenv("EMAIL_VERIFY_URL")
 
-	return func(accounts *account.Builder) {
-		accounts.Verification(signer, mailer, verifyURL)
-	}
+	return iam.NewDirectory({
+		Verification: iam.NewVerification(signer, mailer, os.Getenv("EMAIL_VERIFY_URL")),
+	})
 })
 ```
 
@@ -567,6 +570,7 @@ var EmailVerification = application.Provide(func(compose *application.Composer) 
 package bootstrap
 
 import (
+	"arkoren.dev/ark/iam"
 	"arkoren.dev/ark/iam/apitoken"
 	"arkoren.dev/core/application"
 )
@@ -576,10 +580,10 @@ import (
 // AnyScope lets every user grant every listed scope; replace it with a function
 // of the user (or the permission store) to cap tokens at what their owner holds.
 // The scopes below are placeholders: name the scopes your routes check.
-var TokenScopes = application.Provide(func(*application.Composer) apitoken.BuilderFunc {
-	return func(tokens *apitoken.Builder) {
-		tokens.Grants(apitoken.AnyScope, "read", "write")
-	}
+var TokenScopes = application.Provide(func(*application.Composer) *iam.Tokens {
+	return iam.NewTokens({
+		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"read", "write"}),
+	})
 })
 ```
 
@@ -589,7 +593,7 @@ var TokenScopes = application.Provide(func(*application.Composer) apitoken.Build
 package bootstrap
 
 import (
-	"arkoren.dev/ark/iam/permission"
+	"arkoren.dev/ark/iam"
 	"arkoren.dev/core/application"
 	"arkoren.dev/core/auth/gate"
 )
@@ -601,18 +605,24 @@ import (
 // the role. Users read their own permissions through GET /auth/me/permissions.
 // Replace the placeholder with the roles and permissions of the application and
 // check them in handlers with gate.HasPermission and gate.HasRole.
-var Roles = application.Provide(func(*application.Composer) permission.BuilderFunc {
+var Roles = application.Provide(func(*application.Composer) *iam.Permissions {
 	manage := gate.NewPermission("users:manage")
-	admin := gate.NewRole("admin", func(role *gate.RoleBuilder) {
-		role.Grants(manage)
+	admin := gate.NewRole("admin", {
+		Grants: {
+			manage,
+		},
 	})
 
-	return func(policy *permission.Builder) {
-		policy.Roles(admin)
-		policy.KeepOne(admin)
-		policy.Management(manage)
-		policy.SelfService(true)
-	}
+	return iam.NewPermissions({
+		Roles: {
+			admin,
+		},
+		KeepOne: {
+			admin,
+		},
+		Management:  manage,
+		SelfService: true,
+	})
 })
 ```
 
@@ -631,12 +641,12 @@ import (
 // logged in, their permissions and their two-factor state.
 // The route never encodes application data; compose a GET /me from IAM.Account
 // when the profile belongs in the answer.
-var AccountView = application.Provide(func(*application.Composer) iam.AccountBuilderFunc {
-	return func(view *iam.AccountBuilder) {
-		view.Permissions(true)
-		view.TwoFactor(true)
-		view.Login(true)
-	}
+var AccountView = application.Provide(func(*application.Composer) *iam.Account {
+	return iam.NewAccount({
+		Permissions: true,
+		TwoFactor:   true,
+		Login:       true,
+	})
 })
 ```
 
@@ -656,39 +666,18 @@ import (
 // GITHUB_CLIENT_SECRET and GITHUB_REDIRECT_URL (the absolute address of the
 // callback route, such as https://app.example.com/auth/github/callback) from the
 // environment, and seals its login cookies with the OAuthKey provider. Pass the
-// client to the identity module with identity.Provider(compose.Use(GitHub)),
+// client to the identity module with iam.NewProvider(compose.Use(GitHub)) in its Providers,
 // which mounts its login and callback routes.
 var GitHub = application.Provide(func(compose *application.Composer) *oauthauth.Client {
 	cipher := compose.Use(OAuthKey)
 
-	client := compose.Must(oauthauth.New(oauthauth.GitHub(), cipher, os.Getenv("GITHUB_CLIENT_ID"), func(client *oauthauth.ClientBuilder) {
-		client.ClientSecret(os.Getenv("GITHUB_CLIENT_SECRET"))
-		client.RedirectURL(os.Getenv("GITHUB_REDIRECT_URL"))
+	client := compose.Must(oauthauth.New(oauthauth.GitHub(), cipher, os.Getenv("GITHUB_CLIENT_ID"), {
+		ClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
+		RedirectURL:  os.Getenv("GITHUB_REDIRECT_URL"),
 	}))
 	compose.Startup(client.Start)
 
 	return client
-})
-```
-
-`internal/bootstrap/github_sign_up.go`
-
-```go
-package bootstrap
-
-import (
-	"arkoren.dev/ark/iam"
-	"arkoren.dev/core/application"
-)
-
-// GitHubSignUp is the identity module's settings for the GitHub provider: it
-// lets a first GitHub login create a user, when GitHub proved an email address.
-// Without it the provider only logs in people the application already has.
-// Remove it from the IAM provider to turn sign-up off.
-var GitHubSignUp = application.Provide(func(*application.Composer) iam.ProviderBuilderFunc {
-	return func(login *iam.ProviderBuilder) {
-		login.SignUp(true)
-	}
 })
 ```
 
@@ -761,17 +750,19 @@ import (
 // value in .env or the deployment is the reference of the secret, so moving a
 // secret to another source changes configuration and not code. A binding that is
 // unset or empty fails composition with secret.ErrUnbound, and no default is
-// invented. To read a secrets manager, register one more source with
-// sources.Source, such as awssecret or vaultsecret, and start and stop it with
+// invented. To read a secrets manager, add one more entry to
+// Sources, such as awssecret or vaultsecret, and start and stop it with
 // compose.Startup and compose.Cleanup; the guides describe each driver.
 var Secrets = application.Provide(func(compose *application.Composer) *secret.Store {
-	driver := compose.Must(secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("file", filesecret.New())
-		sources.Source("env", envsecret.New(os.LookupEnv))
+	driver := compose.Must(secretmux.New({
+		Sources: {
+			"file": filesecret.New(),
+			"env":  envsecret.New(os.LookupEnv),
+		},
 	}))
 
-	return secret.New(driver, func(secrets *secret.Builder) {
-		secrets.Bindings(os.LookupEnv)
+	return secret.New(driver, {
+		Bindings: os.LookupEnv,
 	})
 })
 ```
@@ -891,16 +882,18 @@ import (
 // off in production, where this driver must be replaced by a delivering one such
 // as SMTP. The sender is MAIL_FROM, defaulting to a placeholder address.
 var Mailer = application.Provide(func(compose *application.Composer) *mail.Mailer {
-	debug := compose.App().Debug()
+	detail := slogmail.DetailSummary
 
-	driver := slogmail.New(func(driver *slogmail.Builder) {
-		if debug {
-			driver.Detail(slogmail.DetailBody)
-		}
-	})
+	if compose.App().Debug() {
+		detail = slogmail.DetailBody
+	}
 
-	return mail.New(driver, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: cmp.Or(os.Getenv("MAIL_FROM"), "noreply@example.com")})
+	return mail.New(slogmail.New({
+		Detail: detail,
+	}), {
+		From: {
+			Email: cmp.Or(os.Getenv("MAIL_FROM"), "noreply@example.com"),
+		},
 	})
 })
 ```
@@ -937,22 +930,19 @@ import (
 	"arkoren.dev/foundation/query/schema"
 )
 
-// CreateOrdersUp creates the orders table.
-var CreateOrdersUp = schema.Create("orders", func(table *schema.Table) {
+// CreateOrdersTable creates the orders table.
+var CreateOrdersTable = schema.Create("orders", func(table *schema.Table) {
 	table.ID()
 	table.String("sku", 64)
 	table.BigInteger("total")
 	table.Timestamps()
 })
 
-// CreateOrdersDown reverses CreateOrdersUp and destroys the table's data.
-var CreateOrdersDown = schema.Drop("orders")
-
 // CreateOrders is the "create-orders" migration. All lists it in the order
 // migrations run; the application's migrator is the only code that executes it.
-var CreateOrders = migrate.NewMigration("create-orders", func(migration *migrate.MigrationBuilder) {
-	migration.Up(migrate.Schema(CreateOrdersUp))
-	migration.Down(migrate.Schema(CreateOrdersDown))
+// Migrations only go forward: to undo this one, add a later migration.
+var CreateOrders = migrate.NewMigration("create-orders", {
+	CreateOrdersTable,
 })
 ```
 
@@ -1020,8 +1010,9 @@ func NewStore(db *database.Database) *Store {
 
 // InsertOrder is the statement that stores placement.
 func InsertOrder(placement Placement) query.Query {
-	return query.Table("orders", func(statement *query.Builder) {
-		statement.Insert(map[string]any{"sku": placement.SKU, "total": placement.Total})
+	return query.Table("orders").Insert({
+		"sku":   placement.SKU,
+		"total": placement.Total,
 	})
 }
 
@@ -1195,16 +1186,9 @@ import (
 )
 
 // PlacementSchema validates and normalizes the POST body.
-var PlacementSchema = validate.Struct(func(object *validate.StructBuilder[orders.Placement]) {
-	object.Field("SKU", func(sku *validate.StringBuilder[string]) {
-		sku.Trim()
-		sku.Required()
-		sku.Max(64)
-	})
-	object.Field("Total", func(total *validate.IntBuilder[int64]) {
-		total.Required()
-		total.Min(1)
-	})
+var PlacementSchema = validate.Struct[orders.Placement]({
+	"SKU":   validate.String().Trim().Required().Max(64),
+	"Total": validate.IntOf[int64]().Required().Min(1),
 })
 ```
 
@@ -1223,10 +1207,10 @@ import (
 )
 
 // OutOfStock is the problem clients receive when a SKU is unavailable.
-var OutOfStock = problem.New(func(details *problem.Builder) {
-	details.Type("https://shop.example/problems/out-of-stock")
-	details.Title("Out of stock")
-	details.Status(http.StatusConflict)
+var OutOfStock = problem.New({
+	Type:   "https://shop.example/problems/out-of-stock",
+	Title:  "Out of stock",
+	Status: http.StatusConflict,
 })
 
 // Problems maps the orders domain errors to their problems for every orders route.
@@ -1349,7 +1333,7 @@ func (listeners *Listeners) Placed(ctx context.Context, placement orders.Placeme
 
 ## Tests
 
-A handler test builds the surface with a fake and records a request on a plain router: no composer, no application. The process test starts the real `server.App` and `server.Compose` with `application.Start`, points the database at memory through the environment, applies the migrations through the `Migrate` provider of the server's `Compose`, and records a request on the shared router. To replace a provider's value, a test passes its own root provider to `application.Start`: it supplies the value with `compose.Supply` and then returns `compose.Use(server.App)`. The root is built first, so the supplied value exists before anything uses the provider, and the provider's own build, with its startup and cleanup, never runs. `compose.Supply` belongs to tests only; `arkoren check` flags it elsewhere.
+A handler test builds the surface with a fake and records a request on a plain router: no composer, no application. The process test starts the real `server.App` and `server.Compose` with `application.Start`, points the database at memory through the environment (and the identity module's keys and URLs at test values, with `writeKeys` from `iam_test.go` below), applies the migrations through the `Migrate` provider of the server's `Compose`, and records a request on the shared router. To replace a provider's value, a test passes its own root provider to `application.Start`: it supplies the value with `compose.Supply` and then returns `compose.Use(server.App)`. The root is built first, so the supplied value exists before anything uses the provider, and the provider's own build, with its startup and cleanup, never runs. `compose.Supply` belongs to tests only; `arkoren check` flags it elsewhere.
 
 `internal/orders/web/web_test.go`
 
@@ -1425,8 +1409,15 @@ import (
 )
 
 func TestPlaceOrder(t *testing.T) {
+	writeKeys(t)
+
 	t.Setenv("DATABASE_URL", "file::memory:")
 	t.Setenv("HTTP_ADDR", "127.0.0.1:0")
+	t.Setenv("PASSWORD_RESET_URL", "https://app.example.com/reset-password")
+	t.Setenv("EMAIL_VERIFY_URL", "https://app.example.com/verify-email")
+	t.Setenv("GITHUB_CLIENT_ID", "client")
+	t.Setenv("GITHUB_CLIENT_SECRET", "secret")
+	t.Setenv("GITHUB_REDIRECT_URL", "https://app.example.com/auth/github/callback")
 
 	var routes *router.Router
 
@@ -1529,8 +1520,10 @@ func TestRegistrationEmailVerifiesTheAddress(t *testing.T) {
 	mailbox := inbox{Fake: mailtest.New(), sent: make(chan struct{}, 1)}
 
 	root := application.Provide(func(compose *application.Composer) *application.Application {
-		compose.Supply(bootstrap.Mailer, mail.New(mailbox, func(mailer *mail.Builder) {
-			mailer.From(mail.Address{Email: "noreply@example.com"})
+		compose.Supply(bootstrap.Mailer, mail.New(mailbox, {
+			From: {
+				Email: "noreply@example.com",
+			},
 		}))
 
 		return compose.Use(server.App)

@@ -182,20 +182,22 @@ workflowtest.Run(t, func(t *testing.T) workflow.Driver {
 		}
 	})
 	return driver
-}, workflowtest.WithSynctest())
+}, {
+	Synctest: true,
+})
 ```
 
-WithSynctest creates a driver inside each separate bubble and runs cases
+`Synctest: true` creates a driver inside each separate bubble and runs cases
 sequentially; cleanup registered on the supplied test runs before the bubble
 ends. Never use it for an external engine.
 
-Without that option, the factory runs once with the parent test, and parallel
+Without it, the factory runs once with the parent test, and parallel
 subtests share the driver and its dependencies. All shared fixtures must support
 concurrent use. Register cleanup on the factory's `t` so it runs after those
 subtests; a deferred stop in the parent function runs too early.
 
-Declare unsupported operations with `WithoutChild`, `WithoutSpawn`, or
-`WithoutImmediateStepRetries` when applicable. These options assert rejection
+Declare unsupported operations with `DisableChild`, `DisableSpawn`, or
+`DisableImmediateStepRetries` when applicable. These options assert rejection
 before submission or affected-handler execution rather than silently skipping
 the contract. Keep every suite definition registered. Conformance complements,
 not replaces, deployed-engine replay and regression tests. See

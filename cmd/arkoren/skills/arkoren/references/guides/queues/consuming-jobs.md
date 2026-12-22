@@ -53,8 +53,10 @@ By default, a consumer reads every queue that has a registered handler. If repor
 generation needs dedicated workers, restrict an alternative consumer construction:
 
 ```go
-consumer := queue.NewConsumer(driver, func(worker *queue.ConsumerBuilder) {
-	worker.Queues("reports")
+consumer := queue.NewConsumer(driver, {
+	Queues: {
+		"reports",
+	},
 })
 ```
 
@@ -63,10 +65,9 @@ but their queues are skipped. This restriction neither changes driver routing no
 provisions broker resources. A selected queue without a handler is not consumed;
 if none remain, `Run` returns `queue.ErrNoQueues`.
 
-Each `Queues` call replaces the previous restriction; `Queues()` restores all
-handled queues. Inputs and the published restriction are copied. Construction
-callbacks run once in order, and a retained draft cannot reconfigure the published
-consumer. Telemetry and event buses remain shared services.
+A later literal that sets `Queues` replaces the previous restriction whole, and
+an empty list does not clear it, so leave the field out to consume every handled
+queue. The list is copied. Telemetry and event buses remain shared services.
 
 ## Worker Lifetime
 
@@ -176,7 +177,7 @@ settlement error, not that every handler succeeded: a terminally failed job also
 drains. Inspect the fake's `Failed()` or `Rejected()` records when testing those
 outcomes.
 
-Delayed retries remain pending by default. `queuetest.WithScheduled()` includes
+Delayed retries remain pending by default. `fake.Drain(ctx, consumer, {Scheduled: true})` includes
 them by skipping waits, not advancing time; use it when testing attempt policy,
 not elapsed-time behavior. A per-message delivery limit catches endless retry
 loops. See [running dispatched jobs](../testing/fakes.md#separate-execution)

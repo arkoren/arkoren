@@ -40,10 +40,17 @@ welcome := WelcomeEmail{Name: "Ada", Email: "ada@example.com"}
 Construct the recipient list and body together, then add the optional subject:
 
 ```go
-message := mail.NewMessage(mail.Recipients{
-	To: []mail.Address{{Name: welcome.Name, Email: welcome.Email}},
-}, mail.Body{Text: "Your account is ready."}, func(letter *mail.MessageBuilder) {
-	letter.Subject("Welcome to Acme")
+message := mail.NewMessage({
+	To: {
+		{
+			Name:  welcome.Name,
+			Email: welcome.Email,
+		},
+	},
+}, {
+	Text: "Your account is ready.",
+}, {
+	Subject: "Welcome to Acme",
 })
 ```
 

@@ -260,7 +260,7 @@ needs the `arkoren` command on `PATH` (override with `make check ARKOREN=...`).
 | `below-child-imports-feature` | A package below a feature root imports that feature's root or surfaces. |
 | `feature-imports-driver` | A feature or `internal/platform` package imports `arkoren.dev/driver/...` or `arkoren.dev/ark/iam`. Only bootstrap wires them. |
 | `banned-package-name` | A package path contains `util`, `common`, `shared`, `helpers`, `models`, `controllers`, `services`, `handlers` or `repositories`. |
-| `composer-use-outside-composition` | `Use` is called on a `*application.Composer` parameter inside a method, or inside a closure the function creates, such as a `Startup` callback or handler. A construction callback, a function literal taking a `*pkg.XBuilder` of an `arkoren.dev` package (the settings callback of `application.New` or `iam.New`, and the sub-builder callbacks nested in it), runs during the build and is allowed. |
+| `composer-use-outside-composition` | `Use` is called on a `*application.Composer` parameter inside a method, or inside a closure the function creates, such as a `Startup` callback or handler. An options literal is a value, not a callback, so `Use` inside one, such as the literal passed to `application.New` or `iam.New`, is a call of the function that owns the Composer and is allowed. |
 | `composer-supply-outside-tests` | `Supply` is called on a `*application.Composer` parameter in a file that is not a `_test.go` file. A test replaces a provider's value from its own root provider. |
 | `bootstrap-new-outside-bootstrap` | Code outside the `internal/bootstrap` package calls `bootstrap.New...`. |
 

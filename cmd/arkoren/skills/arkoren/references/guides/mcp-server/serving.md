@@ -32,8 +32,10 @@ Assemble the selected tools at application composition time. With `shipping`
 as the `mcp.Tool` defined in the [Tools guide](../mcp/tools.md#input-rules):
 
 ```go
-endpoint, err := mcpserver.New("shipping", "1.0.0", func(listener *mcpserver.Builder) {
-	listener.Tools(shipping)
+endpoint, err := mcpserver.New("shipping", "1.0.0", {
+	Tools: {
+		shipping,
+	},
 })
 ```
 
@@ -42,7 +44,7 @@ Handle `err`, then attach the endpoint to a group at `/mcp`:
 the same handler for a path or method set of your own.
 Construction opens no port and rejects invalid declarations, duplicate names,
 and unsupported output schemas before registering any tool with the SDK.
-`Tools` appends registrations and copies supplied slices. Importing a package or
+`Tools` is a list: a later options literal that sets it replaces the earlier list, so join lists with `slices.Concat` first. The server copies the slice. Importing a package or
 calling its `MCPTools(prefix)` factory does not expose anything by itself.
 
 Follow the [HTTP route](first-server.md#http-route) for the public local sample,

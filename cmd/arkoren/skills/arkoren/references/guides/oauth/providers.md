@@ -51,8 +51,8 @@ callback.
 If only one Workspace domain may sign in, replace the provider argument with:
 
 ```go
-provider := oauth.Google(func(google *oauth.GoogleBuilder) {
-	google.HostedDomain("example.com")
+provider := oauth.Google({
+	HostedDomain: "example.com",
 })
 ```
 
@@ -157,7 +157,7 @@ provider := oauth.Apple(teamID, keyID, appleSigning)
 ```
 
 Use the Services ID as `oauth.New`'s client ID, omit `ClientSecret`, and
-configure `RedirectURL("https://app.example.com/oauth/apple/callback")`. The
+set `RedirectURL: "https://app.example.com/oauth/apple/callback"`. The
 constructor rejects an invalid key, and a `RedirectURL` that is not absolute
 with a path. The provider signs a short-lived client secret for each code
 exchange, requires discovery, requests `openid`, `name` and `email`, and forces
@@ -211,7 +211,7 @@ provider := oauth.OIDC("https://id.example.com/realms/invoices")
 Pass the provider and registered credentials to the shared constructor, and keep
 discovery startup and the GET callback. The default scopes contain only `openid`;
 if the service supports them and you need them, use
-`ClientBuilder.Scopes("openid", "profile", "email")`. PKCE is enabled by
+the `Scopes` option, for example `Scopes: {"openid", "profile", "email"}`. PKCE is enabled by
 default. No provider-specific tenant policy is inferred, so implement those
 checks before linking a local account.
 
@@ -224,8 +224,8 @@ that for a verified email). Turn trust on only for a service you operate or whos
 address verification you have reviewed:
 
 ```go
-provider := oauth.OIDC("https://id.example.com/realms/invoices", func(provider *oauth.OIDCBuilder) {
-	provider.TrustEmail(true)
+provider := oauth.OIDC("https://id.example.com/realms/invoices", {
+	TrustEmail: true,
 })
 ```
 
@@ -258,9 +258,9 @@ body, and validate a nonempty, stable issuer and subject and any email policy.
 The generic adapter imposes no provider-specific subject schema.
 
 Pass the provider and registered credentials to the shared constructor and use
-its GET callback. There are no default scopes, so configure `Scopes` for the
+its GET callback. There are no default scopes, so set `Scopes` in the options for the
 provider's user API. Endpoints are prepared without network I/O, and `Start`
-does nothing. PKCE starts enabled; disable it only if the provider cannot
+does nothing. PKCE starts enabled; set `DisablePKCE` only if the provider cannot
 support it. User-info failures become `502`, and `Verify` is unsupported because
 there is no OIDC verifier.
 

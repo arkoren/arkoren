@@ -17,9 +17,9 @@ matches the module's local Compose server:
 ```go
 err := app.Run(ctx, func(compose *application.Composer) {
 	registry := compose.Must(workflow.Handlers(Onboard, SendWelcome))
-	host := temporal.New(func(host *temporal.Builder) {
-		host.HostPort("localhost:17233")
-		host.TaskQueue("app")
+	host := temporal.New({
+		HostPort:  "localhost:17233",
+		TaskQueue: "app",
 	})
 	compose.Cleanup(host.Stop)
 	// Worker: register workflows and activities before host.Start.
@@ -42,14 +42,14 @@ alternative in its composition callback, with the same `registry`:
 
 ```go
 err := app.Run(ctx, func(compose *application.Composer) {
-	host := temporal.New(func(host *temporal.Builder) {
-		host.HostPort("localhost:17233")
-		host.TaskQueue("app")
-		host.NoWorker(true)
+	host := temporal.New({
+		HostPort:      "localhost:17233",
+		TaskQueue:     "app",
+		DisableWorker: true,
 	})
 	compose.Cleanup(host.Stop)
-	driver := compose.Must(temporalworkflow.NewDriver(host, func(driver *temporalworkflow.DriverBuilder) {
-		driver.Registry(registry)
+	driver := compose.Must(temporalworkflow.NewDriver(host, {
+		Registry: registry,
 	}))
 	client := workflow.NewClient(driver)
 	// Pass client to your application services here.
@@ -63,7 +63,7 @@ err := app.Run(ctx, func(compose *application.Composer) {
 Use the same prefix (`Prefix`, default `arkoren`) and task queue in both
 processes. `Registry` lets the driver set the Temporal execution timeout
 from MaxDuration plus Delay as a backstop; the runner always enforces
-MaxDuration with a timer inside the workflow. `NewRunner` on a `NoWorker(true)`
+MaxDuration with a timer inside the workflow. `NewRunner` on a `DisableWorker`
 host is an error. Never block on `ctx.Done()` in a workflow function; poll it.
 
 Results, statuses, cancellation, and signals verify the native workflow type
@@ -124,9 +124,9 @@ loop of single-attempt steps; that changes history and requires its own rollout.
 
 ## Native ownership and shutdown
 
-`NoWorker` defaults to false; a later false restores worker permission without
+`DisableWorker` defaults to false; leaving it out restores worker permission without
 forcing an empty worker. `NewFrom` borrows the SDK client and applies TaskQueue,
-WorkerOptions, WorkerStopTimeout, and NoWorker. Configure logging on the supplied
+WorkerOptions, WorkerStopTimeout, and DisableWorker. Configure logging on the supplied
 native client: NewFrom ignores the host Logger setting. Stop leaves that client
 open. A nonzero native worker stop timeout wins over the host timeout. SDK option
 records are copied by value, not recursively.
@@ -148,11 +148,9 @@ the semantics of MaxDuration, cancellation, signals, and children.
 the public native SDK and records its server-persisted activity retry maximum;
 the image tag alone is not version evidence.
 
-## Construction callbacks
+## Construction options
 
-Construction callbacks run synchronously once, in order, on one fresh draft.
-Each setting returns that same draft. Omitted callbacks and expanded nil or empty
-slices leave defaults unchanged; a supplied nil callback panics. Publication
-detaches owned settings, not clients, services, SDK internals, or function captures.
-Use `DriverBuilder` with `NewDriver` and `RunnerBuilder` with `NewRunner`.
-Only `DriverBuilder` has `Registry`; the required `NewRunner` registry supplies its driver registry.
+Constructors take trailing option literals; a later literal replaces the non-zero
+fields of an earlier one. Options hold no clients, services, SDK internals, or
+function captures: those stay shared. Use `DriverOptions` with `NewDriver` and
+`RunnerOptions` with `NewRunner`. Only `DriverOptions` has `Registry`; the required `NewRunner` registry supplies its driver registry.

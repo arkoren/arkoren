@@ -34,11 +34,15 @@ type BuildReport struct {
 Declare an immutable job with a stable name and a finite execution policy:
 
 ```go
-var BuildReportJob = queue.NewJob[BuildReport]("build-report", func(job *queue.JobBuilder) {
-	job.OnQueue("reports")
-	job.Retry(3)
-	job.Backoff(time.Second, 2, time.Minute)
-	job.Timeout(45 * time.Second)
+var BuildReportJob = queue.NewJob[BuildReport]("build-report", {
+	Queue:    "reports",
+	Attempts: 3,
+	Backoff: {
+		Initial: time.Second,
+		Factor:  2,
+		Max:     time.Minute,
+	},
+	Timeout: 45 * time.Second,
 })
 ```
 
@@ -48,8 +52,8 @@ retries request one-second and two-second delays. Each attempt gets its own
 kill: the consumer still waits for the handler to return. A handler returning
 `nil` is acknowledged even after its deadline.
 
-Without explicit policy, `Retry(0)` leaves the limit to the driver, backoff uses
-driver timing, and `Timeout(0)` imposes no execution deadline. Memory has no native
+Without explicit policy, zero `Attempts` leaves the limit to the driver, backoff uses
+driver timing, and zero `Timeout` imposes no execution deadline. Memory has no native
 attempt cap and immediate retries by default, so an endlessly failing job can
 spin. Prefer finite attempts and deliberate backoff. [Delivery and Retries](delivery-and-retries.md#retry-policy)
 owns policy variations, custom backoff, and backend delay limits.
@@ -66,17 +70,16 @@ panicking. `Dispatch` and `Handle` reject an invalid job with `queue.ErrInvalidN
 wrapping that cause, before encoding or registering it. Negative attempts,
 timeouts, and backoff durations are invalid; an empty queue is invalid too.
 
-Construction callbacks run once, synchronously in order, even for an invalid
-name. Supplied nil callbacks panic. Published jobs have no setters or `Derive`;
-retaining a draft cannot change them. To share policy, pass a
-`queue.JobBuilderFunc` to fresh `NewJob` calls and use later callbacks for local
-overrides. Custom backoff closures retain their application-owned captured state.
+Published jobs have no setters or `Derive`. To share policy, keep a
+`queue.JobOptions` value and pass it to several `NewJob` calls, followed by a
+literal with the local overrides; a later non-zero field wins, and a field cannot
+be reset to zero. Custom backoff closures retain their application-owned captured state.
 `Description` adds human-readable text without changing delivery.
 
 ## Queue Routing
 
 Use separate queues when reports should not compete with urgent work for the
-same consumer. `OnQueue("reports")` chooses a logical destination; without it,
+same consumer. `Queue: "reports"` chooses a logical destination; without it,
 a job uses the literal `default` queue.
 
 The [driver's trusted routing](drivers.md) maps that name to a RabbitMQ queue and

@@ -134,7 +134,7 @@ For housekeeping across reports, `Walk` flattens pages into a fallible lazy
 neither validation nor listing. To consume at most ten metadata records:
 
 ```go
-objects, err := files.Walk(ctx, storage.ListOptions{
+objects, err := files.Walk(ctx, {
 	Prefix: "reports/",
 	Limit:  100,
 }).Take(10).Items()
@@ -158,7 +158,7 @@ create a new walk for a new operation context.
 If your API returns individual pages, call `List` instead:
 
 ```go
-page, err := files.List(ctx, storage.ListOptions{
+page, err := files.List(ctx, {
 	Prefix: "reports/",
 	Limit:  100,
 })

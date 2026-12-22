@@ -23,7 +23,7 @@ fallbacks, not native provider namespaces. Create the final literal key in the
 configured provider. Prefer subject targeting over dynamically generated keys
 when the provider supports it; namespace construction adds no targeting rules.
 
-Set ambient context with a construction callback:
+Set ambient context with an options literal:
 
 ```go
 import (

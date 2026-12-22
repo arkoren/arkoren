@@ -21,9 +21,10 @@ provider resources. After construction succeeds, use the driver with
 starts or stops the driver. [Consuming Jobs](consuming-jobs.md#worker-lifetime)
 owns runner wiring; the provider sections below own connection setup.
 
-Run installation commands from your application's module directory. Driver
-construction callbacks run once in order; nil callbacks panic. Required routing
-maps are copied, and retained drafts cannot reconfigure published drivers.
+Run installation commands from your application's module directory. Drivers
+take their required values as arguments and optional settings as a trailing
+`Options` literal; a later literal replaces the non-zero fields of an earlier one,
+and a field cannot be reset to zero. Required routing maps are copied.
 Native clients, loggers, option functions, and their captured state remain shared;
 configure them before concurrent use. Native calls bypass facade instrumentation.
 
@@ -47,7 +48,7 @@ not a native dead-letter policy.
 | [Amazon SQS](#amazon-sqs) | Yes — Subject to queue retention. | Partial — At most 12 hours and limited by remaining visibility allowance. | Yes — Limited to 12 hours from the receive request. | Partial — Requires FailureQueueURL. |
 | [Cloudflare](#cloudflare) | Yes — Subject to provider retention and delivery limits. | Yes — At most 24 hours. | No | No |
 
-All shipped drivers report attempts, allowing the facade to enforce `Retry(n)`
+All shipped drivers report attempts, allowing the facade to enforce `Attempts: n`
 as **n total attempts**. Failed settlement and lost leases can duplicate work.
 There is no portable exactly-once execution or unconditional at-least-once
 guarantee; see [Delivery and Retries](delivery-and-retries.md).
@@ -78,8 +79,8 @@ Without a job backoff, retries are immediate. If a process-local retry needs a
 default pause, use an alternative construction with `time` imported:
 
 ```go
-driver := memoryqueue.New(func(broker *memoryqueue.Builder) {
-	broker.RetryDelay(time.Second)
+driver := memoryqueue.New({
+	RetryDelay: time.Second,
 })
 ```
 
@@ -124,7 +125,10 @@ to distinct physical queues and routing keys:
 import "arkoren.dev/driver/rabbitmq/rabbitmqqueue"
 
 routes := map[string]rabbitmqqueue.Queue{
-	"reports": {Name: "app.reports", RoutingKey: "reports"},
+	"reports": {
+		Name:       "app.reports",
+		RoutingKey: "reports",
+	},
 }
 driver, err := rabbitmqqueue.New(amqpURL, routes)
 ```
@@ -132,7 +136,7 @@ driver, err := rabbitmqqueue.New(amqpURL, routes)
 `New` validates configuration without connecting. Handle `err` before using the
 driver. `New` uses a connection without SDK automatic recovery. `Start` connects
 and declares a durable direct exchange (by default, `arkoren:jobs`) and work
-queues. In your existing composition callback, `composer` is a
+queues. In your existing composition function, `composer` is a
 `*application.Composer` from `arkoren.dev/core/application`. Register cleanup
 before startup:
 
@@ -156,8 +160,8 @@ envelopes contain job data, error text, and the original raw body even for valid
 jobs.
 
 ```go
-driver, err := rabbitmqqueue.New(amqpURL, routes, func(broker *rabbitmqqueue.Builder) {
-	broker.FailureQueue("app.report-failures")
+driver, err := rabbitmqqueue.New(amqpURL, routes, {
+	FailureQueue: "app.report-failures",
 })
 ```
 
@@ -280,7 +284,10 @@ logical queue to a distinct literal subject and durable name:
 import "arkoren.dev/driver/nats/natsqueue"
 
 routes := map[string]natsqueue.Queue{
-	"reports": {Subject: "jobs.reports", Durable: "reports-worker"},
+	"reports": {
+		Subject: "jobs.reports",
+		Durable: "reports-worker",
+	},
 }
 driver, err := natsqueue.New("REPORTS", routes)
 ```
@@ -296,8 +303,8 @@ Cancel and join handlers first.
 For local development where resource creation is permitted, use this alternative:
 
 ```go
-driver, err := natsqueue.New("REPORTS", routes, func(broker *natsqueue.Builder) {
-	broker.Provision(true)
+driver, err := natsqueue.New("REPORTS", routes, {
+	Provision: true,
 })
 ```
 
@@ -322,7 +329,7 @@ current durable without creating or overwriting it.
 cannot be smaller. Handlers run sequentially within a batch. `AckWait` defaults
 to 30 seconds; zero restores that default and values below two nanoseconds are
 invalid. This floor is not a useful production deadline. Pull expiry is separately
-ten seconds or the caller's earlier deadline. `MaxDeliver(0)` leaves the native
+ten seconds or the caller's earlier deadline. A zero `MaxDeliver` leaves the native
 cap alone; exhausting a native cap does not transfer the message to a failure
 subject.
 
@@ -342,9 +349,13 @@ if err != nil {
 Pass that option to a new driver, using your TLS-protected `serverURL`:
 
 ```go
-driver, err := natsqueue.New("REPORTS", routes, func(broker *natsqueue.Builder) {
-	broker.URLs(serverURL)
-	broker.Options(authentication)
+driver, err := natsqueue.New("REPORTS", routes, {
+	URLs: {
+		serverURL,
+	},
+	ConnectOptions: {
+		authentication,
+	},
 })
 ```
 
@@ -370,7 +381,7 @@ later heartbeat.
 
 Retry uses delayed negative acknowledgement; zero is immediate. Rejection uses
 JetStream termination, not a dead-letter transfer. To archive terminal failures,
-set `FailureSubject("jobs.report-failures")` in the construction callback and
+set `FailureSubject: "jobs.report-failures"` in the options and
 separately provision JetStream storage for that distinct literal subject. Failure
 publication must succeed before source acknowledgement; the two are not atomic.
 Without a failure subject, terminal failure logs and acknowledges the message.
@@ -389,7 +400,7 @@ To reuse an existing `*nats.Conn`, supply it before the stream and routing map:
 driver, err := natsqueue.NewFrom(connection, "REPORTS", routes)
 ```
 
-`Start` still checks or provisions resources. `URLs` and `Options` are ignored;
+`Start` still checks or provisions resources. `URLs` and `ConnectOptions` are ignored;
 configure the native connection first. Neither failed startup nor `Stop` closes
 or drains a borrowed connection. The caller drains/closes it after consumers
 stop. `Connection()` exposes it without transferring ownership; native calls
@@ -406,7 +417,7 @@ curl --fail http://localhost:8222/healthz
 ```
 
 Wait for health to succeed. Configure your worker with the local construction and
-`Provision(true)`, then run its consumer:
+`Provision: true`, then run its consumer:
 
 ```sh
 go run ./cmd/worker
@@ -478,8 +489,8 @@ Provision a separate failure queue if terminal jobs need retained reports. With
 its URL `failureURL`, use an alternative construction:
 
 ```go
-driver, err := awsqueue.New(ctx, map[string]string{"reports": reportURL}, func(broker *awsqueue.Builder) {
-	broker.FailureQueueURL(failureURL)
+driver, err := awsqueue.New(ctx, map[string]string{"reports": reportURL}, {
+	FailureQueueURL: failureURL,
 })
 ```
 
@@ -502,10 +513,9 @@ With a configured native `client` and separately provisioned FIFO work and failu
 URLs, wrap both destinations just as you would standard queues:
 
 ```go
-driver, err := awsqueue.NewFrom(client, map[string]string{"reports": reportFIFOURL},
-	func(broker *awsqueue.Builder) {
-		broker.FailureQueueURL(failureFIFOURL)
-	})
+driver, err := awsqueue.NewFrom(client, map[string]string{"reports": reportFIFOURL}, {
+	FailureQueueURL: failureFIFOURL,
+})
 ```
 
 For destination URLs ending in `.fifo`, including failure queues, the driver adds
@@ -617,8 +627,7 @@ import "arkoren.dev/driver/cloudflare/cloudflarequeue"
 driver, err := cloudflarequeue.New(token, accountID, map[string]string{"reports": reportQueueID})
 ```
 
-Construction validates the required inputs without a request and copies routing
-before callbacks. There are no lifecycle hooks; run the shared consumer and use
+Construction validates the required inputs without a request and copies routing. There are no lifecycle hooks; run the shared consumer and use
 [Dispatching Work](producing-jobs.md#dispatching-work). A producer does not need
 an HTTP pull consumer, but a worker does. A message is limited to 128 KB including
 the envelope, which base64-encodes payload bytes.
@@ -631,10 +640,9 @@ Keep the default batch size of one for slow jobs. To allow more time, use an
 alternative construction with `time` imported:
 
 ```go
-driver, err := cloudflarequeue.New(token, accountID, map[string]string{"reports": reportQueueID},
-	func(broker *cloudflarequeue.Builder) {
-		broker.VisibilityTimeout(2 * time.Minute)
-	})
+driver, err := cloudflarequeue.New(token, accountID, map[string]string{"reports": reportQueueID}, {
+	VisibilityTimeout: 2 * time.Minute,
+})
 ```
 
 Also give the job a shorter cooperative execution timeout, leaving time for
@@ -673,8 +681,8 @@ driver, err := cloudflarequeue.NewFrom(client, accountID, map[string]string{"rep
 ```
 
 The caller owns the client and transport cleanup. `Client()` exposes that same
-pointer; configure shared clients and loggers before concurrent use. All builder
-settings apply except `Endpoint`, which affects only the client created by `New`.
+pointer; configure shared clients and loggers before concurrent use. All options
+apply except `Endpoint`, which affects only the client created by `New`.
 Native calls bypass facade telemetry and driver settlement checks. Clients,
 native error causes, handler errors, failure causes, and logged warnings are not
 recursively sanitized; keep credentials and sensitive payloads out of diagnostics

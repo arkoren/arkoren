@@ -42,13 +42,13 @@ type BuildReport struct {
 Give that work a stable name and a finite attempt limit:
 
 ```go
-var BuildReportJob = queue.NewJob[BuildReport]("build-report", func(job *queue.JobBuilder) {
-	job.OnQueue("reports")
-	job.Retry(3)
+var BuildReportJob = queue.NewJob[BuildReport]("build-report", {
+	Queue:    "reports",
+	Attempts: 3,
 })
 ```
 
-This declares work on the logical `reports` queue; it sends nothing. `Retry(3)`
+This declares work on the logical `reports` queue; it sends nothing. `Attempts: 3`
 means three total attempts, including the first. The worker uses its own copy of
 this policy, not policy supplied in the message. [Producing Jobs](producing-jobs.md)
 covers payload evolution and routing.
@@ -143,7 +143,7 @@ This proves that the application submitted the expected payload, not that a
 broker retained it or a handler completed it. To exercise consumer policy, use
 the fake's [Drain support](../testing/fakes.md#separate-execution).
 It runs due jobs synchronously; delayed retries stay pending unless you pass
-`queuetest.WithScheduled()`, and a delivery limit detects endless retry loops.
+`Scheduled: true` in the drain options, and a delivery limit detects endless retry loops.
 The fake records failed and rejected messages too. Use `memoryqueue` when a test
 needs a live consumer with delayed retries; it works with `testing/synctest`.
 

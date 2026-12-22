@@ -32,11 +32,8 @@ type WindowQuery struct {
 	ServiceID string `json:"service_id"`
 }
 
-var windowQuery = validate.Struct(func(object *validate.StructBuilder[WindowQuery]) {
-	object.Field("ServiceID", func(id *validate.StringBuilder[string]) {
-		id.Required()
-		id.Describe("The service identifier supplied by the user.")
-	})
+var windowQuery = validate.Struct[WindowQuery]({
+	"ServiceID": validate.String().Required().Describe("The service identifier supplied by the user."),
 })
 ```
 
@@ -73,11 +70,13 @@ authenticated caller's context into the run and onward to blocking dependencies.
 Publish the tool once, normally at package scope:
 
 ```go
-var lookupWindow = llm.NewTool(
-	"lookup-window", "Find the authorized maintenance window for a service.",
-	windowQuery, findWindow,
-)
+var lookupWindow = llm.NewTool("lookup-window", findWindow, {
+	Description: "Find the authorized maintenance window for a service.",
+	Input:       windowQuery,
+})
 ```
+
+Without `Input`, the schema is inferred from the handler's input type; set it to add rules and descriptions.
 
 Strings go to the model unchanged; other results are JSON-encoded. Tools have
 no output schema. The result must contain only information the caller, model,
@@ -96,16 +95,14 @@ resource check in `FindAuthorized`. Here `canViewMaintenance` is your
 observational, concurrency-safe `func(context.Context) (bool, error)`:
 
 ```go
-var lookupWindow = llm.NewTool(
-	"lookup-window", "Find the authorized maintenance window for a service.",
-	windowQuery, findWindow, func(tool *llm.ToolBuilder) {
-		tool.Available(canViewMaintenance)
-	},
-)
+var lookupWindow = llm.NewTool("lookup-window", findWindow, {
+	Description: "Find the authorized maintenance window for a service.",
+	Input:       windowQuery,
+	Available:   canViewMaintenance,
+})
 ```
 
-This replaces the earlier declaration. Without a policy, a tool is available;
-explicitly supplying a nil policy is a declaration error.
+This replaces the earlier declaration. Without a policy (the default, nil), a tool is available.
 
 At discovery, `Run` and `RunStream` evaluate each policy once before model I/O,
 preserving declaration order. The advertised list remains fixed for that run.

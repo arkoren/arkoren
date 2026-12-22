@@ -43,8 +43,8 @@ work. `Spawn` is detached and is not a cancellation-equivalent fallback.
 | Driver | Finished Retention Setting | Retained Pre-Execution Cancellation | Zero-Backoff Retries |
 | --- | --- | --- | --- |
 | [Memory](#memory) | Yes — One hour by default, in this process only. | Yes — While the process and retained record remain. | Yes |
-| [Temporal](#temporal) | Partial — Namespace policy; workflow Retention is ignored. | Yes — Subject to native history retention. | No — Multiple attempts with zero initial backoff are rejected. |
-| [Restate](#restate) | Yes — One day by default. | Partial — Requires positive retention and persisted preflight-retention activation. | Partial — Explicit zero is supported with native millisecond precision. |
+| [Temporal](#temporal) | Partial — Namespace policy; workflow Retention is ignored. | Yes — Subject to native history retention. | No — Multiple attempts with `Initial: -1` are rejected. |
+| [Restate](#restate) | Yes — One day by default. | Partial — Requires positive retention and persisted preflight-retention activation. | Partial — `Initial: -1` is supported with native millisecond precision. |
 
 Cancellation acceptance alone does not establish a retained outcome or permission
 to reuse an identifier. See [Restate retention](#cancellation-retention) before
@@ -91,7 +91,7 @@ starts return `memoryworkflow.ErrStopped`. A nil registry executes nothing.
 
 ### Local Policy
 
-The only driver setting is `memoryworkflow.Builder.Logger`; nil selects
+The only driver setting is `Logger` in `memoryworkflow.Options`; nil selects
 `slog.Default()`. Step retry and timeout policies belong to the definitions,
 not the driver. Finished runs remain for their `Retention`, one hour when zero;
 expiry removes results and duplicate-start protection.
@@ -131,13 +131,13 @@ After checking the constructor error, use its client driver:
 client := workflow.NewClient(runner.Driver())
 ```
 
-For a separate producer process, set the host's `NoWorker(true)` and use
+For a separate producer process, set `DisableWorker: true` in the host's `temporal.Options` and use
 `NewDriver`, supplying the registry to derive native execution timeouts and
 reject unknown workflow names:
 
 ```go
-driver, err := temporalworkflow.NewDriver(host, func(driver *temporalworkflow.DriverBuilder) {
-	driver.Registry(registry)
+driver, err := temporalworkflow.NewDriver(host, {
+	Registry: registry,
 })
 ```
 
@@ -149,10 +149,10 @@ immediately without replacing worker startup or taking ownership of that client.
 ### Matching Processes
 
 Client and worker must agree on namespace, task queue, codec, and prefix. Both
-`DriverBuilder.Prefix` and `RunnerBuilder.Prefix` default to `arkoren`; both also
+`DriverOptions.Prefix` and `RunnerOptions.Prefix` default to `arkoren`; both also
 accept a `Logger`, defaulting to `slog.Default()` for adapter records. The
 runner's required positional registry also supplies its driver registry; there
-is no `RunnerBuilder.Registry` setting.
+is no `RunnerOptions.Registry` field.
 
 Workflow logging uses Temporal's replay-aware logger and native level filtering.
 Bound and grouped `slog.LogValuer` attributes resolve before forwarding, preserving
@@ -176,19 +176,19 @@ rollout is not possible. Legacy untraced histories keep their argument shape.
 
 ### Retry Limits
 
-Positive step timeouts become activity start-to-close timeouts. `Timeout(0)`
-removes that attempt limit; the workflow's `MaxDuration` supplies the native
+Positive step timeouts become activity start-to-close timeouts. `Timeout: -1`
+removes that attempt limit (zero is the one-minute default); the workflow's `MaxDuration` supplies the native
 schedule-to-close bound. A permanent failure becomes non-retryable.
 The worker logs an error for each failed step attempt, including attempts that
 will be retried; an attempt log does not by itself mean the run failed.
 
-Positive backoff caps apply from the first retry. An uncapped declaration asks
+Positive backoff caps apply from the first retry. An uncapped declaration (`Max: -1`) asks
 for Go's largest duration rather than the native implicit cap, but server limits
 can reduce it. The tested two-attempt policy on native server 1.29.1 retained
 `876000h`; this is evidence for that server and policy, not a universal maximum.
 Inspect the persisted policy if this limit matters.
 
-Multiple attempts with zero initial backoff return `workflow.ErrUnsupported`
+Multiple attempts with `Initial: -1` (no delay) return `workflow.ErrUnsupported`
 before activity encoding or scheduling, even if the handler would succeed first
 time. The driver does not substitute a positive interval or retry the whole
 workflow. Single attempts and explicitly positive backoff remain supported.
@@ -245,8 +245,8 @@ services:
 
 Run `docker compose up -d`, then run
 `docker compose exec temporal temporal operator cluster health --address 127.0.0.1:7233`
-until it succeeds. Configure the host's `HostPort("127.0.0.1:17233")` and
-`TaskQueue("onboarding")`, then register the runner and
+until it succeeds. Set `HostPort: "127.0.0.1:17233"` and
+`TaskQueue: "onboarding"` in the host's `temporal.Options`, then register the runner and
 [lifecycle hooks](shared-worker-host.md#temporal). Start a run and read its result
 to verify delivery, not merely server health. `docker compose down --volumes`
 removes the disposable engine and history. The CLI image tag does not establish
@@ -287,7 +287,7 @@ client := workflow.NewClient(driver)
 Binding does not listen, serve, or register a deployment. Register host `Start`
 and `Stop` as startup/cleanup hooks and `Serve` as a runner, as described in
 [Worker Hosts](shared-worker-host.md#restate). A producer-only process uses
-`ClientOnly(true)` and `NewDriver`, which binds no services.
+`ClientOnly: true` and `NewDriver`, which binds no services.
 
 ### Matching Processes
 
@@ -313,8 +313,9 @@ native attempt headers. Upgrade old workers before expecting trace continuity.
 ### Retry Limits
 
 The adapter explicitly supplies initial delay, multiplier, attempts, and maximum
-interval. Zero initial delay stays zero; zero maximum requests Go's largest
-duration instead of the SDK default cap. Native delays have millisecond precision
+interval. `Initial: -1` becomes a zero delay and `Max: -1` requests Go's largest
+duration instead of the SDK default cap (in the completed step record zero means
+no delay or no cap). Native delays have millisecond precision
 and the multiplier is `float32`.
 
 Step execution is cooperative. Positive `Timeout` supplies a context deadline;
@@ -408,13 +409,13 @@ machine, configure the host to reach ingress/admin and let the server reach back
 ```go
 import "arkoren.dev/driver/restate"
 
-host := restate.New(func(host *restate.Builder) {
-	host.Addr(":9080")
-	host.IngressURL("http://localhost:18080")
-	host.AdminURL("http://localhost:19070")
-	host.AdvertisedURL("http://host.docker.internal:9080")
-	host.Register(true)
-	host.AllowInsecure(true)
+host := restate.New({
+	Addr:          ":9080",
+	IngressURL:    "http://localhost:18080",
+	AdminURL:      "http://localhost:19070",
+	AdvertisedURL: "http://host.docker.internal:9080",
+	Register:      true,
+	AllowInsecure: true,
 })
 ```
 

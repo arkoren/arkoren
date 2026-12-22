@@ -2,7 +2,7 @@
 //
 // [Driver] hashes raw bytes for the [hash] facade.
 // New takes trailing [Options] literals and publishes the copied cost. A zero
-// cost selects DefaultCost; other values are clamped to bcrypt's supported
+// or negative cost selects DefaultCost; other values are clamped to bcrypt's supported
 // range. No lifecycle hooks are needed.
 //
 // Check and NeedsRehash validate the complete stored record: the 22-character

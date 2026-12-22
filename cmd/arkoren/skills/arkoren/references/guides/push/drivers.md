@@ -97,8 +97,8 @@ deadline wins. If your request budget is three seconds, import `time` and use
 this alternative construction:
 
 ```go
-driver, err := webpushpush.New(identity, "mailto:push@example.com", func(connection *webpushpush.Builder) {
-	connection.Timeout(3 * time.Second)
+driver, err := webpushpush.New(identity, "mailto:push@example.com", {
+	Timeout: 3 * time.Second,
 })
 ```
 
@@ -119,12 +119,14 @@ Keep this curated policy unless you need a reviewed alternative. To restrict
 submission to Google's origin, replace the defaults at construction:
 
 ```go
-driver, err := webpushpush.New(identity, "mailto:push@example.com", func(connection *webpushpush.Builder) {
-	connection.AllowedOrigins("https://fcm.googleapis.com")
+driver, err := webpushpush.New(identity, "mailto:push@example.com", {
+	AllowedOrigins: {
+		"https://fcm.googleapis.com",
+	},
 })
 ```
 
-`AllowedOrigins` replaces rather than extends the defaults. Entries are exact
+`AllowedOrigins` replaces rather than extends the defaults, and a later literal's non-nil list wins even when empty. Entries are exact
 HTTPS origins without paths, queries, trailing slashes, or wildcards; an empty
 list denies all origins. This is trusted deployment configuration: never build
 the allowlist from a browser's registration payload.
@@ -207,22 +209,22 @@ Sender settings apply to either backend. With an existing `driver`, import
 `time` and `arkoren.dev/core/service/push` to request a one-hour default:
 
 ```go
-sender := push.New(driver, func(delivery *push.Builder) {
-	delivery.TTL(time.Hour)
+sender := push.New(driver, {
+	TTL: time.Hour,
 })
 ```
 
-A zero builder TTL restores 24 hours; a negative value disables offline storage.
-The construction draft cannot reconfigure a published sender. The sender shares
+A zero `TTL` is the default of 24 hours; a negative value disables offline storage.
+The sender shares
 the driver and does not take over its lifecycle.
 
 If you need submission observations, supply a shared `*event.Bus` named `bus`
 and a shared `*telemetry.Telemetry` named `instrumentation`:
 
 ```go
-sender := push.New(driver, func(delivery *push.Builder) {
-	delivery.Events(bus)
-	delivery.Telemetry(instrumentation)
+sender := push.New(driver, {
+	Events:    bus,
+	Telemetry: instrumentation,
 })
 ```
 

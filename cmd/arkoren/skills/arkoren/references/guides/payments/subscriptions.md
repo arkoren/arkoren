@@ -46,12 +46,10 @@ If you need cancellation navigation and correlation, use this alternative
 construction before saving the request:
 
 ```go
-request := payment.NewSubscriptionCheckoutRequest(planReference,
-    "https://shop.example/account/billing", "membership-184-enroll",
-    func(details *payment.SubscriptionCheckoutRequestBuilder) {
-        details.CancelURL("https://shop.example/membership")
-        details.Reference("membership-184")
-    })
+request := payment.NewSubscriptionCheckoutRequest(planReference, "https://shop.example/account/billing", "membership-184-enroll", {
+    CancelURL: "https://shop.example/membership",
+    Reference: "membership-184",
+})
 ```
 
 Reference is correlation only, not authorization or idempotency. The constructor
@@ -108,10 +106,9 @@ subscription ID. Record the intended cancellation durably before dispatch;
 the cancellation request has no caller-supplied idempotency-key field.
 
 ```go
-request := payment.NewCancelSubscriptionRequest(subscriptionID,
-    func(details *payment.CancelSubscriptionRequestBuilder) {
-        details.Reason("Membership canceled by owner")
-    })
+request := payment.NewCancelSubscriptionRequest(subscriptionID, {
+    Reason: "Membership canceled by owner",
+})
 ```
 
 This requests immediate cancellation, not an end-of-period change. It neither

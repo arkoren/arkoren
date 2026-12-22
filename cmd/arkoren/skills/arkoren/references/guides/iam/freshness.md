@@ -50,11 +50,13 @@ Or with an authenticator code:
 
 A `204` response refreshes the session's proof; retry the original request. A wrong password or code returns `403` (not `422`) and consumes the guard's confirmation attempt budget. Recovery codes are accepted only at a login challenge, never at `POST /confirm`.
 
-To shorten or lengthen the default freshness window, configure the guard during construction using `auth` from `arkoren.dev/core/auth`:
+To shorten or lengthen the default freshness window, set `FreshFor` in the `Guard` option, an `auth.GuardOptions` from `arkoren.dev/core/auth`. A later `iam.New` literal that sets `Guard` replaces the whole group, so keep every guard setting in one literal:
 
 ```go
-identity.Guard(func(policy *auth.GuardBuilder) {
-	policy.FreshFor(5 * time.Minute)
+identity, err := iam.New(db, store, {
+	Guard: {
+		FreshFor: 5 * time.Minute,
+	},
 })
 ```
 

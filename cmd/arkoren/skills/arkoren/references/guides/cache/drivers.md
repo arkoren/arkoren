@@ -78,8 +78,8 @@ sweep abandoned expired entries at most once per minute. To change that interval
 use an alternative construction:
 
 ```go
-driver := memorycache.New(func(store *memorycache.Builder) {
-	store.Cleanup(5 * time.Minute)
+driver := memorycache.New({
+	Cleanup: 5 * time.Minute,
 })
 ```
 
@@ -142,8 +142,8 @@ Point the driver at your existing service, then construct the facade:
 ```go
 import "arkoren.dev/driver/redis/rediscache"
 
-driver := rediscache.New(func(store *rediscache.Builder) {
-	store.Addr("cache.internal:6379")
+driver := rediscache.New({
+	Addr: "cache.internal:6379",
 })
 store := cache.New(driver)
 ```
@@ -175,21 +175,22 @@ not source code. This alternative constructor assumes an existing password
 named `password` and standard-library `crypto/tls`:
 
 ```go
-driver := rediscache.New(func(store *rediscache.Builder) {
-	store.Addr("cache.internal:6379")
-	store.Username("reports")
-	store.Password(password)
-	store.DB(1)
-	store.TLS(&tls.Config{MinVersion: tls.VersionTLS12})
+driver := rediscache.New({
+	Addr:     "cache.internal:6379",
+	Username: "reports",
+	Password: password,
+	DB:       1,
+	TLS: &tls.Config{
+		MinVersion: tls.VersionTLS12,
+	},
 })
 ```
 
 Configure certificate trust for your service; do not disable verification to
 make a connection succeed. Native TLS values remain shared, not deep-cloned.
-The diagnostic `rediscache.Config` is not constructor input. Its `String`,
-`GoString`, and structured logging methods redact the password, but reading its
-`Password` field exposes the secret. Unlike owned cache keys, it does not promise
-redaction for every unsupported format verb.
+The `String`, `GoString`, and structured logging methods of `rediscache.Options`
+redact the password, but reading its `Password` field exposes the secret. Unlike
+owned cache keys, it does not promise redaction for every unsupported format verb.
 
 ### Native Clients
 
@@ -209,7 +210,7 @@ driver := rediscache.NewFrom(client)
 ```
 
 This variant disables native command retries and transfers ownership of the
-initialized, non-nil client. `NewFrom` has no construction callbacks, makes no
+initialized, non-nil client. `NewFrom` takes no options, makes no
 connection, and preserves client settings. `Stop` closes that exact client;
 do not share it with code that must outlive the driver, and arrange one shutdown
 owner.

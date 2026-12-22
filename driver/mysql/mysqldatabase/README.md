@@ -10,15 +10,15 @@ then import `arkoren.dev/driver/mysql/mysqldatabase` and
 With your native MySQL DSN in `dsn`, construct a lazy pool:
 
 ```go
-driver, err := mysqldatabase.New(dsn, func(connection *mysqldatabase.Builder) {
-	connection.MaxOpenConns(20)
+driver, err := mysqldatabase.New(dsn, {
+	MaxOpenConns: 20,
 })
 ```
 
 Check `err` before using the driver. Construction performs no network I/O;
 `Start(ctx)`, `Ping(ctx)`, or the first operation connects. Register `Stop` with
 your application's cleanup. It closes the root pool even with a canceled context.
-`NewFrom(pool, configure...)` takes ownership of the exact supplied `*sql.DB`;
+`NewFrom(pool, options...)` takes ownership of the exact supplied `*sql.DB`;
 only positive pool settings apply, and its DSN is not rewritten.
 
 `New` adds `parseTime=true` unless the native parameter list explicitly sets it.

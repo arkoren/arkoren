@@ -55,8 +55,10 @@ Create the driver and register your application's indexes:
 import "arkoren.dev/core/service/search/memorysearch"
 
 driver := memorysearch.New()
-engine := search.New(driver, func(settings *search.Builder) {
-	settings.Indexes(Products)
+engine := search.New(driver, {
+	Indexes: {
+		Products,
+	},
 })
 ```
 
@@ -126,8 +128,10 @@ identity and table read/write privileges to runtime identities.
 Once construction succeeds, register the typed definition:
 
 ```go
-engine := search.New(driver, func(settings *search.Builder) {
-	settings.Indexes(Products)
+engine := search.New(driver, {
+	Indexes: {
+		Products,
+	},
 })
 ```
 
@@ -144,8 +148,8 @@ For independent search stores in one database, choose a stable instance at
 construction:
 
 ```go
-driver, err := postgressearch.NewFrom(db, func(settings *postgressearch.Builder) {
-	settings.Instance("catalog")
+driver, err := postgressearch.NewFrom(db, {
+	Instance: "catalog",
 })
 ```
 
@@ -235,8 +239,8 @@ go get arkoren.dev/driver/meilisearch
 ```go
 import "arkoren.dev/driver/meilisearch/meilisearchsearch"
 
-driver, err := meilisearchsearch.New(address, func(settings *meilisearchsearch.Builder) {
-	settings.APIKey(apiKey)
+driver, err := meilisearchsearch.New(address, {
+	APIKey: apiKey,
 })
 ```
 
@@ -247,8 +251,10 @@ has no overall request timeout, so give operations context deadlines.
 After checking construction, register your indexes:
 
 ```go
-engine := search.New(driver, func(settings *search.Builder) {
-	settings.Indexes(Products)
+engine := search.New(driver, {
+	Indexes: {
+		Products,
+	},
 })
 ```
 
@@ -272,11 +278,10 @@ With `net/http` and `time` imported:
 
 ```go
 client := &http.Client{Timeout: time.Minute}
-driver, err := meilisearchsearch.NewFrom(client, address,
-	func(settings *meilisearchsearch.Builder) {
-		settings.APIKey(apiKey)
-		settings.IndexPrefix("shop_staging_")
-	})
+driver, err := meilisearchsearch.NewFrom(client, address, {
+	APIKey:      apiKey,
+	IndexPrefix: "shop_staging_",
+})
 ```
 
 Both settings apply to `NewFrom`. The HTTP client remains yours;
@@ -378,8 +383,10 @@ After checking construction, register the definition and lifecycle hooks with
 your `*application.Composer` named `composer`:
 
 ```go
-engine := search.New(driver, func(settings *search.Builder) {
-	settings.Indexes(Products)
+engine := search.New(driver, {
+	Indexes: {
+		Products,
+	},
 })
 composer.Cleanup(driver.Stop)
 composer.Startup(driver.Start)
@@ -398,10 +405,10 @@ Set credentials and an environment prefix at construction. Here `password`
 is loaded from your secret configuration:
 
 ```go
-driver, err := opensearchsearch.New(address, func(settings *opensearchsearch.Builder) {
-	settings.IndexPrefix("shop_")
-	settings.Username("search")
-	settings.Password(password)
+driver, err := opensearchsearch.New(address, {
+	IndexPrefix: "shop_",
+	Username:    "search",
+	Password:    password,
 })
 ```
 
@@ -412,12 +419,11 @@ configuration for CA certificates, API keys, signing, retry, timeout, or discove
 settings; operations still need context deadlines.
 
 The `Client` configuration hook runs once during `New`, after base validation
-and settings, never again during `Start`. Keep it free of lifecycle I/O. Owned
-containers and scalar pointers detach from retained drafts; native objects,
+and settings, never again during `Start`. Keep it free of lifecycle I/O. Native objects,
 functions, and captures remain shared. Finish configuring those before concurrent
 use.
 
-`NewFrom(client, configure...)` borrows an existing
+`NewFrom(client, options...)` borrows an existing
 `*opensearchapi.Client` from the official v5 SDK. Only `IndexPrefix` applies;
 the native hook is not invoked. `Start` checks connectivity, `Stop` leaves the
 client open, and `Client()` returns it immediately. You own its lifetime.

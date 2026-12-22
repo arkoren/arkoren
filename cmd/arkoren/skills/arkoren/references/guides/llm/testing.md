@@ -166,12 +166,12 @@ skip under `testing.Short()`.
 
 Keep that test opt-in: check both short mode and an explicit environment flag
 before constructing a live driver. Configure credentials and model IDs your
-account can access; pass them with `llmtest.WithModel(modelID)` and
-`llmtest.WithEmbeddingModel(embeddingModelID)`. Do not run it as an ordinary
+account can access; pass them as `Model` and
+`EmbeddingModel` in the `llmtest.Options` literal that follows the factory. Do not run it as an ordinary
 unit test or treat nondeterministic model output as a deterministic fixture.
 
-Use `WithoutEmbeddings`, `WithoutImages`, `WithoutDocuments`,
-`WithoutReasoning`, or `WithoutStructuredOutput` only for capabilities the
+Set `DisableEmbeddings`, `DisableImages`, `DisableDocuments`,
+`DisableReasoning`, or `DisableStructuredOutput` only for capabilities the
 selected driver/server cannot provide. For OpenAI Chat Completions, documents
 and reasoning are unsupported. [Writing a Driver](../drivers/writing-a-driver.md)
 explains the broader contract checks. A failing live-model assertion can be

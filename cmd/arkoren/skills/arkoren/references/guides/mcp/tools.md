@@ -61,11 +61,8 @@ Limit this tariff to parcels from 1 through 5000 grams. Build a schema for the
 typed input before declaring the tool:
 
 ```go
-var input = validate.Struct(func(object *validate.StructBuilder[QuoteRequest]) {
-	object.Field("WeightGrams", func(weight *validate.IntBuilder[int]) {
-		weight.Min(1)
-		weight.Max(5000)
-	})
+var input = validate.Struct[QuoteRequest]({
+	"WeightGrams": validate.IntOf[int]().Min(1).Max(5000),
 })
 ```
 
@@ -77,11 +74,11 @@ input parsing before calling the handler.
 Publish the handler with that schema:
 
 ```go
-var shipping = mcp.NewTool("shipping.quote", quote, func(action *mcp.ToolBuilder[QuoteRequest, Quote]) {
-	action.Description("Quote domestic shipping in cents for a parcel of 1–5000 grams.")
-	action.Input(input)
-	action.ReadOnly(true)
-	action.OpenWorld(false)
+var shipping = mcp.NewTool("shipping.quote", quote, {
+	Description: "Quote domestic shipping in cents for a parcel of 1–5000 grams.",
+	Input:       input,
+	ReadOnly:    true,
+	ClosedWorld: true,
 })
 ```
 
@@ -108,14 +105,12 @@ list in a result struct. Schemas are inferred when omitted; for this quote,
 explicitly require a positive price in the emitted JSON:
 
 ```go
-var output = validate.Struct(func(object *validate.StructBuilder[Quote]) {
-	object.Field("PriceCents", func(price *validate.IntBuilder[int]) {
-		price.Min(1)
-	})
+var output = validate.Struct[Quote]({
+	"PriceCents": validate.IntOf[int]().Min(1),
 })
 ```
 
-Add `action.Output(output)` inside the tool's construction callback. A protocol
+Set `Output: output` in the tool's options. A protocol
 adapter such as the [MCP Server ark](../mcp-server/serving.md) checks the encoded
 result against the published schema. It does not run output
 `Parse`, trim values, insert defaults, or execute custom `Check` callbacks. Only
@@ -134,7 +129,7 @@ idempotency in your service. Pass context to dependencies; cancellation is
 cooperative and does not roll back completed effects.
 
 Schema bytes are copied during publication and when returned by `Describe()`.
-Editing a report or retaining a construction draft cannot mutate the definition.
+Editing a report cannot mutate the definition.
 Handler captures and schema implementations remain shared and must support
 concurrent calls.
 
@@ -178,9 +173,9 @@ numbers; see [CLI number precision](../cli/calling-tools.md#number-precision).
 ## Safe Failures
 
 Annotations describe behavior, not enforcement. `ReadOnly` does not authorize
-access, `Idempotent` does not deduplicate calls, and `OpenWorld(false)` does not
+access, `Idempotent` does not deduplicate calls, and `ClosedWorld` does not
 restrict networking. Defaults are read-only false, destructive true,
-idempotent false, and open-world true.
+idempotent false, and open-world true; `NonDestructive` and `ClosedWorld` flip the last two.
 
 When a handler has an approved public failure explanation, return a
 `mcp.ToolError`. For example, a carrier-backed implementation can decline a
@@ -238,12 +233,28 @@ boundaries with an MCP client against the HTTP handler, as described in
 ## CLI Presentation
 
 Optional CLI metadata makes a tool easier to call without renaming its protocol
-operation or granting access. Add these settings to the `shipping` declaration:
+operation or granting access. Set `CLI` in the `shipping` declaration (`jsontext` is `encoding/json/jsontext`):
 
 ```go
-action.CLI("shipping", "quote")
-action.Positional("weight_grams")
-action.Example("Quote a 1200-gram parcel", `{"weight_grams":1200}`)
+var shipping = mcp.NewTool("shipping.quote", quote, {
+	Description: "Quote domestic shipping in cents for a parcel of 1–5000 grams.",
+	Input:       input,
+	ReadOnly:    true,
+	ClosedWorld: true,
+	CLI: {
+		Group:     "shipping",
+		Operation: "quote",
+		Positional: {
+			"weight_grams",
+		},
+		Examples: {
+			{
+				Description: "Quote a 1200-gram parcel",
+				Input:       jsontext.Value(`{"weight_grams":1200}`),
+			},
+		},
+	},
+})
 ```
 
 The MCP Server ark advertises this under tool `_meta["arkoren.dev/cli"]` in

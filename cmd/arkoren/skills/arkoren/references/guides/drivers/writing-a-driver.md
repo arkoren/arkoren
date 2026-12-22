@@ -173,30 +173,28 @@ it; do not advertise a capability your backend cannot implement safely.
 ## Construction and Ownership
 
 Keep configuration separate from runtime operations. Put required values with
-no safe default in constructor arguments. For optional settings, expose a
-construction draft named `Builder` and its matching alias:
+no safe default in constructor arguments. Optional settings are one `Options`
+struct of exported fields, each documented with its default, and the constructor
+accepts it as a trailing variadic parameter,
+`New(required..., layers ...Options)`.
 
-```go
-type BuilderFunc = func(*Builder)
-```
-
-Use `New(required..., configure ...BuilderFunc)`. Invoke supplied callbacks
-directly, synchronously, once in order on one fresh draft before ordinary
-validation. A supplied nil callback panics; an expanded nil or empty slice adds
-no edits. Draft methods return that draft. Publish detached private settings so
-a retained draft or input container cannot reconfigure the driver. Native
-clients, functions, and their captures need explicit ownership rules rather
-than a claim of recursive copying.
+The zero value of every field is its default: a switch that is on by default is
+named for the off state (`DisableX`), and where zero already means the default,
+`-1` means off or unlimited. A later literal replaces the non-zero fields of an
+earlier one, and `options.Merge` from `arkoren.dev/core/options` implements that
+rule; replace lists, maps and nested groups whole. Merge, validate, then default
+zero values at construction. Publish detached private settings so a literal the
+caller keeps cannot reconfigure the driver. Native clients, functions, and their
+captures need explicit ownership rules rather than a claim of recursive copying.
 
 The shipped Redis cache driver demonstrates this public shape. Import
 `arkoren.dev/driver/redis/rediscache`, installed as described in
 [Cache Drivers](../cache/drivers.md#redis):
 
 ```go
-var connection rediscache.BuilderFunc = func(store *rediscache.Builder) {
-	store.Addr("cache.internal:6379")
-}
-backend := rediscache.New(connection)
+backend := rediscache.New({
+	Addr: "cache.internal:6379",
+})
 ```
 
 This constructs a driver without contacting Redis. `Start(ctx)` checks
@@ -208,8 +206,7 @@ explains the wiring.
 ### Native Resources
 
 If you offer `NewFrom(client)`, document whether it borrows or takes ownership
-and which optional settings still apply. Settings-free conversions need no
-callback. Do not infer lifetime from the constructor name: Redis cache
+and which optional settings still apply. A conversion that takes no settings takes no options. Do not infer lifetime from the constructor name: Redis cache
 `NewFrom` transfers ownership and `Stop` closes the supplied client, whereas
 Redis broadcasting borrows its supplied client.
 
@@ -219,15 +216,15 @@ native operations without transferring ownership. Explain when that accessor
 is usable and whether native calls bypass facade or transaction behavior.
 
 Acquire connections and start background loops at the documented lifecycle
-boundary, not incidentally in ordinary configuration callbacks. Cloud SDK
+boundary, not incidentally in the constructor. Cloud SDK
 configuration and credential loading can still require a constructor context.
 Release owned resources even if the stop context has expired; document whether
 shutdown waits for active work and how long the caller controls that wait.
 Borrowing a shared resource must not let one driver close it behind another.
 
-Keep credentials out of diagnostic output. Redact any exported settings record
+Keep credentials out of diagnostic output. Redact the `Options` type
 in its `String`, `GoString`, and `slog.LogValuer` implementations, and avoid
-logging native clients, payloads, or raw configuration. Redacting your record
+logging native clients, payloads, or raw configuration. Redacting your options
 does not sanitize native errors or caller-owned SDK objects.
 
 ### Schema Ownership
@@ -261,7 +258,7 @@ unprefixed wrapper could pass the portable suite while failing its own purpose.
 For a vendor driver, initialize the required backend in the factory and register
 cleanup on its supplied `*testing.T` before returning. Do not defer shutdown
 inside the factory: it would close the driver before the suite uses it. If the
-backend controls expiry, call the suite with `cachetest.WithExternalClock()`.
+backend controls expiry, pass an `Options` literal with `ExternalClock: true` as its last argument.
 Use isolated disposable resources for [integration tests](../testing/integration-tests.md).
 
 Other suites have different factory shapes, lifecycle needs, and capability

@@ -15,7 +15,7 @@ encoded, err := driver.Hash([]byte(password))
 // Store encoded unchanged: it contains the salt and cost.
 ```
 
-`Options.Cost` zero selects DefaultCost (12); other values are clamped to
+`Options.Cost` zero or negative selects DefaultCost (12); other values are clamped to
 bcrypt.MinCost through bcrypt.MaxCost. A later literal's non-zero cost replaces
 an earlier one. `New` copies the scalar cost. Hash and Check do
 not change input passwords. Hash rejects passwords longer than 72 bytes.

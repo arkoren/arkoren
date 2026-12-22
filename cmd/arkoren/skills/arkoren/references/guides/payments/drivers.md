@@ -95,19 +95,19 @@ payments := payment.New(backend)
 ```
 
 The key must be nonempty without whitespace or controls. Invalid keys return
-`payment.ErrInvalidRequest` before callbacks run. Valid-key callbacks run once
-in order; nil callbacks and callback panics propagate. HTTP settings are checked
-afterwards.
+`payment.ErrInvalidRequest`. HTTP settings are checked afterwards.
 
 To use a shorter timeout, construct the backend with `net/http` and `time`:
 
 ```go
-backend, err := stripepayment.New(stripeKey, func(connection *stripepayment.Builder) {
-    connection.HTTPClient(&http.Client{Timeout: 8 * time.Second})
+backend, err := stripepayment.New(stripeKey, {
+    HTTPClient: &http.Client{
+        Timeout: 8 * time.Second,
+    },
 })
 ```
 
-The default/zero timeout is 30 seconds; a negative timeout fails construction.
+The default (nil client) and a zero timeout are 30 seconds; a negative timeout fails construction.
 `New` copies HTTP settings, refuses redirects, and disables SDK retries and
 standard HTTP mutation replays, logging, and telemetry. Borrowed transports stay
 caller-owned and must not independently replay mutations.
@@ -163,8 +163,10 @@ if err != nil {
 Bind only needed events and mount the checked handler:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[stripewebhook.Envelope]) {
-    receiver.Handle(stripewebhook.PaymentIntentSucceeded, accept)
+handler, err := webhook.Handler(source, {
+    Bindings: {
+        webhook.Handle(stripewebhook.PaymentIntentSucceeded, accept),
+    },
 })
 if err != nil {
     return err
@@ -173,9 +175,9 @@ r.Post("/payments/stripe/events", handler)
 ```
 
 Verification uses original bytes and timestamped signatures without network I/O.
-The secret needs `whsec_`, a nonempty suffix, and no whitespace/controls before
-callbacks run. Signature tolerance defaults to five minutes; change it with
-`stripewebhook.Builder.Tolerance`. Zero restores the default; negative is invalid.
+The secret needs `whsec_`, a nonempty suffix, and no whitespace/controls.
+Signature tolerance defaults to five minutes; change it with `Tolerance` in the
+`stripewebhook.Options` passed to `stripewebhook.New`. Zero is the default; negative is invalid.
 Freshness is not durable replay prevention.
 
 Bound snapshot version/schema mismatches fail decoding retryably; they are not
@@ -216,12 +218,13 @@ backend, err := paypalpayment.New(merchantID, merchantSecret)
 payments := payment.New(backend)
 ```
 
-Callbacks run once in order before nonblank credential validation; nil callbacks
-panic. Sandbox is the default. To bound requests, use `net/http` and `time`:
+Sandbox is the default. To bound requests, use `net/http` and `time`:
 
 ```go
-backend, err := paypalpayment.New(merchantID, merchantSecret, func(merchant *paypalpayment.Builder) {
-    merchant.HTTPClient(&http.Client{Timeout: 8 * time.Second})
+backend, err := paypalpayment.New(merchantID, merchantSecret, {
+    HTTPClient: &http.Client{
+        Timeout: 8 * time.Second,
+    },
 })
 ```
 
@@ -233,7 +236,7 @@ must preserve that boundary. `HTTPClient()` exposes the actual client, not an
 SDK; treat it as read-only during use.
 
 Only after sandbox verification, use production credentials and
-`merchant.Live(true)` in construction. That setting selects a live origin and
+`Live: true` in the options. That setting selects a live origin and
 can move real money; merchant credentials, resources, and environment must match.
 
 ### Payment Flows
@@ -290,8 +293,10 @@ if err != nil {
 Bind capture completion when your application needs collection observations:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[paypalwebhook.Envelope]) {
-    receiver.Handle(paypalwebhook.PaymentCaptureCompleted, accept)
+handler, err := webhook.Handler(source, {
+    Bindings: {
+        webhook.Handle(paypalwebhook.PaymentCaptureCompleted, accept),
+    },
 })
 if err != nil {
     return err
@@ -299,8 +304,9 @@ if err != nil {
 r.Post("/payments/paypal/events", handler)
 ```
 
-Production is selected separately with `paypalwebhook.Builder.Live(true)` and
-matching production registration/credentials. Its HTTPClient setting copies
+Production is selected separately with `Live: true` in the `paypalwebhook.Options`
+and matching production registration/credentials; a later literal cannot switch it
+back to the sandbox. Its `HTTPClient` option copies
 client settings, refuses redirects, and defaults nonpositive timeouts to 30
 seconds; its transport stays caller-owned.
 
@@ -345,20 +351,21 @@ payments := payment.New(backend)
 
 Keys need a `test_` or `live_` prefix and alphanumeric suffix. Their prefix selects
 mode at the fixed API origin; OAuth/organization credentials are unsupported.
-A live key can move money. Callbacks run once in order, even for invalid keys;
-nil callbacks panic.
+A live key can move money.
 
 Callbacks are disabled by default. To receive status hints, configure a reachable
 absolute HTTPS URL without credentials/fragments, using `net/http` and `time`:
 
 ```go
-backend, err := molliepayment.New(profileKey, func(merchant *molliepayment.Builder) {
-    merchant.WebhookURL("https://shop.example/payments/mollie")
-    merchant.HTTPClient(&http.Client{Timeout: 8 * time.Second})
+backend, err := molliepayment.New(profileKey, {
+    WebhookURL: "https://shop.example/payments/mollie",
+    HTTPClient: &http.Client{
+        Timeout: 8 * time.Second,
+    },
 })
 ```
 
-This installs no receiver or authentication. Nonpositive/omitted timeouts become
+This installs no receiver or authentication. A zero, negative or omitted timeout becomes
 30 seconds. HTTP settings are copied, redirects refused, and borrowed
 transport/jar objects never closed. `HTTPClient()` exposes the actual client;
 do not mutate it during use or weaken redirect policy. Custom transports must
@@ -448,8 +455,8 @@ To observe facade calls locally, supply an in-process event bus at construction.
 With `driver payment.Driver` and `bus *event.Bus` already configured:
 
 ```go
-payments := payment.New(driver, func(client *payment.Builder) {
-    client.Events(bus)
+payments := payment.New(driver, {
+    Events: bus,
 })
 ```
 

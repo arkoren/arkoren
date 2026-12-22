@@ -49,10 +49,14 @@ A step runs once by default, with a one-minute timeout for that attempt. Enable
 more attempts when failures are transient and repeating the effect is safe:
 
 ```go
-var SendWelcome = workflow.NewStep("send-welcome", sendWelcome, func(step *workflow.StepBuilder) {
-	step.Retry(5)
-	step.Backoff(time.Second, 2, time.Minute)
-	step.Timeout(30 * time.Second)
+var SendWelcome = workflow.NewStep("send-welcome", sendWelcome, {
+	Attempts: 5,
+	Backoff: {
+		Initial: time.Second,
+		Factor:  2,
+		Max:     time.Minute,
+	},
+	Timeout: 30 * time.Second,
 })
 ```
 
@@ -61,15 +65,17 @@ the same name. It allows five executions total, with retry delays of one, two,
 four, and eight seconds. Timeout bounds each attempt, not all five together;
 the body must honor its `context.Context` so cancellation can stop its work.
 
-Without an explicit Backoff, enabled retries start at one second, multiply by
-two, and cap at 30 seconds. `Retry` values below one become one. A zero backoff
-maximum removes the cap; zero initial delay requests no deliberate positive
-delay, not an engine default. Factors below one or nonfinite factors become one.
-Negative initial delay, cap, or timeout is a declaration error. `Timeout(0)`
-removes the per-attempt limit, not the workflow's duration limit.
+Without an explicit `Backoff`, enabled retries start at one second, multiply by
+two, and cap at 30 seconds: a zero field in the `Backoff` group is its default.
+`Attempts` below one become one. `Initial: -1` requests no deliberate positive
+delay, not an engine default, and `Max: -1` removes the cap. Factors below one or
+nonfinite factors become one. A `Timeout` of zero is the one-minute default;
+`Timeout: -1` removes the per-attempt limit, not the workflow's duration limit.
+Any other negative `Initial`, `Max` or `Timeout` is a declaration error. A
+later literal replaces the `Backoff` group's non-zero fields.
 
 Native policies are not interchangeable. Temporal rejects multi-attempt calls
-with zero initial backoff before scheduling work; Restate retry delays have
+with `Initial: -1` before scheduling work; Restate retry delays have
 millisecond precision. Check [driver limits](drivers.md) before relying on these
 settings, and do not bypass a rejection with an application retry loop in the
 workflow function.
@@ -85,14 +91,16 @@ When one call needs a different policy, derive a variant rather than mutating
 the registered step. For example, a caller can deliberately allow only one attempt:
 
 ```go
-singleAttempt := SendWelcome.Derive(func(step *workflow.StepBuilder) {
-	step.Retry(1)
+singleAttempt := SendWelcome.Derive({
+	Attempts: 1,
 })
 messageID, err := c.Step(singleAttempt, user)
 ```
 
-Derive keeps the name, typed body, inherited policy, and first declaration
-error, then applies edits. It does not reapply defaults or change `SendWelcome`.
+`Derive` keeps the name, typed body, inherited policy, and first declaration
+error, then applies the literals: each non-zero field replaces the stored value,
+so this literal keeps the stored backoff and timeout. It does not reapply
+defaults or change `SendWelcome`.
 The registered handler still supplies the work; the derived definition supplies
 this call's policy. Workflows have no Derive method.
 

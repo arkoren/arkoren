@@ -26,9 +26,17 @@ To send notifications from one address while directing replies to support,
 construct the mailer with both defaults:
 
 ```go
-mailer := mail.New(driver, func(sender *mail.Builder) {
-	sender.From(mail.Address{Name: "Acme", Email: "notifications@acme.test"})
-	sender.ReplyTo(mail.Address{Name: "Acme Support", Email: "support@acme.test"})
+mailer := mail.New(driver, {
+	From: mail.Address{
+		Name:  "Acme",
+		Email: "notifications@acme.test",
+	},
+	ReplyTo: {
+		{
+			Name:  "Acme Support",
+			Email: "support@acme.test",
+		},
+	},
 })
 ```
 
@@ -42,10 +50,10 @@ domain or sender, and SMTP relays apply their own rules. Syntactic validity
 does not prove sending permission. A provider can reject the completed sender
 at submission even when local validation passes.
 
-`Builder.ReplyTo` accepts multiple addresses and replaces the whole list.
-Calling it without arguments clears the mailer's default reply-to policy.
-An empty `Builder.From` similarly restores the empty default, leaving normal
-send-time validation in place.
+`ReplyTo` accepts multiple addresses. A later literal that sets it replaces the
+whole list, and an empty `From` or `ReplyTo` leaves the earlier value in place,
+so a default cannot be cleared by a later literal. Without a default, normal
+send-time validation applies.
 
 ## Message Overrides
 
@@ -70,16 +78,22 @@ reply := SupportReply{
 }
 ```
 
-Set these optional addresses while constructing the immutable message, then
+Set these optional addresses in the `mail.MessageOptions` literal of the immutable message, then
 submit it with your nonnil request or job context `ctx`:
 
 ```go
-message := mail.NewMessage(mail.Recipients{
-	To: []mail.Address{reply.Recipient},
-}, mail.Body{Text: reply.Text}, func(letter *mail.MessageBuilder) {
-	letter.From(reply.Sender)
-	letter.ReplyTo(reply.ReplyTo)
-	letter.Subject("Your support request")
+message := mail.NewMessage({
+	To: {
+		reply.Recipient,
+	},
+}, {
+	Text: reply.Text,
+}, {
+	From: reply.Sender,
+	ReplyTo: {
+		reply.ReplyTo,
+	},
+	Subject: "Your support request",
 })
 receipt, err := mailer.Send(ctx, message)
 ```
@@ -90,14 +104,13 @@ An explicit sender wins over the default, and a nonempty reply-to list replaces
 the default rather than adding to it. A message that overrides only `From`
 still inherits the mailer's reply-to list.
 
-An empty message reply-to list cannot suppress a configured default.
-`MessageBuilder.ReplyTo()` clears the message setting, so inheritance resumes.
-If an email must have no reply-to header, use a mailer with no default reply-to.
-An explicitly empty or malformed `MessageBuilder.From` records a sticky
-construction error; it does not request fallback to the default.
+An empty message reply-to list cannot suppress a configured default: inheritance
+resumes. If an email must have no reply-to header, use a mailer with no default
+reply-to. A malformed `From` records a construction error; an empty one means
+the message omits the sender and falls back to the default.
 
 Defaults are applied to a local copy. Sending does not change your original
-message, replay its callbacks, or replace its getters with completed values.
+message or replace its getters with completed values.
 Use `message.Err()` to check construction before defaults; `message.Validate()`
 requires a complete sender without applying them. See
 [immutable composition](composing-messages.md#immutable-values) for ownership
@@ -105,26 +118,29 @@ and error behavior.
 
 ## Reusable Policy
 
-If multiple mailers share these addresses, reuse a construction policy and
-apply local overrides afterward. With existing `mail.Address` values `from`
+If multiple mailers share these addresses, reuse a `mail.Options` value and
+apply local overrides in a later literal. With existing `mail.Address` values `from`
 and `support`:
 
 ```go
-policy := func(sender *mail.Builder) {
-	sender.From(from)
-	sender.ReplyTo(support)
+policy := mail.Options{
+	From: from,
+	ReplyTo: {
+		support,
+	},
 }
-mailer := mail.New(driver, policy, func(sender *mail.Builder) {
-	sender.From(mail.Address{Name: "Acme Reports", Email: "reports@acme.test"})
+mailer := mail.New(driver, policy, {
+	From: mail.Address{
+		Name:  "Acme Reports",
+		Email: "reports@acme.test",
+	},
 })
 ```
 
-Callbacks run once, synchronously in order on one fresh draft; the later sender
-wins while the reply-to policy remains. Supplied nil callbacks and callback
-panics propagate; expanding a nil or empty callback slice supplies no edits.
+The later sender wins while the reply-to policy remains.
 
-Reply-to input slices are copied when set and again when publishing the mailer.
-Retained drafts and later input edits cannot reconfigure it. `mailer.Config()`
+Reply-to input slices are copied when the mailer is built, so later edits of the
+source cannot reconfigure it. `mailer.Config()`
 is a reporting snapshot with its own reply-to slice, not a constructor input or
 runtime setter. Its event bus, telemetry service, and the driver remain shared
 dependencies rather than cloned resources. Configure those reporting services

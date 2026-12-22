@@ -48,9 +48,9 @@ Import `llm` from `arkoren.dev/core/service/llm` and `openaillm` from
 key value so the SDK cannot inherit a hosted `OPENAI_API_KEY`:
 
 ```go
-driver, err := openaillm.New(func(driver *openaillm.Builder) {
-	driver.APIKey("ollama")
-	driver.BaseURL("http://localhost:11434/v1")
+driver, err := openaillm.New({
+	APIKey:  "ollama",
+	BaseURL: "http://localhost:11434/v1",
 })
 ```
 
@@ -71,7 +71,7 @@ basic generation, not tools, structured output, or every media input.
 [health check](../application/health-and-readiness.md) if you want readiness to
 depend on that endpoint.
 
-You can set `OPENAI_BASE_URL` instead of the callback URL, but still prevent
+You can set `OPENAI_BASE_URL` instead of the `BaseURL` option, but still prevent
 hosted credentials from leaking to the local endpoint. The driver needs no
 `Start` or `Stop` calls.
 
@@ -81,11 +81,15 @@ The default is Responses, supported by
 [Ollama from 0.13.3](https://docs.ollama.com/api/openai-compatibility#responses-api).
 Ollama supports non-stateful Responses: your application still sends the
 [conversation history](conversation-history.md). For an older server, or a
-compatible server offering only Chat Completions, add this to the existing
-driver callback:
+compatible server offering only Chat Completions, set `API` in the driver
+options:
 
 ```go
-driver.API(openaillm.ChatCompletions)
+driver, err := openaillm.New({
+	APIKey:  "ollama",
+	BaseURL: "http://localhost:11434/v1",
+	API:     openaillm.ChatCompletions,
+})
 ```
 
 Chat mode drops reasoning history/output, rejects `Document` parts with

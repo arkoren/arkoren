@@ -14,7 +14,7 @@ summary:
 A report-ready email can start as plain text and later gain HTML or an attached
 file without changing how you submit it. Build those choices into a
 `mail.Message` with `mail.NewMessage`. Recipients and body are required inputs;
-the construction callback sets optional sender, subject, reply-to, and attachments.
+the trailing `mail.MessageOptions` literal sets optional sender, subject, reply-to, and attachments.
 
 Examples import `arkoren.dev/core/service/mail` and assume a
 [configured mailer](drivers.md#connecting-mailers). Send each completed value
@@ -47,10 +47,14 @@ notice := ReportEmail{
 Start with the text representation and optional subject:
 
 ```go
-message := mail.NewMessage(mail.Recipients{
-	To: []mail.Address{notice.Recipient},
-}, mail.Body{Text: notice.Text}, func(letter *mail.MessageBuilder) {
-	letter.Subject(notice.Subject)
+message := mail.NewMessage({
+	To: {
+		notice.Recipient,
+	},
+}, {
+	Text: notice.Text,
+}, {
+	Subject: notice.Subject,
 })
 err := message.Err()
 ```
@@ -71,12 +75,23 @@ When support should see a copy while an audit recipient stays out of visible
 headers, select the groups explicitly:
 
 ```go
-recipients := mail.Recipients{
-	To:  []mail.Address{notice.Recipient},
-	CC:  []mail.Address{{Email: "support@acme.test"}},
-	BCC: []mail.Address{{Email: "audit@acme.test"}},
-}
-message := mail.NewMessage(recipients, mail.Body{Text: notice.Text})
+message := mail.NewMessage({
+	To: {
+		notice.Recipient,
+	},
+	CC: {
+		{
+			Email: "support@acme.test",
+		},
+	},
+	BCC: {
+		{
+			Email: "audit@acme.test",
+		},
+	},
+}, {
+	Text: notice.Text,
+})
 ```
 
 `CC` is visible to recipients; `BCC` is not placed in visible delivery headers.
@@ -91,9 +106,14 @@ render it. Render and escape untrusted values before construction; Arkoren does
 not render templates or sanitize HTML:
 
 ```go
-message := mail.NewMessage(mail.Recipients{
-	To: []mail.Address{notice.Recipient},
-}, mail.Body{Text: notice.Text, HTML: notice.HTML})
+message := mail.NewMessage({
+	To: {
+		notice.Recipient,
+	},
+}, {
+	Text: notice.Text,
+	HTML: notice.HTML,
+})
 ```
 
 These are two representations of one email, not two submissions. Text-only
@@ -107,14 +127,20 @@ its already-loaded bytes. Here `reportPDF` is an application-owned `[]byte`
 containing the authorized report:
 
 ```go
-message := mail.NewMessage(mail.Recipients{
-	To: []mail.Address{notice.Recipient},
-}, mail.Body{Text: "Your weekly report is attached."}, func(letter *mail.MessageBuilder) {
-	letter.Attachments(mail.Attachment{
-		Filename:    "weekly-report.pdf",
-		ContentType: "application/pdf",
-		Data:        reportPDF,
-	})
+message := mail.NewMessage({
+	To: {
+		notice.Recipient,
+	},
+}, {
+	Text: "Your weekly report is attached.",
+}, {
+	Attachments: {
+		{
+			Filename:    "weekly-report.pdf",
+			ContentType: "application/pdf",
+			Data:        reportPDF,
+		},
+	},
 })
 ```
 
@@ -144,18 +170,23 @@ attachment a bare content ID and reference it through a matching HTML `cid:` URL
 Here `logoPNG` contains an already-loaded image:
 
 ```go
-message := mail.NewMessage(mail.Recipients{
-	To: []mail.Address{notice.Recipient},
-}, mail.Body{HTML: `<p>Your report is ready.</p><img src="cid:logo.png">`},
-	func(letter *mail.MessageBuilder) {
-		letter.Attachments(mail.Attachment{
+message := mail.NewMessage({
+	To: {
+		notice.Recipient,
+	},
+}, {
+	HTML: `<p>Your report is ready.</p><img src="cid:logo.png">`,
+}, {
+	Attachments: {
+		{
 			Filename:    "logo.png",
 			ContentType: "image/png",
 			Data:        logoPNG,
 			Disposition: mail.AttachmentDispositionInline,
 			ContentID:   "logo.png",
-		})
-	})
+		},
+	},
+})
 ```
 
 An inline part requires `ContentID`; a regular attachment must omit it. Content
@@ -172,7 +203,7 @@ particular mail client displays the image.
 A published message has getters, not mutable fields or setters. Read
 `From()`, `To()`, `CC()`, `BCC()`, `ReplyTo()`, `Subject()`, `TextBody()`,
 `HTMLBody()`, or `Attachments()`; construct another message to change content.
-Recipient lists are captured before callbacks. Optional lists and attachment
+Optional lists and attachment
 bytes are copied when set and again at publication. Slice getters return
 independent copies, including each attachment's bytes.
 
@@ -185,19 +216,17 @@ files[0].Filename = "download.pdf"
 ```
 
 Only `files` changes; sending `message` still uses its original filename and bytes.
-Retaining the construction draft cannot change the published value either.
 
-Callbacks run once, synchronously in order on a shared draft, even when required
-inputs are invalid. Optional setters replace previous values, but the first
-construction error remains sticky after replacement. Fix invalid input by
-constructing a new message, not by overwriting a bad setting later. Supplied nil
-callbacks and callback panics propagate; expanding a nil or empty callback slice
-supplies no edits.
+Construction keeps the first error and reports it with `Err()`, even when required
+inputs are invalid: recipients are checked before the body, then the options in the order
+`From`, `Subject`, `ReplyTo`, `Attachments`. Fix invalid input by constructing a
+new message. When you pass several `mail.MessageOptions` literals, a later
+non-zero field replaces the earlier one, and a list is replaced whole.
 
 `Validate()` checks a complete message including the sender, without applying
 defaults. An omitted sender can pass `Err()` but fail `Validate()` until the
 mailer completes it. Direct driver sends and MIME encoding require the complete
-form. An explicitly invalid `MessageBuilder.From` is a construction error, not
+form. An invalid `From` is a construction error, not
 a request to fall back to a [sender default](configuration.md).
 
 ## MIME Encoding

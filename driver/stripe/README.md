@@ -98,10 +98,8 @@ are disabled. The copied client refuses all HTTP redirects, overriding its
 `CheckRedirect` policy, to prevent forwarding credentials to another origin.
 The original client is unchanged. Use a transport that does not replay requests.
 
-`New` validates the API key before invoking configuration callbacks. An invalid
-key skips all callbacks, including nil entries. With a valid key, callbacks run
-once, synchronously in order; nil entries and application panics propagate.
-HTTP settings are validated after the callbacks finish.
+`New` merges its option literals (a later literal replaces the non-zero fields of
+an earlier one), then validates the API key and the HTTP settings.
 
 `NewFrom(*stripe.Client)` and `Client()` borrow/expose the same native client.
 `NewFrom` preserves caller redirects, retries, timeouts, logging, and telemetry;

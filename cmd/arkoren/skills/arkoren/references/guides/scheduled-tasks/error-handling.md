@@ -64,13 +64,12 @@ correctness.
 
 ## Timeout Boundaries
 
-To bound a recurring refresh, configure a positive `Timeout` during entry
-construction. Import `time`:
+To bound a recurring refresh, set a positive `Timeout` in the entry
+options. Import `time`:
 
 ```go
-refresh := schedule.NewEntry("refresh-stock", refreshIfNeeded, func(entry *schedule.EntryBuilder) {
-	entry.When(schedule.UTC().Every(5 * time.Minute))
-	entry.Timeout(4 * time.Minute)
+refresh := schedule.NewEntry("refresh-stock", schedule.UTC().Every(5*time.Minute), refreshIfNeeded, {
+	Timeout: 4 * time.Minute,
 })
 ```
 
@@ -102,8 +101,8 @@ configure events when constructing the scheduler. With an existing application
 `app` and selected `driver`:
 
 ```go
-scheduler := schedule.New(driver, func(clock *schedule.Builder) {
-	clock.Events(app.Events())
+scheduler := schedule.New(driver, {
+	Events: app.Events(),
 })
 ```
 
@@ -168,12 +167,7 @@ than matching their text:
 | `schedule.ErrUnsupported` | The driver cannot perform the operation, such as an engine entry using the Local zone. |
 
 `Add` validates its entire batch before changing registration. Entry definitions
-retain their first declaration error; later callbacks cannot repair it.
-`When` is required even if construction callbacks are omitted or empty.
-
-Construction callbacks run once in order, including for invalid declarations.
-A nil execution function is a returned declaration error, but a supplied nil
-construction callback or callback panic propagates. Runtime handler panic
-recovery does not apply during construction.
+retain their first declaration error. The schedule is required: a zero schedule is
+invalid. A nil execution function is a returned declaration error too.
 
 For every function and option, see [the `schedule` API reference](https://pkg.go.dev/arkoren.dev/core/service/schedule).

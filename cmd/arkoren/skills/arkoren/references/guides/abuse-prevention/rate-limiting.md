@@ -29,10 +29,10 @@ For an existing router `routes` and password-reset handler `reset`, import
 `arkoren.dev/core/http/middleware/ratelimit`. Protect only that route:
 
 ```go
-routes.With(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-	limiter.Limit(4)
-	limiter.Window(10 * time.Minute)
-	limiter.Namespace(cache.NewNamespace[int64]("app:password-reset"))
+routes.With(ratelimit.Middleware(store, {
+	Limit:     4,
+	Window:    10 * time.Minute,
+	Namespace: cache.NewNamespace[int64]("app:password-reset"),
 })).Post("/password-reset", reset)
 ```
 
@@ -43,7 +43,7 @@ and [execution order](../http-fundamentals/middleware.md#order-policies); a
 route-specific limiter does not protect other routes.
 
 The registration snippets on this page are alternatives. Combine the settings
-you need in one construction rather than registering the same route repeatedly.
+you need in one literal rather than registering the same route repeatedly.
 
 If you intentionally want the default policy across a router's subsequently
 registered routes, register it before those routes:
@@ -63,13 +63,12 @@ example instead stores counters named
 physical names; a namespace is naming, not an access-control boundary. Read
 [Cache Keys](../cache/keys.md) before sharing or changing prefixes and separators.
 Changing a deployed name starts separate counters and can reset an active budget.
-For a namespace previously using dots, explicitly keep `namespace.Separator(".")`
-in its `cache.NewNamespace` callback; new namespaces default to colons.
+For a namespace previously using dots, keep the dot separator explicitly in
+`cache.NewNamespace`; new namespaces default to colons.
 
-Construction callbacks run once in order, then final settings are validated. A
-nil cache, negative limit, invalid window, or zero/invalid namespace panics. A
-later callback can replace an earlier invalid setting before validation; a nil
-callback itself panics.
+Later literals replace earlier fields, then the merged settings are validated. A
+nil cache, negative limit or invalid window panics, and so does an invalid namespace.
+There is no way to turn limiting off with a literal: `0` selects the default.
 
 ## Client Keys
 
@@ -85,10 +84,10 @@ With `net/netip` imported, this alternative policy uses the example proxy subnet
 replace it with your actual deployment's trust boundary:
 
 ```go
-routes.With(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-	limiter.KeyFunc(ratelimit.TrustedProxyKey(
+routes.With(ratelimit.Middleware(store, {
+	KeyFunc: ratelimit.TrustedProxyKey(
 		netip.MustParsePrefix("192.0.2.0/24"),
-	))
+	),
 })).Post("/password-reset", reset)
 ```
 
@@ -101,7 +100,7 @@ The resulting addresses use the same IPv6 grouping as the default.
 For an account budget, supply `KeyFunc` that reads your application's verified
 identity. Run authentication before that limiter and return a stable, nonempty
 key for each admitted user. Do not let a request body or arbitrary account header
-choose whose budget is charged. A nil `KeyFunc` restores IP-based keys.
+choose whose budget is charged. A nil `KeyFunc` selects IP-based keys.
 
 Client keys appear in cache names and optional denial events. Prefer an opaque
 application identifier over an email, credential, or token. Account budgets
@@ -159,24 +158,23 @@ recovered budget. These are estimate-based delays, not the age of the oldest
 individual request. Counter failures return before these headers are set.
 
 To change denial text without accidentally changing its `429` status or problem
-identity, derive from `ratelimit.ErrRateLimited`. Import
-`arkoren.dev/foundation/problem` for the callback:
+identity, derive from `ratelimit.ErrRateLimited`:
 
 ```go
-failure := ratelimit.ErrRateLimited.Derive(func(details *problem.Builder) {
-	details.Detail("The reset budget is exhausted. Try again later.")
+failure := ratelimit.ErrRateLimited.Derive({
+	Detail: "The reset budget is exhausted. Try again later.",
 })
 ```
 
 Use that value when constructing the route's limiter:
 
 ```go
-routes.With(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-	limiter.ErrorResponse(failure)
+routes.With(ratelimit.Middleware(store, {
+	ErrorResponse: failure,
 })).Post("/password-reset", reset)
 ```
 
-Only a completely zero `problem.Details{}` selects the default denial. A nonzero
+Only a completely zero `problem.Details` selects the default denial. A nonzero
 problem with no status is preserved; the HTTP renderer fills missing standard
 members, including status `500`. Its identity, detail, headers, extensions, and
 internal causes are not discarded. Denial still skips the handler and sets
@@ -185,12 +183,12 @@ diagnostics, not response text.
 
 ## Denial Events
 
-Events are off by default. To inspect denials, configure your existing
+Events are off by default. To inspect denials, set `Events` to your existing
 [`*event.Bus`](../events/overview.md) when constructing the route's limiter:
 
 ```go
-routes.With(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-	limiter.Events(bus)
+routes.With(ratelimit.Middleware(store, {
+	Events: bus,
 })).Post("/password-reset", reset)
 ```
 

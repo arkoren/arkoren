@@ -16,7 +16,9 @@ const handlerCode = `type Greeting struct {
 }
 
 routes.Post("/hello", func(w http.ResponseWriter, r *http.Request) error {
-	input, err := request.JSON[Greeting](r, request.Strict())
+	input, err := request.JSON[Greeting](r, {
+		Strict: true,
+	})
 	if err != nil {
 		// The router renders invalid JSON as a 400 Problem Details response.
 		return err

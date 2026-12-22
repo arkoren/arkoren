@@ -43,24 +43,23 @@ notice := OrderNotice{OrderID: "123", Path: "/orders/123"}
 
 Choose the subscription on the server, not from an arbitrary recipient in the
 request. Required arguments identify that recipient and a nonempty UTF-8 title;
-the construction callback adds optional body text and application data:
+the trailing `push.MessageOptions` literal adds optional body text and application data:
 
 ```go
-message := push.NewMessage(subscription, "Order shipped", func(notification *push.MessageBuilder) {
-	notification.Body("Your order is on its way.")
-	notification.Data(map[string]string{
+message := push.NewMessage(subscription, "Order shipped", {
+	Body: "Your order is on its way.",
+	Data: {
 		"order_id": notice.OrderID,
 		"url":      notice.Path,
-	})
+	},
 })
 ```
 
 `Data` accepts string values, not arbitrary JSON or a provider notification
 object. Body text and metadata keys and values must also be valid UTF-8.
 `Message` is an immutable snapshot: construction copies the map, and
-`Data()` returns a detached copy. `Data` replaces earlier metadata rather than
-merging it. `Err()` and `Validate()` expose the first declaration error, even if
-a later callback supplies a valid replacement.
+`Data()` returns a detached copy. A later `MessageOptions` literal replaces `Data` rather than
+merging it. `Err()` and `Validate()` expose the first declaration error.
 
 Pass a `push.Subscription` or `push.Token` value, not a pointer. Tokens are
 interpreted only by a driver that supports them; the Web Push driver accepts
@@ -96,10 +95,12 @@ The sender requests 24 hours by default. For a status update that becomes stale
 after five minutes, import `time` and override retention for this send:
 
 ```go
-receipt, err := sender.Send(ctx, message, push.TTL(5*time.Minute))
+receipt, err := sender.Send(ctx, message, {
+	TTL: 5 * time.Minute,
+})
 ```
 
-An omitted option or `push.TTL(0)` inherits the sender default; a negative option
+An omitted option or a zero `TTL` inherits the sender default; a negative option
 requests no offline storage. No-store does not prevent immediate delivery.
 [Drivers](drivers.md#sender-settings) shows how to change the sender default.
 Direct driver calls differ: raw `push.SendConfig{TTL: 0}` means no-store, and a
@@ -138,7 +139,7 @@ application submission and browser display as separate outcomes.
 
 ## Observing Submissions
 
-For optional in-process observations, configure `push.Builder.Events` with a
+For optional in-process observations, set `Events` in `push.Options` to a
 shared event bus as shown in [sender settings](drivers.md#sender-settings).
 `push.Accepted` and `push.Failed` report returned driver outcomes, not delivery.
 Their `SubmissionEvent` contains only duration and a bounded error class.

@@ -79,14 +79,13 @@ If feedback needs a shorter budget, import `time` and use this alternative
 construction:
 
 ```go
-verifier, err := cloudflarecaptcha.New(secret, []string{"app.example.com"},
-	func(connection *cloudflarecaptcha.Builder) {
-		connection.Timeout(2 * time.Second)
-	})
+verifier, err := cloudflarecaptcha.New(secret, []string{"app.example.com"}, {
+	Timeout: 2 * time.Second,
+})
 ```
 
 An earlier caller deadline still wins. Zero restores ten seconds; negative
-timeouts fail construction. `Builder.HTTPClient` can borrow an existing
+timeouts fail construction. `HTTPClient` can borrow an existing
 `*http.Client`: construction snapshots its fields, disables redirects in the
 snapshot, and retains its transport and cookie jar without modifying your client.
 A shorter native timeout still applies. Configure shared objects before
@@ -167,14 +166,13 @@ If you use a restricted server API key instead of ADC, pass it in this alternati
 construction. `apiKey` is not the public browser site key:
 
 ```go
-verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, []string{"app.example.com"},
-	func(access *gcpcaptcha.Builder) {
-		access.APIKey(apiKey)
-	})
+verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, []string{"app.example.com"}, {
+	APIKey: apiKey,
+})
 ```
 
 This bypasses ADC and sends the key as `X-Goog-Api-Key`, never in the URL. Keep
-the key and credential-bearing construction draft out of logs.
+the key and the `Options` literal that holds it out of logs; formatting an `Options` value redacts the key.
 
 ### Borrowed Clients
 
@@ -182,10 +180,9 @@ If your application already owns an authenticated `*http.Client` named `client`,
 select it instead of ADC:
 
 ```go
-verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, []string{"app.example.com"},
-	func(access *gcpcaptcha.Builder) {
-		access.HTTPClient(client)
-	})
+verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, []string{"app.example.com"}, {
+	HTTPClient: client,
+})
 ```
 
 A nonnil client bypasses ADC completely. Without `APIKey`, its transport must
@@ -198,8 +195,8 @@ Its transport remains borrowed and is never closed. Positive client timeouts
 shorter than ten seconds are retained; zero, negative, or longer timeouts become
 ten seconds. Each verification, including ADC token refresh, also has a ten-second
 context limit and honors an earlier caller deadline. Custom transports must be
-concurrency-safe, honor cancellation, and never retry tokens. The builder has no
-timeout or score-threshold setting; use a shorter caller context and choose score
+concurrency-safe, honor cancellation, and never retry tokens. The Google options have
+no timeout or score-threshold setting; use a shorter caller context and choose score
 policy separately.
 
 This adapter uses `projects.assessments.create` (`CreateAssessment`), not legacy
@@ -264,8 +261,8 @@ registering a Turnstile handler, map them with
 ```go
 routes.Use(errormap.Middleware(
 	errormap.Map(cloudflarecaptcha.ErrRejected, problem.Forbidden()),
-	errormap.Map(cloudflarecaptcha.ErrUnavailable, problem.New(func(details *problem.Builder) {
-		details.Status(http.StatusServiceUnavailable)
+	errormap.Map(cloudflarecaptcha.ErrUnavailable, problem.New({
+		Status: http.StatusServiceUnavailable,
 	})),
 	errormap.Map(cloudflarecaptcha.ErrConfiguration, problem.InternalServerError()),
 ))
@@ -388,24 +385,23 @@ extract := func(incoming *http.Request) (string, error) {
 For an existing Turnstile verifier and application handler `feedback`, mount:
 
 ```go
-routes.With(cloudflarecaptcha.Middleware(verifier, extract,
-	func(policy *cloudflarecaptcha.MiddlewareBuilder) {
-		policy.Action("feedback")
-	})).Post("/feedback", feedback)
+routes.With(cloudflarecaptcha.Middleware(verifier, extract, {
+	Action: "feedback",
+})).Post("/feedback", feedback)
 ```
 
-For Google, use this alternative and explicitly configure the minimum score:
+For Google, use this alternative. The minimum score is an argument because it has no
+safe default:
 
 ```go
-routes.With(gcpcaptcha.Middleware(verifier, extract,
-	func(policy *gcpcaptcha.MiddlewareBuilder) {
-		policy.Action("feedback")
-		policy.MinScore(feedbackMinScore)
-	})).Post("/feedback", feedback)
+routes.With(gcpcaptcha.Middleware(verifier, extract, feedbackMinScore, {
+	Action: "feedback",
+})).Post("/feedback", feedback)
 ```
 
 The handler must not verify that token again. Google requires a finite minimum
-in `[0, 1]`; omission is a configuration error, not a default threshold.
+in `[0, 1]`. An invalid value makes the middleware answer `500`; a minimum of `0` is
+valid but admits every authentic token whatever its score, so choose it deliberately.
 
 Both middleware adapters return safe HTTP problems: rejection is `403`, including
 a Google score below the minimum; provider unavailability is `503`; configuration
@@ -414,16 +410,14 @@ wrapping cancellation, deadline, or unavailability return `503` without adding a
 token-rejection identity. Configuration takes precedence over other classes.
 Original causes remain inspectable, but their text is not rendered to the client.
 
-Turnstile panics during wiring for a nil verifier, extractor, next handler, or
-construction callback. A zero verifier instead fails requests with configuration
+Turnstile panics during wiring for a nil verifier, extractor or next handler. A zero verifier instead fails requests with configuration
 errors. Google reports a nil verifier/extractor or missing/invalid score policy
-as `500` on requests without extracting or verifying. Nil construction callbacks
-panic in both adapters. These are configuration faults, not permission to bypass
+as `500` on requests without extracting or verifying. These are configuration faults, not permission to bypass
 the check.
 
 ## Rejection Tests
 
-Inject a controlled `*http.Client` through each provider's `Builder.HTTPClient`
+Inject a controlled `*http.Client` through each provider's `HTTPClient` option
 for deterministic responses. Google tests with a supplied client bypass ADC;
 they do not verify live credentials or IAM permissions. Neither adapter has a
 memory driver or local emulator. A stub proves application decisions, not a
@@ -431,7 +425,7 @@ genuine browser challenge.
 
 Test accepted and missing tokens, rejection, hostname/action mismatches,
 unavailability, and cancellation. For Google, include the exact score boundary,
-a valid score below it, ProtoJSON's zero score, and missing middleware `MinScore`.
+a valid score below it, ProtoJSON's zero score, and an invalid minimum score.
 Assert that every failure leaves the feedback effect untouched. If login uses a
 step-up branch, assert that it creates only a pending challenge, never a session.
 Keep real-browser and live-provider checks separate from deterministic tests.

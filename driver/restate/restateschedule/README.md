@@ -13,8 +13,8 @@ import (
 	"arkoren.dev/driver/restate/restateschedule"
 )
 
-driver, err := restateschedule.New(host, func(scheduler *restateschedule.Builder) {
-	scheduler.Prefix("billing")
+driver, err := restateschedule.New(host, {
+	Prefix: "billing",
 })
 scheduler := schedule.New(driver)
 ```

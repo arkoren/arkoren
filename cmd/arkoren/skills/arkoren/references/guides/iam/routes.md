@@ -22,7 +22,7 @@ This page is a quick reference for HTTP paths, payloads, error codes, and custom
 | Route | Required configuration |
 | --- | --- |
 | `POST /login` | `Password` |
-| `POST /register` | `Password` with `Registration(true)` |
+| `POST /register` | `Password` with `Registration: true` |
 | `GET /login/pending` | Any registered second-factor method |
 | `POST /login/challenge` | Any registered second-factor method |
 | `POST /logout` | Always |
@@ -52,7 +52,7 @@ This page is a quick reference for HTTP paths, payloads, error codes, and custom
 | `GET /connections` | Any `Provider` registered |
 | `POST /connections/{provider}` | Any `Provider` registered |
 | `DELETE /connections/{id}` | Any `Provider` registered |
-| `GET /me/permissions` | `Permissions` with `SelfService(true)` |
+| `GET /me/permissions` | `Permissions` with `SelfService: true` |
 | `GET /users/{subject}/permissions` | `Permissions` with `Management(...)` |
 | `PUT /users/{subject}/permissions/{name}` | `Permissions` with `Management(...)` |
 | `DELETE /users/{subject}/permissions/{name}` | `Permissions` with `Management(...)` |
@@ -153,11 +153,11 @@ web.Get("/sso/google/callback", callback, oauthauth.CallbackOperation)
 web.Post("/sso/google/callback", callback, oauthauth.CallbackOperation)
 ```
 
-`identity.Resolve` supports existing connections and unverified-account takeover, but **never opens sign-up**. To allow sign-up on a hand-mounted callback, build a resolver from `identity.Links()` using `federation` from `arkoren.dev/ark/iam/federation` and pass it in place of `identity.Resolve`:
+`identity.Resolve` supports existing connections and unverified-account takeover, but **never opens sign-up**. To allow sign-up on a hand-mounted callback, build a resolver from `identity.Links()` and pass it in place of `identity.Resolve`. A standalone resolver does not inherit the facade's per-provider settings, so it needs its own `SignUp: true`. Sign-up needs a way to create the user, otherwise it is ignored with one warning at construction:
 
 ```go
-resolve, err := identity.Links().Resolver(func(resolver *federation.ResolverBuilder) {
-	resolver.SignUp(true)
+resolve, err := identity.Links().Resolver({
+	SignUp: true,
 })
 ```
 

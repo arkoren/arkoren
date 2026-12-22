@@ -79,11 +79,10 @@ type CredentialUpdate struct {
 }
 
 input := CredentialUpdate{Credentials: sealed}
-statement := query.Table("calendar_connections", func(statement *query.Builder) {
-	statement.Where("id", connectionID)
-	statement.Where("account_id", accountID)
-	statement.Update(query.Values(input))
-})
+statement := query.Table("calendar_connections").
+	Where("id", connectionID).
+	Where("account_id", accountID).
+	Update(query.Values(input))
 affected, err := db.Exec(ctx, statement)
 ```
 
@@ -185,10 +184,9 @@ With validated `email`, protected bytes `lookupKey`, and your application row
 type `Contact`, restrict the lookup to the authorized account:
 
 ```go
-contact, err := db.Find[Contact](ctx, query.Table("contacts", func(statement *query.Builder) {
-	statement.Where("account_id", accountID)
-	statement.Where("email_lookup", contactLookup(lookupKey, email))
-}))
+contact, err := db.Find[Contact](ctx, query.Table("contacts").
+	Where("account_id", accountID).
+	Where("email_lookup", contactLookup(lookupKey, email)))
 ```
 
 The hash supports equality, not arbitrary encrypted search. Add it only when
@@ -227,12 +225,11 @@ The update reuses `CredentialUpdate` from the write example:
 
 ```go
 input := CredentialUpdate{Credentials: fresh}
-affected, err := db.Exec(ctx, query.Table("calendar_connections", func(statement *query.Builder) {
-	statement.Where("id", connection.ID)
-	statement.Where("account_id", accountID)
-	statement.Where("credentials", connection.Credentials)
-	statement.Update(query.Values(input))
-}))
+affected, err := db.Exec(ctx, query.Table("calendar_connections").
+	Where("id", connection.ID).
+	Where("account_id", accountID).
+	Where("credentials", connection.Credentials).
+	Update(query.Values(input)))
 if err != nil {
 	return err
 }

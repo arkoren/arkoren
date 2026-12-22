@@ -30,15 +30,14 @@ what gets charged. For an authorized EUR 25.00 order on iOS:
 
 ```go
 amount, err := payment.NewMoney("EUR", 2500)
-request := payment.NewPreparePaymentRequest(amount, "book-184-native",
-    func(details *payment.PreparePaymentRequestBuilder) {
-        details.Channel(payment.ClientChannelIOS)
-        details.Reference("book-184")
-    })
+request := payment.NewPreparePaymentRequest(amount, "book-184-native", {
+    Channel:   payment.ClientChannelIOS,
+    Reference: "book-184",
+})
 ```
 
 Use `ClientChannelAndroid` for Android. Reference is optional correlation, not
-authorization or idempotency. Leave ReturnURL and DeviceReference unset unless
+authorization or idempotency. Leave `ReturnURL` and `DeviceReference` unset unless
 the [selected profile](drivers.md) supports them. Core callback-URI syntax checks
 do not establish application ownership; any configured destination still needs
 your server-side scheme/host allowlist.

@@ -25,9 +25,9 @@ With an existing cache `driver` and a configured `*telemetry.Telemetry` named
 `arkoren.dev/core/service/telemetry`:
 
 ```go
-store := cache.New(driver, func(store *cache.Builder) {
-	store.Telemetry(signals)
-	store.Name("catalog")
+store := cache.New(driver, {
+	Telemetry: signals,
+	Name:      "catalog",
 })
 ```
 
@@ -38,7 +38,7 @@ keys or isolate storage. An empty name reports `default`.
 Without an explicit handle, each operation resolves the
 [process default](../observability/telemetry.md#shared-handle). It is a
 no-op until configured; installing the default after cache construction still
-affects later operations. `Telemetry(nil)` also follows that default. Provider
+affects later operations. A nil `Telemetry` also follows that default. Provider
 connections and lifecycle remain in [Cache Drivers](drivers.md).
 
 ## Reading Signals
@@ -122,8 +122,8 @@ To test instrumentation without exporting it, use the fake from
 
 ```go
 fake := telemetrytest.New()
-store := cache.New(memorycache.New(), func(store *cache.Builder) {
-	store.Telemetry(fake.Telemetry(t))
+store := cache.New(memorycache.New(), {
+	Telemetry: fake.Telemetry(t),
 })
 ```
 

@@ -46,9 +46,7 @@ With your application's `sendDigest` function of type
 `func(context.Context) error`, construct the entry:
 
 ```go
-digest := schedule.NewEntry("account-digest", sendDigest, func(entry *schedule.EntryBuilder) {
-	entry.When(schedule.In(location).Hour(9))
-})
+digest := schedule.NewEntry("account-digest", schedule.In(location).Hour(9), sendDigest)
 ```
 
 The match is 09:00 Amsterdam time, with minutes and seconds defaulting to zero.

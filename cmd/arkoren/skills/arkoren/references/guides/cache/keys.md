@@ -51,12 +51,12 @@ cannot detect its changed meaning; version or invalidate that identity explicitl
 
 ## Expiry Policies
 
-Without configuration, a key has TTL zero: writes have no expiry. To expire a
+Without a `TTL`, a key writes with no expiry. To expire a
 product card five minutes after a write, declare that policy at construction:
 
 ```go
-card := cache.NewKey[ProductCard]("catalog.v1:sku-482", func(entry *cache.KeyBuilder) {
-	entry.TTL(5 * time.Minute)
+card := cache.NewKey[ProductCard]("catalog.v1:sku-482", {
+	TTL: 5 * time.Minute,
 })
 ```
 
@@ -73,27 +73,28 @@ If one write needs a shorter lifetime at the same physical name, derive another
 definition:
 
 ```go
-brief := card.Derive(func(entry *cache.KeyBuilder) {
-	entry.TTL(30 * time.Second)
+brief := card.Derive({
+	TTL: 30 * time.Second,
 })
 ```
 
 `brief` keeps `card`'s exact name; `card` retains its five-minute policy.
 Derivation changes no stored data. The new policy matters only on a later write.
-Deriving with `TTL(0)` similarly declares a no-expiry variant without modifying
-the original definition.
+A zero `TTL` in a literal keeps the inherited lifetime, and a literal cannot reset
+it: to get a no-expiry variant, declare the key again without a `TTL`. A negative
+`TTL` is an error, never "no expiry".
 
 ## Shared Namespaces
 
 When all catalog cards share a prefix and lifetime, declare the policy once:
 
 ```go
-cards := cache.NewNamespace[ProductCard]("catalog.v1", func(namespace *cache.NamespaceBuilder) {
-	namespace.TTL(5 * time.Minute)
+cards := cache.NewNamespace[ProductCard]("catalog.v1", {
+	TTL: 5 * time.Minute,
 })
 ```
 
-Without configuration, namespaces use separator `":"` and TTL zero. Obtain a
+Without options, namespaces use separator `":"` and no expiry. Obtain a
 typed key by supplying a nonempty child name:
 
 ```go
@@ -101,7 +102,7 @@ card := cards.Key("sku-482")
 ```
 
 `card.Name()` is exactly `catalog.v1:sku-482`; the dot in the prefix is untouched.
-A callback on `Key` can override the inherited TTL for that definition. Child
+`Key` also takes a `KeyOptions` literal that overrides the inherited `TTL` for that definition. Child
 names are strings: convert numeric IDs explicitly with standard-library `strconv`,
 for example `cards.Key(strconv.Itoa(id))`.
 
@@ -115,8 +116,8 @@ future join string, and write policy—not current backend state.
 If archived product cards use a longer lifetime, create a subnamespace:
 
 ```go
-archive := cards.Subnamespace("archive", func(namespace *cache.NamespaceBuilder) {
-	namespace.TTL(time.Hour)
+archive := cards.Subnamespace("archive", {
+	TTL: time.Hour,
 })
 archived := archive.Key("sku-482")
 ```
@@ -125,26 +126,25 @@ archived := archive.Key("sku-482")
 type, separator, and TTL before applying edits. Here the child uses one hour,
 while `cards` keeps five minutes.
 
-`Subnamespace` joins its own name with the parent's separator. A child separator
-edit affects only later joins, not the already completed prefix. To keep the same
+`Subnamespace` joins its own name with the parent's separator. A child `Separator`
+affects only later joins, not the already completed prefix. To keep the same
 prefix but change future policy, derive a namespace instead:
 
 ```go
-briefCards := cards.Derive(func(namespace *cache.NamespaceBuilder) {
-	namespace.TTL(30 * time.Second)
+briefCards := cards.Derive({
+	TTL: 30 * time.Second,
 })
 ```
 
 Future keys from `briefCards` inherit thirty seconds; existing keys and entries
 remain unchanged. Changing a derived namespace's separator similarly affects
-future joins, never existing prefix bytes. Published definitions are detached
-from their construction drafts, so retaining a builder cannot mutate them.
+future joins, never existing prefix bytes. Published definitions are values: a later change to a literal you kept cannot
+reach them.
 
 ## Identity Safety
 
 Literal joining can collide. Prefix `a:b` with child `c` and prefix `a` with
-child `b:c` both produce `a:b:c`. An explicit empty separator means concatenation,
-not the default. Validate untrusted components against an allowed alphabet or
+child `b:c` both produce `a:b:c`. `DisableSeparator: true` means concatenation, not the default separator. Validate untrusted components against an allowed alphabet or
 encode each component with an unambiguous application-owned scheme before
 joining. A namespace is not an authorization boundary.
 
@@ -159,8 +159,8 @@ completed identity after all namespace joins.
 If a deployed namespace uses the former dot separator, preserve it explicitly:
 
 ```go
-legacy := cache.NewNamespace[ProductCard]("catalog.v1", func(namespace *cache.NamespaceBuilder) {
-	namespace.Separator(".")
+legacy := cache.NewNamespace[ProductCard]("catalog.v1", {
+	Separator: ".",
 })
 ```
 
@@ -206,11 +206,8 @@ namespace names, and empty `Key` or `Subnamespace` child names wrap
 identity accepted by `NewKey`. Negative TTLs wrap `cache.ErrInvalidTTL`.
 
 The first declaration error survives derivation and child creation, even if a
-later callback supplies a valid setting. Construct a fresh valid definition
-instead of trying to repair descendants. Construction callbacks run once,
-synchronously in order, even for invalid declarations; callback panics propagate
-and a supplied nil callback panics. An expanded nil or empty callback slice
-supplies no edits.
+later literal supplies a valid setting. Construct a fresh valid definition
+instead of trying to repair descendants.
 
 Facade operations reject invalid definitions before encoding, decoding, computing,
 or driver I/O—even on a cache hit. An already-canceled operation context takes

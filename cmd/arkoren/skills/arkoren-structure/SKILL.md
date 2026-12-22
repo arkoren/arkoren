@@ -11,7 +11,7 @@ description: >
   decide where something belongs. Pair with the arkoren skill for API details.
 license: MIT
 metadata:
-  go: "1.27"
+  go: "1.28"
   module: arkoren.dev
 ---
 
@@ -24,7 +24,7 @@ Verified code for every pattern below is in [references/examples.md](references/
 ## Three rules
 
 1. **Features are plain Go.** Feature roots, their children (surfaces above, clients below) and `internal/platform` never import `arkoren.dev/core/application` or `internal/bootstrap`. Constructors take their dependencies as arguments: `NewStore(db)`, `NewService(store, ...)`.
-2. **`internal/bootstrap` holds only providers.** Every exported declaration is `var X = application.Provide(...)` that returns either the component it makes live (it may register its lifecycle, mount itself on the router or subscribe itself) or a construction callback for one, a fragment provider such as `PasswordReset` returning `password.BuilderFunc`. Feature wiring lives in `internal/bootstrap/<feature>.go`. Bootstrap imports features; features never import bootstrap.
+2. **`internal/bootstrap` holds only providers.** Every exported declaration is `var X = application.Provide(...)` that returns either the component it makes live (it may register its lifecycle, mount itself on the router or subscribe itself) or a finished part of a facade, such as `PasswordReset` returning the `*iam.Password` that `IAM` puts in its options literal. Feature wiring lives in `internal/bootstrap/<feature>.go`. Bootstrap imports features; features never import bootstrap.
 3. **A process root `internal/bootstrap/<process>/` has `app.go` and `compose.go`.** `App` is the provider holding the application's settings. `Compose` is the explicit list of `compose.Use(bootstrap.X)` calls the process runs. `cmd/<process>/main.go` runs `application.Run(ctx, <process>.App, <process>.Compose)`.
 
 ## Workflow
@@ -45,7 +45,7 @@ Verified code for every pattern below is in [references/examples.md](references/
 | Domain types, rules, a service or queries | the feature root: `<feature>.go`, `service.go`, `store.go` | `arkoren add feature <name>` |
 | A database, cache, queue, secret store or SDK client shared by features | `internal/bootstrap/<name>.go` provider | `arkoren add provider <name>` |
 | Users, login, registration, password reset, email verification, two-factor, API tokens, roles (`ark/iam`) | `internal/bootstrap/iam.go` (`IAM`, `IAMRouter`, `IAMJobs`) with one fragment provider per feature | `arkoren add ark iam --with reset,verification,two-factor,tokens,permissions,account,google,github [--process worker]` |
-| Sign in with an external provider (`ark/oauth`) | `internal/bootstrap/<provider>.go` client provider, passed to `identity.Provider` in `IAM` | `arkoren add ark oauth google` (or `github`) |
+| Sign in with an external provider (`ark/oauth`) | `internal/bootstrap/<provider>.go` client provider, listed with `iam.NewProvider` in the `Providers` of `IAM` | `arkoren add ark oauth google` (or `github`) |
 | An outbound API client used by one feature | a child below that feature, such as `internal/<feature>/carrier/` | none |
 | The same client needed by a second feature | promote it to its own feature that exposes a `Service` | none |
 | A schema change | `internal/migrations/`, listed in `All()` | `arkoren add migration <name>` |
@@ -72,12 +72,12 @@ internal/platform/<purpose>/   shared code without external systems or feature k
 
 Each rule keeps one concern in one named, exported declaration that tests and readers can find. The examples show every one.
 
-- **Migrations** always use the schema builder (`foundation/query/schema`), never dialect SQL. Declare each operation as an exported variable beside the migration (`var CreateOrdersUp = schema.Create(...)`, `var CreateOrdersDown = schema.Drop(...)`) and have `migrate.NewMigration` only reference them through `migrate.Schema`.
-- **Queries** always use the query builder (`foundation/query`), in an exported function taking the statement's input (`func InsertOrder(placement Placement) query.Query`), or a variable when it takes none. Store methods only run them with `db.Exec`, `db.Select` or `db.Find`.
+- **Migrations** always use the schema builder (`foundation/query/schema`), never dialect SQL, and only go forward: there is no rollback, so undo a change with a later migration. Declare each operation as an exported variable beside the migration (`var CreateOrdersTable = schema.Create(...)`) and list the variables as the steps of `migrate.NewMigration`.
+- **Queries** always use the fluent query builder (`foundation/query`), in an exported function taking the statement's input (`func InsertOrder(placement Placement) query.Query`), or a variable when it takes none. Store methods only run them with `db.Exec`, `db.Select` or `db.Find`.
 - **Transactions**: pass `db.WithTransaction` an exported method that returns the transaction body (`service.Record(placement)`), not an inline closure; likewise for `db.AfterCommit`.
 - **Surfaces** are structs built by `New<Surface>(deps)` with a `Register(target)` method: web `Register(routes *router.Router)` with relative paths, events `Register(bus *event.Bus) (event.Unsubscribe, error)`, jobs `Register(consumer *queue.Consumer) error`, schedules `Register(scheduler *schedule.Scheduler) error`. Handlers and middleware that need dependencies are methods on the struct.
 - **Handlers** read input only through `core/http/request` (`request.ParseJSON(r, Schema)` for a body, `request.Param`, `request.Query`) and write through `core/http/response` (`response.JSON`); never decode or encode by hand.
-- **Validation**: declare each `validate` schema as an exported variable in the surface's `schemas.go` (`var PlacementSchema = validate.Struct(...)`). `request.ParseJSON` turns a failure into a 422 problem.
+- **Validation**: declare each `validate` schema as an exported variable in the surface's `schemas.go` (`var PlacementSchema = validate.Struct[orders.Placement]({...})`). `request.ParseJSON` turns a failure into a 422 problem.
 - **Errors**: the feature root declares plain domain errors (`var ErrOutOfStock = errors.New(...)`). The web surface maps them to problem details in `problems.go`: one exported `problem.New` variable per problem and one exported `Problems = errormap.Middleware(errormap.Map(...))` that `Register` applies with `routes.Use(Problems)`. Handlers just return the error.
 
 ## Feature packages
@@ -103,7 +103,7 @@ Start flat: a small surface may begin as a file in the root and move to a child 
 - **Parameterized constructors are the one exception to "only providers".** For several singletons of one kind, declare one provider variable each and share a value-returning `NewDatabase(compose, "REPORTING_DATABASE_URL")`. Only providers call it, because each call opens a new resource.
 - Name bootstrap providers for their resource (`Database`, `Router`) and feature providers `<Feature>Store`, `<Feature>Service` and `<Feature><Surface>` (`OrdersRoutes`, `NotificationsListeners`).
 - Read settings with `os.Getenv` inside the provider that needs them; there is no config package. Do not turn plain settings such as `DATABASE_URL` into providers by default; do it only when a real need appears.
-- **Extract a facade's sub-builder configuration into fragment providers.** When a facade callback grows (`iam.New(db, store, func(identity *iam.Builder) { ... })`), move each sub-builder's settings into a provider that returns the subpackage's `BuilderFunc` (`var PasswordReset = application.Provide(... password.BuilderFunc ...)`), and resolve it with `compose.Use` inside the facade's callback: `identity.Password(compose.Use(Hasher), compose.Use(PasswordReset))`. A construction callback (a function literal taking `*pkg.XBuilder` of an `arkoren.dev` package) runs once, synchronously, while the constructor builds, so `compose.Use` there is still composition. Resolve everything else first and bind the app handles at the top (`events := compose.App().Events()`).
+- **Extract a facade's parts into providers.** When an options literal grows (`iam.New(db, store, {...})`), move each part's settings into a provider that returns the finished part (`var PasswordReset = application.Provide(... *iam.Password ...)`, built with `iam.NewPassword(hasher, {...})`), and resolve it with `compose.Use` in the literal: `Password: compose.Use(PasswordReset)`. Bind the app handles at the top of the provider (`events := compose.App().Events()`).
 - Call `compose.Use` only while composing: in providers, a `New*(compose, ...)` constructor and `Compose`, never in handlers, services or other feature code. Express conditions as a plain `if`, such as `if compose.App().Debug()`.
 
 ## Across features
@@ -133,12 +133,12 @@ Start flat: a small surface may begin as a file in the root and move to a child 
 - One parameterized provider for several instances: declare separate provider variables over a shared `New*(compose, ...)` constructor.
 - A job or topic declared in a `jobs/` or `events/` child while the root dispatches it: move the declaration to the root.
 - A listener provider used only by a process that never emits the event.
-- A fragment provider that returns a value other than a construction callback or component, or `compose.Use` of a fragment provider outside the facade's callback: resolve it inside `iam.New(..., func(identity *iam.Builder) { ... })`.
+- A part provider that returns anything but a finished part built by its `iam.New...` constructor, or an empty part such as `Password: {}`: the facade rejects it at construction.
 - `compose.Supply` in a provider or `Compose`: it replaces a value and belongs in a test root provider.
-- Enabling password reset or email verification without `identity.Queue(...)`, forgetting `IAMJobs` and `Work` in the process that sends the emails, or restricting the consumer's `Queues(...)` without `iam.QueueName` ("iam"): the module fails construction or its jobs wait unconsumed. `arkoren add ark iam` adds `compose.Use(IAM).Migrations()` to the `Migrator` itself; mount the routes with `web.Group("/auth", identity.Register)`.
+- Enabling password reset or email verification without `Queue` in the `iam.Options` literal, forgetting `IAMJobs` and `Work` in the process that sends the emails, or restricting the consumer's `Queues` option without `iam.QueueName` ("iam"): the module fails construction or its jobs wait unconsumed. `arkoren add ark iam` adds `compose.Use(IAM).Migrations()` to the `Migrator` itself; mount the routes with `web.Group("/auth", identity.Register)`.
 - `Compose` or `App` written in `main.go` or in `internal/bootstrap` itself: put them in `internal/bootstrap/<process>`.
 - Raw SQL, inline schema operations in `NewMigration`, an inline closure in `WithTransaction`, `json.NewDecoder` or `http.Error` in a handler, or a schema or problem declared inside a handler: extract each into its exported declaration as above.
 - Packages named `util`, `common`, `shared`, `helpers`, `models`, `controllers`, `services`, `handlers` or `repositories`: name packages for their purpose, extract shared code on its third real use, and inline a helper again once it grows flags.
 - One feature importing another feature's `web/` or `jobs/` child, or any feature importing `arkoren.dev/driver/...`: depend on the other feature's root, and on drivers only through bootstrap providers.
 
-`arkoren check` enforces the mechanical rules: `feature-imports-application`, `bootstrap-action-func`, `surface-imported-outside-bootstrap`, `below-child-imports-feature`, `feature-imports-driver` (drivers and `ark/iam`), `banned-package-name`, `composer-use-outside-composition` (construction callbacks, function literals taking `*pkg.XBuilder` of an `arkoren.dev` package, are inside composition), `composer-supply-outside-tests` and `bootstrap-new-outside-bootstrap`. Beyond that exemption it has none; if a rule blocks something intentional, explain the case to the user instead of working around it.
+`arkoren check` enforces the mechanical rules: `feature-imports-application`, `bootstrap-action-func`, `surface-imported-outside-bootstrap`, `below-child-imports-feature`, `feature-imports-driver` (drivers and `ark/iam`), `banned-package-name`, `composer-use-outside-composition`, `composer-supply-outside-tests` and `bootstrap-new-outside-bootstrap`. Beyond that exemption it has none; if a rule blocks something intentional, explain the case to the user instead of working around it.

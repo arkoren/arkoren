@@ -5,24 +5,26 @@ description: Connect IAM to your existing users table, preserve email-verificati
 order: 110
 summary:
   - Replace IAM's built-in users table with identity.Users using your existing UserProvider, lookup, and version rotation.
-  - Wire Verification and Create on UsersBuilder to keep credential-enrollment gates and sign-up safe.
+  - Set `Verified`, `ProveEmail` and `Create` in the users options to keep credential-enrollment gates and sign-up safe.
   - Compose your own /me endpoint, own user deletion via Forget, and register custom credentials.
 ---
 
 # Custom User Stores
 
-If your application already has a `users` table, IAM does not need a second one. Pass your existing `*auth.UserProvider` to `identity.Users(...)` inside `iam.New`, and IAM skips its built-in users table while keeping passwords, two-factor secrets, tokens, external connections, and permissions stored under your existing subject strings.
+If your application already has a `users` table, IAM does not need a second one. Pass your existing `*auth.UserProvider` to `iam.NewUsers` and set the result as the `Users` option of `iam.New`, and IAM skips its built-in users table while keeping passwords, two-factor secrets, tokens, external connections, and permissions stored under your existing subject strings.
 
 Start with a working `*auth.UserProvider` over your users table (see [loading accounts](../authentication/session-login.md#load-accounts)). Its `Find` method must distinguish missing users (`auth.ErrUserNotFound`) from disabled users (`auth.ErrUserDisabled`) and return a `Version` that changes whenever old sessions and tokens must be invalidated.
 
 ## Replacing the Built-In Directory
 
-If you only use external providers or API tokens with users managed elsewhere, passing `provider` alone is enough (`identity.Users(provider)`). For password login, also configure `Lookup` and `Rotate` in the `UsersBuilder` callback:
+If you only use external providers or API tokens with users managed elsewhere, passing `provider` alone is enough (`iam.NewUsers(provider)`). For password login, also set `Lookup` and `Rotate` in the `UsersOptions` literal:
 
 ```go
-identity.Users(provider, func(users *iam.UsersBuilder) {
-	users.Lookup(store.SubjectAndEmail)
-	users.Rotate(store.BumpVersion)
+identity, err := iam.New(db, store, {
+	Users: iam.NewUsers(provider, {
+		Lookup: store.SubjectAndEmail,
+		Rotate: store.BumpVersion,
+	}),
 })
 ```
 
@@ -31,20 +33,23 @@ What each function must do:
 - **`Lookup(ctx, identifier) (subject, address, err)`**: Maps a login identifier (email, username, etc.) to the user's subject and their **stored** email address. Wrap `auth.ErrUserNotFound` when missing. Never echo the raw typed identifier back as `address`, because case folding or look-alike characters could misdirect reset emails.
 - **`Rotate(ctx, subject) error`**: Bumps the same `UserRecord.Version` that `Provider` returns, using `ctx` so it joins password-reset transactions.
 
-You cannot combine `identity.Users(...)` with `identity.Directory(...)` (`iam.ErrInvalidConfig`). With custom users, `identity.Directory()` returns `nil`, requests may send `identifier` instead of `email`, and IAM's migrations omit the built-in `users` table.
+You cannot combine `Users` with `Directory` (`iam.ErrInvalidConfig`). With custom users, `identity.Directory()` returns `nil`, requests may send `identifier` instead of `email`, and IAM's migrations omit the built-in `users` table.
 
 > [!NOTE]
 > The minimal adapter above includes no email-verification checks. Add `Verification` below before enabling credential enrollment unless your application enforces equivalent ownership rules itself.
 
 ## Preserving Email-Verification Protections
 
-To keep IAM's built-in guards against unverified accounts (blocking provider connections, two-factor enrollment, and token creation with `403` `account:email-unverified`, and purging unverified credentials on password reset), wire `Verification` with both functions:
+To keep IAM's built-in guards against unverified accounts (blocking provider connections, two-factor enrollment, and token creation with `403` `account:email-unverified`, and purging unverified credentials on password reset), set `Verified` and `ProveEmail`:
 
 ```go
-identity.Users(provider, func(users *iam.UsersBuilder) {
-	users.Lookup(store.SubjectAndEmail)
-	users.Rotate(store.BumpVersion)
-	users.Verification(store.EmailVerified, store.MarkEmailVerified)
+identity, err := iam.New(db, store, {
+	Users: iam.NewUsers(provider, {
+		Lookup:     store.SubjectAndEmail,
+		Rotate:     store.BumpVersion,
+		Verified:   store.EmailVerified,
+		ProveEmail: store.MarkEmailVerified,
+	}),
 })
 ```
 
@@ -55,14 +60,17 @@ Both functions must be non-nil. Because IAM does not own your users table, it do
 
 ## Enabling User Creation
 
-To support password `Registration(true)` or external provider `SignUp(true)`, add `Create` alongside `Verification` (verification is required whenever `Create` is set):
+To support password `Registration` or external provider `SignUp`, add `Create` alongside `Verified` and `ProveEmail` (they are required whenever `Create` is set):
 
 ```go
-identity.Users(provider, func(users *iam.UsersBuilder) {
-	users.Lookup(store.SubjectAndEmail)
-	users.Rotate(store.BumpVersion)
-	users.Verification(store.EmailVerified, store.MarkEmailVerified)
-	users.Create(store.Create)
+identity, err := iam.New(db, store, {
+	Users: iam.NewUsers(provider, {
+		Lookup:     store.SubjectAndEmail,
+		Rotate:     store.BumpVersion,
+		Verified:   store.EmailVerified,
+		ProveEmail: store.MarkEmailVerified,
+		Create:     store.Create,
+	}),
 })
 ```
 
@@ -70,7 +78,7 @@ identity.Users(provider, func(users *iam.UsersBuilder) {
 
 - **Never return an existing user**: Always fail on a duplicate identifier, wrapping `iam.ErrIdentifierTaken` so password registration returns `202` and triggers your taken-address hook rather than leaking existence.
 - **Join the transaction**: Use `ctx` so user creation and initial credential writes commit or roll back together.
-- **Own registration emails**: IAM does not automatically queue verification or taken-address emails for custom users; attach `Registered` and `Taken` hooks on `password.Builder` with comparable work on both branches.
+- **Own registration emails**: IAM does not automatically queue verification or taken-address emails for custom users; set the `Registered` and `Taken` hooks in the options of `iam.NewPassword` with comparable work on both branches.
 
 Automatic provider takeover of unverified accounts is available only with the built-in directory, since IAM cannot assume your custom login identifier is an email address.
 
@@ -99,7 +107,7 @@ web.Get("/me", func(w http.ResponseWriter, r *http.Request) error {
 })
 ```
 
-`identity.Account` returns `auth.ErrUnauthenticated` (`401`) when no authenticated identity is present, and includes any optional fields enabled via `identity.Account(...)`.
+`identity.Account` returns `auth.ErrUnauthenticated` (`401`) when no authenticated identity is present, and includes any optional fields enabled with the `Account` option.
 
 ## Owning User Deletion
 
@@ -119,17 +127,23 @@ err := db.WithTransaction(ctx, func(ctx context.Context) error {
 
 ## Custom Credentials
 
-If your application or another module provides an extra `auth.Credential` (such as passkeys) or an extra `auth.Authenticator`, register them on the IAM builder rather than directly on `identity.Guard` so duplicate method names are caught at startup:
+If your application or another module provides an extra `auth.Credential` (such as passkeys) or an extra `auth.Authenticator`, register them in the `iam.Options` literal rather than directly on `identity.Guard` so duplicate method names are caught at startup:
 
 ```go
-identity.SecondFactor(credential)
-identity.StepUp(credential)
-identity.OnEmailProven(removeCredentials)
+identity, err := iam.New(db, store, {
+	SecondFactor: {
+		credential,
+	},
+	StepUp: {
+		credential,
+	},
+	OnEmailProven: removeCredentials,
+})
 ```
 
-- `SecondFactor` and `StepUp` append after IAM's built-in methods; `Authenticator` appends after sessions and IAM tokens.
+- `SecondFactor` and `StepUp` append after IAM's built-in methods; `Authenticator` appends after sessions and IAM tokens. Each is a list, and a later literal replaces the whole list.
 - `identity.MustAccept(method)` asserts at startup that a required method was registered (panicking otherwise).
-- `OnEmailProven` runs inside the transaction of a password reset or provider takeover that proves an **unverified** mailbox, after IAM's own purge. All registered hooks run in order and any error rolls back the SQL transaction. Also register an `OnForget` hook so your credential store cleans up on account deletion.
+- `OnEmailProven` runs inside the transaction of a password reset or provider takeover that proves an **unverified** mailbox, after IAM's own purge. An error rolls back the SQL transaction. Also register an `OnForget` hook so your credential store cleans up on account deletion.
 
 Finally, see [Routes & Errors](routes.md) for the complete HTTP route table, problem types, and custom path mounting.
 

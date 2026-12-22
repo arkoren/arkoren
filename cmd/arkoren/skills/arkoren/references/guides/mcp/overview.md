@@ -56,10 +56,10 @@ With `quote` as your existing
 `arkoren.dev/core/mcp` and publish its tool definition:
 
 ```go
-tool := mcp.NewTool("shipping.quote", quote, func(action *mcp.ToolBuilder[QuoteRequest, Quote]) {
-	action.Description("Quote domestic shipping in cents for a parcel's weight.")
-	action.ReadOnly(true)
-	action.OpenWorld(false)
+tool := mcp.NewTool("shipping.quote", quote, {
+	Description: "Quote domestic shipping in cents for a parcel's weight.",
+	ReadOnly:    true,
+	ClosedWorld: true,
 })
 ```
 

@@ -72,7 +72,7 @@ Add a [calendar entry](calendar-schedules.md#defining-entries), or register a
 Deferrals accepted before `Run` remain pending; overdue jobs run at its next
 opportunity. There is no missed-calendar-tick recovery.
 
-The only optional driver setting is `Builder.Logger`, which defaults to
+The only optional driver setting is `Logger` in `memoryschedule.Options`, which defaults to
 `slog.Default()` and receives driver failure and overlap-skip records.
 
 ### Shutdown Boundaries
@@ -128,8 +128,8 @@ without making network calls.
 ```go
 import "arkoren.dev/driver/temporal/temporalschedule"
 
-driver, err := temporalschedule.New(host, func(clock *temporalschedule.Builder) {
-	clock.Prefix("accounts")
+driver, err := temporalschedule.New(host, {
+	Prefix: "accounts",
 })
 scheduler := schedule.New(driver)
 ```
@@ -157,20 +157,19 @@ construct the driver with an explicit catch-up window. This is an alternative
 construction using the same host, not a second registration on it:
 
 ```go
-driver, err := temporalschedule.New(host, func(clock *temporalschedule.Builder) {
-	clock.Prefix("accounts")
-	clock.CatchupWindow(10 * time.Minute)
-	clock.MaxRunTime(20 * time.Minute)
+driver, err := temporalschedule.New(host, {
+	Prefix:        "accounts",
+	CatchupWindow: 10 * time.Minute,
+	MaxRunTime:    20 * time.Minute,
 })
 ```
 
 `MaxRunTime` defaults to one hour and sets the activity bound when an entry has
 no positive timeout; deferred tasks use that fallback too. A positive entry
-timeout overrides it. Nonpositive `MaxRunTime` and `CatchupWindow` restore their
-defaults. Driver `Logger` defaults to `slog.Default()`. Native timing bounds do
+timeout overrides it. A zero `MaxRunTime` or `CatchupWindow` is the default. Driver `Logger` defaults to `slog.Default()`. Native timing bounds do
 not forcibly terminate application callbacks.
 
-Each run has one activity attempt. `WithoutOverlapping` maps to Temporal's
+Each run has one activity attempt. `DisableOverlap` maps to Temporal's
 skip policy; otherwise all overlaps are allowed. Temporal has approximately
 second-level schedule resolution, and actual firing can lag. Its own calendar
 skips spring-gap times and fires autumn-overlap times twice.
@@ -236,8 +235,8 @@ Construct this driver before `host.Start` because it binds native services.
 ```go
 import "arkoren.dev/driver/restate/restateschedule"
 
-driver, err := restateschedule.New(host, func(clock *restateschedule.Builder) {
-	clock.Prefix("accounts")
+driver, err := restateschedule.New(host, {
+	Prefix: "accounts",
 })
 scheduler := schedule.New(driver)
 ```
@@ -260,9 +259,9 @@ The returned job ID is a Restate invocation ID accepted by `Cancel`.
 For a different native handler budget, select `MaxRunTime` during construction:
 
 ```go
-driver, err := restateschedule.New(host, func(clock *restateschedule.Builder) {
-	clock.Prefix("accounts")
-	clock.MaxRunTime(20 * time.Minute)
+driver, err := restateschedule.New(host, {
+	Prefix:     "accounts",
+	MaxRunTime: 20 * time.Minute,
 })
 ```
 
@@ -271,7 +270,7 @@ and Run handlers. Zero restores the default hour; negative values leave server
 defaults, not an unlimited-execution guarantee. Driver `Logger` defaults to
 `slog.Default()`. Entry timeouts remain cooperative application-context bounds.
 
-`WithoutOverlapping` runs inline in the entry's serialized tick invocation;
+`DisableOverlap` runs inline in the entry's serialized tick invocation;
 ordinary entries dispatch through the runner service. A delayed pending tick
 runs once and computes its next match after the current time, rather than
 replaying every missed calendar match. Ordinary application failures are terminal;

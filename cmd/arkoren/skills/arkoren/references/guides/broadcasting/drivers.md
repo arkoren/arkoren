@@ -108,16 +108,16 @@ process loses all broker state.
 ### Delivery Limits
 
 If listeners need a lower concurrency bound, change the shared handler admission
-limit at construction:
+limit with `MaxConcurrentDeliveries`:
 
 ```go
-driver := memorybroadcast.New(func(broker *memorybroadcast.Builder) {
-	broker.MaxConcurrentDeliveries(64)
+driver := memorybroadcast.New({
+	MaxConcurrentDeliveries: 64,
 })
 ```
 
-The default is 1024 simultaneous deliveries across consumers; nonpositive values
-restore that default. `Logger` defaults to `slog.Default()` and records delivery
+The default is 1024 simultaneous deliveries across consumers. Zero and negative
+values select that default; the limit cannot be turned off. `Logger` defaults to `slog.Default()` and records delivery
 failures without retrying. A full consumer buffer blocks publication until space
 is available or the publishing context ends. A publication can fail after some
 consumers accepted their copies; fan-out is not an atomic transaction.
@@ -167,9 +167,9 @@ On a shared server, choose a distinct namespace. Redis Pub/Sub ignores database
 numbers, so `DB` cannot isolate applications:
 
 ```go
-driver := redisbroadcast.New(func(broker *redisbroadcast.Builder) {
-	broker.Addr("localhost:6379")
-	broker.Prefix("orders:")
+driver := redisbroadcast.New({
+	Addr:   "localhost:6379",
+	Prefix: "orders:",
 })
 ```
 
@@ -187,8 +187,8 @@ To reuse an existing `*redis.Client` from `github.com/redis/go-redis/v9`, borrow
 with `NewFrom`:
 
 ```go
-driver := redisbroadcast.NewFrom(client, func(broker *redisbroadcast.Builder) {
-	broker.Prefix("orders:")
+driver := redisbroadcast.NewFrom(client, {
+	Prefix: "orders:",
 })
 ```
 
@@ -197,7 +197,7 @@ wrapping the client if operation deadlines must bound command socket I/O; `New`
 enables it for its owned client. `Client()` exposes the same pointer without
 ownership transfer. End consumers and raw subscriptions before `Stop`, then let
 the owner close a borrowed client. Native calls bypass facade encoding and
-telemetry. Config formatting redacts `Password`, not direct field access or
+telemetry. `Options` formatting redacts `Password`, not direct field access or
 native configuration.
 
 Owned `Stop` closes its client even with an expired context, then waits for
@@ -263,9 +263,9 @@ the driver in `broadcast.NewPublisher` and `broadcast.NewConsumer` for the
 To share notifications among indexer replicas, use the same prefix and group:
 
 ```go
-driver, err := natsbroadcast.New(func(broker *natsbroadcast.Builder) {
-	broker.Prefix("orders")
-	broker.QueueGroup("indexers")
+driver, err := natsbroadcast.New({
+	Prefix:     "orders",
+	QueueGroup: "indexers",
 })
 ```
 
@@ -287,19 +287,20 @@ user seed material, never a path. The seed string stays in memory for signing;
 wiping temporary signing keys does not erase it. Basic authentication applies
 only when both `Username` and `Password` are nonempty; `Token` is another option.
 
-Reconnect attempts default to unlimited; `MaxReconnects(0)` also selects that
-default. Set a positive limit or `NoReconnect(true)` to change it.
-`ReconnectWait(0)` restores two seconds. `Timeout(0)` selects the native
+Reconnect attempts default to unlimited: zero and `-1` in `MaxReconnects` both
+select that default. Set a positive limit, or `DisableReconnect: true` to turn
+reconnecting off (it takes precedence over the other reconnect settings).
+A zero `ReconnectWait` is two seconds. A zero `Timeout` selects the native
 two-second connection timeout, not an operation deadline. Negative wait and
-timeout values are invalid. `Logger(nil)` selects `slog.Default()`.
+timeout values are invalid. A nil `Logger` selects `slog.Default()`.
 
-Config's `String`, `GoString`, `LogValue`, and dispatched formatting hide Password,
+`Options`' `String`, `GoString`, `LogValue`, and dispatched formatting hide Password,
 Token, NKeySeed, and URL userinfo; Username remains visible. Unparseable URLs and
 entries without an authority hostname are hidden wholesale. This does not redact
 direct fields, serialization, native objects, or arbitrary errors. Go bypasses
-formatting methods for invalid `%p` on a Config value and invalid `%w` on values
-or pointers. For an externally chosen format string, format `record.String()`,
-not the record itself, to avoid exposing raw credentials.
+formatting methods for invalid `%p` on an `Options` value and invalid `%w` on values
+or pointers. For an externally chosen format string, format `options.String()`,
+not the value itself, to avoid exposing raw credentials.
 
 ### Native Connections
 
@@ -307,9 +308,9 @@ With an existing nonnil `*nats.Conn` from `github.com/nats-io/nats.go`, borrow i
 instead of creating an owned connection:
 
 ```go
-driver, err := natsbroadcast.NewFrom(connection, func(broker *natsbroadcast.Builder) {
-	broker.Prefix("orders")
-	broker.QueueGroup("indexers")
+driver, err := natsbroadcast.NewFrom(connection, {
+	Prefix:     "orders",
+	QueueGroup: "indexers",
 })
 ```
 
@@ -495,14 +496,14 @@ failover. Supported schemes are `mqtt`, `tcp`, `mqtts`, `ssl`, `tls`, `mqtt+ssl`
 `tcps`, `ws`, and `wss`. All require a host. TCP/TLS URLs require ports 1–65535
 and reject paths and queries; WebSocket URLs preserve paths and queries and can
 omit the port. Fragments and URL userinfo are rejected without echoing URL
-credentials. Use `mqtts://` and builder `Username`/`Password` outside local
+credentials. Use `mqtts://` and the `Username` and `Password` options outside local
 development; passwords apply only with a nonempty username.
 
 ### Protocol Settings
 
-The default QoS is 1. `QoS(0)` explicitly selects at-most-once protocol delivery;
-1 requests at-least-once and 2 requests exactly-once at the protocol level.
-Other values fail construction. QoS 1 and 2 publication waits for protocol
+The default `QoS` is 1, so a zero value means at least once. Set `QoS: -1` to
+select at-most-once delivery (protocol level 0); 2 requests exactly-once at the
+protocol level. Other values fail construction. QoS 1 and 2 publication waits for protocol
 completion and treats negative reason codes as errors, even if Paho returns no
 error. A timeout does not prove nondelivery. Listener errors do not request
 redelivery or prevent normal acknowledgement.
@@ -521,17 +522,16 @@ If your broker requires a different keepalive interval, use a duration:
 ```go
 import "time"
 
-driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"},
-	func(broker *mqttbroadcast.Builder) {
-		broker.KeepAlive(45 * time.Second)
-	})
+driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+	KeepAlive: 45 * time.Second,
+})
 ```
 
-Zero restores 30 seconds; negative disables keepalive. Positive values must be
+Zero is 30 seconds; negative disables keepalive. Positive values must be
 whole seconds from 1 through 65535. The broker can override the interval in its
-CONNACK. Numeric `KeepAlive(30)` means 30 nanoseconds, not 30 seconds, and is invalid.
-`Logger(nil)` uses `slog.Default()` for panics and failed subscription restoration,
-not Paho's native loggers. Config formatting redacts Password, not direct fields
+CONNACK. A numeric `KeepAlive: 30` means 30 nanoseconds, not 30 seconds, and is invalid.
+A nil `Logger` uses `slog.Default()` for panics and failed subscription restoration,
+not Paho's native loggers. `Options` formatting redacts Password, not direct fields
 or native data.
 
 Names map dots to slashes, so `order.created` uses MQTT topic `order/created`.
@@ -666,8 +666,8 @@ Wrap `outbox` with `broadcast.NewPublisher`. The SQS driver receives from one
 service's subscribed queue:
 
 ```go
-inbox, err := awsbroadcast.NewSQS(ctx, func(broker *awsbroadcast.SQSBuilder) {
-	broker.QueueURL("https://sqs.eu-west-1.amazonaws.com/123456789012/order-indexer")
+inbox, err := awsbroadcast.NewSQS(ctx, {
+	QueueURL: "https://sqs.eu-west-1.amazonaws.com/123456789012/order-indexer",
 })
 consumer := broadcast.NewConsumer(inbox)
 ```
@@ -688,8 +688,8 @@ settings wrap `awsbroadcast.ErrInvalidConfig`; unmapped publication names match
 URL syntax and actual permissions are verified by AWS when used.
 
 SQS polls for 20 seconds and receives one message by default.
-`WaitTimeSeconds` accepts 1–20, `MaxMessages` accepts 1–10, and zero restores
-their defaults. `Logger(nil)` uses `slog.Default()` for invalid deliveries,
+`WaitTimeSeconds` accepts 1–20, `MaxMessages` accepts 1–10, and zero selects
+their defaults. A nil `Logger` uses `slog.Default()` for invalid deliveries,
 handler errors, and deletion failures. It processes a batch sequentially and does
 not extend visibility while listeners run. Set the queue's visibility timeout to
 cover the entire batch, or another replica can process a delivery still being
@@ -715,8 +715,10 @@ If only one service consumes a notification, publish directly to its provisioned
 queue instead of adding an SNS topic. With its URL named `queueURL`:
 
 ```go
-outbox, err := awsbroadcast.NewSQS(ctx, func(broker *awsbroadcast.SQSBuilder) {
-	broker.Queues(map[string]string{"order.created": queueURL})
+outbox, err := awsbroadcast.NewSQS(ctx, {
+	Queues: {
+		"order.created": queueURL,
+	},
 })
 publisher := broadcast.NewPublisher(outbox)
 ```
@@ -820,8 +822,8 @@ the drivers without provisioning anything further:
 outbox, err := awsbroadcast.NewSNSFrom(client, map[string]string{
 	"order.created": topicARN,
 })
-inbox, err := awsbroadcast.NewSQSFrom(queue, func(broker *awsbroadcast.SQSBuilder) {
-	broker.QueueURL(queueURL)
+inbox, err := awsbroadcast.NewSQSFrom(queue, {
+	QueueURL: queueURL,
 })
 ```
 

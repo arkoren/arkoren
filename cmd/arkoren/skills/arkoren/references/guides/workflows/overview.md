@@ -66,8 +66,8 @@ A workflow can return that result directly. Give every workflow a positive
 ```go
 var Onboard = workflow.New("onboard", func(c *workflow.Context, user User) (string, error) {
 	return c.Step(SendWelcome, user)
-}, func(definition *workflow.Builder) {
-	definition.MaxDuration(96 * time.Hour)
+}, {
+	MaxDuration: 96 * time.Hour,
 })
 ```
 
@@ -76,10 +76,10 @@ confirmation, replace its body with the version in
 [Signals and Waiting](signals-and-waiting.md#awaiting-confirmation). The whole-run
 limit must exceed that legitimate wait as well as the steps around it.
 
-Definitions are immutable once built. Builder callbacks run synchronously, once
-in order, on a fresh draft; retaining that draft cannot reconfigure the published
-definition. A supplied nil callback or a callback panic propagates. Expanded nil
-or empty callback slices supply no edits.
+Definitions are immutable once built. A later `workflow.Options` literal replaces
+the non-zero fields of an earlier one, so a shared policy can be refined per
+workflow. The first invalid input is kept and reported by `Err()`; nothing
+panics.
 
 Focused snippets in this category show error results but omit routine
 propagation. Complete function bodies and examples about recovery keep their
@@ -132,8 +132,8 @@ The registry snapshots definitions and policies, not the services captured by
 their functions. Client and worker must agree on names, payload types, and codec.
 Custom codecs must produce valid JSON and support concurrent use. Replayed
 orchestration encodes inputs again, so a codec should return the same bytes for
-equal values; the default codec sorts map keys. Set codecs on
-both `RegistryBuilder.Codec` and `ClientBuilder.Codec`; configuring one role does
+equal values; the default codec sorts map keys. Set `Codec` in both
+`workflow.RegistryOptions` and `workflow.ClientOptions`; configuring one role does
 not configure the other.
 
 Native drivers register work through a [worker host](shared-worker-host.md);

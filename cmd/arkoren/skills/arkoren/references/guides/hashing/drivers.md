@@ -70,23 +70,24 @@ If measurements justify 128 MiB per operation while retaining the other defaults
 construct an alternative policy:
 
 ```go
-hasher := hash.New(argon2hash.New(func(policy *argon2hash.Builder) {
-	policy.MemoryCost(128 * 1024)
+hasher := hash.New(argon2hash.New({
+	MemoryCost: 128 * 1024,
 }))
 ```
 
 `MemoryCost` takes kibibytes, not bytes. `TimeCost`, `Parallelism`, `SaltLength`,
-and `HashLength` configure the other dimensions. Zero settings restore native
-defaults after all callbacks. Nonzero settings are not validated at construction;
+and `HashLength` configure the other dimensions. A zero field selects the native
+default, so a literal can never weaken the policy by omission, and a later literal
+replaces only the fields it sets. Nonzero settings are not validated at construction;
 use application-controlled settings, not arbitrary request values.
 
 For an Argon2i interoperability requirement, import native constants from
 `github.com/matthewhartstonge/argon2` and construct this alternative:
 
 ```go
-hasher := hash.New(argon2hash.New(func(policy *argon2hash.Builder) {
-	policy.Mode(argon2.ModeArgon2i)
-	policy.TimeCost(3)
+hasher := hash.New(argon2hash.New({
+	Mode:     argon2.ModeArgon2i,
+	TimeCost: 3,
 }))
 ```
 
@@ -149,12 +150,13 @@ approximately doubles the computation. If measurements justify cost 13,
 construct an alternative hasher:
 
 ```go
-hasher := hash.New(bcrypthash.New(func(policy *bcrypthash.Builder) {
-	policy.Cost(13)
+hasher := hash.New(bcrypthash.New({
+	Cost: 13,
 }))
 ```
 
-Zero selects 12; other values are clamped to the supported range of 4 through 31.
+Zero or a negative value selects 12; any other value is clamped to the supported
+range of 4 through 31, not rejected.
 Clamping is not a resource-safety policy: the upper endpoint is extraordinarily
 expensive. Keep the cost application-controlled. Low settings such as 4 are
 useful for isolated behavior tests, not a production recommendation.
@@ -192,12 +194,12 @@ To measure outcomes through either facade, pass your existing telemetry service
 as `metrics` when constructing the facade around an existing `driver`:
 
 ```go
-hasher := hash.New(driver, func(policy *hash.Builder) {
-	policy.Telemetry(metrics)
+hasher := hash.New(driver, {
+	Telemetry: metrics,
 })
 ```
 
-Omitting telemetry or setting nil follows `telemetry.Default()` per call.
+Omitting `Telemetry` or leaving it nil follows `telemetry.Default()` per call.
 Passing `telemetry.New(nil)` explicitly disables reporting; import `telemetry`
 from `arkoren.dev/core/service/telemetry`. See
 [Telemetry](../observability/telemetry.md) for service configuration.

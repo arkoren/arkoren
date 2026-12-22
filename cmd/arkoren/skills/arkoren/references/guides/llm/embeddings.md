@@ -52,8 +52,8 @@ smaller representation and your storage needs it, request the dimensions at
 construction:
 
 ```go
-embedder := llm.NewEmbedder(driver, embeddingModelID, func(embedder *llm.EmbedderBuilder) {
-	embedder.Dimensions(512)
+embedder := llm.NewEmbedder(driver, embeddingModelID, {
+	Dimensions: 512,
 })
 ```
 
@@ -69,8 +69,8 @@ Mark the stored text as `llm.PurposeDocument`; construct a corresponding query
 embedder with `llm.PurposeQuery`:
 
 ```go
-queries := llm.NewEmbedder(driver, embeddingModelID, func(embedder *llm.EmbedderBuilder) {
-	embedder.Purpose(llm.PurposeQuery)
+queries := llm.NewEmbedder(driver, embeddingModelID, {
+	Purpose: llm.PurposeQuery,
 })
 queryVectors, err := queries.Embed(ctx, "When is planned downtime?")
 ```
@@ -100,7 +100,7 @@ shows the separate Ollama embedding-model workflow.
 ## Observing Calls
 
 Embedding calls produce `embeddings {model}` spans. Configure
-`EmbedderBuilder.Events(bus)` separately from model events to publish
+the `Events` bus of `llm.EmbedderOptions` separately from model events to publish
 `llm.embeddings.generated` or `llm.embeddings.failed`. Payloads include model,
 input count, and duration; successful events include usage. Failures contain
 bounded `ErrorType`, not raw errors or texts.

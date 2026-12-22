@@ -25,13 +25,13 @@ and a caller-specific `ctx`. [Drivers](drivers.md) owns provider setup.
 For a maintenance assistant that returns prose, declare a reusable text agent:
 
 ```go
-var assistant = llm.NewAgent("maintenance-assistant", func(agent *llm.AgentBuilder[string]) {
-	agent.Instructions("Explain maintenance notices briefly. Do not invent schedules.")
+var assistant = llm.NewAgent[string]("maintenance-assistant", {
+	Instructions: "Explain maintenance notices briefly. Do not invent schedules.",
 })
 ```
 
-Definitions are immutable values, normally package-level variables. A builder
-is a construction draft, not a runtime reconfiguration handle. Check
+Definitions are immutable values, normally package-level variables. Write the
+result type as the type argument so the options literal needs no type name. Check
 `assistant.Err()` during application construction: invalid names, duplicate or
 invalid tools, and output-schema errors are reported before provider I/O.
 The zero agent is invalid. Names use 1–64 bytes of lowercase letters, digits,
@@ -60,19 +60,19 @@ usage. `result.Messages` includes the input and messages added by the run; keep
 it for [conversation history](conversation-history.md). The input must end with
 a user message and is not modified, but nested message buffers remain shared.
 
-To vary one call without replacing the definition, supply run options:
+To vary one call without replacing the definition, pass a `llm.RunOptions` literal last:
 
 ```go
-result, err := model.Run(ctx, assistant, history,
-	llm.Instructions("Use plain language for a public status page."),
-	llm.MaxTokens(512),
-)
+result, err := model.Run(ctx, assistant, history, {
+	Instructions: "Use plain language for a public status page.",
+	MaxTokens:    512,
+})
 ```
 
 Here `history` is your caller-owned `[]llm.Message`. Added instructions follow
 the stable agent instructions after a blank line. They change the prompt prefix
 and can reduce provider prompt-cache reuse. Keep stable guidance in the agent
-and per-user facts in messages when possible. `llm.UseModel(modelID)` selects a
+and per-user facts in messages when possible. `Model` in the run options selects a
 different model for one run.
 
 ## Adding Tools
@@ -81,10 +81,12 @@ When the answer needs a live schedule, attach the `lookupWindow` tool from
 [Defining Tools](defining-tools.md) by replacing the earlier definition:
 
 ```go
-var assistant = llm.NewAgent("maintenance-assistant", func(agent *llm.AgentBuilder[string]) {
-	agent.Instructions("Look up maintenance windows before reporting their times.")
-	agent.Tools(lookupWindow)
-	agent.ToolConcurrency(2)
+var assistant = llm.NewAgent[string]("maintenance-assistant", {
+	Instructions: "Look up maintenance windows before reporting their times.",
+	Tools: {
+		lookupWindow,
+	},
+	ToolConcurrency: 2,
 })
 ```
 
@@ -93,20 +95,22 @@ requests, appends results, and repeats until it accepts a final answer or stops.
 Availability and schema validation still apply to every attempted execution;
 model instructions are not an authorization mechanism.
 
-Calls from one reply run concurrently. `ToolConcurrency(1)` serializes them;
-the default `0` is unlimited. Results return in model-request order, not finish
+Calls from one reply run concurrently. `ToolConcurrency: 1` serializes them;
+the default, zero or less, is unlimited. Results return in model-request order, not finish
 order. Make handlers and their dependencies concurrency-safe, and choose a
 limit compatible with shared connections and external rate limits.
 
 ## Limiting Runs
 
 Each model turn is one step, including structured-output correction attempts.
-The first positive limit wins: run `llm.MaxSteps`, agent `MaxSteps`, model
-`ModelBuilder.MaxSteps`, then 10. This bounds turns, not total duration, token
+The first positive limit wins: the `MaxSteps` of the run options, of the agent, of
+the model's `llm.Options`, then 10. This bounds turns, not total duration, token
 usage, or the number of tools requested in one turn.
 
 ```go
-result, err := model.Run(ctx, assistant, history, llm.MaxSteps(3))
+result, err := model.Run(ctx, assistant, history, {
+	MaxSteps: 3,
+})
 if errors.Is(err, llm.ErrMaxSteps) {
 	history = result.Messages
 	// Save the repaired history for an explicitly authorized continuation.

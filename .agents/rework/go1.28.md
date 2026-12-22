@@ -410,6 +410,6 @@ can restore it.
 | ark-iam | `ark/iam` | driver-data, driver-other | done |
 | cli | `cmd/arkoren`: code, templates, `check` rules, generated-project test | ark-iam, ark-oauth-mcp | done |
 | guides-core | Guides for application, HTTP, validation, database, migrations and queries | all core | done |
-| guides-services | Remaining guides, driver pages, consumer `SKILL.md`, website examples | cli | todo |
+| guides-services | Remaining guides, driver pages, consumer `SKILL.md`, website examples | cli | done |
 | wiring | `cmd/arkoren-wiring`, leftover sweep of code, doc comments and contributor skills | ark-iam, ark-oauth-mcp | done |
 | final | Restore tool checks, real versions and toolchain, remove mentions of this document, full CI | everything, Go 1.28.0 | todo |

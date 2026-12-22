@@ -24,8 +24,8 @@ Choose **one** provider definition below to produce `definition` for your OAuth 
 Restrict sign-in to a single Google Workspace domain with `HostedDomain`:
 
 ```go
-definition := oauthauth.Google(func(definition *oauthauth.GoogleBuilder) {
-	definition.HostedDomain("example.com")
+definition := oauthauth.Google({
+	HostedDomain: "example.com",
 })
 ```
 
@@ -48,25 +48,25 @@ For email-based invitations, Microsoft must emit boolean `xms_edov: true` in the
 For Okta, Keycloak, or another OIDC provider, supply its exact trusted issuer URL:
 
 ```go
-definition := oauthauth.OIDC("https://id.example.com/realms/work", func(definition *oauthauth.OIDCBuilder) {
-	definition.TrustEmail(true)
+definition := oauthauth.OIDC("https://id.example.com/realms/work", {
+	TrustEmail: true,
 })
 ```
 
 > [!WARNING]
-> Only enable `TrustEmail(true)` after reviewing the issuer's email-verification policy. A false `email_verified` claim could allow someone to claim an invited account.
+> Only set `TrustEmail` after reviewing the issuer's email-verification policy. A false `email_verified` claim could allow someone to claim an invited account.
 
-Without `TrustEmail(true)`, generic OIDC reports no email evidence. Generic OIDC enforces no tenant policy on its own; add any organization checks yourself and request the `email` scope on the client if the provider requires it.
+Without `TrustEmail`, generic OIDC reports no email evidence. Generic OIDC enforces no tenant policy on its own; add any organization checks yourself and request the `email` scope on the client if the provider requires it.
 
 ## Building and Mounting the Client
 
 Register `https://app.example.com/auth/work/callback` with your identity provider, then build and start the client with your shared `cipher *crypto.Encrypter`:
 
 ```go
-work, err := oauthauth.New(definition, cipher, clientID, func(client *oauthauth.ClientBuilder) {
-	client.Name("work")
-	client.ClientSecret(clientSecret)
-	client.RedirectURL("https://app.example.com/auth/work/callback")
+work, err := oauthauth.New(definition, cipher, clientID, {
+	Name:         "work",
+	ClientSecret: clientSecret,
+	RedirectURL:  "https://app.example.com/auth/work/callback",
 })
 err = work.Start(ctx)
 ```
@@ -74,10 +74,14 @@ err = work.Start(ctx)
 Register the client with IAM, leaving `SignUp` off by default:
 
 ```go
-identity.Provider(work)
+identity, err := iam.New(db, store, {
+	Providers: {
+		iam.NewProvider(work),
+	},
+})
 ```
 
-With IAM mounted at `/auth`, `GET /auth/work` begins SSO and `/auth/work/callback` completes it. Configure `ChallengeURL` on the client if staff also use [local two-factor authentication](two-factor.md).
+With IAM mounted at `/auth`, `GET /auth/work` begins SSO and `/auth/work/callback` completes it. Set `ChallengeURL` in the client's options if staff also use [local two-factor authentication](two-factor.md).
 
 ## Admitting Staff
 
@@ -87,7 +91,7 @@ With `SignUp` off, you control who can join by pre-creating an **unverified** bu
 subject, err := identity.Directory().Create(ctx, "ada@example.com")
 ```
 
-When Ada signs in through `work` for the first time with a verified `ada@example.com` email, IAM claims that unverified account, verifies the email, and links her corporate identity automatically, without needing `SignUp(true)`.
+When Ada signs in through `work` for the first time with a verified `ada@example.com` email, IAM claims that unverified account, verifies the email, and links her corporate identity automatically, without needing `SignUp`.
 
 A few critical rules for this pattern:
 
@@ -98,12 +102,16 @@ A few critical rules for this pattern:
 If everyone in the restricted tenant should be able to join automatically on first login, enable sign-up on the provider instead:
 
 ```go
-identity.Provider(work, func(login *iam.ProviderBuilder) {
-	login.SignUp(true)
+identity, err := iam.New(db, store, {
+	Providers: {
+		iam.NewProvider(work, {
+			SignUp: true,
+		}),
+	},
 })
 ```
 
-You can layer a `login.Create(...)` hook on top to restrict who may sign up, though remember that `Create` runs only for new-user creation, not for existing connections or unverified-account claims.
+You can add a `Create` hook to the provider options to restrict who may sign up, though remember that `Create` runs only for new-user creation, not for existing connections or unverified-account claims.
 
 ## Enforcing Ongoing Membership
 

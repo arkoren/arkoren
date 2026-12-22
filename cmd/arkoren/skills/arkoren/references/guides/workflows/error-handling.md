@@ -116,7 +116,7 @@ started. Reconcile uncertain outcomes by the same ID as described in
 ## Timeout Boundaries
 
 Three clocks answer different questions. A step Timeout limits one attempt.
-`workflow.Timeout` limits one signal wait. MaxDuration limits the workflow run.
+`WaitOptions.Timeout` limits one signal wait. MaxDuration limits the workflow run.
 Each can produce `workflow.ErrTimeout`, but the workflow can handle an individual
 step or wait failure without returning a failed run.
 
@@ -124,7 +124,9 @@ When branching on an ordinary wait expiry, also check that the run itself is
 still alive:
 
 ```go
-token, err := c.Wait(EmailConfirmed, workflow.Timeout(72*time.Hour))
+token, err := c.Wait(EmailConfirmed, {
+	Timeout: 72 * time.Hour,
+})
 if errors.Is(err, workflow.ErrTimeout) && c.Err() == nil {
 	return "expired", nil
 }
@@ -149,8 +151,7 @@ bug; do not use panic as a retry mechanism.
 
 Engine control-flow panics, including Restate suspension and abort, pass through
 the adapter so native replay keeps working. Recovery of application bodies does
-not promise recovery of every native SDK goroutine. Constructor callbacks and
-client-call panics propagate; client telemetry records the bounded panic class
+not promise recovery of every native SDK goroutine. Client-call panics propagate; client telemetry records the bounded panic class
 without changing the panic value.
 
 ## Safe Messages

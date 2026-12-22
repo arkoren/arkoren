@@ -129,7 +129,9 @@ Vault permit path-style conventions. See [Drivers](drivers.md) before choosing
 deployed names.
 
 `Derive` publishes an independent variant. `Subnamespace` joins a child prefix
-with the parent's separator before applying settings for future joins:
+with the parent's separator, then applies an optional `secret.NamespaceOptions`
+literal to future joins; `Separator` replaces the delimiter and
+`DisableSeparator` joins by direct concatenation:
 
 ```go
 regional := reports.Subnamespace("eu")
@@ -143,9 +145,7 @@ are not authorization or isolation boundaries.
 
 Empty prefixes, empty child names, and zero namespaces are invalid; descendants
 retain the first declaration error. `Name`, `Separator`, and `Err` inspect a
-namespace. Construction callbacks run once in order, including on invalid
-declarations; nil callbacks panic, and retained drafts cannot change published
-values.
+namespace.
 
 ## Startup Loading
 

@@ -49,8 +49,8 @@ var _ hash.Driver = (*Driver)(nil)
 //	_ = hasher
 const DefaultCost = 12
 
-// New creates a bcrypt driver from trailing [Options] literals. A zero cost
-// selects [DefaultCost]. Other values are clamped to [bcrypt.MinCost,
+// New creates a bcrypt driver from trailing [Options] literals. A zero or
+// negative cost selects [DefaultCost]. Other values are clamped to [bcrypt.MinCost,
 // bcrypt.MaxCost]. The completed cost is copied, so the literals are not
 // retained.
 //
@@ -66,7 +66,7 @@ const DefaultCost = 12
 //	_ = encoded // Store the encoded hash, not the password.
 func New(layers ...Options) *Driver {
 	settings := options.Merge(layers)
-	cost := cmp.Or(settings.Cost, DefaultCost)
+	cost := cmp.Or(max(settings.Cost, 0), DefaultCost)
 
 	return &Driver{
 		cost: min(max(cost, bcrypt.MinCost), bcrypt.MaxCost),

@@ -33,12 +33,10 @@ After loading and authorizing a private invoice record, use its stored key to
 issue a short-lived download. Here `invoice.Key` is an application-owned string:
 
 ```go
-address, err := files.Sign(ctx, invoice.Key, storage.SignOptions{
-	TTL: 15 * time.Minute,
-})
+address, err := files.Sign(ctx, invoice.Key, 15*time.Minute)
 ```
 
-An omitted method means GET. Return the string only after checking `err`;
+The lifetime is an argument because it has no default. An omitted method means GET. Return the string only after checking `err`;
 `SignURL` provides a parsed `*url.URL` instead. Do not edit the signed path or
 query. The configured S3 prefix applies, so this addresses the same logical
 object as `Open` or `Put`.
@@ -49,7 +47,8 @@ Provider requests do not pass through your app's authorization middleware or
 `Download`/`Inline` presentation safeguards. Review bucket permissions, stored
 content metadata, and the origin that serves untrusted content separately.
 
-TTL must be positive. S3 accepts at most seven days; larger values wrap
+The lifetime must be positive; zero or negative wraps `storage.ErrInvalidTTL` and never
+means "no expiry". S3 accepts at most seven days; larger values wrap
 `storage.ErrInvalidTTL`. Temporary AWS credentials can expire sooner, making the
 URL unusable before its requested TTL. Prefer short grants and issue new ones
 when needed. This API does not supply one-time consumption or per-link
@@ -77,8 +76,8 @@ handler fragment:
 
 ```go
 if input.Size <= 0 || input.Size > 2<<20 {
-	return problem.UnprocessableContent().Derive(func(details *problem.Builder) {
-		details.Detail("The avatar must contain between 1 byte and 2 MiB.")
+	return problem.UnprocessableContent().Derive({
+		Detail: "The avatar must contain between 1 byte and 2 MiB.",
 	})
 }
 ```
@@ -87,9 +86,8 @@ Here `key` is the upload key you allocated for the authorized user. Bind both
 the expected type and exact byte length:
 
 ```go
-destination, err := files.Sign(ctx, key, storage.SignOptions{
+destination, err := files.Sign(ctx, key, 10*time.Minute, {
 	Method:        http.MethodPut,
-	TTL:           10 * time.Minute,
 	ContentType:   "image/png",
 	ContentLength: input.Size,
 })
@@ -172,13 +170,13 @@ an S3 client without presigning, or unable to retain the requested type binding,
 does too. Call the operation and classify its result:
 
 ```go
-destination, err := files.Sign(ctx, key, options)
+destination, err := files.Sign(ctx, key, ttl, options)
 if errors.Is(err, storage.ErrUnsupported) {
 	// Offer an application-served transfer with the same authorization policy.
 }
 ```
 
-Here `options` is your validated `storage.SignOptions`. Do not return
+Here `ttl` is your positive lifetime and `options` your validated `storage.SignOptions`. Do not return
 `destination` on error. A fallback can accept a
 [bounded upload](uploads-and-downloads.md#accepting-uploads), not a less
 restricted signed request. Test the fallback with memory storage; exercise

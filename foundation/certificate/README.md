@@ -1,7 +1,7 @@
 # certificate
 
 Provision a local-development root and server certificates, or load existing
-TLS identities. The module uses only the Go standard library and requires Go 1.27.
+TLS identities. The module uses only the Go standard library and requires Go 1.28.
 An `Identity` owns a certificate chain and its matching private key; a `Bundle`
 contains public certificates only.
 

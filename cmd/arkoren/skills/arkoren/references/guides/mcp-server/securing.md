@@ -100,10 +100,21 @@ For a trusted browser application on another origin, configure
 `cors` from `arkoren.dev/core/http/middleware/cors` and standard `net/http`:
 
 ```go
-routes.Use(cors.Middleware(func(policy *cors.Builder) {
-	policy.AllowedOrigins("https://app.example.com")
-	policy.AllowedMethods(http.MethodPost)
-	policy.AllowedHeaders("Accept", "Content-Type", "Authorization", "MCP-Protocol-Version", "Mcp-Method", "Mcp-Name")
+routes.Use(cors.Middleware({
+	AllowedOrigins: {
+		"https://app.example.com",
+	},
+	AllowedMethods: {
+		http.MethodPost,
+	},
+	AllowedHeaders: {
+		"Accept",
+		"Content-Type",
+		"Authorization",
+		"MCP-Protocol-Version",
+		"Mcp-Method",
+		"Mcp-Name",
+	},
 }))
 ```
 
@@ -119,14 +130,16 @@ authentication. Import `arkoren.dev/core/http/middleware/csrf` and trust only
 the browser origin that needs access:
 
 ```go
-routes.Use(csrf.Middleware(func(protection *csrf.Builder) {
-	protection.TrustedOrigins("https://app.example.com")
+routes.Use(csrf.Middleware({
+	TrustedOrigins: {
+		"https://app.example.com",
+	},
 }))
 ```
 
 Cookies can accompany forged browser requests, so CORS alone does not prevent
 their effects. If you intentionally permit credentialed cross-origin browser
-requests, also configure `policy.AllowCredentials(true)` in the CORS callback
+requests, also set `AllowCredentials: true` in the CORS options
 and an appropriate cookie policy; never combine credentials with a wildcard
 origin.
 
@@ -160,7 +173,7 @@ MCP authorization server.
 For native integration, the pinned SDK provides `RequireBearerToken` and
 `ProtectedResourceMetadataHandler` in
 `github.com/modelcontextprotocol/go-sdk/auth`. These are outer HTTP components,
-not `mcpserver.Builder` settings. Configure a real token verifier, accurate public
+not `mcpserver.Options` settings. Configure a real token verifier, accurate public
 resource metadata, and authorization-server URLs. Preserve required
 `WWW-Authenticate` challenges rather than replacing them with ordinary JSON
 authentication errors.

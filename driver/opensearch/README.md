@@ -38,13 +38,13 @@ Use TLS and authentication for a remote cluster. After startup, use the
 overview's indexing and search tasks to verify matching documents. In
 production, run `Sync` once from a release command and `Check` at startup.
 
-`New(address, configure...)` publishes configuration without constructing the
+`New(address, options...)` publishes configuration without constructing the
 native SDK client or doing lifecycle I/O. `Start` creates the client and checks
 that the cluster answers; `Stop` closes it and cancels native background work.
 `Client()` returns nil before native creation and after `Stop`. Move native
 access after `Start`, and handle native URL/certificate validation errors there
 rather than at `New`. Empty addresses and invalid prefixes still fail at `New`.
-`NewFrom(client, configure...)` wraps an `*opensearchapi.Client` you already
+`NewFrom(client, options...)` wraps an `*opensearchapi.Client` you already
 built: native access remains immediate and `Stop` leaves it open.
 
 Register cleanup even if startup might fail: a failed connectivity check retains

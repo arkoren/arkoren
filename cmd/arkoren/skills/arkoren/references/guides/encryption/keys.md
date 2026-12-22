@@ -66,8 +66,8 @@ first:
 
 ```go
 ring, err := key.NewRing(newKey, oldKey)
-driver, err := aescrypto.New(ring, func(encrypter *aescrypto.Builder) {
-	encrypter.AdditionalData([]byte("calendar-credentials:v1"))
+driver, err := aescrypto.New(ring, {
+	AdditionalData: []byte("calendar-credentials:v1"),
 })
 enc, err := crypto.New(driver)
 ```

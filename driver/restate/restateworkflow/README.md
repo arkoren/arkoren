@@ -29,26 +29,28 @@ err := app.Run(ctx, func(compose *application.Composer) {
 	logger := compose.App().Logger()
 	observations := compose.App().Telemetry()
 
-	registry := compose.Must(workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, func(worker *workflow.RegistryBuilder) {
-		worker.Telemetry(observations)
+	registry := compose.Must(workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, {
+		Telemetry: observations,
 	}))
 	// IdentityKeys are the Restate server's request-identity public keys
-	// ("publickeyv1_..."). AllowInsecure(true) is for local development only.
+	// ("publickeyv1_..."). `AllowInsecure: true` is for local development only.
 	// Omitted keys require explicit insecure serving; malformed keys fail validation.
-	host := restate.New(func(host *restate.Builder) {
-		host.Addr(":9080")
-		host.IngressURL(os.Getenv("RESTATE_INGRESS_URL"))
-		host.AdminURL(os.Getenv("RESTATE_ADMIN_URL"))
-		host.AdvertisedURL(os.Getenv("RESTATE_ENDPOINT_URL"))
-		host.Register(true)
-		host.IdentityKeys(os.Getenv("RESTATE_IDENTITY_KEY"))
-		host.Logger(logger)
+	host := restate.New({
+		Addr:          ":9080",
+		IngressURL:    os.Getenv("RESTATE_INGRESS_URL"),
+		AdminURL:      os.Getenv("RESTATE_ADMIN_URL"),
+		AdvertisedURL: os.Getenv("RESTATE_ENDPOINT_URL"),
+		Register:      true,
+		IdentityKeys: {
+			os.Getenv("RESTATE_IDENTITY_KEY"),
+		},
+		Logger: logger,
 	})
 	compose.Cleanup(host.Stop)
 	compose.Must(restateworkflow.NewRunner(host, registry))
 	driver := compose.Must(restateworkflow.NewDriver(host))
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Telemetry(observations)
+	client := workflow.NewClient(driver, {
+		Telemetry: observations,
 	})
 	// Pass client to your application services here.
 	_ = client
@@ -59,7 +61,7 @@ err := app.Run(ctx, func(compose *application.Composer) {
 
 Composition completes before startup; serving begins only after all startup
 callbacks succeed. A process that only starts runs can set
-`Builder.ClientOnly(true)` on its host;
+`ClientOnly: true` in its host's `restate.Options`;
 nothing listens and nothing is registered.
 
 After the application starts and the deployment is registered, use
@@ -141,11 +143,10 @@ Only actual step attempts extract the durable start carrier; orchestration repla
 does not create workflow-execution spans. Trace headers remain separate from
 application metadata and signals do not replace the start parent.
 
-Construction callbacks run synchronously once, in order, on one fresh draft.
-Each setting returns that same draft. Omitted callbacks and expanded nil or empty
-slices leave defaults unchanged; a supplied nil callback panics. Publication
-detaches owned settings, not clients, services, SDK internals, or function captures.
-Use `DriverBuilder` with `NewDriver` and `RunnerBuilder` with `NewRunner`.
+Constructors take trailing option literals; a later literal replaces the non-zero
+fields of an earlier one. Options hold no clients, services, SDK internals, or
+function captures: those stay shared. Use `DriverOptions` with `NewDriver` and
+`RunnerOptions` with `NewRunner`.
 
 ## Contributor retention profiles
 

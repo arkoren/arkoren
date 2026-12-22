@@ -25,17 +25,15 @@ With your application's `refreshStock` function of type
 `time` and `arkoren.dev/core/service/schedule`:
 
 ```go
-refresh := schedule.NewEntry("refresh-stock", refreshStock, func(entry *schedule.EntryBuilder) {
-	entry.When(schedule.UTC().Weekdays().Hour(6).Minute(15))
-})
+refresh := schedule.NewEntry("refresh-stock", schedule.UTC().Weekdays().Hour(6).Minute(15), refreshStock)
 ```
 
-The callback edits a fresh draft; publication copies its settings and retains
-the execution function without calling it. Configure entries only during
-construction. Retaining the draft cannot change the published definition, but
-the function's captured services remain shared and must outlive executions.
+The name, schedule and execution function are positional; an optional
+`schedule.EntryOptions` literal follows. Construction copies the settings and
+retains the execution function without calling it. The function's captured
+services remain shared and must outlive executions.
 
-`When` is required. An omitted schedule, nil execution function, or invalid spec
+The schedule is required. A zero schedule, nil execution function, or invalid spec
 is a declaration error reported by `Err` and `scheduler.Add`, not an inferred
 default. Names contain 1–64 lowercase letters, digits, or hyphens, with no edge
 hyphen. They share a namespace with deferred tasks.
@@ -110,13 +108,12 @@ match; that differs from combining restrictions as an AND condition.
 
 By default, another scheduled run can start while the previous one remains
 active. If overlapping refreshes would compete for the same resource, construct
-the entry with `WithoutOverlapping` and a positive timeout:
+the entry with `DisableOverlap` and a positive timeout:
 
 ```go
-refresh := schedule.NewEntry("refresh-stock", refreshStock, func(entry *schedule.EntryBuilder) {
-	entry.When(schedule.UTC().Every(5 * time.Minute))
-	entry.WithoutOverlapping()
-	entry.Timeout(4 * time.Minute)
+refresh := schedule.NewEntry("refresh-stock", schedule.UTC().Every(5*time.Minute), refreshStock, {
+	DisableOverlap: true,
+	Timeout:        4 * time.Minute,
 })
 ```
 
@@ -149,11 +146,6 @@ err := scheduler.Add(refresh)
 `Add` accepts multiple entries atomically. An invalid definition or duplicate
 name rejects the whole batch, leaving existing registrations unchanged. Starting
 `Run` closes registration permanently for that facade.
-
-Construction callbacks run synchronously once in order, and later callbacks can
-replace valid timing or timeout settings. The first invalid setting cannot be
-repaired by a later callback. A supplied nil callback or callback panic propagates;
-runtime handler panic recovery does not apply during construction.
 
 To inspect a future match without starting work, use `Next` with an existing
 time named `after`:

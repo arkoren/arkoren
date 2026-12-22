@@ -96,8 +96,8 @@ For example, to test a measured candidate with four iterations and otherwise
 default settings, replace the test's construction with:
 
 ```go
-hasher := hash.New(argon2hash.New(func(policy *argon2hash.Builder) {
-	policy.TimeCost(4)
+hasher := hash.New(argon2hash.New({
+	TimeCost: 4,
 }))
 ```
 
@@ -105,8 +105,8 @@ This is a candidate to measure, not a universal recommendation. For bcrypt,
 use `bcrypthash` from `arkoren.dev/driver/bcrypt/bcrypthash` instead:
 
 ```go
-hasher := hash.New(bcrypthash.New(func(policy *bcrypthash.Builder) {
-	policy.Cost(13)
+hasher := hash.New(bcrypthash.New({
+	Cost: 13,
 }))
 ```
 

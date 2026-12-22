@@ -26,8 +26,8 @@ is an `auth.Resolver`: it returns the local account's subject.
 ```go
 web.Get("/login", client.LoginHandler(), oauthauth.LoginOperation)
 web.Get("/oauth/callback", client.CallbackHandler(guard, mapIdentity), oauthauth.CallbackOperation)
-web.Post("/logout", guard.LogoutHandler(func(logout *auth.LogoutBuilder) {
-	logout.Redirect("/")
+web.Post("/logout", guard.LogoutHandler({
+	Redirect: "/",
 }), auth.LogoutOperation)
 ```
 
@@ -111,7 +111,7 @@ differently:
 - Google, Microsoft and GitHub keep the email only when they can vouch for it, and
   leave it empty otherwise.
 - Generic OIDC blanks the email and sets `EmailVerified` to false, whatever the
-  token says, unless you set `TrustEmail(true)` and the `email_verified` claim is
+  token says, unless you set `TrustEmail: true` on the provider and the `email_verified` claim is
   the boolean `true`.
 - Apple passes the email through, with `EmailVerified` taken from the
   `email_verified` claim, which it accepts as the boolean `true` or the string
@@ -140,7 +140,7 @@ holds what the provider sent beyond the email:
 | Apple | `name`, on the first login only |
 
 Apple sends the user's name only on the first authorization, so store it then;
-a later login carries no `name`. With IAM, `ProviderBuilder.KeepClaims` does this
+a later login carries no `name`. With IAM, `KeepClaims` in `iam.ProviderOptions` does this
 for you and keeps the name through later logins: see
 [Keep Claims](../iam/federated-sign-in.md#keeping-provider-profile-claims). Claims are the
 provider's suggestions, not proof of anything beyond the verified identity.
@@ -150,18 +150,16 @@ provider's suggestions, not proof of anything beyond the verified identity.
 If the `guard` has a registered
 [second-factor check](../authentication/two-factor.md#hold-a-login) for the mapped
 account, `Begin` holds the login as pending and the request stays anonymous. Set
-the page that asks for the second factor with `ClientBuilder.ChallengeURL`, a
+the page that asks for the second factor with the `ChallengeURL` option, a
 local path, and mount core's
 [challenge route](../authentication/two-factor.md#verify-the-second-factor) there:
 
 ```go
-client, err := oauth.New(oauth.Google(), cipher, clientID,
-	func(login *oauth.ClientBuilder) {
-		login.ClientSecret(clientSecret)
-		login.RedirectURL("https://app.example.com/oauth/callback")
-		login.ChallengeURL("/login/challenge")
-	},
-)
+client, err := oauth.New(oauth.Google(), cipher, clientID, {
+	ClientSecret: clientSecret,
+	RedirectURL:  "https://app.example.com/oauth/callback",
+	ChallengeURL: "/login/challenge",
+})
 ```
 
 The callback then redirects to that path without publishing `LoginSucceeded`.
@@ -227,7 +225,7 @@ deletion is browser cleanup, not a server-side replay registry: a copied cookie
 survives until expiry, so the provider must enforce one-time authorization codes.
 
 Cookies use `Secure` and the `__Host-` prefix by default. Use HTTPS for login
-and for registered callbacks. `ClientBuilder.AllowInsecure(true)` removes both
+and for registered callbacks. `AllowInsecure: true` removes both
 protections for plain-HTTP development only; never enable it in production.
 Apple's cross-site cookie requires HTTPS even during development.
 
@@ -248,12 +246,12 @@ same way.
 
 ## Events
 
-If you need outcome events, configure `ClientBuilder.Events` with your existing
+If you need outcome events, set `Events` in the client options with your existing
 [event bus](../events/overview.md). A nil bus publishes nothing. Completed logins
 publish the external issuer and subject and the local subject, which can
 identify a person; a login held for a second factor publishes nothing until the
 challenge route completes it. `guard.LogoutHandler` publishes `auth.LoggedOut`
-with the subject when configured with `LogoutBuilder.Events`; it reports local
+with the subject when `Events` is set in `auth.LogoutOptions`; it reports local
 mutation, not provider logout or durable session persistence.
 
 `LoginFailedEvent.Err` contains `ErrInvalidCallback`, `ErrProviderUnavailable`
@@ -265,9 +263,9 @@ outcome. Do not classify opaque errors by matching their text. Returned errors
 keep their separate diagnostic chains, and event context values are not
 sanitized by these payload limits.
 
-Ordinary `fmt` formatting redacts owned client and draft configuration, and
+Ordinary `fmt` formatting redacts the client and its `Options`, and
 `Config` formatting redacts a nonempty client secret. This is not a general
-serialization or logging guarantee: arbitrary claims, native objects, callback
+serialization or logging guarantee: arbitrary claims, native objects, function
 captures and explicitly unwrapped errors remain outside that boundary.
 
 Continue with [Providers](providers.md) for each provider's registration and

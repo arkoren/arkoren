@@ -22,26 +22,36 @@ Tokens identify their owner and carry scopes, but they **never** become a browse
 
 Every token scope (such as `posts:read`) must belong to a **catalog** and fall within its owner's current **ceiling**: the scopes that user is allowed to hold right now.
 
-If you already enabled [Roles & Permissions](permissions.md), simply enable `Tokens()` and IAM wires the ceiling automatically: the catalog is every permission in your permission store, and each user's ceiling is the permissions they currently hold:
+If you already enabled [Roles & Permissions](permissions.md), add the `Tokens` part and IAM wires the ceiling automatically: the catalog is every permission in your permission store, and each user's ceiling is the permissions they currently hold:
 
 ```go
-identity.Permissions(func(policy *permission.Builder) {
-	policy.Roles(Viewer, Editor)
-})
-identity.Tokens()
-```
-
-If you are **not** using IAM's permission store, supply your own grant function (`func(context.Context, string) ([]string, error)`) and scope catalog using `apitoken` from `arkoren.dev/ark/iam/apitoken`:
-
-```go
-identity.Tokens(func(tokens *apitoken.Builder) {
-	tokens.Grants(grantable, "posts:read", "posts:write")
+identity, err := iam.New(db, store, {
+	Permissions: iam.NewPermissions({
+		Roles: {
+			Viewer,
+			Editor,
+		},
+	}),
+	Tokens: iam.NewTokens(),
 })
 ```
 
-Without `Grants` (and without `Permissions`), tokens carry no scopes. Passing a catalog without a grant function fails `iam.New`. `apitoken.AnyScope` is a built-in helper that grants every catalog scope to every user; use it only when your resource-level authorization already enforces all access rules. A literal `"*"` is treated as an ordinary scope name, not a wildcard.
+If you are **not** using IAM's permission store, supply your own grant function (`func(context.Context, string) ([]string, error)`) and scope catalog with `apitoken.NewGrants` from `arkoren.dev/ark/iam/apitoken`:
 
-Calling `identity.Tokens()` enables both personal and device tokens. Disable one kind inside the callback with `tokens.DeviceTokens(false)` or `tokens.PersonalTokens(false)` (disabling both fails construction).
+```go
+identity, err := iam.New(db, store, {
+	Tokens: iam.NewTokens({
+		Grants: apitoken.NewGrants(grantable, []string{
+			"posts:read",
+			"posts:write",
+		}),
+	}),
+})
+```
+
+Without `Grants` (and without the `Permissions` part), tokens carry no scopes. A nil grant function, or an empty or duplicate scope name, fails `iam.New` with `iam.ErrInvalidConfig`. Pass `apitoken.AnyScope` as the grant function to grant every catalog scope to every user; use it only when your resource-level authorization already enforces all access rules. A literal `"*"` is treated as an ordinary scope name, not a wildcard.
+
+`iam.NewTokens()` enables both personal and device tokens. Turn one kind off with `DisableDeviceTokens` or `DisablePersonalTokens` in its options (disabling both fails construction). An empty `Tokens: {}` is not a token part and fails `iam.New`.
 
 ## Issuing Personal Access Tokens
 
@@ -70,11 +80,13 @@ Show `secret` to the user immediately, because IAM stores only its SHA-256 hash 
 
 Names must be nonempty and at most 255 bytes. An unknown scope, invalid name, or past expiry returns `422`; requesting a catalog scope above the user's ceiling returns `403` `apitoken:scope-not-granted`.
 
-By default, omitting `expires_at` creates a token with **no expiry date**. To enforce a maximum lifetime (which also applies to device tokens), set `MaxTTL`:
+By default, omitting `expires_at` creates a token with **no expiry date**. To enforce a maximum lifetime (which also applies to device tokens), set `MaxTTL` in the options of `iam.NewTokens`:
 
 ```go
-identity.Tokens(func(tokens *apitoken.Builder) {
-	tokens.MaxTTL(30 * 24 * time.Hour)
+identity, err := iam.New(db, store, {
+	Tokens: iam.NewTokens({
+		MaxTTL: 30 * 24 * time.Hour,
+	}),
 })
 ```
 
@@ -97,21 +109,21 @@ api.With(gate.Require(gate.HasScopes("posts:read"))).Get("/api/posts", listPosts
 
 Malformed, unknown, expired, revoked, or version-outdated IAM tokens return `401` with a `Bearer` challenge. Tokens with a different prefix fall through to other authenticators, such as an [OIDC bearer verifier](../oauth/bearer-tokens.md). Disabled or deleted users cannot authenticate with tokens.
 
-To help secret scanners recognize your app's tokens, set a custom 2–16 character lowercase alphanumeric prefix with `tokens.Prefix("acme")`. Changing the prefix stops recognizing tokens issued under the previous prefix.
+To help secret scanners recognize your app's tokens, set a custom 2–16 character lowercase alphanumeric prefix with the `Prefix` option, for example `Prefix: "acme"`. Changing the prefix stops recognizing tokens issued under the previous prefix.
 
 ## Rechecking Permissions on Requests
 
 When a token authenticates, IAM intersects its originally issued scopes with its owner's current grant ceiling. If a user loses `posts:write`, their existing tokens lose it too; gaining a new permission never widens a token that was issued without it.
 
-Control how often IAM queries the grant ceiling with `tokens.GrantTTL(d)`:
+Control how often IAM queries the grant ceiling with `TTL` in the `apitoken.GrantsOptions` that you pass to `apitoken.NewGrants` as its last argument:
 
 | Value | Behavior |
 | --- | --- |
-| `0` (default) | Checks on every token-authenticated request; revocations apply immediately. |
+| Zero (default) | Checks on every token-authenticated request; revocations apply immediately. |
 | Positive duration | Caches the ceiling per subject in `store`; revocations apply after the TTL expires. |
-| Negative duration | Checks at creation only; revocations require revoking the token. |
+| `-1` | Checks at creation only; revocations require revoking the token. Any other negative value fails `iam.New`. |
 
-If you use IAM's permission store with `policy.CacheTTL`, leave `GrantTTL` at `0` so revocations do not wait through two stacked caches. Grant-lookup or cache errors fail authentication closed with `401`.
+If you use IAM's permission store with `CacheTTL`, leave the grant `TTL` at zero so revocations do not wait through two stacked caches. Grant-lookup or cache errors fail authentication closed with `401`.
 
 ## Mobile Device Tokens
 
@@ -128,7 +140,7 @@ First-party mobile and desktop apps use a temporary cookie jar only for login, t
 
 IAM responds with `201` and the same `token`/`secret` payload as a personal token, **ends the browser session**, and grants the token every catalog scope the user currently holds. The user must have a verified email, and the device name must be 1–255 trimmed bytes. If the login is older than 5 minutes, IAM returns `403` `no-step-up-method`; end the session and [start a fresh login](freshness.md#requiring-a-new-login).
 
-Device tokens expire automatically after **90 days without recorded use** by default (personal tokens have no idle limit). Configure this with `tokens.DeviceIdleTTL(d)` (`0` uses 90 days; a negative value disables idle expiry). Because last-used timestamps are written at most once per hour, the cutoff can occur up to an hour early, and a lapsed token cannot be revived.
+Device tokens expire automatically after **90 days without recorded use** by default (personal tokens have no idle limit). Configure this with `DeviceIdleTTL` (zero uses 90 days; `-1` disables idle expiry, and any other negative value fails `iam.New`). Because last-used timestamps are written at most once per hour, the cutoff can occur up to an hour early, and a lapsed token cannot be revived.
 
 To sign a device out, send `DELETE /device-tokens/current` with that device's Bearer token (`204`). This endpoint accepts Bearer tokens only (either personal or device tokens), never a session cookie.
 
@@ -139,14 +151,12 @@ From account settings, a browser session can manage all of a user's tokens witho
 - `GET /tokens` returns token metadata (newest first, never secrets), including kind, name, scopes, creation time, optional expiry, and optional last-use time. Tokens from an outdated credential version are hidden.
 - `DELETE /tokens/{id}` revokes a single token (`204`, or `404` if unknown or owned by another user).
 
-Password changes and enabling two-factor revoke all tokens by default unless you configure [`KeepPersonalTokens`](accounts.md#credential-change-revocation). Password resets and credential-version rotations always invalidate every token. Token issuance and revocation emit `apitoken.Issued` and `apitoken.Revoked`.
+Password changes and enabling two-factor revoke all tokens by default unless you set [`KeepPersonalTokens`](accounts.md#credential-change-revocation). Password resets and credential-version rotations always invalidate every token. Token issuance and revocation emit `apitoken.Issued` and `apitoken.Revoked`.
 
 IAM never starts background cleanup goroutines on its own. Schedule `identity.Prune` daily with [Scheduled Tasks](../scheduled-tasks/calendar-schedules.md) to remove expired, version-outdated, deleted-user, and idle-lapsed device tokens:
 
 ```go
-prune := schedule.NewEntry("access-prune", identity.Prune, func(entry *schedule.EntryBuilder) {
-	entry.When(schedule.UTC().Hour(3))
-})
+prune := schedule.NewEntry("access-prune", schedule.UTC().Hour(3), identity.Prune)
 err = scheduler.Add(prune)
 ```
 

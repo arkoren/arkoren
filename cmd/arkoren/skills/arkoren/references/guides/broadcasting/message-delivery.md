@@ -173,8 +173,8 @@ To observe callback failures independently of transport policy, give the consume
 your existing `*event.Bus` named `bus`:
 
 ```go
-consumer := broadcast.NewConsumer(driver, func(receiver *broadcast.ConsumerBuilder) {
-	receiver.Events(bus)
+consumer := broadcast.NewConsumer(driver, {
+	Events: bus,
 })
 ```
 

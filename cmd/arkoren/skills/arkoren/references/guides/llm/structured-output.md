@@ -36,16 +36,9 @@ Describe their meaning and allowed values using a
 [typed validation schema](../validation/overview.md):
 
 ```go
-var maintenanceSchema = validate.Struct(func(object *validate.StructBuilder[Maintenance]) {
-	object.Field("Service", func(service *validate.StringBuilder[string]) {
-		service.Required()
-		service.Describe("The service affected by the notice.")
-	})
-	object.Field("Minutes", func(minutes *validate.IntBuilder[int]) {
-		minutes.Required()
-		minutes.Min(1)
-		minutes.Describe("The stated outage duration in minutes.")
-	})
+var maintenanceSchema = validate.Struct[Maintenance]({
+	"Service": validate.String().Required().Describe("The service affected by the notice."),
+	"Minutes": validate.IntOf[int]().Required().Min(1).Describe("The stated outage duration in minutes."),
 })
 ```
 
@@ -59,9 +52,9 @@ perform an action.
 Attach the schema to an immutable agent definition:
 
 ```go
-var extractMaintenance = llm.NewAgent("extract-maintenance", func(agent *llm.AgentBuilder[Maintenance]) {
-	agent.Instructions("Extract only the service and duration stated in the notice.")
-	agent.Output(maintenanceSchema)
+var extractMaintenance = llm.NewAgent[Maintenance]("extract-maintenance", {
+	Instructions: "Extract only the service and duration stated in the notice.",
+	Output:       maintenanceSchema,
 })
 ```
 
@@ -90,11 +83,14 @@ Custom `Check` callbacks use `validate.Fail` for such correctable violations.
 Feedback enters both saved history and a subsequent provider request, so keep
 custom diagnostics free of secrets and internal details.
 
-By default, one correction is allowed. To allow two, add this to the existing
-agent construction callback:
+By default, one correction is allowed. To allow two, set `OutputRetries` in the agent options:
 
 ```go
-agent.OutputRetries(2)
+var extractMaintenance = llm.NewAgent[Maintenance]("extract-maintenance", {
+	Instructions:  "Extract only the service and duration stated in the notice.",
+	Output:        maintenanceSchema,
+	OutputRetries: 2,
+})
 ```
 
 Zero selects the default of one retry; a negative value disables retries.

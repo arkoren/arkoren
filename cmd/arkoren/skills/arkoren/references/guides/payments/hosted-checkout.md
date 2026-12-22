@@ -38,13 +38,11 @@ correlation or a cancellation destination, construct this alternative before
 saving the request:
 
 ```go
-request := payment.NewCheckoutRequest(amount,
-    "https://shop.example/payments/return", "book-184-checkout",
-    func(details *payment.CheckoutRequestBuilder) {
-        details.Description("Book order")
-        details.Reference("book-184")
-        details.CancelURL("https://shop.example/cart")
-    })
+request := payment.NewCheckoutRequest(amount, "https://shop.example/payments/return", "book-184-checkout", {
+    Description: "Book order",
+    Reference:   "book-184",
+    CancelURL:   "https://shop.example/cart",
+})
 ```
 
 Reference is optional correlation, not authorization, idempotency, or a searchable

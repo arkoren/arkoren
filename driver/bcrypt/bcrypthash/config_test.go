@@ -38,17 +38,24 @@ func TestConstructionOmissionAndZeroDefaults(t *testing.T) {
 	}
 }
 
-// TestConstructionClampsInvalidCosts verifies normalization retains the
-// existing native min/max bounds rather than rejecting construction.
+// TestConstructionClampsInvalidCosts verifies costs outside bcrypt's range are
+// clamped rather than rejected, and a negative cost never weakens the hash.
 func TestConstructionClampsInvalidCosts(t *testing.T) {
 	t.Parallel()
 
-	low := New({
+	negative := New({
 		Cost: -1,
+	})
+	low := New({
+		Cost: 1,
 	})
 	high := New({
 		Cost: 100,
 	})
+
+	if negative.cost != DefaultCost {
+		t.Fatalf("negative cost = %d, want the default", negative.cost)
+	}
 
 	if low.cost != bcrypt.MinCost || high.cost != bcrypt.MaxCost {
 		t.Fatal("cost bounds changed")

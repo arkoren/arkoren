@@ -72,10 +72,9 @@ Assume `input` has already been decoded and validated. Restrict matches using
 the index's declared filterable fields:
 
 ```go
-selection := search.NewQuery(Products, input.Text, func(criteria *search.QueryBuilder) {
-	criteria.Where("category", input.Category)
-	criteria.Where("price", "<=", input.MaxPrice)
-})
+selection := search.NewQuery(Products, input.Text).
+	Where("category", input.Category).
+	Where("price", "<=", input.MaxPrice)
 ```
 
 The two-argument `Where` is equality; the three-argument form accepts `=`, `!=`,
@@ -84,10 +83,9 @@ such as `search.OpLessOrEqual`. Conditions append with AND. Use membership
 methods, not `OpIn` passed to `Where`, for sets:
 
 ```go
-selection := search.NewQuery(Products, "", func(criteria *search.QueryBuilder) {
-	criteria.WhereIn("category", "boots", "socks")
-	criteria.WhereNotIn("price", 15, 25)
-})
+selection := search.NewQuery(Products, "").
+	WhereIn("category", "boots", "socks").
+	WhereNotIn("price", 15, 25)
 ```
 
 Membership lists must be nonempty. Operands accept named or unnamed strings,
@@ -112,13 +110,9 @@ authorized application state, not from a client-supplied filter. For a trusted
 `tenantID`, make the permission boundary part of every search:
 
 ```go
-selection := search.NewQuery(Products, input.Text, func(criteria *search.QueryBuilder) {
-	criteria.Where("tenant_id", tenantID)
-	criteria.WhereGroup(func(availability *search.PredicateBuilder) {
-		availability.Where("in_stock", true)
-		availability.OrWhere("backorder", true)
-	})
-})
+selection := search.NewQuery(Products, input.Text).
+	Where("tenant_id", tenantID).
+	WhereGroup(search.Where("in_stock", true).OrWhere("backorder", true))
 ```
 
 The expression is `tenant_id = tenantID AND (in_stock OR backorder)`. Without
@@ -126,20 +120,23 @@ the group, `tenant AND in_stock OR backorder` means `(tenant AND in_stock) OR
 backorder` and can expose another tenant's documents. AND binds tighter than
 OR. Never append a root `OrWhere` alternative that escapes a permission filter.
 
-Group callbacks receive `*search.PredicateBuilder`, which supports predicates
-and nested groups but no ordering. Callbacks share one draft; their final
-combined group must be nonempty.
+A group is a `search.Condition`: start one with `search.Where`, `search.WhereIn` or
+`search.WhereNotIn`, and extend it with `Where`, `OrWhere` and nested groups. A
+condition has no ordering and is not tied to an index; its fields are checked
+against the index's filterable list when a query uses it. Because it is
+immutable, you can store one as an application scope and share it. An empty
+condition is an error as a group. `Query.When(ok, condition)` adds the group only
+when `ok` is true.
 
-For a cheaper view, derive a query without changing this permission-scoped base:
+For a cheaper view, extend a query without changing this permission-scoped base:
 
 ```go
-discounts := selection.Derive(func(criteria *search.QueryBuilder) {
-	criteria.Where("price", "<", 50)
-})
+discounts := selection.Where("price", "<", 50)
 ```
 
-`Derive` preserves text, existing conditions, orders, and the first error; it
-adds settings rather than replacing existing restrictions. This is a convenience,
+Every query method returns a copy that keeps the text, existing conditions,
+orders and the first error, and adds to them rather than replacing existing
+restrictions. This is a convenience,
 not an authorization object: later application code must still preserve the
 logical boundary. If permissions can change before reindexing, recheck them
 against authoritative state before disclosing sensitive documents. Filtering the
@@ -151,10 +148,9 @@ To show cheaper products first and newer ones first at the same price, publish
 an ordered variant of your scoped query:
 
 ```go
-ordered := selection.Derive(func(criteria *search.QueryBuilder) {
-	criteria.OrderBy("price")
-	criteria.OrderByDesc("created_at")
-})
+ordered := selection.
+	OrderBy("price").
+	OrderByDesc("created_at")
 ```
 
 Only declared sortable fields are accepted. Orders apply in declaration order,
@@ -209,7 +205,7 @@ counts or ordering. JSON serializes items as an array with the page metadata.
 
 ## Query Validation
 
-`NewQuery` publishes an immutable value without I/O. Its first declaration
+`NewQuery` returns an immutable value without I/O. Its first declaration
 error is retained by `Err()` and returned by `Search` before reaching the driver:
 
 ```go
@@ -220,16 +216,14 @@ if err := selection.Err(); err != nil {
 
 Undeclared filter/sort fields, unsupported values/operators, empty membership
 lists, and empty groups wrap `search.ErrInvalidQuery`. A zero query also wraps
-the missing index's `search.ErrInvalidName`; deriving it does not repair that
+the missing index's `search.ErrInvalidName`; extending it does not repair that
 failure. Registration and schema matching are checked separately by the engine.
 Native provider limits can still return `search.ErrUnsupported` for a valid
 query. Never retry by silently dropping a filter, especially a permission filter.
 
-Callbacks run synchronously once in order even for invalid bases. Supplied nil
-callbacks panic; expanded empty callback slices omit edits. Empty groups remain
-invalid. Publication, derivation, and `Inspect()` detach owned text, condition,
-group, membership, and order containers; editing a retained draft or inspection
-cannot change a published query.
+Empty groups are invalid. Methods and `Inspect()` detach owned text, condition,
+group, membership and order containers, so editing an inspection cannot change a
+query.
 
 When user input makes a query invalid, classify its error at your
 [HTTP boundary](../http-fundamentals/error-handling.md). Prefer fixed fields and

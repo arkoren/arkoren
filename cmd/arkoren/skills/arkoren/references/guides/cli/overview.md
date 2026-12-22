@@ -52,7 +52,7 @@ store; they are not part of ordinary file generation.
 
 ## Installing Arkoren
 
-With Go 1.27 or later, install the executable:
+With Go 1.28 or later, install the executable:
 
 ```sh
 go install arkoren.dev/cmd/arkoren@latest

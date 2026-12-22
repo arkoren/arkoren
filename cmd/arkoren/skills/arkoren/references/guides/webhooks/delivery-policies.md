@@ -35,8 +35,8 @@ With `cache` imported from `arkoren.dev/core/service/cache` and `time` from the
 standard library, choose a namespace and retention for a new receiver:
 
 ```go
-receipts := cache.NewNamespace[bool]("webhook.resend.primary", func(namespace *cache.NamespaceBuilder) {
-	namespace.TTL(24 * time.Hour)
+receipts := cache.NewNamespace[bool]("webhook.resend.primary", {
+	TTL: 24 * time.Hour,
 })
 ```
 
@@ -48,9 +48,14 @@ for unrelated accounts or receivers sharing a cache.
 With your existing `*cache.Cache` named `store`, attach the receipts:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-	receiver.Handle(resendwebhook.EmailDelivered, accept)
-	receiver.Deduplicate(store, receipts)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(resendwebhook.EmailDelivered, accept),
+	},
+	Deduplicate: {
+		Cache:     store,
+		Namespace: receipts,
+	},
 })
 ```
 
@@ -62,37 +67,24 @@ not an email ID or retry-attempt ID.
 A failed cache check still runs acceptance, and a failed receipt write still
 answers 200. Cache eviction, expiry, or process-local storage can therefore admit
 duplicates. The receiver neither starts nor stops the cache; its owner manages
-that lifecycle. Nil caches and invalid namespaces fail receiver construction.
+that lifecycle. A nil cache, an invalid namespace, or setting only one of the two fields fails
+receiver construction.
 
 ### Preserving Receipts
 
-Preserve deployed namespace names, separators, and retention when upgrading.
-Changing a receipt key forgets prior acceptance and can admit replays. A route
+Keep deployed namespace names, separators, and retention stable. Changing a
+receipt key forgets prior acceptance and can admit replays. A route
 rename does not change keys: namespaces are not derived from routes, provider
 names, secrets, or diagnostic labels.
 
 Only delivery IDs are encoded with unpadded base64url. Namespace names and
 separators are literal, so different definitions alone do not guarantee isolated
 physical keys. See [cache identity safety](../cache/keys.md#identity-safety).
-The default separator is `:`; explicitly set `namespace.Separator(".")` in the
-namespace callback to retain receipts written with the former dot default.
-
-If you are migrating from the former scope-based webhook API, reproduce its
-prefix rather than choosing a new name. With `encoding/base64` imported,
-`oldScope` and `oldRetention` are your deployed values:
-
-```go
-name := "webhook:v1:" + base64.RawURLEncoding.EncodeToString([]byte(oldScope))
-receipts := cache.NewNamespace[bool](name, func(namespace *cache.NamespaceBuilder) {
-	namespace.Separator(":")
-	namespace.TTL(oldRetention)
-})
-```
-
-Use this namespace in `Deduplicate` instead of the new-receiver namespace above.
-Preserve the required replay window or explicitly migrate existing receipts;
-there is no automatic lookup under old names. General namespace upgrades are
-covered in [preserving cache names](../cache/keys.md#preserving-names).
+The default separator is `:`; set `Separator: "."` in the `cache.NamespaceOptions`
+literal to keep receipts that were written with dot-joined names. There is no
+automatic lookup under another name, so preserve the required replay window or
+migrate existing receipts yourself. [Preserving cache names](../cache/keys.md#preserving-names)
+covers namespace changes in general.
 
 ## Queued Handling
 
@@ -129,12 +121,14 @@ An ordinary conversion error answers 503 at the decode stage. An authenticated
 `ErrSkip` instead acknowledges without queueing or recording a receipt.
 
 Import `arkoren.dev/core/service/queue`. With your configured `*queue.Dispatcher`
-named `dispatcher`, declare a typed job and bind it instead of `Handle`:
+named `dispatcher`, declare a typed job and bind it with `webhook.Dispatch` instead of `webhook.Handle`:
 
 ```go
 job := queue.NewJob[webhook.Delivery[DeliveredEmail]]("email-delivered")
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-	receiver.Dispatch(delivered, dispatcher, job)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Dispatch(delivered, dispatcher, job),
+	},
 })
 ```
 
@@ -206,17 +200,26 @@ genuine event. For Resend, an alternative receiver can answer 401 for a known ba
 signature, with `net/http` imported:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-	receiver.Handle(resendwebhook.EmailDelivered, accept)
-	receiver.Reject(http.StatusUnauthorized, resendwebhook.ErrInvalidSignature)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(resendwebhook.EmailDelivered, accept),
+	},
+	Reject: {
+		{
+			Status: http.StatusUnauthorized,
+			Errors: {
+				resendwebhook.ErrInvalidSignature,
+			},
+		},
+	},
 })
 ```
 
-Mappings apply only to source errors and match through `errors.Is`. Calls
-accumulate; the first matching mapping wins. Unmapped `ErrRejected` answers 400;
+Mappings apply only to source errors and match through `errors.Is`. The first
+matching entry in list order wins. Unmapped `ErrRejected` answers 400;
 other source errors answer 503.
 
-`Reject` requires at least one non-nil error and a 4xx status, but refuses 408
+Each `Rejection` requires at least one non-nil error and a 4xx status, but refuses 408
 and 429 because they mean retry later, 406 because Mailgun stops retrying, and
 410 because Standard Webhooks providers disable the endpoint. Invalid mappings
 make `Handler` return `ErrInvalid` at construction.
@@ -228,9 +231,11 @@ unauthenticated requests. The default is 1 MiB. If provider notifications fit
 within a smaller allowance, lower it while constructing the receiver:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-	receiver.Handle(resendwebhook.EmailDelivered, accept)
-	receiver.MaxBodySize(256 << 10)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(resendwebhook.EmailDelivered, accept),
+	},
+	MaxBodySize: 256 << 10,
 })
 ```
 
@@ -249,14 +254,16 @@ rejections, processing failures, and authenticated events without bindings.
 With an existing bus named `bus`:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-	receiver.Handle(resendwebhook.EmailDelivered, accept)
-	receiver.Events(bus)
-	receiver.Label("resend-primary")
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(resendwebhook.EmailDelivered, accept),
+	},
+	Events: bus,
+	Label:  "resend-primary",
 })
 ```
 
-`Events(nil)`, the default, publishes nothing. Labels default to empty and are
+A nil `Events`, the default, publishes nothing. Labels default to empty and are
 not validated or redacted: choose low-cardinality application values without
 credentials, personal identifiers, or provider-controlled data. A label is not a
 receipt identity and does not alter deduplication.

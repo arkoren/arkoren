@@ -34,19 +34,21 @@ By default, `link.New` produces a signed relative path and query; an [origin-con
 
 ## Wiring the Queue and Mailer
 
-Give IAM your queue dispatcher with `identity.Queue(dispatcher)`, then enable password reset, email verification, or both. Each flow takes the signer, your `*mail.Mailer`, and the absolute URL of the front-end page that will handle the link (with no `#fragment`):
+Give IAM your queue dispatcher in the `Queue` field, then enable password reset, email verification, or both. Each flow takes the signer, your `*mail.Mailer`, and the absolute URL of the front-end page that will handle the link (with no `#fragment`):
 
 ```go
-identity.Queue(dispatcher)
-identity.Password(hasher, func(passwords *password.Builder) {
-	passwords.Reset(signer, mailer, "https://app.example.com/reset-password")
-})
-identity.Directory(func(accounts *account.Builder) {
-	accounts.Verification(signer, mailer, "https://app.example.com/verify-email")
+identity, err := iam.New(db, store, {
+	Queue: dispatcher,
+	Password: iam.NewPassword(hasher, {
+		Reset: iam.NewReset(signer, mailer, "https://app.example.com/reset-password"),
+	}),
+	Directory: iam.NewDirectory({
+		Verification: iam.NewVerification(signer, mailer, "https://app.example.com/verify-email"),
+	}),
 })
 ```
 
-Without `Reset`, IAM mounts neither `/password/forgot` nor `/password/reset`. Without `Verification`, it mounts neither `/email/verify` nor `/email/verify/resend`. Omitting the signer, mailer, page URL, or `Queue` causes `iam.New` to fail with `iam.ErrInvalidConfig`.
+Without `Reset`, IAM mounts neither `/password/forgot` nor `/password/reset`. Without `Verification`, it mounts neither `/email/verify` nor `/email/verify/resend`. Omitting the signer, mailer, page URL, or `Queue`, or setting `Instance` or `Queue` inside a part, causes `iam.New` to fail with `iam.ErrInvalidConfig`.
 
 IAM sends short plain-text emails from your mailer's default sender. Delivery always goes to the address stored on the user record, never to raw text copied from a forgot-password request.
 
@@ -58,7 +60,7 @@ HTTP requests only enqueue jobs; your worker sends the emails. Register IAM's jo
 err = identity.RegisterJobs(consumer)
 ```
 
-`RegisterJobs` registers handlers for every enabled feature using the facade's `Instance`, so multiple instances can share one consumer. All jobs run on the queue named `iam.QueueName` (`"iam"`). If you restrict your consumer with `ConsumerBuilder.Queues`, include `iam.QueueName` or emails will sit unconsumed.
+`RegisterJobs` registers handlers for every enabled feature using the facade's `Instance`, so multiple instances can share one consumer. All jobs run on the queue named `iam.QueueName` (`"iam"`). If you restrict your consumer with `ConsumerOptions.Queues`, include `iam.QueueName` or emails will sit unconsumed.
 
 > [!NOTE]
 > With a networked queue driver, deploy the worker running `RegisterJobs` before enabling a new email flow on your web servers. With the in-memory queue, run the consumer in the same process.
@@ -73,20 +75,25 @@ If you prefer orchestrating email delivery inside a [workflow](../workflows/step
 
 ### Customizing Email Wording
 
-To replace the default plain-text wording, pass an `Email` callback inside `Reset` or `Verification`. It receives the message metadata and the full `href` to place in the email body:
+To replace the default plain-text wording, set `Email` in the options of `iam.NewReset` or `iam.NewVerification`. The function receives the message metadata and the full `href` to place in the email body:
 
 ```go
-passwords.Reset(signer, mailer, resetPage, func(reset *password.ResetBuilder) {
-	reset.Email(func(message password.ResetMessage, href string) mail.Message {
-		return mail.NewMessage(
-			mail.Recipients{To: []mail.Address{{Email: message.Address}}},
-			mail.Body{Text: "Reset your password: " + href},
-		)
-	})
+reset := iam.NewReset(signer, mailer, resetPage, {
+	Email: func(message password.ResetMessage, href string) mail.Message {
+		return mail.NewMessage({
+			To: {
+				{
+					Email: message.Address,
+				},
+			},
+		}, {
+			Text: "Reset your password: " + href,
+		})
+	},
 })
 ```
 
-Check `message.Notice` on `password.ResetMessage`: when `true`, the email was triggered by a [registration attempt on an existing address](passwords.md#registration-emails), so explain that setting a new password recovers the account if the recipient did not initiate it. Verification uses `accounts.Verification(..., func(verification *account.VerificationBuilder) { verification.Email(...) })` with `account.VerifyMessage` (which has no `Notice` field).
+Check `message.Notice` on `password.ResetMessage`: when `true`, the email was triggered by a [registration attempt on an existing address](passwords.md#registration-emails), so explain that setting a new password recovers the account if the recipient did not initiate it. Verification takes the same `Email` field in `iam.NewVerification(..., {Email: ...})`, written on several lines, with `account.VerifyMessage` (which has no `Notice` field).
 
 > [!WARNING]
 > Treat `href` as a bearer credential. Never log it or send it to analytics or error trackers.
@@ -120,7 +127,7 @@ const response = await fetch("/password/reset", {
 });
 ```
 
-A `204` response means the password has been reset. A password that fails your policy returns `422` and leaves the link usable; a forged, expired, or already-used link returns `422` `password:invalid-token`. Links expire after one hour by default; change this with `passwords.ResetTTL(d)`.
+A `204` response means the password has been reset. A password that fails your policy returns `422` and leaves the link usable; a forged, expired, or already-used link returns `422` `password:invalid-token`. Links expire after one hour by default; change this with `TTL` in the options of `iam.NewReset`.
 
 What a reset guarantees:
 
@@ -152,7 +159,7 @@ const response = await fetch("/email/verify", {
 
 Why require a matching session? So an unsolicited click on an email link cannot verify an account whose password is held by someone else. If Ada did not create the account and does not know its password, she should use password recovery instead.
 
-`204` marks the email verified immediately; no re-login is needed. Missing a session returns `401`; being signed in as a different user returns `403` `account:verify-wrong-account`; an expired, forged, or already-used link returns `422` `account:invalid-token`. Verification links expire after 24 hours by default; adjust this with `accounts.VerifyTTL(d)`.
+`204` marks the email verified immediately; no re-login is needed. Missing a session returns `401`; being signed in as a different user returns `403` `account:verify-wrong-account`; an expired, forged, or already-used link returns `422` `account:invalid-token`. Verification links expire after 24 hours by default; adjust this with `TTL` in the options of `iam.NewVerification`.
 
 ### Requiring Verified Emails on Your Routes
 
@@ -163,11 +170,11 @@ verified := web.With(auth.Require(), identity.RequireVerified())
 verified.Post("/posts", createPost)
 ```
 
-Unverified users receive `403`, and verification takes effect on their very next request. If you use [your own users](own-users.md#preserving-email-verification-protections), configure `UsersBuilder.Verification` to keep these checks active.
+Unverified users receive `403`, and verification takes effect on their very next request. If you use [your own users](own-users.md#preserving-email-verification-protections), configure `UsersOptions.Verification` to keep these checks active.
 
 ## Standalone Packages
 
-If you construct `password.NewVerifier` or `account.NewDirectory` without the `*iam.IAM` facade, call `Queue(dispatcher)` directly on the package builder next to `Reset` or `Verification`, and register the jobs with `verifier.RegisterJobs(consumer)` or `directory.RegisterJobs(consumer)`.
+If you construct `password.NewVerifier` or `account.NewDirectory` without the `*iam.IAM` facade, set `Queue` in the package's own options next to `Reset` or `Verification`, and register the jobs with `verifier.RegisterJobs(consumer)` or `directory.RegisterJobs(consumer)`.
 
 Next, read [Step-Up & Freshness](freshness.md) to understand how IAM protects credential changes and sensitive application routes.
 

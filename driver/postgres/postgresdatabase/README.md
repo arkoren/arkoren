@@ -1,14 +1,13 @@
 # postgresdatabase
 
 Use the PostgreSQL database contract through native pgx and pgxpool. Configure
-the driver with `New(dsn, configure...)`, register `Start`, `Stop`, and `Ping` with your
+the driver with `New(dsn, options...)`, register `Start`, `Stop`, and `Ping` with your
 application, and wrap it with `database.New(driver)` for query-builder support.
 `NewFrom(pool)` takes ownership of the exact supplied pool; `Stop` closes it.
 Configure that pool's connection settings and hooks before passing it in.
-`NewFrom` accepts no callbacks because pgxpool limits are fixed at creation.
-`New` callbacks edit a `*postgresdatabase.Builder` once in order on one fresh
-draft before validation. Nil entries panic; expanded nil or empty slices omit
-edits. Completed scalar settings detach from retained drafts. `MaxIdleConns`
+`NewFrom` accepts no options because pgxpool limits are fixed at creation.
+`New` merges its trailing `postgresdatabase.Options` literals (a later literal
+replaces the non-zero fields of an earlier one) and validates the result. `MaxIdleConns`
 remains symmetry-only; use `ConnMaxIdleTime` to expire idle pgx connections.
 
 ## Installation and connection
@@ -18,8 +17,8 @@ Import `arkoren.dev/driver/postgres/postgresdatabase` and
 `arkoren.dev/core/service/database`. With your configured PostgreSQL URL in `dsn`:
 
 ```go
-driver, err := postgresdatabase.New(dsn, func(connection *postgresdatabase.Builder) {
-	connection.MaxOpenConns(20)
+driver, err := postgresdatabase.New(dsn, {
+	MaxOpenConns: 20,
 })
 ```
 

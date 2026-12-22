@@ -115,12 +115,12 @@ If delayed deliveries require a wider local window, choose that policy explicitl
 With `time` imported, this alternative construction allows one hour:
 
 ```go
-source, err := mailgunwebhook.New(signingKey, func(signature *mailgunwebhook.Builder) {
-	signature.Tolerance(time.Hour)
+source, err := mailgunwebhook.New(signingKey, {
+	Tolerance: time.Hour,
 })
 ```
 
-Zero restores thirty minutes; a negative tolerance is invalid. A larger window
+Zero is the default of thirty minutes; a negative tolerance is invalid. A larger window
 also accepts older captured tokens. The window measures signature age, not event
 age. Delivery identity instead uses the event's UTC date and native ID because
 Mailgun event IDs are unique only within a day.
@@ -224,8 +224,8 @@ source, err := stripewebhook.New(signingSecret)
 
 Construction requires a `whsec_` prefix, a nonempty suffix, and no whitespace or
 control characters. The Stripe SDK verifies the exact body and `Stripe-Signature`
-locally. Signature age defaults to five minutes; an optional construction callback
-can set `stripewebhook.Builder.Tolerance`. Zero restores the default, and a
+locally. Signature age defaults to five minutes; an optional `Tolerance` in
+`stripewebhook.Options` changes it. Zero is the default, and a
 negative value is invalid. Signature failures wrap `webhook.ErrRejected`,
 `stripewebhook.ErrInvalidSignature`, and the SDK cause.
 
@@ -270,8 +270,8 @@ For production, explicitly select live mode with matching live credentials and
 registration in this alternative construction:
 
 ```go
-source, err := paypalwebhook.New(clientID, clientSecret, webhookID, func(listener *paypalwebhook.Builder) {
-	listener.Live(true)
+source, err := paypalwebhook.New(clientID, clientSecret, webhookID, {
+	Live: true,
 })
 ```
 

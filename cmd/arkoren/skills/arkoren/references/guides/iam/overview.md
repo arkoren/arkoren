@@ -21,7 +21,7 @@ Every IAM setup shares three core pieces:
 
 - **Users**: A built-in, email-based directory (`identity.Directory()`) that identifies each person by a stable string called a **subject**, or [your own users table](own-users.md) behind the same interface.
 - **The guard**: The session and authentication engine (`identity.Guard()`) that verifies credentials, tracks active logins in your cache, and enforces step-up checks for sensitive actions.
-- **Opt-in capabilities**: Passwords, two-factor authentication, external providers, roles and permissions, and API tokens. Everything starts off until you explicitly enable it in `iam.New`.
+- **Opt-in capabilities**: Passwords, two-factor authentication, external providers, roles and permissions, and API tokens. Everything starts off until you give its part to `iam.New`.
 
 ## Installation
 
@@ -31,7 +31,7 @@ Add the IAM module to your application:
 go get arkoren.dev/ark/iam
 ```
 
-IAM requires `arkoren.dev/core` v0.14.0 or later. It does not bundle a database driver, cache driver, hasher, or encrypter: you pass your existing `*database.Database`, `*cache.Cache`, and `*hash.Hasher` into `iam.New`. IAM never runs DDL on its own; you register its migrations with your application's migrator.
+It does not bundle a database driver, cache driver, hasher, or encrypter: you pass your existing `*database.Database`, `*cache.Cache`, and `*hash.Hasher` into `iam.New`. IAM never runs DDL on its own; you register its migrations with your application's migrator.
 
 ## Building the Facade
 
@@ -43,26 +43,32 @@ The examples throughout this guide assume you already have a configured [`*datab
 Import `iam` from `arkoren.dev/ark/iam` and construct the facade with password login enabled:
 
 ```go
-identity, err := iam.New(db, store, func(identity *iam.Builder) {
-	identity.Password(hasher)
+identity, err := iam.New(db, store, {
+	Password: iam.NewPassword(hasher),
 })
 ```
 
-`iam.New` performs no network or database I/O. It wires the built-in directory, password verifier, and guard, and returns an error wrapping `iam.ErrInvalidConfig` if a required dependency is missing or a setting is invalid.
+`iam.New` takes the database and cache, then an optional options literal. It performs no network or database I/O. It wires the built-in directory, password verifier, and guard, and returns an error wrapping `iam.ErrInvalidConfig` if a required dependency is missing or a setting is invalid.
 
-The snippets across these guides keep error results visible while omitting routine error propagation; handle every returned error in your application. Construction examples show the settings relevant to that topic; combine the options you need in your single `iam.New` call.
+The snippets across these guides keep error results visible while omitting routine error propagation; handle every returned error in your application. Construction examples show the settings relevant to that topic; combine the fields you need in your single `iam.New` call, or pass several literals: a later literal replaces each non-zero field of an earlier one, and a list, a part or a nested group such as `Guard` or `Session` is replaced whole.
 
 ### Opting In to Capabilities
 
-A capability is active only when you call its builder method: `Password`, `TwoFactor`, `Tokens`, `Permissions`, `Provider`, or `Account`. Because unused methods never run, you do not need to supply dependencies for features you leave off. To gate a capability behind a configuration flag, wrap the call in an `if`:
+A capability is active only when its part is a field of the `iam.Options` literal: `Password`, `TwoFactor`, `Tokens`, `Permissions`, `Providers`, or `Account`. Each part comes from its own constructor (`iam.NewPassword`, `iam.NewTwoFactor`, `iam.NewTokens`, `iam.NewPermissions`, `iam.NewProvider`, `iam.NewAccount`), even when it has nothing required: write `Tokens: iam.NewTokens()`, never `Tokens: {}`. A part no constructor built makes `iam.New` fail with `iam.ErrInvalidConfig`. You do not supply dependencies for features you leave off. To gate a capability behind a configuration flag, keep the literal in a variable and set the field in an `if`:
 
 ```go
-if cfg.TwoFactor {
-	identity.TwoFactor(scheme, cipher)
+options := iam.Options{
+	Password: iam.NewPassword(hasher),
 }
+
+if cfg.TwoFactor {
+	options.TwoFactor = iam.NewTwoFactor(scheme, cipher)
+}
+
+identity, err := iam.New(db, store, options)
 ```
 
-Keep each capability's settings in one call: calling `Password`, `TwoFactor`, `Tokens`, `Permissions`, or `Account` a second time replaces the earlier call rather than extending it. `Provider` is the exception: each call registers an additional external provider with a unique name.
+A later literal replaces an earlier non-zero field whole, so keep each capability's settings in one part. `Providers` is a list: a literal that sets it replaces the earlier list, and each provider needs a unique name.
 
 Self-service sign-up (both password registration and first-login provider sign-up) stays closed by default, so you can deploy IAM for an invite-only application without exposing public registration. If you configure a setting whose prerequisite is off, such as password registration without password recovery, IAM ignores that setting and logs one warning through `slog.Default` naming the setting and why it was skipped.
 
@@ -70,7 +76,7 @@ Self-service sign-up (both password registration and first-login provider sign-u
 
 By default, IAM identifies clients using the host part of `r.RemoteAddr` and ignores forwarding headers. Behind a load balancer or reverse proxy, `RemoteAddr` is the proxy's address, which makes all users share one rate-limit counter.
 
-Configure `identity.ClientIP` with a resolver from [Client Addresses](../http-networking/client-addresses.md) that trusts only your proxy chain. Never trust arbitrary `X-Forwarded-For` headers, or callers can pick their own throttle key.
+Set `ClientIP` to a resolver from [Client Addresses](../http-networking/client-addresses.md) that trusts only your proxy chain. Never trust arbitrary `X-Forwarded-For` headers, or callers can pick their own throttle key.
 
 ## Preparing Storage
 
@@ -135,16 +141,18 @@ Anonymous requests to `/posts` receive `401`. Once Ada [signs in](passwords.md#s
 
 ### Local HTTP Development
 
-Session cookies are `Secure` by default and require HTTPS in production. For local plain-HTTP development only, relax the cookie flag through `identity.Session` using `session` from `arkoren.dev/core/http/session`:
+Session cookies are `Secure` by default and require HTTPS in production. For local plain-HTTP development only, relax the cookie flag with the `Session` option, which takes the `session.Options` of `arkoren.dev/core/http/session`:
 
 ```go
-identity.Session(func(cookies *session.Builder) {
-	cookies.AllowInsecure(true)
+identity, err := iam.New(db, store, {
+	Session: {
+		AllowInsecure: true,
+	},
 })
 ```
 
 > [!WARNING]
-> Never enable `AllowInsecure(true)` in production. Plain HTTP exposes session cookies in transit.
+> Never enable `AllowInsecure` in production. Plain HTTP exposes session cookies in transit.
 
 IAM installs session middleware automatically inside `identity.Middleware()`; do not register a second copy of `session.Middleware()` on the same router.
 
@@ -153,11 +161,13 @@ IAM installs session middleware automatically inside `identity.Middleware()`; do
 If two separate IAM facades share one database, give each facade a distinct instance name during construction:
 
 ```go
-identity.Instance("staff")
+identity, err := iam.New(db, store, {
+	Instance: "staff",
+})
 ```
 
 An instance name must be 1–20 bytes of lowercase letters, digits, and underscores, starting with a letter. It prefixes every table with `staff_` and appends `:staff` to each migration group (`arkoren.dev:ark/access:<package>`). Instance names separate table names; they do not by themselves isolate sessions or authorization.
 
 Continue to [Passwords & Registration](passwords.md) to handle sign-in, password changes, and optional self-service sign-up.
 
-For every builder method and handler, see the [`iam` API reference](https://pkg.go.dev/arkoren.dev/ark/iam).
+For every option and handler, see the [`iam` API reference](https://pkg.go.dev/arkoren.dev/ark/iam).

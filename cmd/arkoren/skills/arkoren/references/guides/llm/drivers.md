@@ -95,23 +95,22 @@ the same calling code and change the connection. Here `key` is the gateway
 credential loaded by your application:
 
 ```go
-driver, err := openaillm.New(func(driver *openaillm.Builder) {
-	driver.APIKey(key)
-	driver.BaseURL("https://llm-gateway.internal/v1")
+driver, err := openaillm.New({
+	APIKey:  key,
+	BaseURL: "https://llm-gateway.internal/v1",
 })
 ```
 
 You can also set `OPENAI_BASE_URL` without changing source. Keep SDK retries off
 unless you deliberately want retry policy in the connection rather than your
-application. They default to zero additional attempts; `MaxRetries(n)` enables
+application. They default to zero additional attempts; `MaxRetries: n` enables
 up to `n` SDK retries. Use a request context with a deadline to bound the whole
 call. If you supply `HTTPClient`, its timeout and transport remain your
 responsibility; `NewFrom` retains the native client's own retry policy.
 `New` reads `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_ORG_ID`, and
 `OPENAI_PROJECT_ID` through the SDK unless explicitly configured. Servers
 without authentication need no API key. Empty API selects Responses; empty
-strict mode selects its mode-specific default. These empty values are not
-equal to the named constants. Unknown API modes and negative retry or embedding
+strict mode selects its mode-specific default. Unknown API modes and negative retry or embedding
 batch-size settings fail construction.
 
 Embeddings use batches of at most 2048 inputs by default; zero restores that
@@ -131,8 +130,7 @@ separate from the chat model. No driver `Start` or `Stop` call is required.
 ### Mode Limits
 
 Use the default Responses mode when the server supports it. If it only offers
-Chat Completions, add `driver.API(openaillm.ChatCompletions)` to the construction
-callback. Documents and reasoning do not have the same support. The
+Chat Completions, set `API: openaillm.ChatCompletions` in the driver options. Documents and reasoning do not have the same support. The
 [Ollama workflow](local-development-with-ollama.md) shows local setup and
 mode selection.
 `Ping` needs a working `GET /models` endpoint and reads one page. A server without
@@ -173,8 +171,9 @@ fails with `llm.ErrUnavailable` wrapping `io.ErrUnexpectedEOF`.
 ### Strict Schemas
 
 Strict schema rewriting defaults on for Responses and off for Chat Completions.
-To disable it explicitly, set `StrictSchemas(false)` in the construction
-callback. Strict rewriting recursively marks every property required, permits
+The modes are `StrictDefault` (the empty default), `StrictOn`, which rewrites for both
+modes, and `StrictOff`, which never rewrites. To disable it explicitly, set
+`StrictSchemas: openaillm.StrictOff`; unknown values fail construction. Strict rewriting recursively marks every property required, permits
 null for formerly optional properties, and sets `additionalProperties: false`.
 It traverses properties, items, composition branches, `$defs`, and definitions.
 Open maps without properties remain unchanged; they do not satisfy OpenAI's
@@ -226,8 +225,10 @@ source, err := openaiwebhook.New(signingSecret)
 if err != nil {
 	return err
 }
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[openaiwebhook.Envelope]) {
-	receiver.Handle(openaiwebhook.ResponseCompleted, accept)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(openaiwebhook.ResponseCompleted, accept),
+	},
 })
 if err != nil {
 	return err
@@ -269,12 +270,15 @@ acceptance idempotent.
 
 If a deployment needs an OpenAI-only setting, use a request hook rather than
 changing portable agent code. Import `responses` from
-`github.com/openai/openai-go/v3/responses` and add this to the driver's existing
-construction callback to keep response storage explicitly disabled:
+`github.com/openai/openai-go/v3/responses` and set it in the driver's options
+to keep response storage explicitly disabled:
 
 ```go
-driver.ResponsesHook(func(params *responses.ResponseNewParams) {
-	params.Store = openai.Bool(false)
+driver, err := openaillm.New({
+	APIKey: key,
+	ResponsesHook: func(params *responses.ResponseNewParams) {
+		params.Store = openai.Bool(false)
+	},
 })
 ```
 
@@ -287,7 +291,7 @@ setting `params.Store = openai.Bool(true)` deliberately changes the storage
 request. Do not use `store: false` as a guarantee against provider retention.
 
 Keep captures concurrency-safe, do not retain request parameters, and check that
-the server supports the fields you set. `ChatHook` provides the corresponding
+the server supports the fields you set. The `ChatHook` option provides the corresponding
 Chat Completions boundary, including an explicit `Store` override. For a Chat
 stream, the driver subsequently sets `stream_options.include_usage` to `true`,
 even if the hook disabled it. Neither hook applies to embeddings.
@@ -296,14 +300,13 @@ even if the hook disabled it. Neither hook applies to embeddings.
 
 If your application already configures the official SDK, import `openai` from
 `github.com/openai/openai-go/v3` and pass your existing `client openai.Client`
-to `openaillm.NewFrom(client)`. The caller retains ownership and connection and
+to `openaillm.NewFrom(client)`, optionally followed by an options literal. The caller retains ownership and connection and
 retry settings; the driver's API mode, schemas, batch size, and hooks still
 apply.
 
-`NewFrom` ignores connection edits but validates settings just like `New`.
-Construction callbacks run once in order on a fresh draft; retained drafts
-cannot alter published settings. Native client internals and hook captures remain
-shared. A nil hook clears it; hooks must not retain request parameters.
+`NewFrom` ignores the connection settings but validates them just like `New`.
+The driver copies its options. Native client internals and hook captures remain
+shared, and hooks must not retain request parameters.
 
 To make SDK calls outside the contract, use the existing driver's client:
 

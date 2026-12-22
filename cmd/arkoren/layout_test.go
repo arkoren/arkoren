@@ -473,7 +473,7 @@ func TestExamplesMatchAddArkOutput(t *testing.T) {
 	}
 
 	for _, name := range []string{
-		"iam", "password_reset", "email_verification", "token_scopes", "roles", "account_view", "github", "github_sign_up",
+		"iam", "password_reset", "email_verification", "token_scopes", "roles", "account_view", "github",
 		"hasher", "cache", "secrets", "link_signer", "two_factor_key", "oauth_key", "mailer", "migrator",
 	} {
 		rel := "internal/bootstrap/" + name + ".go"

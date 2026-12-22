@@ -26,8 +26,8 @@ With a configured `driver` and your application's telemetry handle
 `arkoren.dev/core/service/queue` as `queue`:
 
 ```go
-dispatcher := queue.NewDispatcher(driver, func(producer *queue.DispatcherBuilder) {
-	producer.Telemetry(app.Telemetry())
+dispatcher := queue.NewDispatcher(driver, {
+	Telemetry: app.Telemetry(),
 })
 ```
 
@@ -35,8 +35,8 @@ Configure the worker independently; producer configuration does not reach anothe
 process or configure its consumer:
 
 ```go
-consumer := queue.NewConsumer(driver, func(worker *queue.ConsumerBuilder) {
-	worker.Telemetry(app.Telemetry())
+consumer := queue.NewConsumer(driver, {
+	Telemetry: app.Telemetry(),
 })
 ```
 
@@ -56,7 +56,7 @@ transport with `messaging.system`, and the operation with
 `messaging.operation.name` and `messaging.operation.type`. They also carry
 `messaging.message.id`, `arkoren.queue.job`, and `arkoren.queue.attempt` when
 available. Shipped system names are `memory`, `rabbitmq`, `nats`, `aws_sqs`, and
-`cloudflare_queues`. `System("name")` on either construction builder overrides
+`cloudflare_queues`. `System: "name"` in either options literal overrides
 driver discovery; unnamed custom drivers use `_OTHER`.
 
 ## Attempt Metrics
@@ -90,13 +90,13 @@ To observe accepted settlements, supply an existing `*event.Bus` named `bus` fro
 `arkoren.dev/core/event` when constructing the consumer:
 
 ```go
-consumer := queue.NewConsumer(driver, func(worker *queue.ConsumerBuilder) {
-	worker.Events(bus)
+consumer := queue.NewConsumer(driver, {
+	Events: bus,
 })
 ```
 
-This is an alternative construction; combine `Events` and `Telemetry` in one
-callback if you need both. Nil events publish nothing. The bus is process-local,
+This is an alternative construction; set `Events` and `Telemetry` in one
+literal if you need both. Nil events publish nothing. The bus is process-local,
 not a broker archive or durable notification channel.
 
 | Topic | Meaning |
@@ -180,8 +180,8 @@ subpackage. Use the report definition from
 
 ```go
 signals := telemetrytest.New()
-dispatcher := queue.NewDispatcher(memoryqueue.New(), func(producer *queue.DispatcherBuilder) {
-	producer.Telemetry(signals.Telemetry(t))
+dispatcher := queue.NewDispatcher(memoryqueue.New(), {
+	Telemetry: signals.Telemetry(t),
 })
 ```
 

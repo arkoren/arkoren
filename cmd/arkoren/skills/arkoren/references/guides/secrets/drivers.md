@@ -68,17 +68,16 @@ import (
 	"arkoren.dev/core/service/secret/memorysecret"
 )
 
-driver := memorysecret.New(func(fixtures *memorysecret.Builder) {
-	fixtures.Values(map[string][]byte{
+driver := memorysecret.New({
+	Values: {
 		"reporting-client": []byte(`{"account":"local","token":"fixture"}`),
-	})
+	},
 })
 secrets := secret.New(driver)
 ```
 
-Each seed starts at version `"1"`. `Values` replaces and copies the map and
-byte slices; nil or empty clears the seeds, and omitting it starts empty. A
-retained construction draft cannot change the published store. There are no
+Each seed starts at version `"1"`. `Values` is copied with its byte slices, and omitting it starts empty. A later
+literal that sets `Values` replaces the earlier map whole. There are no
 start/stop hooks, native clients, timeout settings, or retry settings.
 
 Use the [typed credential read](overview.md#typed-credentials) with this fixture.
@@ -120,8 +119,8 @@ import (
 	"arkoren.dev/driver/aws/awssecret"
 )
 
-driver, err := awssecret.New(ctx, func(provider *awssecret.Builder) {
-	provider.Region("eu-west-1")
+driver, err := awssecret.New(ctx, {
+	Region: "eu-west-1",
 })
 secrets := secret.New(driver)
 ```
@@ -183,10 +182,10 @@ After readiness, use this alternative construction in your local application:
 ```go
 import "github.com/aws/aws-sdk-go-v2/credentials"
 
-driver, err := awssecret.New(ctx, func(provider *awssecret.Builder) {
-	provider.Region("us-east-1")
-	provider.Endpoint("http://localhost:4566")
-	provider.Credentials(credentials.NewStaticCredentialsProvider("000000000000", "test", ""))
+driver, err := awssecret.New(ctx, {
+	Region:      "us-east-1",
+	Endpoint:    "http://localhost:4566",
+	Credentials: credentials.NewStaticCredentialsProvider("000000000000", "test", ""),
 })
 secrets := secret.New(driver)
 ```
@@ -225,7 +224,7 @@ secrets := secret.New(driver)
 ```
 
 Construction validates the URL and creates SDK objects without contacting the
-vault. There are no builder settings or driver lifecycle hooks. Use a
+vault. There are no options or driver lifecycle hooks. Use a
 [startup read](overview.md#startup-loading) to verify access to the provisioned
 name `reporting-token`.
 
@@ -291,8 +290,8 @@ import (
 	"arkoren.dev/driver/gcp/gcpsecret"
 )
 
-driver, err := gcpsecret.New(ctx, func(provider *gcpsecret.Builder) {
-	provider.Project("my-project")
+driver, err := gcpsecret.New(ctx, {
+	Project: "my-project",
 })
 secrets := secret.New(driver)
 ```
@@ -353,8 +352,8 @@ native, err := secretmanager.NewClient(ctx, clientOptions...)
 After checking the error, wrap it with the naming policy:
 
 ```go
-driver := gcpsecret.NewFrom(native, func(provider *gcpsecret.Builder) {
-	provider.Project("my-project")
+driver := gcpsecret.NewFrom(native, {
+	Project: "my-project",
 })
 ```
 
@@ -394,9 +393,9 @@ import (
 	"arkoren.dev/driver/vault/vaultsecret"
 )
 
-driver, err := vaultsecret.New(func(provider *vaultsecret.Builder) {
-	provider.Address("https://vault.internal:8200")
-	provider.Auth(loginMethod)
+driver, err := vaultsecret.New({
+	Address: "https://vault.internal:8200",
+	Auth:    loginMethod,
 })
 secrets := secret.New(driver)
 ```
@@ -515,9 +514,9 @@ After readiness, the server has a `secret` KV v2 mount. Use this alternative
 construction for the disposable check:
 
 ```go
-driver, err := vaultsecret.New(func(provider *vaultsecret.Builder) {
-	provider.Address("http://localhost:8200")
-	provider.Token("dev")
+driver, err := vaultsecret.New({
+	Address: "http://localhost:8200",
+	Token:   "dev",
 })
 secrets := secret.New(driver)
 ```
