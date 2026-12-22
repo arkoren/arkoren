@@ -373,7 +373,7 @@ can restore it.
 | core-app | `application`, `event`, `telemetry` | core-data | done |
 | core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | done |
 | core-services | `cache`, `crypto`, `hash`, `mail`, `payment`, `push`, `secret`, `storage`, `feature`, `search` | core-data | done |
-| driver-data | `sqlite`, `mysql`, `postgres`, `redis`, `meilisearch`, `opensearch` | all core | todo |
+| driver-data | `sqlite`, `mysql`, `postgres`, `redis`, `meilisearch`, `opensearch` | all core | done |
 | driver-async | `nats`, `rabbitmq`, `mqtt`, `temporal`, `restate` | all core | todo |
 | driver-cloud | `aws`, `azure`, `gcp`, `cloudflare`, `vault`, `filesystem`, `launchdarkly`, `openfeature`, `openai` | all core | todo |
 | driver-other | `aes`, `argon2`, `bcrypt`, `chacha20`, `webpush`, `mailgun`, `postmark`, `resend`, `smtp`, `mollie`, `paypal`, `stripe`, `otel`, `prometheus` | all core | todo |
