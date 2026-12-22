@@ -250,6 +250,10 @@ package's `ErrInvalidConfig`.
 - `query.Scope` no longer exists: a stored filter is a function returning
   `query.Condition`.
 
+- Validation containers take children as values: `Slice(element)`, or `Slice[E]()` for
+  no element rules; `Map(keys, values)` with `nil` for a side without rules;
+  `Struct[T](nil)` for no field rules. `CountWhere` takes a count schema.
+
 Add a decision here when a task needs one that this document does not cover. Raise it
 with the coordinator first if it changes a public API.
 
@@ -308,7 +312,7 @@ can restore it.
 | infra | Go 1.28rc1 in all manifests, CI, `make act`, `make style`, lint fallback | | done |
 | skills | `arkoren-go`, `arkoren-codebase`, `developer-documentation`, `AGENTS.md` | | done |
 | query | `foundation/query`: rules 6 and 8 (`Statements` on every step) | infra | done |
-| validate | `foundation/validate`: rule 9 | infra | todo |
+| validate | `foundation/validate`: rule 9 | infra | done |
 | problem | `foundation/problem`, `certificate`, `totp` | infra | todo |
 | core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | done |
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | todo |
