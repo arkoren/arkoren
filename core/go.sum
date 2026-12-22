@@ -10,6 +10,8 @@ arkoren.dev/foundation/query v0.1.0 h1:ppgQ/F1cs47Z2IMOuI9JqmNg5fZBTQbDAuGdV5XeF
 arkoren.dev/foundation/query v0.1.0/go.mod h1:Oz5hJBjzHRdYSKZPPDmYRUuR2R+2JBtdU68gjpf96Zg=
 arkoren.dev/foundation/query v0.2.1-0.20261222004145-33f4b8739118 h1:LH2hLV44vZE7xlCDKG9Xbf/C4offAVDgK/ULwJjdoiE=
 arkoren.dev/foundation/query v0.2.1-0.20261222004145-33f4b8739118/go.mod h1:pSnY+pim+46t5FHnj/f6PMmOL6MxKNrl8YiYfxM4zEQ=
+arkoren.dev/foundation/query v0.2.1-0.20261222074758-4f23fd7e89e8 h1:xupmcVPAJEDzqPvfnbT/usNhdgsl1hgK03BgiJmDrz4=
+arkoren.dev/foundation/query v0.2.1-0.20261222074758-4f23fd7e89e8/go.mod h1:pSnY+pim+46t5FHnj/f6PMmOL6MxKNrl8YiYfxM4zEQ=
 arkoren.dev/foundation/validate v0.1.0 h1:CRd5PWg8p6/Z0DQcxskQkJ/9NEd27SikAsw5tlajJaU=
 arkoren.dev/foundation/validate v0.1.0/go.mod h1:+wLxfBcQRxN9H7NWUZ6zoqjOSGeeJ5hH2APvIXJ1Qa0=
 arkoren.dev/foundation/validate v0.1.1-0.20261222012102-c9ad7dc9e139 h1:8TUM+VfgSjS8EbSwxj1fs98tv27LuBVXp50nJuNVbJM=
