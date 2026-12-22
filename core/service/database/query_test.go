@@ -125,9 +125,7 @@ func TestSelectUsesDriverDialect(t *testing.T) {
 	recording, text, args := newRecording()
 	db := database.New(postgresDriver{recording})
 
-	_, err := db.Select[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-	}))
+	_, err := db.Select[int](context.Background(), query.Table("users").Where("id", 7))
 
 	if err != nil {
 		t.Fatal(err)
@@ -150,9 +148,7 @@ func TestSelectCompilesForANSI(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(recording)
 
-	_, err := db.Select[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-	}))
+	_, err := db.Select[int](context.Background(), query.Table("users").Where("id", 7))
 
 	if err != nil {
 		t.Fatal(err)
@@ -170,10 +166,9 @@ func TestExecUsesDriverDialect(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(postgresDriver{recording})
 
-	affected, err := db.Exec(context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-		statement.Update(map[string]any{"name": "Ada"})
-	}))
+	affected, err := db.Exec(context.Background(), query.Table("users").
+		Where("id", 7).
+		Update(map[string]any{"name": "Ada"}))
 
 	if err != nil {
 		t.Fatal(err)
@@ -192,9 +187,7 @@ func TestFindUsesDriverDialect(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(postgresDriver{recording})
 
-	if _, err := db.Find[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-	})); err != nil {
+	if _, err := db.Find[int](context.Background(), query.Table("users").Where("id", 7)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -210,9 +203,7 @@ func TestCursorUsesDriverDialect(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(postgresDriver{recording})
 
-	_, err := db.Cursor[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-	})).Items()
+	_, err := db.Cursor[int](context.Background(), query.Table("users").Where("id", 7)).Items()
 
 	if !errors.Is(err, errNoCursor) {
 		t.Fatalf("expected driver error, got %v", err)
@@ -231,9 +222,7 @@ func TestExecReturnsBuildError(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(recording)
 
-	_, err := db.Exec(context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Delete()
-	}))
+	_, err := db.Exec(context.Background(), query.Table("users").Delete())
 
 	if !errors.Is(err, query.ErrInvalidQuery) {
 		t.Fatalf("expected ErrInvalidQuery, got %v", err)
@@ -251,9 +240,7 @@ func TestCursorYieldsBuildError(t *testing.T) {
 	recording, _, _ := newRecording()
 	db := database.New(recording)
 
-	_, err := db.Cursor[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Delete()
-	})).Items()
+	_, err := db.Cursor[int](context.Background(), query.Table("users").Delete()).Items()
 
 	if !errors.Is(err, query.ErrInvalidQuery) {
 		t.Fatalf("expected ErrInvalidQuery, got %v", err)
@@ -326,9 +313,7 @@ func TestBuildErrorsAreWrapped(t *testing.T) {
 	recording, _, _ := newRecording()
 	db := database.New(recording)
 
-	_, err := db.Exec(context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Delete()
-	}))
+	_, err := db.Exec(context.Background(), query.Table("users").Delete())
 
 	if err == nil || !strings.HasPrefix(err.Error(), "build query: ") {
 		t.Fatalf("unexpected error: %v", err)
@@ -342,10 +327,9 @@ func TestSelectRejectsNonSelect(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(recording)
 
-	_, err := db.Select[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 1)
-		statement.Delete()
-	}))
+	_, err := db.Select[int](context.Background(), query.Table("users").
+		Where("id", 1).
+		Delete())
 
 	if !errors.Is(err, query.ErrInvalidQuery) {
 		t.Fatalf("expected ErrInvalidQuery, got %v", err)
@@ -363,10 +347,9 @@ func TestFindRejectsNonSelect(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(recording)
 
-	_, err := db.Find[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 1)
-		statement.Delete()
-	}))
+	_, err := db.Find[int](context.Background(), query.Table("users").
+		Where("id", 1).
+		Delete())
 
 	if !errors.Is(err, query.ErrInvalidQuery) {
 		t.Fatalf("expected ErrInvalidQuery, got %v", err)
@@ -385,10 +368,9 @@ func TestCursorRejectsNonSelect(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(recording)
 
-	_, err := db.Cursor[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 1)
-		statement.Delete()
-	})).Items()
+	_, err := db.Cursor[int](context.Background(), query.Table("users").
+		Where("id", 1).
+		Delete()).Items()
 
 	if !errors.Is(err, query.ErrInvalidQuery) {
 		t.Fatalf("expected ErrInvalidQuery, got %v", err)
@@ -406,10 +388,9 @@ func TestExecCompilesForANSI(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(recording)
 
-	if _, err := db.Exec(context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-		statement.Delete()
-	})); err != nil {
+	if _, err := db.Exec(context.Background(), query.Table("users").
+		Where("id", 7).
+		Delete()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -425,9 +406,7 @@ func TestFindCompilesForANSI(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(recording)
 
-	if _, err := db.Find[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-	})); err != nil {
+	if _, err := db.Find[int](context.Background(), query.Table("users").Where("id", 7)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -443,9 +422,7 @@ func TestCursorCompilesForANSI(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(recording)
 
-	_, err := db.Cursor[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-	})).Items()
+	_, err := db.Cursor[int](context.Background(), query.Table("users").Where("id", 7)).Items()
 
 	if !errors.Is(err, errNoCursor) {
 		t.Fatalf("expected driver error, got %v", err)
@@ -478,10 +455,11 @@ func TestSelectAllowsReturning(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(postgresDriver{recording})
 
-	_, err := db.Select[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Insert(map[string]int{"a": 1})
-		statement.Returning("id")
-	}))
+	_, err := db.Select[int](context.Background(), query.Table("users").
+		Insert(map[string]any{
+			"a": 1,
+		}).
+		Returning("id"))
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -499,11 +477,10 @@ func TestFindAllowsReturning(t *testing.T) {
 	recording, text, _ := newRecording()
 	db := database.New(postgresDriver{recording})
 
-	_, err := db.Find[int](context.Background(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 1)
-		statement.Delete()
-		statement.Returning("id")
-	}))
+	_, err := db.Find[int](context.Background(), query.Table("users").
+		Where("id", 1).
+		Delete().
+		Returning("id"))
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

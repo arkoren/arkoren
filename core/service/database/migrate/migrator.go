@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/database"
+	"arkoren.dev/foundation/query"
 )
 
 // Status describes one migration for [Migrator.Status].
@@ -38,34 +41,13 @@ type Status struct {
 	Missing bool
 }
 
-// RollbackOption changes how [Migrator.Rollback] chooses migrations.
-type RollbackOption func(*rollbackConfig)
-
-// rollbackConfig holds the rollback settings.
-type rollbackConfig struct {
-	// steps is the number of migrations to revert, or zero for the last batch.
-	steps int
-
-	// stepsSet records that [Steps] was used.
-	stepsSet bool
-}
-
-// Steps reverts the last n applied migrations instead of the last batch. An n
-// below one makes Rollback fail with [ErrInvalidMigration].
-func Steps(n int) RollbackOption {
-	return func(config *rollbackConfig) {
-		config.steps = n
-		config.stepsSet = true
-	}
-}
-
 // Migrator applies migrations to a database. Create one with [New].
 type Migrator struct {
 	// db is the database that migrations run on.
 	db *database.Database
 
-	// config holds the settings.
-	config settings
+	// settings holds the merged construction options with defaults applied.
+	settings Options
 
 	// mu guards migrations.
 	mu sync.Mutex
@@ -74,19 +56,26 @@ type Migrator struct {
 	migrations []Definition
 }
 
-// New creates a Migrator for db. It performs no I/O.
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
+// New creates a Migrator for db. It performs no I/O: the bookkeeping table is
+// created, and the lock taken, by the first [Migrator.Up] or [Migrator.Status].
+// Several literals are merged as [options.Merge] describes. The logger and event
+// bus are shared, not copied.
 //
 // Example:
 //
-//	migrate.New(database, func(migrator *migrate.Builder) {
-//		migrator.LockTimeout(time.Minute)
+//	migrator := migrate.New(db, {
+//		LockTimeout: time.Minute,
 //	})
-func New(db *database.Database, configure ...BuilderFunc) *Migrator {
-	return &Migrator{db: db, config: newSettings(configure...)}
+func New(db *database.Database, layers ...Options) *Migrator {
+	settings := options.Merge(layers)
+
+	settings.Logger = cmp.Or(settings.Logger, slog.Default())
+	settings.Table = cmp.Or(settings.Table, defaultTable)
+	settings.LockName = cmp.Or(settings.LockName, defaultLockName)
+	settings.LockTimeout = cmp.Or(settings.LockTimeout, defaultLockTimeout)
+	settings.OutOfOrder = cmp.Or(settings.OutOfOrder, OutOfOrderWarn)
+
+	return &Migrator{db: db, settings: settings}
 }
 
 // Database returns the database the migrator runs on.
@@ -97,7 +86,7 @@ func (migrator *Migrator) Database() *database.Database {
 // Add registers migrations in order. Add order is run order. It adds all of
 // them or none. It returns [ErrInvalidMigration] for an invalid definition and
 // [ErrDuplicateID] for an id that is already added. A definition restricted
-// by [MigrationBuilder.Only] to dialects that exclude the database's dialect is
+// by [MigrationOptions.Only] to dialects that exclude the database's dialect is
 // invalid: Add reports it as [ErrInvalidMigration] naming the id, the allowed
 // dialects, and the database dialect, before anything is registered or run.
 func (migrator *Migrator) Add(migrations ...Definition) error {
@@ -147,7 +136,7 @@ func (migrator *Migrator) registered() []Definition {
 // physical session. It stops at the first failure without reconnecting or
 // replaying work; earlier migration commits stay recorded. Each transactional
 // migration commits separately unless ctx already carries an outer transaction.
-// See [Builder.OutOfOrder] for pending migrations preceding applied ones.
+// See [Options.OutOfOrder] for pending migrations preceding applied ones.
 // MySQL verifies canonical binary ledger storage before history or callbacks;
 // unsupported layouts return ErrInvalidMigration without automatic conversion.
 //
@@ -195,13 +184,13 @@ func (migrator *Migrator) Up(ctx context.Context) error {
 			startedAt := time.Now()
 
 			completed, err := migrator.runUp(ctx, history, definition, batch)
-			migrator.emit(ctx, Applied, definition, batch, false, time.Since(startedAt), completed, err)
+			migrator.emit(ctx, definition, batch, time.Since(startedAt), completed, err)
 
 			if err != nil {
 				return err
 			}
 
-			migrator.config.Logger.InfoContext(ctx, "migration applied",
+			migrator.settings.Logger.InfoContext(ctx, "migration applied",
 				slog.String("id", definition.ID()), slog.Duration("duration", time.Since(startedAt)))
 		}
 
@@ -234,17 +223,51 @@ func (migrator *Migrator) inTransaction(ctx context.Context, definition Definiti
 	return err == nil || bodyCompleted && errors.Is(err, database.ErrAfterCommit), err
 }
 
-// runSteps invokes steps in order with the scoped context and wraps failures
-// with their step number. Cancellation prevents invoking subsequent callbacks,
-// including callbacks that would otherwise do no SQL and ignore cancellation.
-func runSteps(ctx context.Context, db *database.Database, steps []Func) error {
+// runSteps runs steps in order with the scoped context and wraps failures with
+// their step number. Cancellation prevents invoking subsequent steps, including
+// [Run] steps that would otherwise do no SQL and ignore cancellation.
+func runSteps(ctx context.Context, db *database.Database, steps []Step) error {
 	for index, step := range steps {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("step %d: %w", index+1, err)
 		}
 
-		if err := step(ctx, db); err != nil {
+		var err error
+
+		if run, ok := step.(runStep); ok {
+			err = run.fn(ctx, db)
+		} else {
+			err = execStatements(ctx, db, step.Statements())
+		}
+
+		if err != nil {
 			return fmt.Errorf("step %d: %w", index+1, err)
+		}
+	}
+
+	return nil
+}
+
+// execStatements executes statements in order with [database.Database.Exec].
+// It rejects an empty list or a nil statement before running any of them, and
+// wraps a failure as "statement N: ..." with N counted from 1. A schema
+// operation that failed to construct returns its error from its first statement,
+// so nothing of it runs. On a dialect without transactional DDL, a failure part
+// way leaves the earlier statements applied.
+func execStatements(ctx context.Context, db *database.Database, statements []query.Statementer) error {
+	if len(statements) == 0 {
+		return fmt.Errorf("%w: step has no statements", ErrInvalidMigration)
+	}
+
+	for index, statement := range statements {
+		if statement == nil {
+			return fmt.Errorf("%w: statement %d is nil", ErrInvalidMigration, index+1)
+		}
+	}
+
+	for index, statement := range statements {
+		if _, err := db.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("statement %d: %w", index+1, err)
 		}
 	}
 
@@ -256,7 +279,7 @@ func runSteps(ctx context.Context, db *database.Database, steps []Func) error {
 // the caller can publish the actual outcome while still stopping on the error.
 func (migrator *Migrator) runUp(ctx context.Context, history ledger, definition Definition, batch int) (bool, error) {
 	completed, err := migrator.inTransaction(ctx, definition, func(ctx context.Context) error {
-		if err := runSteps(ctx, migrator.db, definition.up); err != nil {
+		if err := runSteps(ctx, migrator.db, definition.steps); err != nil {
 			return err
 		}
 
@@ -265,111 +288,6 @@ func (migrator *Migrator) runUp(ctx context.Context, history ledger, definition 
 
 	if err != nil {
 		return completed, fmt.Errorf("migrate up %s: %w", definition.ID(), err)
-	}
-
-	return completed, nil
-}
-
-// Rollback reverts the last batch, or the last n migrations with [Steps], in
-// reverse application order under the migration lock. It validates every
-// target before running anything: [ErrUnknownMigration] for a recorded
-// migration that is not added, [ErrIrreversible] for one without Down steps.
-// History, planning, steps, and bookkeeping share the lock-owning session; a
-// lost session stops the run without replay. Earlier Down commits remain final
-// unless ctx carries a surrounding transaction.
-// Batches are reverted newest first; within a batch the registered Add order
-// is reversed, independent of timestamp precision or clock changes. Preserve
-// the original relative Add order of applied definitions. Unknown records in
-// a batch take precedence over known targets and fail with ErrUnknownMigration:
-// re-register their definitions rather than guessing their application order.
-// MySQL validates actual binary ledger metadata before any Down callback or
-// deletion, and never converts an existing unsupported ledger automatically.
-//
-// Example:
-//
-//	err := migrator.Rollback(ctx, migrate.Steps(1))
-//	if err != nil {
-//		return err
-//	}
-func (migrator *Migrator) Rollback(ctx context.Context, opts ...RollbackOption) error {
-	var config rollbackConfig
-
-	for _, opt := range opts {
-		opt(&config)
-	}
-
-	if config.stepsSet && config.steps < 1 {
-		return fmt.Errorf("migrate rollback: %w: steps must be greater than zero", ErrInvalidMigration)
-	}
-
-	registered := migrator.registered()
-	definitions := map[string]Definition{}
-
-	for _, definition := range registered {
-		definitions[definition.ID()] = definition
-	}
-
-	return migrator.locked(ctx, func(ctx context.Context, history ledger, records []record) error {
-		orderRollback(records, registered)
-
-		targets := records
-
-		if config.steps > 0 {
-			targets = records[:min(config.steps, len(records))]
-		} else if len(records) > 0 {
-			count := 0
-
-			for count < len(records) && records[count].Batch == records[0].Batch {
-				count++
-			}
-
-			targets = records[:count]
-		}
-
-		for _, target := range targets {
-			definition, ok := definitions[target.ID]
-
-			if !ok {
-				return fmt.Errorf("migrate rollback %s: %w", target.ID, ErrUnknownMigration)
-			}
-
-			if !definition.Reversible() {
-				return fmt.Errorf("migrate rollback %s: %w", target.ID, ErrIrreversible)
-			}
-		}
-
-		for _, target := range targets {
-			startedAt := time.Now()
-
-			completed, err := migrator.runDown(ctx, history, definitions[target.ID])
-			migrator.emit(ctx, RolledBack, definitions[target.ID], target.Batch, true, time.Since(startedAt), completed, err)
-
-			if err != nil {
-				return err
-			}
-
-			migrator.config.Logger.InfoContext(ctx, "migration rolled back",
-				slog.String("id", target.ID), slog.Duration("duration", time.Since(startedAt)))
-		}
-
-		return nil
-	})
-}
-
-// runDown reverts one migration and deletes its record on the pinned executor.
-// Its completion result has the same confirmed-commit meaning as [Migrator.runUp], including
-// an error after the schema and ledger change already became final.
-func (migrator *Migrator) runDown(ctx context.Context, history ledger, definition Definition) (bool, error) {
-	completed, err := migrator.inTransaction(ctx, definition, func(ctx context.Context) error {
-		if err := runSteps(ctx, migrator.db, definition.down); err != nil {
-			return err
-		}
-
-		return history.delete(ctx, definition.ID())
-	})
-
-	if err != nil {
-		return completed, fmt.Errorf("migrate down %s: %w", definition.ID(), err)
 	}
 
 	return completed, nil

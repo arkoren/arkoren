@@ -35,7 +35,7 @@
 // db.client.operation.duration measurement when the selected telemetry
 // (default: telemetry.Default) is started. Spans carry the operation and table,
 // never bound arguments or error text. Query text is disabled by default.
-// Builder.QueryText(true) exports compiled SQL verbatim, including any literals
+// Options.QueryText exports compiled SQL verbatim, including any literals
 // and comments; enable it only when those statements are safe to export.
 //
 // # Sessions
@@ -117,7 +117,7 @@
 //
 // # Events
 //
-// With [Builder.Events], the outermost [Database.WithTransaction] publishes
+// With [Options.Events], the outermost [Database.WithTransaction] publishes
 // [TransactionCommitted] ("database.transaction.committed") after the commit
 // and before the after-commit hooks, or [TransactionRolledBack]
 // ("database.transaction.rolled-back") with the error. Listeners receive
@@ -126,14 +126,15 @@
 // commit publishes the committed event, not a rollback. Nested transactions
 // publish nothing.
 //
-//	db := database.New(driver, func(connection *database.Builder) {
-//		connection.Events(app.Events())
+//	db := database.New(driver, {
+//		Events: app.Events(),
 //	})
 //
-// New configures the facade with Builder policies, not a Config input. Policies
-// run directly once in order on a fresh draft before system resolution. Nil
-// entries panic; expanded nil/empty slices supply no edits. QueryText starts
-// disabled and requires an explicit opt-in. Publication detaches settings, not
-// the driver, codec, telemetry or events. Construction performs no lifecycle,
-// transaction, session or query I/O.
+// # Construction
+//
+// New takes the driver and one optional [Options] literal. Several literals are
+// merged field by field, later non-zero fields winning. The zero value of every
+// field is its default; QueryText starts off and needs an explicit opt-in. The
+// driver, codec, telemetry and event bus are shared, not copied. Construction
+// performs no lifecycle, transaction, session or query I/O.
 package database

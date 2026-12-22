@@ -343,9 +343,7 @@ func TestPaginateEachAndLockRunInTransaction(t *testing.T) {
 	db := database.New(&txDriver{log: &log})
 
 	err := db.WithTransaction(t.Context(), func(ctx context.Context) error {
-		ordered := query.Table("rows", func(statement *query.Builder) {
-			statement.OrderBy("id")
-		})
+		ordered := query.Table("rows").OrderBy("id")
 
 		if _, err := db.Paginate[paginateRow](ctx, ordered, pagination.PageParams{}); err != nil {
 			return err

@@ -17,23 +17,74 @@ import (
 // driver round-trips each portable type, so a migration written once behaves
 // the same on Postgres, MySQL, and SQLite.
 var schemaTests = []conformanceTest{
-	{"Schema/String", schemaString},
-	{"Schema/Text", schemaText},
-	{"Schema/Char", schemaChar},
-	{"Schema/SmallInteger", schemaSmallInteger},
-	{"Schema/Integer", schemaInteger},
-	{"Schema/BigInteger", schemaBigInteger},
-	{"Schema/Boolean", schemaBoolean},
-	{"Schema/Float", schemaFloat},
-	{"Schema/Decimal", schemaDecimal},
-	{"Schema/Binary", schemaBinary},
-	{"Schema/UUID", schemaUUID},
-	{"Schema/JSON", schemaJSON},
-	{"Schema/Date", schemaDate},
-	{"Schema/Timestamp", schemaTimestamp},
-	{"Schema/TimestampTZ", schemaTimestampTZ},
-	{"Schema/Nullable", schemaNullable},
-	{"Schema/NullableJSON", schemaNullableJSON},
+	{
+		"Schema/String",
+		schemaString,
+	},
+	{
+		"Schema/Text",
+		schemaText,
+	},
+	{
+		"Schema/Char",
+		schemaChar,
+	},
+	{
+		"Schema/SmallInteger",
+		schemaSmallInteger,
+	},
+	{
+		"Schema/Integer",
+		schemaInteger,
+	},
+	{
+		"Schema/BigInteger",
+		schemaBigInteger,
+	},
+	{
+		"Schema/Boolean",
+		schemaBoolean,
+	},
+	{
+		"Schema/Float",
+		schemaFloat,
+	},
+	{
+		"Schema/Decimal",
+		schemaDecimal,
+	},
+	{
+		"Schema/Binary",
+		schemaBinary,
+	},
+	{
+		"Schema/UUID",
+		schemaUUID,
+	},
+	{
+		"Schema/JSON",
+		schemaJSON,
+	},
+	{
+		"Schema/Date",
+		schemaDate,
+	},
+	{
+		"Schema/Timestamp",
+		schemaTimestamp,
+	},
+	{
+		"Schema/TimestampTZ",
+		schemaTimestampTZ,
+	},
+	{
+		"Schema/Nullable",
+		schemaNullable,
+	},
+	{
+		"Schema/NullableJSON",
+		schemaNullableJSON,
+	},
 }
 
 // cell is the row type of a schema table: the value under test in column v.
@@ -95,18 +146,16 @@ func roundTrip[T any](h *harness, column func(*schema.Table), values []T, equal 
 	})
 
 	for id, want := range values {
-		insert := query.Table(name, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"id": id, "v": want})
+		insert := query.Table(name).Insert(map[string]any{
+			"id": id,
+			"v":  want,
 		})
 
 		if affected, err := db.Exec(h.ctx(), insert); err != nil || affected != 1 {
 			h.t.Fatalf("insert %v: affected = %d, error = %v", want, affected, err)
 		}
 
-		got, err := db.Find[cell[T]](h.ctx(), query.Table(name, func(statement *query.Builder) {
-			statement.Select("v")
-			statement.Where("id", id)
-		}))
+		got, err := db.Find[cell[T]](h.ctx(), query.Table(name).Select("v").Where("id", id))
 
 		if err != nil {
 			h.t.Fatalf("find %v: %v", want, err)
@@ -222,7 +271,12 @@ func schemaBinary(h *harness) {
 	roundTrip(h, func(table *schema.Table) {
 		table.Binary("v")
 	},
-		[][]byte{{0x00, 0x01, 0x00, 0xff}, all}, bytes.Equal)
+		[][]byte{{
+			0x00,
+			0x01,
+			0x00,
+			0xff,
+		}, all}, bytes.Equal)
 }
 
 // schemaUUID checks UUID scanned into a string. Postgres uses a native uuid,
@@ -249,7 +303,9 @@ func schemaJSON(h *harness) {
 	roundTrip(h, func(table *schema.Table) {
 		table.JSON("v")
 	},
-		[]database.JSON[jsonPayload]{{V: doc}}, equal)
+		[]database.JSON[jsonPayload]{{
+			V: doc,
+		}}, equal)
 }
 
 // slicesEqual reports whether a and b hold the same strings in order.

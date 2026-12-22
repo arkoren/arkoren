@@ -28,7 +28,7 @@ import (
 //
 // The transaction has no span of its own, because the database semantic
 // conventions define none; operations inside it become children of the span
-// in ctx. With [Builder.Events], the outermost transaction publishes
+// in ctx. With [Options.Events], the outermost transaction publishes
 // [TransactionCommitted] after its commit and before the after-commit hooks,
 // or [TransactionRolledBack] when its body or commit fails. Post-commit driver
 // cleanup failures wrap [ErrAfterCommit]: the committed event and hooks still
@@ -85,7 +85,7 @@ func (database *Database) WithTransaction(ctx context.Context, fn func(ctx conte
 
 	if err != nil && (!called || bodyFailed || !errors.Is(err, ErrAfterCommit)) {
 		if !nested {
-			database.config.Events.Emit(ctx, TransactionRolledBack, database.transactionEvent(err))
+			database.settings.Events.Emit(ctx, TransactionRolledBack, database.transactionEvent(err))
 		}
 
 		return err
@@ -97,7 +97,7 @@ func (database *Database) WithTransaction(ctx context.Context, fn func(ctx conte
 		return nil
 	}
 
-	database.config.Events.Emit(ctx, TransactionCommitted, database.transactionEvent(nil))
+	database.settings.Events.Emit(ctx, TransactionCommitted, database.transactionEvent(nil))
 
 	errs := []error{err}
 

@@ -1,8 +1,10 @@
 package migrate
 
 import (
+	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,141 +12,35 @@ import (
 	"arkoren.dev/foundation/query"
 )
 
-// TestRollbackUsesAddOrderWhenTimestampsTie exercises the public rollback seam
-// using the existing history fake, without asserting private planning helpers.
-func TestRollbackUsesAddOrderWhenTimestampsTie(t *testing.T) {
-	t.Parallel()
-
-	state := &routingState{records: []record{{ID: "z", Batch: 1}, {ID: "a", Batch: 1}}}
-	migrator := New(database.New(&routingDriver{state: state}))
-
-	if err := migrator.Add(NewMigration("z", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-z")))
-		migration.Down(Exec(query.Raw("down-z")))
-	}), NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-a")))
-		migration.Down(Exec(query.Raw("down-a")))
-	})); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context(), Steps(1)); err != nil {
-		t.Fatal(err)
-	}
-
-	if !slices.Contains(state.calls, "transaction exec down-a") {
-		t.Fatalf("Rollback(Steps(1)) calls = %v, want down-a", state.calls)
-	}
-}
-
-// TestRollbackUsesAddOrderAfterClockMovesBackward verifies wall-clock readings
-// cannot change which migration Steps(1) reverts within a single Up batch.
-func TestRollbackUsesAddOrderAfterClockMovesBackward(t *testing.T) {
-	t.Parallel()
-
-	state := &routingState{records: []record{
-		{ID: "first", Batch: 1, RanAt: time.Unix(2, 0)},
-		{ID: "last", Batch: 1, RanAt: time.Unix(1, 0)},
-	}}
-	migrator := New(database.New(&routingDriver{state: state}))
-
-	if err := migrator.Add(NewMigration("first", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-first")))
-		migration.Down(Exec(query.Raw("down-first")))
-	}), NewMigration("last", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-last")))
-		migration.Down(Exec(query.Raw("down-last")))
-	})); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context(), Steps(1)); err != nil {
-		t.Fatal(err)
-	}
-
-	if !slices.Contains(state.calls, "transaction exec down-last") {
-		t.Fatalf("Rollback(Steps(1)) calls = %v, want down-last", state.calls)
-	}
-}
-
-// TestRollbackKeepsBatchPriorityOverRegistrationOrder verifies a migration
-// inserted earlier in the list by an out-of-order release is still newer when
-// its recorded application batch is newer.
-func TestRollbackKeepsBatchPriorityOverRegistrationOrder(t *testing.T) {
-	t.Parallel()
-
-	state := &routingState{records: []record{{ID: "newer", Batch: 2}, {ID: "older", Batch: 1}}}
-	migrator := New(database.New(&routingDriver{state: state}))
-
-	if err := migrator.Add(NewMigration("newer", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-newer")))
-		migration.Down(Exec(query.Raw("down-newer")))
-	}), NewMigration("older", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-older")))
-		migration.Down(Exec(query.Raw("down-older")))
-	})); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context(), Steps(1)); err != nil {
-		t.Fatal(err)
-	}
-
-	if !slices.Contains(state.calls, "transaction exec down-newer") {
-		t.Fatalf("Rollback(Steps(1)) calls = %v, want down-newer", state.calls)
-	}
-}
-
-// TestRollbackUnknownRecordBlocksAmbiguousBatch verifies Steps cannot guess a
-// known target's order relative to an unregistered definition in that batch.
-func TestRollbackUnknownRecordBlocksAmbiguousBatch(t *testing.T) {
-	t.Parallel()
-
-	state := &routingState{records: []record{
-		{ID: "unknown", Batch: 1, RanAt: time.Unix(1, 0)},
-		{ID: "known", Batch: 1, RanAt: time.Unix(2, 0)},
-	}}
-	migrator := New(database.New(&routingDriver{state: state}))
-
-	if err := migrator.Add(NewMigration("known", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-known")))
-		migration.Down(Exec(query.Raw("down-known")))
-	})); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context(), Steps(1)); !errors.Is(err, ErrUnknownMigration) {
-		t.Fatalf("Rollback = %v, want ErrUnknownMigration", err)
-	}
-
-	if slices.Contains(state.calls, "transaction exec down-known") {
-		t.Fatal("ambiguous rollback executed a known step")
-	}
-}
-
 // TestUpAppendedGroupMigrationDoesNotConflictWithApplicationHistory verifies
 // interleaved groups have independent append-only sequences, not global order.
 func TestUpAppendedGroupMigrationDoesNotConflictWithApplicationHistory(t *testing.T) {
 	t.Parallel()
 
-	state := &routingState{records: []record{{ID: "package/first", Batch: 1}, {ID: "app", Batch: 1}}}
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.OutOfOrder(OutOfOrderError)
+	state := &routingState{records: []record{{
+		ID:    "package/first",
+		Batch: 1,
+	}, {
+		ID:    "app",
+		Batch: 1,
+	}}}
+	migrator := New(database.New(&routingDriver{state: state}), {
+		OutOfOrder: OutOfOrderError,
 	})
 
 	if err := migrator.Add(NewGroup("package").Migrations(
-		NewMigration("first", func(migration *MigrationBuilder) {
-			migration.Up(Exec(query.Raw("up-first")))
+		NewMigration("first", {
+			query.Raw("up-first"),
 		}),
-		NewMigration("second", func(migration *MigrationBuilder) {
-			migration.Up(Exec(query.Raw("up-second")))
+		NewMigration("second", {
+			query.Raw("up-second"),
 		}),
 	)...); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := migrator.Add(NewMigration("app", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-app")))
+	if err := migrator.Add(NewMigration("app", {
+		query.Raw("up-app"),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -163,17 +59,20 @@ func TestUpAppendedGroupMigrationDoesNotConflictWithApplicationHistory(t *testin
 func TestUpRejectsEarlierPendingMigrationWithinGroup(t *testing.T) {
 	t.Parallel()
 
-	state := &routingState{records: []record{{ID: "package/second", Batch: 1}}}
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.OutOfOrder(OutOfOrderError)
+	state := &routingState{records: []record{{
+		ID:    "package/second",
+		Batch: 1,
+	}}}
+	migrator := New(database.New(&routingDriver{state: state}), {
+		OutOfOrder: OutOfOrderError,
 	})
 
 	if err := migrator.Add(NewGroup("package").Migrations(
-		NewMigration("first", func(migration *MigrationBuilder) {
-			migration.Up(Exec(query.Raw("up-first")))
+		NewMigration("first", {
+			query.Raw("up-first"),
 		}),
-		NewMigration("second", func(migration *MigrationBuilder) {
-			migration.Up(Exec(query.Raw("up-second")))
+		NewMigration("second", {
+			query.Raw("up-second"),
 		}),
 	)...); err != nil {
 		t.Fatal(err)
@@ -204,12 +103,12 @@ func TestUpRejectsUnknownOutOfOrderPolicy(t *testing.T) {
 	t.Parallel()
 
 	state := &routingState{}
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.OutOfOrder("erorr")
+	migrator := New(database.New(&routingDriver{state: state}), {
+		OutOfOrder: "erorr",
 	})
 
-	if err := migrator.Add(NewMigration("pending", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-pending")))
+	if err := migrator.Add(NewMigration("pending", {
+		query.Raw("up-pending"),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -229,8 +128,8 @@ func TestStatusRejectsUnknownOutOfOrderPolicy(t *testing.T) {
 	t.Parallel()
 
 	state := &routingState{}
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.OutOfOrder("unknown")
+	migrator := New(database.New(&routingDriver{state: state}), {
+		OutOfOrder: "unknown",
 	})
 
 	_, err := migrator.Status(t.Context())
@@ -240,21 +139,124 @@ func TestStatusRejectsUnknownOutOfOrderPolicy(t *testing.T) {
 	}
 }
 
-// TestRollbackRejectsUnknownOutOfOrderPolicy checks destructive operations use
-// the same pre-I/O validation as Up and Status, even with empty history.
-func TestRollbackRejectsUnknownOutOfOrderPolicy(t *testing.T) {
+// TestUpAfterUpgradeKeepsOldLedgerRowsApplied verifies an existing database
+// reports nothing pending after the forward-only upgrade: rows written by the
+// version that still had Down steps (plain and grouped ids, batch numbers and
+// UTC timestamps) mark the same migrations as applied, no step runs again, and
+// Status reports them in Add order with their batches.
+func TestUpAfterUpgradeKeepsOldLedgerRowsApplied(t *testing.T) {
 	t.Parallel()
 
-	state := &routingState{}
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.OutOfOrder("unknown")
-	})
+	ranAt := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	state := &routingState{records: []record{
+		{
+			ID:    "acme.users/create-users",
+			Batch: 1,
+			RanAt: ranAt,
+		},
+		{
+			ID:    "create-posts",
+			Batch: 1,
+			RanAt: ranAt,
+		},
+		{
+			ID:    "add-slug",
+			Batch: 2,
+			RanAt: ranAt.Add(time.Hour),
+		},
+	}}
+	migrator := New(database.New(&routingDriver{state: state}))
 
-	if err := migrator.Rollback(t.Context()); !errors.Is(err, ErrInvalidMigration) {
-		t.Fatalf("Rollback = %v, want ErrInvalidMigration", err)
+	if err := migrator.Add(append(NewGroup("acme.users").Migrations(NewMigration("create-users", {
+		query.Raw("up-users"),
+	})), NewMigration("create-posts", {
+		query.Raw("up-posts"),
+	}), NewMigration("add-slug", {
+		query.Raw("up-slug"),
+		Run(func(context.Context, *database.Database) error {
+			t.Error("an applied migration ran again")
+
+			return nil
+		}),
+	}))...); err != nil {
+		t.Fatal(err)
 	}
 
-	if state.sessions != 0 {
-		t.Fatal("invalid policy acquired a session")
+	if err := migrator.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, call := range state.calls {
+		if strings.Contains(call, "up-") || strings.Contains(call, "INSERT") {
+			t.Fatalf("Up ran work for applied migrations: %v", state.calls)
+		}
+	}
+
+	statuses, err := migrator.Status(t.Context())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []Status{
+		{
+			ID:    "acme.users/create-users",
+			Group: "acme.users",
+			Ran:   true,
+			Batch: 1,
+			RanAt: ranAt,
+		},
+		{
+			ID:    "create-posts",
+			Ran:   true,
+			Batch: 1,
+			RanAt: ranAt,
+		},
+		{
+			ID:    "add-slug",
+			Ran:   true,
+			Batch: 2,
+			RanAt: ranAt.Add(time.Hour),
+		},
+	}
+
+	if !slices.Equal(statuses, want) {
+		t.Fatalf("statuses = %+v, want %+v", statuses, want)
+	}
+}
+
+// TestUpAfterUpgradeRecordsNextBatchAfterOldRows verifies a new migration is
+// recorded in the batch after the highest old one, so history stays continuous.
+func TestUpAfterUpgradeRecordsNextBatchAfterOldRows(t *testing.T) {
+	t.Parallel()
+
+	state := &routingState{records: []record{{
+		ID:    "create-posts",
+		Batch: 4,
+		RanAt: time.Unix(1, 0).UTC(),
+	}}}
+	migrator := New(database.New(&routingDriver{state: state}))
+
+	if err := migrator.Add(NewMigration("create-posts", {
+		query.Raw("up-posts"),
+	}), NewMigration("add-slug", {
+		query.Raw("up-slug"),
+	})); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrator.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Contains(state.calls, "transaction exec up-slug") || slices.Contains(state.calls, "transaction exec up-posts") {
+		t.Fatalf("calls = %v", state.calls)
+	}
+
+	// The ledger row has the same SQL the version with Down steps wrote.
+	const oldInsert = `transaction exec INSERT INTO "arkoren_migrations" ("batch", "id", "ran_at") VALUES (?, ?, ?)`
+
+	if !slices.Contains(state.calls, oldInsert) {
+		t.Fatalf("no ledger insert like the old version's: %v", state.calls)
 	}
 }

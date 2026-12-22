@@ -34,8 +34,8 @@ func transactionEvents(t *testing.T) (*database.Database, *[]string) {
 
 	var log []string
 
-	return database.New(&txDriver{log: &log}, func(connection *database.Builder) {
-		connection.Events(bus)
+	return database.New(&txDriver{log: &log}, {
+		Events: bus,
 	}), &seen
 }
 

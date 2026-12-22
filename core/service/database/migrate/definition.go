@@ -8,21 +8,21 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/foundation/query"
-	"arkoren.dev/foundation/query/schema"
 )
 
 // maxIDLength is the longest allowed migration id, in bytes.
 const maxIDLength = 191
 
-// Func performs one migration step using the supplied database and context.
-// The context routes every facade operation onto the lock-owning physical
-// session and, for transactional migrations, its current transaction. Always
-// forward this context to database calls; a fresh context or direct Driver call
-// bypasses the scope and can deadlock a one-connection pool. The context expires
-// when its enclosing session or transaction callback ends; do not retain it or
-// use it concurrently.
+// Func performs one Go step of a migration, wrapped by [Run]. The context
+// routes every facade operation onto the lock-owning physical session and, for
+// transactional migrations, its current transaction. Always forward this
+// context to database calls; a fresh context or direct Driver call bypasses the
+// scope and can deadlock a one-connection pool. The context expires when its
+// enclosing session or transaction callback ends; do not retain it or use it
+// concurrently.
 //
 // Example:
 //
@@ -30,7 +30,107 @@ const maxIDLength = 191
 //		_, err := db.Exec(ctx, query.Raw("UPDATE users SET active = TRUE"))
 //		return err
 //	}
+//	_ = migrate.Run(step)
 type Func = func(ctx context.Context, db *database.Database) error
+
+// Step is one unit of work of a migration. It is satisfied by schema
+// operations ([schema.Create], [schema.Alter] and the rest), queries
+// ([query.Table]) and raw statements ([query.Raw]), and by [Run] for Go code.
+//
+// The migrator executes a step by compiling every statement of Statements for
+// the database's dialect and running them in order with
+// [database.Database.Exec], on the migration's session and, when it has one, its
+// transaction. A construction error of the step, such as an invalid schema
+// operation, comes back when its statement is compiled, so nothing of that step
+// runs. A step that returns no statements, or a nil statement, fails the
+// migration with [ErrInvalidMigration] before running anything of it.
+//
+// A type from another package can implement Step to contribute SQL: it can emit
+// any statements, but it cannot run Go code or read results. Use [Run] for that.
+// Statements is called when the migration runs, not when it is declared, so it
+// must be cheap, deterministic and free of side effects.
+//
+// Example:
+//
+//	var createUsers = migrate.NewMigration("create-users", {
+//		schema.Create("users", func(table *schema.Table) {
+//			table.ID()
+//		}),
+//		query.Raw("UPDATE users SET active = TRUE"),
+//	})
+type Step interface {
+	// Statements returns the statements to execute, in order.
+	Statements() []query.Statementer
+}
+
+// runStep is the [Step] returned by [Run]. Its Statements are empty because
+// the migrator recognizes it and calls fn instead.
+type runStep struct {
+	// fn is the Go code to run, nil when [Run] received nil.
+	fn Func
+}
+
+// Statements returns nil: a Run step executes fn, not SQL.
+func (runStep) Statements() []query.Statementer {
+	return nil
+}
+
+// Run returns a step that calls fn with the migration's database and context.
+// It runs in order with the SQL steps around it, on the same session and in the
+// same transaction. fn is called when the migration is applied, never when it is
+// declared. A nil fn is reported as a nil step by [NewMigration]; the error of
+// fn fails the migration like a failed statement does.
+//
+// Example:
+//
+//	var backfill = migrate.NewMigration("backfill-slugs", {
+//		query.Raw("ALTER TABLE posts ADD COLUMN slug TEXT"),
+//		migrate.Run(func(ctx context.Context, db *database.Database) error {
+//			_, err := db.Exec(ctx, query.Raw("UPDATE posts SET slug = LOWER(title)"))
+//			return err
+//		}),
+//	})
+func Run(fn Func) Step {
+	return runStep{fn: fn}
+}
+
+// MigrationOptions configures [NewMigration]. Every field is optional. A later
+// literal replaces the non-zero fields of an earlier one (see [options.Merge]).
+//
+// Example:
+//
+//	var indexEmails = migrate.NewMigration("index-emails", {
+//		query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
+//	}, {
+//		DisableTransaction: true,
+//	})
+type MigrationOptions struct {
+	// DisableTransaction runs the migration without a transaction of its own.
+	// Its steps still use the lock-owning session, and still join a transaction
+	// the caller already supplied. Without an enclosing transaction, a failure
+	// can leave partial schema changes without a bookkeeping row, so the
+	// migration must be safe to run again after deliberate recovery. Needed for
+	// statements that cannot run in a transaction, such as PostgreSQL's
+	// CREATE INDEX CONCURRENTLY.
+	DisableTransaction bool
+
+	// Only restricts the migration to the listed dialects. [Migrator.Add]
+	// rejects the migration with [ErrInvalidMigration] when the migrator's
+	// database uses another dialect: it never skips a migration silently, and it
+	// fails before any SQL runs. Duplicates are removed. Nil, the default, means
+	// every dialect. A list that is set but empty is an error rather than "every
+	// dialect", so a computed list cannot lift the restriction by accident.
+	//
+	// Use it for a shipped migration that only makes sense on one dialect, such
+	// as a PostgreSQL-only cache table. A migration whose logic differs per
+	// dialect should not use Only; switch on [database.Database.Dialect] inside
+	// a [Run] step instead.
+	Only []query.Dialect
+
+	// Description is free text for humans, returned by
+	// [Definition.DescriptionValue]. It is not stored in the ledger.
+	Description string
+}
 
 // Definition describes one immutable migration, published by [NewMigration].
 // Its accessors never expose owned containers. Construction errors are retained
@@ -38,8 +138,8 @@ type Func = func(ctx context.Context, db *database.Database) error
 //
 // Example:
 //
-//	definition := migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE TABLE users (id INTEGER)")))
+//	definition := migrate.NewMigration("create-users", {
+//		query.Raw("CREATE TABLE users (id INTEGER)"),
 //	})
 //	if err := definition.Err(); err != nil {
 //		return err
@@ -48,19 +148,8 @@ type Definition struct {
 	// id identifies the migration.
 	id string
 
-	// up holds the steps that apply the migration.
-	up []Func
-
-	// down holds the steps that revert the migration.
-	down []Func
-
-	// upSet records an Up declaration, even when its steps were invalid.
-	// It distinguishes omission from a duplicate declaration during construction.
-	upSet bool
-
-	// downSet records a Down declaration independently of the retained steps.
-	// Omission is valid for irreversible migrations; a duplicate is not.
-	downSet bool
+	// steps are the steps that apply the migration, in order.
+	steps []Step
 
 	// withoutTransaction disables the migration transaction.
 	withoutTransaction bool
@@ -80,60 +169,85 @@ type Definition struct {
 	err error
 }
 
-// MigrationBuilder configures a migration during [NewMigration]. Settings
-// return the same draft and retain the first error. A retained draft cannot
-// change a published [Definition]; step functions and their captures are shared.
-// Missing Up is checked on the published definition, after all callbacks.
-//
-// Example:
-//
-//	definition := migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE TABLE users (id INTEGER)")))
-//		migration.Description("Create the users table")
-//	})
-//	if err := definition.Err(); err != nil {
-//		return err
-//	}
-type MigrationBuilder struct {
-	// definition is the private draft, detached when construction finishes.
-	definition Definition
-}
-
 // NewMigration publishes a definition with a stable bookkeeping id of 1-191
-// printable UTF-8 bytes without whitespace. Callbacks run directly once,
-// synchronously in order on one draft, even if domain validation fails.
-// Nil callbacks panic; expanded nil or empty callback slices make no edits.
-// Callback panics propagate. With no Up, the result has the normal required-Up
-// error. Owned step and dialect slices are detached on setting and publication.
+// printable UTF-8 bytes without whitespace and the steps that apply it, run in
+// order. Several option literals are merged as [MigrationOptions] describes.
+//
+// Nothing is executed or compiled here. An invalid id, an empty step list, an
+// Only list that is set but empty, or a nil step (including a [Run] of nil) is kept as the definition's [Definition.Err],
+// which names the position of the offending step, and [Migrator.Add] rejects the
+// definition with [ErrInvalidMigration]. The step slice and the dialect list are
+// copied; the steps themselves and anything their functions capture are shared.
 //
 // Example:
 //
-//	definition := migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE TABLE users (id INTEGER)")))
+//	var addSlug = migrate.NewMigration("add-slug", {
+//		schema.Alter("posts", func(table *schema.Table) {
+//			table.String("slug", 255).Nullable()
+//		}),
+//		query.Raw("UPDATE posts SET slug = LOWER(title)"),
 //	})
-//	if err := definition.Err(); err != nil {
-//		return err
-//	}
-func NewMigration(id string, configure ...MigrationBuilderFunc) Definition {
-	definition := Definition{id: id}
+//
+//	var indexEmails = migrate.NewMigration("index-emails", {
+//		query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
+//	}, {
+//		DisableTransaction: true,
+//		Only: {
+//			query.Postgres,
+//		},
+//	})
+func NewMigration(id string, steps []Step, layers ...MigrationOptions) Definition {
+	settings := options.Merge(layers)
 
-	if !validID(id) {
+	definition := Definition{
+		id:                 id,
+		steps:              slices.Clone(steps),
+		withoutTransaction: settings.DisableTransaction,
+		description:        settings.Description,
+	}
+
+	for _, dialect := range settings.Only {
+		if !slices.Contains(definition.dialects, dialect) {
+			definition.dialects = append(definition.dialects, dialect)
+		}
+	}
+
+	switch {
+	case !validID(id):
 		definition.err = fmt.Errorf("%w: id %q must be 1-%d printable characters without white space",
 			ErrInvalidMigration, id, maxIDLength)
+	case slices.ContainsFunc(layers, hasEmptyOnly):
+		definition.err = fmt.Errorf("%w: %s: Only is empty; omit it to allow every dialect", ErrInvalidMigration, id)
+	case len(steps) == 0:
+		definition.err = fmt.Errorf("%w: %s: no steps", ErrInvalidMigration, id)
+	default:
+		for index, step := range steps {
+			if isNil(step) {
+				definition.err = fmt.Errorf("%w: %s: step %d is nil", ErrInvalidMigration, id, index+1)
+
+				break
+			}
+		}
 	}
-
-	migration := &MigrationBuilder{definition: definition}
-
-	for _, configure := range configure {
-		configure(migration)
-	}
-
-	definition = migration.definition
-	definition.up = slices.Clone(definition.up)
-	definition.down = slices.Clone(definition.down)
-	definition.dialects = slices.Clone(definition.dialects)
 
 	return definition
+}
+
+// hasEmptyOnly reports whether layer sets Only to a list without dialects.
+// [options.Merge] treats such a list as unset, so it is checked per layer.
+func hasEmptyOnly(layer MigrationOptions) bool {
+	return layer.Only != nil && len(layer.Only) == 0
+}
+
+// isNil reports whether step is missing: a nil interface or a [Run] of nil.
+func isNil(step Step) bool {
+	if step == nil {
+		return true
+	}
+
+	run, ok := step.(runStep)
+
+	return ok && run.fn == nil
 }
 
 // validID reports whether id is non-empty, short enough, printable, and free
@@ -152,180 +266,6 @@ func validID(id string) bool {
 	return true
 }
 
-// Up sets the steps that apply the migration. Calling it twice, with no
-// steps, or with a nil step retains an [ErrInvalidMigration] error. The input
-// slice is copied; functions are stored for execution, not invoked here.
-// Up returns the same draft, including when it is invalid.
-//
-// Example:
-//
-//	definition := migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE TABLE users (id INTEGER)")))
-//	})
-//	if err := definition.Err(); err != nil {
-//		return err
-//	}
-func (migration *MigrationBuilder) Up(steps ...Func) *MigrationBuilder {
-	definition := &migration.definition
-
-	if definition.err != nil {
-		return migration
-	}
-
-	if definition.upSet {
-		definition.err = fmt.Errorf("%w: %s: Up called twice", ErrInvalidMigration, definition.id)
-
-		return migration
-	}
-
-	definition.upSet = true
-
-	if err := checkSteps(definition.id, "up", steps); err != nil {
-		definition.err = err
-
-		return migration
-	}
-
-	definition.up = slices.Clone(steps)
-
-	return migration
-}
-
-// Down sets the steps that revert the migration. Calling it twice, with no
-// steps, or with a nil step retains an [ErrInvalidMigration] error. The input
-// slice is copied without invoking its functions. Omit Down for an irreversible
-// migration. Down returns the same draft, including when it is invalid.
-//
-// Example:
-//
-//	definition := migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE TABLE users (id INTEGER)")))
-//		migration.Down(migrate.Schema(schema.Drop("users")))
-//	})
-//	if err := definition.Err(); err != nil {
-//		return err
-//	}
-func (migration *MigrationBuilder) Down(steps ...Func) *MigrationBuilder {
-	definition := &migration.definition
-
-	if definition.err != nil {
-		return migration
-	}
-
-	if definition.downSet {
-		definition.err = fmt.Errorf("%w: %s: Down called twice", ErrInvalidMigration, definition.id)
-
-		return migration
-	}
-
-	definition.downSet = true
-
-	if err := checkSteps(definition.id, "down", steps); err != nil {
-		definition.err = err
-
-		return migration
-	}
-
-	definition.down = slices.Clone(steps)
-
-	return migration
-}
-
-// checkSteps reports an error for an empty list or a nil step.
-func checkSteps(id, direction string, steps []Func) error {
-	if len(steps) == 0 {
-		return fmt.Errorf("%w: %s: no %s steps", ErrInvalidMigration, id, direction)
-	}
-
-	if slices.ContainsFunc(steps, func(step Func) bool {
-		return step == nil
-	}) {
-		return fmt.Errorf("%w: %s: nil %s step", ErrInvalidMigration, id, direction)
-	}
-
-	return nil
-}
-
-// WithoutTransaction configures the draft not to start a per-migration
-// transaction. Its steps still use the lock-owning session, and still join a
-// transaction the caller already supplied. Without an enclosing transaction,
-// failure can leave partial schema changes without a bookkeeping row, so the
-// migration must be safe to run again after deliberate recovery.
-// The setting is idempotent and returns the same draft.
-//
-// Example:
-//
-//	definition := migrate.NewMigration("create-audit", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE TABLE IF NOT EXISTS audit (id INTEGER)")))
-//		migration.WithoutTransaction()
-//	})
-func (migration *MigrationBuilder) WithoutTransaction() *MigrationBuilder {
-	migration.definition.withoutTransaction = true
-
-	return migration
-}
-
-// Description replaces the human-readable description, with empty text clearing
-// it. It returns the same draft and does not change any retained error.
-//
-// Example:
-//
-//	definition := migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE TABLE users (id INTEGER)")))
-//		migration.Description("Create the users table")
-//	})
-//	fmt.Println(definition.DescriptionValue()) // Create the users table
-func (migration *MigrationBuilder) Description(text string) *MigrationBuilder {
-	migration.definition.description = text
-
-	return migration
-}
-
-// Only restricts the migration to the listed dialects. [Migrator.Add]
-// rejects the migration with [ErrInvalidMigration] when the migrator's
-// database uses another dialect: it never skips a migration silently, and
-// fails before any SQL runs.
-//
-// Use it for a shipped migration that only makes sense on one dialect, such
-// as a PostgreSQL-only cache table:
-//
-//	migrate.NewMigration("create-cache", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)")))
-//		migration.Down(migrate.Schema(schema.Drop("cache")))
-//		migration.Only(query.Postgres)
-//	})
-//
-// A migration whose logic differs per dialect should not use Only; switch on
-// [database.Database.Dialect] inside a [Func] instead.
-//
-// Calling Only again replaces the earlier list, like [MigrationBuilder.Description].
-// Duplicate dialects are removed. Calling it with no dialects is an error.
-// Without Only the migration runs on every dialect. The input list is copied;
-// Only returns the same draft, including when it is invalid.
-func (migration *MigrationBuilder) Only(dialects ...query.Dialect) *MigrationBuilder {
-	definition := &migration.definition
-
-	if definition.err != nil {
-		return migration
-	}
-
-	if len(dialects) == 0 {
-		definition.err = fmt.Errorf("%w: %s: Only needs at least one dialect", ErrInvalidMigration, definition.id)
-
-		return migration
-	}
-
-	definition.dialects = nil
-
-	for _, dialect := range dialects {
-		if !slices.Contains(definition.dialects, dialect) {
-			definition.dialects = append(definition.dialects, dialect)
-		}
-	}
-
-	return migration
-}
-
 // ID returns the migration id.
 func (definition Definition) ID() string {
 	return definition.id
@@ -336,15 +276,18 @@ func (definition Definition) DescriptionValue() string {
 	return definition.description
 }
 
-// Dialects returns a copy of the dialects set by [MigrationBuilder.Only], in the
+// Dialects returns a copy of the dialects set by [MigrationOptions.Only], in the
 // order given and without duplicates. Nil means the migration runs on every
 // dialect. Changing the result does not affect the definition.
 //
 // Example:
 //
-//	definition := migrate.NewMigration("create-cache", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE TABLE cache (id INTEGER)")))
-//		migration.Only(query.Postgres)
+//	definition := migrate.NewMigration("create-cache", {
+//		query.Raw("CREATE TABLE cache (id INTEGER)"),
+//	}, {
+//		Only: {
+//			query.Postgres,
+//		},
 //	})
 //	dialects := definition.Dialects() // An independent, one-element slice.
 func (definition Definition) Dialects() []query.Dialect {
@@ -357,29 +300,17 @@ func (definition Definition) Group() string {
 	return definition.group
 }
 
-// Reversible reports whether the migration has Down steps.
-func (definition Definition) Reversible() bool {
-	return len(definition.down) > 0
-}
-
 // Transactional reports whether the migration asks for a transaction. The
 // dialect can still run it without one; see the package documentation.
 func (definition Definition) Transactional() bool {
 	return !definition.withoutTransaction
 }
 
-// Err returns the first error found while building the definition, or a
-// missing-Up error.
+// Err returns the first error found while building the definition: an invalid
+// id, an empty step list, a nil step or an invalid group. Nil means the
+// definition can be added to a [Migrator].
 func (definition Definition) Err() error {
-	if definition.err != nil {
-		return definition.err
-	}
-
-	if !definition.upSet {
-		return fmt.Errorf("%w: %s: Up is required", ErrInvalidMigration, definition.id)
-	}
-
-	return nil
+	return definition.err
 }
 
 // MigrationGroup names an ordered sequence of migrations that a package
@@ -401,9 +332,8 @@ type MigrationGroup struct {
 //
 //	func Migrations() []migrate.Definition {
 //		return migrate.NewGroup("acme.users").Migrations(
-//			migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//				migration.Up(migrate.Exec(query.Raw("CREATE TABLE users (id INTEGER)")))
-//				migration.Down(migrate.Schema(schema.Drop("users")))
+//			migrate.NewMigration("create-users", {
+//				query.Raw("CREATE TABLE users (id INTEGER)"),
 //			}),
 //		)
 //	}
@@ -448,95 +378,4 @@ func (group MigrationGroup) Migrations(definitions ...Definition) []Definition {
 	}
 
 	return grouped
-}
-
-// Exec returns a step that runs each statement in order with
-// [database.Database.Exec]. A failure is wrapped as "statement N: ..."
-// with N starting at 1. Because a [Func] is opaque, calling Exec with no
-// statements or a nil statement is detected when the step runs, before it
-// executes anything, not when the migration is added.
-// The statement slice is copied immediately; statement implementations and
-// arbitrary argument values retain their existing ownership rules.
-//
-// Example:
-//
-//	definition := migrate.NewMigration("backfill-users", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("UPDATE users SET active = TRUE")))
-//	})
-//	if err := migrator.Add(definition); err != nil {
-//		return err
-//	}
-func Exec(statements ...query.Statementer) Func {
-	statements = slices.Clone(statements)
-
-	return func(ctx context.Context, db *database.Database) error {
-		if len(statements) == 0 {
-			return fmt.Errorf("%w: Exec has no statements", ErrInvalidMigration)
-		}
-
-		for index, statement := range statements {
-			if statement == nil {
-				return fmt.Errorf("%w: Exec statement %d is nil", ErrInvalidMigration, index+1)
-			}
-		}
-
-		for index, statement := range statements {
-			if _, err := db.Exec(ctx, statement); err != nil {
-				return fmt.Errorf("statement %d: %w", index+1, err)
-			}
-		}
-
-		return nil
-	}
-}
-
-// Schema returns a step that runs each schema operation in order. For every
-// operation it first checks [schema.Operation.Err], then runs its statements
-// in order with [database.Database.Exec], compiled for the database's
-// dialect. A failure is wrapped as "operation N statement M: ..." with both
-// counted from 1; an operation that failed to construct reports "operation N: ..."
-// before anything runs. As with [Exec], an empty list is detected when the step runs,
-// before it executes anything, and fails with [ErrInvalidMigration].
-//
-// Statements run one at a time, so on a dialect without transactional DDL
-// ([query.Dialect.TransactionalDDL]) a failure part way leaves the earlier
-// statements applied.
-// The operation slice is copied immediately without rendering or executing it;
-// later replacement of a caller's slice entry cannot change the step.
-//
-// Example:
-//
-//	migrate.NewMigration("20261017_create_users", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Schema(
-//			schema.Create("users", func(table *schema.Table) {
-//				table.ID()
-//				table.String("email", 255).Unique()
-//			}),
-//		))
-//		migration.Down(migrate.Schema(schema.Drop("users")))
-//	})
-func Schema(operations ...schema.Operation) Func {
-	operations = slices.Clone(operations)
-
-	return func(ctx context.Context, db *database.Database) error {
-		if len(operations) == 0 {
-			return fmt.Errorf("%w: Schema has no operations", ErrInvalidMigration)
-		}
-
-		for index, operation := range operations {
-			if err := operation.Err(); err != nil {
-				return fmt.Errorf("operation %d: %w", index+1, err)
-			}
-		}
-
-		for opIndex, operation := range operations {
-			for stIndex, statement := range operation.Statements() {
-				if _, err := db.Exec(ctx, statement); err != nil {
-					return fmt.Errorf("operation %d statement %d: %w", opIndex+1, stIndex+1, err)
-				}
-			}
-		}
-
-		return nil
-	}
 }

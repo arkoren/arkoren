@@ -17,7 +17,7 @@
 // forge. A CursorCodec signs cursors with HMAC-SHA256 instead, using a key.Ring
 // of key.Shared values of exactly MinSecretLength bytes, whose previous keys
 // support rotation.
-// Database.CursorPaginate selects one through database.Builder.CursorCodec.
+// Database.CursorPaginate selects one through database.Options.CursorCodec.
 // Both encoders reject tokens longer than the decoders' 4096-byte limit with
 // [ErrCursorEncode], including the signature overhead for signed cursors.
 // A successful encode therefore does not issue an immediately oversized token.
@@ -37,7 +37,7 @@
 // Use non-nullable ordering keys or explicitly filter out NULL rows; this
 // package does not add NULL ordering to SQL queries.
 //
-// Zero configuration fields use the defaults. Page and per-page defaults may
+// Zero option fields use the defaults. Page and per-page defaults may
 // use any integer and are normalized to positive returned values. A negative
 // maximum makes Normalize return [ErrInvalidConfig].
 //
@@ -47,8 +47,8 @@
 //	if err != nil {
 //		return err
 //	}
-//	db := database.New(driver, func(databaseClient *database.Builder) {
-//		databaseClient.CursorCodec(codec)
+//	db := database.New(driver, {
+//		CursorCodec: codec,
 //	})
 //	_ = db.Driver()
 package pagination

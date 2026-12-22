@@ -81,14 +81,16 @@ func TestCursorPaginateRetainsPointerValuerBinding(t *testing.T) {
 
 	db := database.New(bindingPaginationDriver{adapterStub{selectFn: func(dest any) {
 		*dest.(*[]pointerValuerPageRow) = []pointerValuerPageRow{
-			{ID: &pointerNullKey{Number: 1, Valid: true}},
-			{ID: &pointerNullKey{Number: 2, Valid: true}},
+			{
+				ID: &pointerNullKey{Number: 1, Valid: true},
+			},
+			{
+				ID: &pointerNullKey{Number: 2, Valid: true},
+			},
 		}
 	}}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	page, err := db.CursorPaginate[pointerValuerPageRow](t.Context(), statement, pagination.CursorParams{PerPage: 1})
 
@@ -116,15 +118,17 @@ func TestEachRetainsPointerValuerBinding(t *testing.T) {
 
 		if calls == 1 {
 			*dest.(*[]pointerValuerPageRow) = []pointerValuerPageRow{
-				{ID: &pointerNullKey{Number: 1, Valid: true}},
-				{ID: &pointerNullKey{Number: 2, Valid: true}},
+				{
+					ID: &pointerNullKey{Number: 1, Valid: true},
+				},
+				{
+					ID: &pointerNullKey{Number: 2, Valid: true},
+				},
 			}
 		}
 	}}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	items, err := db.Each[pointerValuerPageRow](t.Context(), statement, 2).Items()
 
@@ -159,9 +163,7 @@ func TestCursorPaginateRejectsNilBytes(t *testing.T) {
 		*dest.(*[]bytePageRow) = []bytePageRow{{}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	_, err := db.CursorPaginate[bytePageRow](t.Context(), statement, pagination.CursorParams{})
 
@@ -176,12 +178,12 @@ func TestCursorPaginateAcceptsPresentEmptyBytes(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]bytePageRow) = []bytePageRow{{ID: []byte{}}}
+		*dest.(*[]bytePageRow) = []bytePageRow{{
+			ID: []byte{},
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	_, err := db.CursorPaginate[bytePageRow](t.Context(), statement, pagination.CursorParams{})
 
@@ -196,12 +198,12 @@ func TestCursorPaginateRejectsPointerNullValuer(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]pointerValuerPageRow) = []pointerValuerPageRow{{ID: &pointerNullKey{}}}
+		*dest.(*[]pointerValuerPageRow) = []pointerValuerPageRow{{
+			ID: &pointerNullKey{},
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	_, err := db.CursorPaginate[pointerValuerPageRow](t.Context(), statement, pagination.CursorParams{})
 
@@ -216,13 +218,14 @@ func TestCursorPaginateRejectsNullInFinalWindow(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]nullablePageRow) = []nullablePageRow{{ID: 1}}
+		*dest.(*[]nullablePageRow) = []nullablePageRow{{
+			ID: 1,
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("rank")
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").
+		OrderBy("rank").
+		OrderBy("id")
 
 	_, err := db.CursorPaginate[nullablePageRow](t.Context(), statement, pagination.CursorParams{PerPage: 2})
 
@@ -238,13 +241,17 @@ func TestCursorPaginateRejectsNullLookahead(t *testing.T) {
 
 	rank := 1
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]nullablePageRow) = []nullablePageRow{{Rank: &rank, ID: 1}, {ID: 2}}
+		*dest.(*[]nullablePageRow) = []nullablePageRow{{
+			Rank: &rank,
+			ID:   1,
+		}, {
+			ID: 2,
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("rank")
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").
+		OrderBy("rank").
+		OrderBy("id")
 
 	_, err := db.CursorPaginate[nullablePageRow](t.Context(), statement, pagination.CursorParams{PerPage: 1})
 
@@ -259,12 +266,12 @@ func TestCursorPaginateRejectsNullValuer(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]valuerPageRow) = []valuerPageRow{{ID: sql.NullInt64{}}}
+		*dest.(*[]valuerPageRow) = []valuerPageRow{{
+			ID: sql.NullInt64{},
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	_, err := db.CursorPaginate[valuerPageRow](t.Context(), statement, pagination.CursorParams{})
 
@@ -280,14 +287,16 @@ func TestCursorPaginateRejectsNullValuerCursor(t *testing.T) {
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
 		*dest.(*[]valuerPageRow) = []valuerPageRow{
-			{ID: sql.NullInt64{Int64: 1, Valid: true}},
-			{ID: sql.NullInt64{Int64: 2, Valid: true}},
+			{
+				ID: sql.NullInt64{Int64: 1, Valid: true},
+			},
+			{
+				ID: sql.NullInt64{Int64: 2, Valid: true},
+			},
 		}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	page, err := db.CursorPaginate[valuerPageRow](t.Context(), statement, pagination.CursorParams{PerPage: 1})
 
@@ -301,7 +310,10 @@ func TestCursorPaginateRejectsNullValuerCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	payload["v"] = []sql.NullInt64{{Int64: 1, Valid: false}}
+	payload["v"] = []sql.NullInt64{{
+		Int64: 1,
+		Valid: false,
+	}}
 
 	cursor, err := pagination.CursorEncode(payload)
 
@@ -322,13 +334,14 @@ func TestEachRejectsNullInFinalBatch(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]nullablePageRow) = []nullablePageRow{{ID: 1}}
+		*dest.(*[]nullablePageRow) = []nullablePageRow{{
+			ID: 1,
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("rank")
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").
+		OrderBy("rank").
+		OrderBy("id")
 
 	_, err := db.Each[nullablePageRow](t.Context(), statement, 2).Items()
 
@@ -343,12 +356,14 @@ func TestEachStopsCanceledBufferedBatch(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]paginateRow) = []paginateRow{{ID: 1}, {ID: 2}}
+		*dest.(*[]paginateRow) = []paginateRow{{
+			ID: 1,
+		}, {
+			ID: 2,
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
@@ -382,19 +397,33 @@ func TestCursorPaginatePreservesForwardBackwardBoundaries(t *testing.T) {
 
 		switch calls {
 		case 1:
-			*dest.(*[]paginateRow) = []paginateRow{{ID: 1}, {ID: 2}, {ID: 3}}
+			*dest.(*[]paginateRow) = []paginateRow{{
+				ID: 1,
+			}, {
+				ID: 2,
+			}, {
+				ID: 3,
+			}}
 		case 2:
-			*dest.(*[]paginateRow) = []paginateRow{{ID: 3}, {ID: 4}, {ID: 5}}
+			*dest.(*[]paginateRow) = []paginateRow{{
+				ID: 3,
+			}, {
+				ID: 4,
+			}, {
+				ID: 5,
+			}}
 		case 3:
-			*dest.(*[]paginateRow) = []paginateRow{{ID: 2}, {ID: 1}}
+			*dest.(*[]paginateRow) = []paginateRow{{
+				ID: 2,
+			}, {
+				ID: 1,
+			}}
 		default:
 			t.Fatal("unexpected query")
 		}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	first, err := db.CursorPaginate[paginateRow](t.Context(), statement, pagination.CursorParams{PerPage: 2})
 
@@ -434,14 +463,16 @@ func TestCursorPaginateNullableValueRoundTrip(t *testing.T) {
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
 		*dest.(*[]valuerPageRow) = []valuerPageRow{
-			{ID: sql.NullInt64{Int64: 1, Valid: true}},
-			{ID: sql.NullInt64{Int64: 2, Valid: true}},
+			{
+				ID: sql.NullInt64{Int64: 1, Valid: true},
+			},
+			{
+				ID: sql.NullInt64{Int64: 2, Valid: true},
+			},
 		}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	first, err := db.CursorPaginate[valuerPageRow](t.Context(), statement, pagination.CursorParams{PerPage: 1})
 
@@ -477,12 +508,12 @@ func TestPaginateMaximumSizeUsesDefaultCap(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]paginateRow) = []paginateRow{{ID: 1}}
+		*dest.(*[]paginateRow) = []paginateRow{{
+			ID: 1,
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	page, err := db.Paginate[paginateRow](t.Context(), statement, pagination.PageParams{PerPage: math.MaxInt})
 
@@ -501,12 +532,12 @@ func TestCursorPaginateMaximumSizeUsesDefaultCap(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]paginateRow) = []paginateRow{{ID: 1}}
+		*dest.(*[]paginateRow) = []paginateRow{{
+			ID: 1,
+		}}
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	page, err := db.CursorPaginate[paginateRow](t.Context(), statement, pagination.CursorParams{PerPage: math.MaxInt})
 
@@ -528,11 +559,10 @@ func TestCursorPaginateRejectsMutationBeforeResultType(t *testing.T) {
 		t.Fatal("pagination executed a mutation")
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.Delete()
-		statement.Returning("id")
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").
+		Delete().
+		Returning("id").
+		OrderBy("id")
 
 	_, err := db.CursorPaginate[int](t.Context(), statement, pagination.CursorParams{})
 
@@ -550,11 +580,10 @@ func TestEachRejectsMutationBeforeResultType(t *testing.T) {
 		t.Fatal("Each executed a mutation")
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.Delete()
-		statement.Returning("id")
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").
+		Delete().
+		Returning("id").
+		OrderBy("id")
 
 	_, err := db.Each[int](t.Context(), statement, 2).Items()
 
@@ -574,16 +603,26 @@ func TestCursorPayloadMarksOnlyBackwardCursors(t *testing.T) {
 
 		switch calls {
 		case 1:
-			*dest.(*[]paginateRow) = []paginateRow{{ID: 1}, {ID: 2}, {ID: 3}}
+			*dest.(*[]paginateRow) = []paginateRow{{
+				ID: 1,
+			}, {
+				ID: 2,
+			}, {
+				ID: 3,
+			}}
 		case 2:
-			*dest.(*[]paginateRow) = []paginateRow{{ID: 3}, {ID: 4}, {ID: 5}}
+			*dest.(*[]paginateRow) = []paginateRow{{
+				ID: 3,
+			}, {
+				ID: 4,
+			}, {
+				ID: 5,
+			}}
 		default:
 			t.Fatal("unexpected query")
 		}
 	}})
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 	first, err := db.CursorPaginate[paginateRow](t.Context(), statement, pagination.CursorParams{PerPage: 2})
 	if err != nil {
 		t.Fatal(err)

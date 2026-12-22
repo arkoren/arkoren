@@ -40,10 +40,9 @@ your `User` and `Event` row types, and an I/O context `ctx`. To collect active
 users, call `Select`:
 
 ```go
-users, err := db.Select[User](ctx, query.Table("users", func(statement *query.Builder) {
-	statement.Select("id", "name")
-	statement.Where("active", true)
-}))
+users, err := db.Select[User](ctx, query.Table("users").
+	Select("id", "name").
+	Where("active", true))
 ```
 
 To fetch one row using hand-written SQL, pass its values separately:
@@ -55,10 +54,11 @@ user, err := db.Find[User](ctx, query.Raw("SELECT * FROM users WHERE id = ?", id
 To change a row, call `Exec`; `affected` reports the affected-row count:
 
 ```go
-affected, err := db.Exec(ctx, query.Table("users", func(statement *query.Builder) {
-	statement.Where("id", id)
-	statement.Update(map[string]any{"name": name})
-}))
+affected, err := db.Exec(ctx, query.Table("users").
+	Where("id", id).
+	Update({
+		"name": name,
+	}))
 ```
 
 To traverse results without collecting them all, create a cursor:
@@ -96,12 +96,13 @@ HTTP request `req`, then call `Paginate`. It counts with `Query.Count` and
 fetches the page:
 
 ```go
-params, err := request.Page(req, pagination.WithMaxPerPage(50))
-page, err := db.Paginate[Post](req.Context(), query.Table("posts", func(statement *query.Builder) {
-	statement.Where("published", true)
-	statement.OrderByDesc("created_at")
-	statement.OrderBy("id")
-}), params)
+params, err := request.Page(req, {
+	MaxPerPage: 50,
+})
+page, err := db.Paginate[Post](req.Context(), query.Table("posts").
+	Where("published", true).
+	OrderByDesc("created_at").
+	OrderBy("id"), params)
 ```
 
 For next/previous navigation without a count query, use `CursorPaginate`.
@@ -111,10 +112,9 @@ window, and encodes the ordered column values into `next_cursor` and
 
 ```go
 params, err := request.Cursor(req)
-feed, err := db.CursorPaginate[Post](req.Context(), query.Table("posts", func(statement *query.Builder) {
-	statement.OrderByDesc("created_at")
-	statement.OrderByDesc("id")
-}), params)
+feed, err := db.CursorPaginate[Post](req.Context(), query.Table("posts").
+	OrderByDesc("created_at").
+	OrderByDesc("id"), params)
 ```
 
 A bad or mismatched cursor returns a 400 problem. To paginate in a job without
@@ -122,9 +122,7 @@ HTTP, build the parameters directly; `Normalize` is applied for you:
 
 ```go
 page, err := db.Paginate[Post](ctx,
-	query.Table("posts", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}),
+	query.Table("posts").OrderBy("id"),
 	pagination.PageParams{Page: 2, PerPage: 50})
 ```
 
@@ -135,11 +133,10 @@ tagged `db:"author_id"` and `db:"posts"`, and `params` is a `pagination.PagePara
 ```go
 report, err := db.Paginate[Row](ctx,
 	query.FromRaw(query.Raw(`SELECT author_id, COUNT(*) AS posts
-FROM posts WHERE created_at >= ? GROUP BY author_id`, since), func(statement *query.Builder) {
-		statement.As("r")
-		statement.OrderByDesc("posts")
-		statement.OrderBy("author_id")
-	}),
+FROM posts WHERE created_at >= ? GROUP BY author_id`, since)).
+		As("r").
+		OrderByDesc("posts").
+		OrderBy("author_id"),
 	params)
 ```
 
@@ -147,9 +144,7 @@ To process a large export in bounded memory, use `Each`. It reads batches of
 500 rows with keyset queries:
 
 ```go
-posts := db.Each[Post](ctx, query.Table("posts", func(statement *query.Builder) {
-	statement.OrderBy("id")
-}), 500)
+posts := db.Each[Post](ctx, query.Table("posts").OrderBy("id"), 500)
 ```
 
 Like `Cursor`, `posts.Iter()` yields each row with an error result. Stop on an
@@ -162,15 +157,15 @@ ordering, or invalid signature fails with `pagination.ErrCursorDecode`.
 Unsigned tokens can be edited into another valid position.
 
 Cursors are plain base64 JSON by default, so a client can forge a position (only the position;
-the query still applies). To sign them, build a codec and set `Builder.CursorCodec`:
+the query still applies). To sign them, build a codec and set `Options.CursorCodec`:
 
 ```go
 codec, err := pagination.NewCursorCodec(secret, oldSecret) // validated key.Shared values; exactly 32 bytes each
 if err != nil {
 	return err // Do not silently fall back to unsigned cursors.
 }
-db := database.New(driver, func(connection *database.Builder) {
-	connection.CursorCodec(codec)
+db := database.New(driver, {
+	CursorCodec: codec,
 })
 ```
 
@@ -193,7 +188,7 @@ Caveats:
   NULL partitions already excluded by a seek. SQL nullable values retain their
   `driver.Valuer` method sets for non-NULL continuation binding.
 - All three methods need a published SELECT query. They derive their own `Limit`
-  (`Paginate` also `Offset`), so the builder must not have either: a preset
+  (`Paginate` also `Offset`), so the query must not have either: a preset
   `Limit` or `Offset` fails with `database.ErrPaged` before any query runs
   (`Each` yields it as its first item).
 - `FromRaw` queries are wrapped as subqueries. Optimizer barriers inside the
@@ -213,7 +208,7 @@ Build errors are returned before the driver is called.
 
 Database spans include bounded operation labels and known table names, not
 bound arguments or error messages. Query text is disabled by default. If you
-enable `connection.QueryText(true)` in a construction callback, spans include
+set `QueryText: true` in the `database.Options` literal, spans include
 compiled SQL verbatim. SQL literals and comments are not redacted, even when
 bound arguments use placeholders. Enable text only for statements safe to
 export to your telemetry backend.

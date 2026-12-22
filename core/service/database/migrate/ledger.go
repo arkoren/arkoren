@@ -43,7 +43,7 @@ func prepareLedger(ctx context.Context, db *database.Database, table string) (le
 		table.TimestampTZ("ran_at").DefaultNow()
 	})
 
-	if err := Schema(create)(ctx, db); err != nil {
+	if err := execStatements(ctx, db, create.Statements()); err != nil {
 		return ledger{}, fmt.Errorf("migrate prepare table: %w", err)
 	}
 
@@ -63,17 +63,14 @@ func (history ledger) quotedTable() string {
 	return strings.Join(parts, ".")
 }
 
-// records reads a detached snapshot without imposing presentation or rollback
-// order. MySQL uses the fully qualified target frozen during preparation.
+// records reads a detached snapshot without imposing a presentation order. MySQL uses the fully qualified target frozen during preparation.
 func (history ledger) records(ctx context.Context) ([]record, error) {
 	var statement query.Statementer
 
 	if history.db.Dialect() == query.MySQL {
 		statement = query.Raw("SELECT `id`, `batch`, `ran_at` FROM " + history.quotedTable())
 	} else {
-		statement = query.Table(strings.Join(history.parts, "."), func(statement *query.Builder) {
-			statement.Select("id", "batch", "ran_at")
-		})
+		statement = query.Table(strings.Join(history.parts, ".")).Select("id", "batch", "ran_at")
 	}
 
 	rows, err := history.db.Select[record](ctx, statement)
@@ -95,29 +92,10 @@ func (history ledger) insert(ctx context.Context, id string, batch int) error {
 		statement = query.Raw("INSERT INTO "+history.quotedTable()+
 			" (`batch`, `id`, `ran_at`) VALUES (?, ?, ?)", batch, []byte(id), time.Now().UTC())
 	} else {
-		statement = query.Table(strings.Join(history.parts, "."), func(statement *query.Builder) {
-			statement.Insert(map[string]any{"id": id, "batch": batch, "ran_at": time.Now().UTC()})
-		})
-	}
-
-	if _, err := history.db.Exec(ctx, statement); err != nil {
-		return fmt.Errorf("record: %w", err)
-	}
-
-	return nil
-}
-
-// delete removes only the exact completed ID after Down succeeds. The MySQL
-// byte argument and qualified target are the same representation used by insert.
-func (history ledger) delete(ctx context.Context, id string) error {
-	var statement query.Statementer
-
-	if history.db.Dialect() == query.MySQL {
-		statement = query.Raw("DELETE FROM "+history.quotedTable()+" WHERE `id` = ?", []byte(id))
-	} else {
-		statement = query.Table(strings.Join(history.parts, "."), func(statement *query.Builder) {
-			statement.Where("id", id)
-			statement.Delete()
+		statement = query.Table(strings.Join(history.parts, ".")).Insert(map[string]any{
+			"id":     id,
+			"batch":  batch,
+			"ran_at": time.Now().UTC(),
 		})
 	}
 

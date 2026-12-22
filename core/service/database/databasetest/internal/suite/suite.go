@@ -182,4 +182,13 @@ func (harness *harness) rows(driver database.Driver) []record {
 }
 
 // threeRows is the standard fixture.
-var threeRows = []record{{1, "one"}, {2, "two"}, {3, "three"}}
+var threeRows = []record{{
+	1,
+	"one",
+}, {
+	2,
+	"two",
+}, {
+	3,
+	"three",
+}}

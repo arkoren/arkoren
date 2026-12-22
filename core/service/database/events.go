@@ -8,7 +8,7 @@ type TransactionEvent struct {
 	// System is the db.system.name telemetry attribute of the database.
 	System string
 
-	// Namespace is [Builder.Namespace]; empty when it is not set.
+	// Namespace is [Options.Namespace]; empty when it is not set.
 	Namespace string
 
 	// Err records the body, context, or commit failure. It is nil for a
@@ -34,7 +34,7 @@ var (
 func (database *Database) transactionEvent(err error) TransactionEvent {
 	return TransactionEvent{
 		System:    database.system,
-		Namespace: database.config.Namespace,
+		Namespace: database.settings.Namespace,
 		Err:       err,
 	}
 }

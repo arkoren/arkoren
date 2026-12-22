@@ -13,18 +13,54 @@ import (
 // sessionTests exercise the portable retained-connection and callback-lifetime
 // contract. Every check runs against the same public Driver seam as transactions.
 var sessionTests = []conformanceTest{
-	{"Session/PhysicalConnection", sessionPhysicalConnection},
-	{"Session/AutocommitSurvivesBodyError", sessionAutocommitSurvivesError},
-	{"Session/TransactionsCommitIndividually", sessionTransactionsCommitIndividually},
-	{"Session/NestedLifetimeAndLocks", sessionNestedLifetimeAndLocks},
-	{"Session/EndedDriverAndRows", sessionEndedDriverAndRows},
-	{"Session/TransactionOwnsBorrowedSessionLock", transactionOwnsBorrowedSessionLock},
-	{"Session/ParentLockSurvivesTransaction", sessionLockSurvivesTransaction},
-	{"Transaction/EndedNestedDriverAndRows", transactionEndedNestedDriverAndRows},
-	{"Session/PanicReleasesLocks", sessionPanicReleasesLocks},
-	{"Session/CancellationReleasesLocks", sessionCancellationReleasesLocks},
-	{"Session/LocksAreNotReentrant", sessionLocksAreNotReentrant},
-	{"Transaction/LocksAreNotReentrant", transactionLocksAreNotReentrant},
+	{
+		"Session/PhysicalConnection",
+		sessionPhysicalConnection,
+	},
+	{
+		"Session/AutocommitSurvivesBodyError",
+		sessionAutocommitSurvivesError,
+	},
+	{
+		"Session/TransactionsCommitIndividually",
+		sessionTransactionsCommitIndividually,
+	},
+	{
+		"Session/NestedLifetimeAndLocks",
+		sessionNestedLifetimeAndLocks,
+	},
+	{
+		"Session/EndedDriverAndRows",
+		sessionEndedDriverAndRows,
+	},
+	{
+		"Session/TransactionOwnsBorrowedSessionLock",
+		transactionOwnsBorrowedSessionLock,
+	},
+	{
+		"Session/ParentLockSurvivesTransaction",
+		sessionLockSurvivesTransaction,
+	},
+	{
+		"Transaction/EndedNestedDriverAndRows",
+		transactionEndedNestedDriverAndRows,
+	},
+	{
+		"Session/PanicReleasesLocks",
+		sessionPanicReleasesLocks,
+	},
+	{
+		"Session/CancellationReleasesLocks",
+		sessionCancellationReleasesLocks,
+	},
+	{
+		"Session/LocksAreNotReentrant",
+		sessionLocksAreNotReentrant,
+	},
+	{
+		"Transaction/LocksAreNotReentrant",
+		transactionLocksAreNotReentrant,
+	},
 }
 
 // sessionPhysicalConnection uses temporary state to observe physical identity,

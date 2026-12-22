@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"arkoren.dev/core/event"
 	"arkoren.dev/core/service/database"
@@ -69,15 +68,32 @@ func newMySQLLedgerDriver() *mysqlLedgerDriver {
 		state: &mysqlLedgerState{
 			schema: "application",
 			columns: []map[string]any{{
-				"Field": "id", "Type": "varbinary(191)", "Collation": nil,
-				"Null": "NO", "Key": "PRI", "Default": nil, "Extra": "",
-				"Privileges": "select,insert,update,references", "Comment": "",
+				"Field":      "id",
+				"Type":       "varbinary(191)",
+				"Collation":  nil,
+				"Null":       "NO",
+				"Key":        "PRI",
+				"Default":    nil,
+				"Extra":      "",
+				"Privileges": "select,insert,update,references",
+				"Comment":    "",
 			}},
 			indexes: []map[string]any{{
-				"Table": "arkoren_migrations", "Non_unique": int64(0), "Key_name": "PRIMARY",
-				"Seq_in_index": int64(1), "Column_name": "id", "Collation": "A",
-				"Cardinality": int64(0), "Sub_part": nil, "Packed": nil, "Null": "",
-				"Index_type": "BTREE", "Comment": "", "Index_comment": "", "Visible": "YES", "Expression": nil,
+				"Table":         "arkoren_migrations",
+				"Non_unique":    int64(0),
+				"Key_name":      "PRIMARY",
+				"Seq_in_index":  int64(1),
+				"Column_name":   "id",
+				"Collation":     "A",
+				"Cardinality":   int64(0),
+				"Sub_part":      nil,
+				"Packed":        nil,
+				"Null":          "",
+				"Index_type":    "BTREE",
+				"Comment":       "",
+				"Index_comment": "",
+				"Visible":       "YES",
+				"Expression":    nil,
 			}},
 		},
 	}
@@ -241,8 +257,8 @@ func TestMySQLLedgerCreatesByteExactQualifiedStorage(t *testing.T) {
 	driver := newMySQLLedgerDriver()
 	migrator := migrate.New(database.New(driver))
 
-	if err := migrator.Add(migrate.NewMigration("créate", func(migration *migrate.MigrationBuilder) {
-		migration.Up(noop)
+	if err := migrator.Add(migrate.NewMigration("créate", {
+		migrate.Run(noop),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +289,7 @@ func TestMySQLLedgerRejectsTextBeforeCallbacksAndEvents(t *testing.T) {
 	bus := event.New()
 	events := 0
 
-	for _, topic := range []event.Topic[migrate.MigrationEvent]{migrate.Applied, migrate.RolledBack, migrate.Failed} {
+	for _, topic := range []event.Topic[migrate.MigrationEvent]{migrate.Applied, migrate.Failed} {
 		unsubscribe, err := bus.Listen(topic, func(context.Context, migrate.MigrationEvent) error {
 			events++
 
@@ -287,18 +303,18 @@ func TestMySQLLedgerRejectsTextBeforeCallbacksAndEvents(t *testing.T) {
 		t.Cleanup(unsubscribe)
 	}
 
-	migrator := migrate.New(database.New(driver), func(migrator *migrate.Builder) {
-		migrator.Events(bus)
+	migrator := migrate.New(database.New(driver), {
+		Events: bus,
 	})
 
 	started := 0
 
-	if err := migrator.Add(migrate.NewMigration("first", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(context.Context, *database.Database) error {
+	if err := migrator.Add(migrate.NewMigration("first", {
+		migrate.Run(func(context.Context, *database.Database) error {
 			started++
 
 			return nil
-		})
+		}),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -330,12 +346,12 @@ func TestMySQLLedgerInspectionFailureKeepsCause(t *testing.T) {
 	driver.state.columnsErr = cause
 	migrator := migrate.New(database.New(driver))
 
-	if err := migrator.Add(migrate.NewMigration("pending", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(context.Context, *database.Database) error {
+	if err := migrator.Add(migrate.NewMigration("pending", {
+		migrate.Run(func(context.Context, *database.Database) error {
 			t.Fatal("unverified ledger started a migration")
 
 			return nil
-		})
+		}),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -360,8 +376,8 @@ func TestMySQLLedgerFreezesDefaultSchemaAndBinaryID(t *testing.T) {
 
 	driver := newMySQLLedgerDriver()
 	migrator := migrate.New(database.New(driver))
-	definitions := migrate.NewGroup("acme.users").Migrations(migrate.NewMigration("créate", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Exec(query.Raw("USE `other`")))
+	definitions := migrate.NewGroup("acme.users").Migrations(migrate.NewMigration("créate", {
+		query.Raw("USE `other`"),
 	}))
 
 	if err := migrator.Add(definitions...); err != nil {
@@ -384,35 +400,6 @@ func TestMySQLLedgerFreezesDefaultSchemaAndBinaryID(t *testing.T) {
 	if !ok || !bytes.Equal(id, []byte("acme.users/créate")) {
 		t.Fatalf("ledger id = %T(%v), want original UTF-8 bytes", last.args[1], last.args[1])
 	}
-}
-
-// TestMySQLLedgerRejectsRollbackBeforeDown verifies safety validation also
-// protects nontransactional downward steps and their ledger deletion.
-func TestMySQLLedgerRejectsRollbackBeforeDown(t *testing.T) {
-	t.Parallel()
-
-	driver := newMySQLLedgerDriver()
-	driver.state.columns[0]["Type"] = "varchar(191)"
-	driver.state.columns[0]["Collation"] = "utf8mb4_bin"
-	driver.state.records = []map[string]any{{"id": "applied", "batch": 1, "ran_at": time.Time{}}}
-	migrator := migrate.New(database.New(driver))
-
-	if err := migrator.Add(migrate.NewMigration("applied", func(migration *migrate.MigrationBuilder) {
-		migration.Up(noop)
-		migration.Down(func(context.Context, *database.Database) error {
-			t.Fatal("legacy ledger started Down")
-
-			return nil
-		})
-	})); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context()); !errors.Is(err, migrate.ErrInvalidMigration) {
-		t.Fatalf("Rollback = %v, want ErrInvalidMigration", err)
-	}
-
-	requireLedgerPreparationOnly(t, driver)
 }
 
 // requireLedgerPreparationOnly checks the observable no-user/history-I/O
@@ -440,12 +427,12 @@ func rejectMySQLLedgerUp(t *testing.T, driver *mysqlLedgerDriver) error {
 
 	migrator := migrate.New(database.New(driver))
 
-	if err := migrator.Add(migrate.NewMigration("pending", func(migration *migrate.MigrationBuilder) {
-		migration.Up(func(context.Context, *database.Database) error {
+	if err := migrator.Add(migrate.NewMigration("pending", {
+		migrate.Run(func(context.Context, *database.Database) error {
 			t.Fatal("unverified ledger started Up")
 
 			return nil
-		})
+		}),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -566,8 +553,8 @@ func TestMySQLLedgerQualifiedTargetIgnoresDefaultSchema(t *testing.T) {
 
 	driver := newMySQLLedgerDriver()
 	driver.state.databaseErr = errors.New("qualified target must not discover default schema")
-	migrator := migrate.New(database.New(driver), func(migrator *migrate.Builder) {
-		migrator.Table("Archive.History")
+	migrator := migrate.New(database.New(driver), {
+		Table: "Archive.History",
 	})
 
 	if _, err := migrator.Status(t.Context()); err != nil {
@@ -627,39 +614,6 @@ func TestMySQLLedgerNullDatabaseFailsBeforePreparation(t *testing.T) {
 	}
 }
 
-// TestMySQLLedgerRollbackFreezesTargetAndID checks downward bookkeeping uses
-// the original table and bytes even after its callback changes the default DB.
-func TestMySQLLedgerRollbackFreezesTargetAndID(t *testing.T) {
-	t.Parallel()
-
-	driver := newMySQLLedgerDriver()
-	driver.state.records = []map[string]any{{"id": "créate", "batch": 1, "ran_at": time.Time{}}}
-	migrator := migrate.New(database.New(driver))
-
-	if err := migrator.Add(migrate.NewMigration("créate", func(migration *migrate.MigrationBuilder) {
-		migration.Up(noop)
-		migration.Down(migrate.Exec(query.Raw("USE `other`")))
-	})); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	last := driver.state.calls[len(driver.state.calls)-1]
-
-	if last.sql != "DELETE FROM `application`.`arkoren_migrations` WHERE `id` = ?" {
-		t.Fatalf("delete did not use frozen target: %s", last.sql)
-	}
-
-	id, ok := last.args[0].([]byte)
-
-	if !ok || !bytes.Equal(id, []byte("créate")) {
-		t.Fatalf("delete id = %T(%v), want original bytes", last.args[0], last.args[0])
-	}
-}
-
 // TestMySQLLedgerRejectsFixedBinaryStorage protects exact ID lengths: BINARY
 // pads short values, unlike the canonical variable-length representation.
 func TestMySQLLedgerRejectsFixedBinaryStorage(t *testing.T) {
@@ -709,8 +663,8 @@ func TestMySQLLedgerRejectsAmbiguousTarget(t *testing.T) {
 	t.Parallel()
 
 	driver := newMySQLLedgerDriver()
-	migrator := migrate.New(database.New(driver), func(migrator *migrate.Builder) {
-		migrator.Table("catalog.schema.history")
+	migrator := migrate.New(database.New(driver), {
+		Table: "catalog.schema.history",
 	})
 
 	_, err := migrator.Status(t.Context())

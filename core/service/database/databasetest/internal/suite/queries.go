@@ -9,15 +9,42 @@ import (
 
 // queryTests cover Select and Find.
 var queryTests = []conformanceTest{
-	{"Select/ScansRows", selectScansRows},
-	{"Select/NoRowsIsEmpty", selectNoRowsIsEmpty},
-	{"Select/InvalidSQL", selectInvalidSQL},
-	{"Select/ScansSingleColumnValues", selectScansSingleColumnValues},
-	{"Find/ScansRow", findScansRow},
-	{"Find/ScansScalar", findScansScalar},
-	{"Find/NoRowsIsErrNoRows", findNoRows},
-	{"Find/FirstOfSeveral", findFirstOfSeveral},
-	{"Find/InvalidSQLIsNotErrNoRows", findInvalidSQL},
+	{
+		"Select/ScansRows",
+		selectScansRows,
+	},
+	{
+		"Select/NoRowsIsEmpty",
+		selectNoRowsIsEmpty,
+	},
+	{
+		"Select/InvalidSQL",
+		selectInvalidSQL,
+	},
+	{
+		"Select/ScansSingleColumnValues",
+		selectScansSingleColumnValues,
+	},
+	{
+		"Find/ScansRow",
+		findScansRow,
+	},
+	{
+		"Find/ScansScalar",
+		findScansScalar,
+	},
+	{
+		"Find/NoRowsIsErrNoRows",
+		findNoRows,
+	},
+	{
+		"Find/FirstOfSeveral",
+		findFirstOfSeveral,
+	},
+	{
+		"Find/InvalidSQLIsNotErrNoRows",
+		findInvalidSQL,
+	},
 }
 
 // selectScansRows checks positional Select into a slice of structs.

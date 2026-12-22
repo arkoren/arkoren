@@ -28,7 +28,9 @@ func ExamplePageParams() {
 // ExampleCursorParams demonstrates positive window limits without interpreting
 // a continuation token or claiming it supplies authorization.
 func ExampleCursorParams() {
-	params, err := (pagination.CursorParams{}).Normalize(pagination.WithCursorMaxPerPage(10))
+	params, err := (pagination.CursorParams{}).Normalize({
+		MaxPerPage: 10,
+	})
 
 	if err != nil {
 		fmt.Println(err)
@@ -266,12 +268,12 @@ func TestPageParamsOffsetLargeSize(t *testing.T) {
 	}
 }
 
-// checkPageNormalize fails the test unless params.Normalize(opts...) returns
+// checkPageNormalize fails the test unless params.Normalize(layers...) returns
 // want and an error matching wantErr.
-func checkPageNormalize(t *testing.T, params pagination.PageParams, want pagination.PageParams, wantErr error, opts ...pagination.Option) {
+func checkPageNormalize(t *testing.T, params pagination.PageParams, want pagination.PageParams, wantErr error, layers ...pagination.PageOptions) {
 	t.Helper()
 
-	got, err := params.Normalize(opts...)
+	got, err := params.Normalize(layers...)
 
 	if !matchesError(err, wantErr) {
 		t.Fatalf("error = %v, want %v", err, wantErr)
@@ -293,10 +295,10 @@ func TestPageParamsNormalizeZeroUsesDefaults(t *testing.T) {
 func TestPageParamsNormalizeCustomDefaults(t *testing.T) {
 	t.Parallel()
 
-	checkPageNormalize(t, pagination.PageParams{}, pagination.PageParams{Page: 3, PerPage: 10}, nil,
-		pagination.WithDefaultPage(3),
-		pagination.WithDefaultPerPage(10),
-	)
+	checkPageNormalize(t, pagination.PageParams{}, pagination.PageParams{Page: 3, PerPage: 10}, nil, {
+		DefaultPage:    3,
+		DefaultPerPage: 10,
+	})
 }
 
 // TestPageParamsNormalizeCapsPerPage verifies the default maximum.
@@ -310,9 +312,9 @@ func TestPageParamsNormalizeCapsPerPage(t *testing.T) {
 func TestPageParamsNormalizeCustomMaximum(t *testing.T) {
 	t.Parallel()
 
-	checkPageNormalize(t, pagination.PageParams{Page: 1, PerPage: 80}, pagination.PageParams{Page: 1, PerPage: 50}, nil,
-		pagination.WithMaxPerPage(50),
-	)
+	checkPageNormalize(t, pagination.PageParams{Page: 1, PerPage: 80}, pagination.PageParams{Page: 1, PerPage: 50}, nil, {
+		MaxPerPage: 50,
+	})
 }
 
 // TestPageParamsNormalizeNegativeRaisedToOne verifies negative values clamp.
@@ -326,9 +328,9 @@ func TestPageParamsNormalizeNegativeRaisedToOne(t *testing.T) {
 func TestPageParamsNormalizeNegativeMaximum(t *testing.T) {
 	t.Parallel()
 
-	checkPageNormalize(t, pagination.PageParams{}, pagination.PageParams{}, pagination.ErrInvalidConfig,
-		pagination.WithConfig(pagination.Config{MaxPerPage: -1}),
-	)
+	checkPageNormalize(t, pagination.PageParams{}, pagination.PageParams{}, pagination.ErrInvalidConfig, {
+		MaxPerPage: -1,
+	})
 }
 
 // TestPageParamsNormalizeOverflowingPage verifies page overflow is rejected.
@@ -345,7 +347,9 @@ func TestPageParamsNormalizeAcceptsLargestSafeOffset(t *testing.T) {
 
 	params := pagination.PageParams{Page: math.MaxInt/2 + 1, PerPage: 2}
 
-	normalized, err := params.Normalize(pagination.WithMaxPage(math.MaxInt))
+	normalized, err := params.Normalize({
+		MaxPage: math.MaxInt,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -361,9 +365,9 @@ func TestPageParamsNormalizeAcceptsLargestSafeOffset(t *testing.T) {
 func TestPageParamsNormalizeRejectsFirstOverflowingOffset(t *testing.T) {
 	t.Parallel()
 
-	_, err := (pagination.PageParams{Page: math.MaxInt/2 + 2, PerPage: 2}).Normalize(
-		pagination.WithMaxPage(math.MaxInt),
-	)
+	_, err := (pagination.PageParams{Page: math.MaxInt/2 + 2, PerPage: 2}).Normalize({
+		MaxPage: math.MaxInt,
+	})
 
 	if !errors.Is(err, pagination.ErrPageOverflow) {
 		t.Fatalf("Normalize() = %v, want ErrPageOverflow", err)
@@ -425,7 +429,9 @@ func TestPageParamsNormalizeAcceptsMaximumPage(t *testing.T) {
 func TestPageParamsNormalizeWithMaxPage(t *testing.T) {
 	t.Parallel()
 
-	checkPageNormalize(t, pagination.PageParams{Page: 20000, PerPage: 10}, pagination.PageParams{Page: 20000, PerPage: 10}, nil, pagination.WithMaxPage(50000))
+	checkPageNormalize(t, pagination.PageParams{Page: 20000, PerPage: 10}, pagination.PageParams{Page: 20000, PerPage: 10}, nil, {
+		MaxPage: 50000,
+	})
 }
 
 // TestPageParamsNormalizeRejectsPageAboveCustomMaximum checks a lowered cap.
@@ -433,22 +439,26 @@ func TestPageParamsNormalizeWithMaxPage(t *testing.T) {
 func TestPageParamsNormalizeRejectsPageAboveCustomMaximum(t *testing.T) {
 	t.Parallel()
 
-	checkPageNormalize(t, pagination.PageParams{Page: 6}, pagination.PageParams{}, pagination.ErrPageOverflow, pagination.WithMaxPage(5))
+	checkPageNormalize(t, pagination.PageParams{Page: 6}, pagination.PageParams{}, pagination.ErrPageOverflow, {
+		MaxPage: 5,
+	})
 }
 
 // TestPageParamsNormalizeRejectsNegativeMaxPage verifies an invalid cap.
 func TestPageParamsNormalizeRejectsNegativeMaxPage(t *testing.T) {
 	t.Parallel()
 
-	checkPageNormalize(t, pagination.PageParams{Page: 1}, pagination.PageParams{}, pagination.ErrInvalidConfig, pagination.WithMaxPage(-1))
+	checkPageNormalize(t, pagination.PageParams{Page: 1}, pagination.PageParams{}, pagination.ErrInvalidConfig, {
+		MaxPage: -1,
+	})
 }
 
-// checkCursorNormalize fails the test unless params.Normalize(opts...) returns
+// checkCursorNormalize fails the test unless params.Normalize(layers...) returns
 // want and an error matching wantErr.
-func checkCursorNormalize(t *testing.T, params pagination.CursorParams, want pagination.CursorParams, wantErr error, opts ...pagination.CursorOption) {
+func checkCursorNormalize(t *testing.T, params pagination.CursorParams, want pagination.CursorParams, wantErr error, layers ...pagination.CursorOptions) {
 	t.Helper()
 
-	got, err := params.Normalize(opts...)
+	got, err := params.Normalize(layers...)
 
 	if !matchesError(err, wantErr) {
 		t.Fatalf("error = %v, want %v", err, wantErr)
@@ -486,10 +496,10 @@ func TestCursorParamsNormalizeCapsPerPage(t *testing.T) {
 func TestCursorParamsNormalizeCustomDefaultAndMaximum(t *testing.T) {
 	t.Parallel()
 
-	checkCursorNormalize(t, pagination.CursorParams{}, pagination.CursorParams{PerPage: 7}, nil,
-		pagination.WithCursorDefaultPerPage(7),
-		pagination.WithCursorMaxPerPage(9),
-	)
+	checkCursorNormalize(t, pagination.CursorParams{}, pagination.CursorParams{PerPage: 7}, nil, {
+		DefaultPerPage: 7,
+		MaxPerPage:     9,
+	})
 }
 
 // TestCursorParamsNormalizeNegativeRaisedToOne verifies negative values clamp.
@@ -503,9 +513,9 @@ func TestCursorParamsNormalizeNegativeRaisedToOne(t *testing.T) {
 func TestCursorParamsNormalizeNegativeMaximum(t *testing.T) {
 	t.Parallel()
 
-	checkCursorNormalize(t, pagination.CursorParams{}, pagination.CursorParams{}, pagination.ErrInvalidConfig,
-		pagination.WithCursorConfig(pagination.CursorConfig{MaxPerPage: -1}),
-	)
+	checkCursorNormalize(t, pagination.CursorParams{}, pagination.CursorParams{}, pagination.ErrInvalidConfig, {
+		MaxPerPage: -1,
+	})
 }
 
 // TestCursorPaginateFuncSeparateEncoders verifies next and previous cursors
@@ -688,4 +698,29 @@ func TestCursorPaginatePreviousFailureReturnsPartialNext(t *testing.T) {
 	if page.NextCursor != "next" || page.PrevCursor != "" {
 		t.Fatalf("partial cursors = %+v", page)
 	}
+}
+
+// TestPageParamsNormalizeLaterLiteralWins verifies layered options: a later
+// literal replaces only the fields it sets.
+func TestPageParamsNormalizeLaterLiteralWins(t *testing.T) {
+	t.Parallel()
+
+	checkPageNormalize(t, pagination.PageParams{}, pagination.PageParams{Page: 1, PerPage: 20}, nil, {
+		DefaultPerPage: 10,
+		MaxPerPage:     50,
+	}, {
+		DefaultPerPage: 20,
+	})
+}
+
+// TestCursorParamsNormalizeLaterLiteralWins verifies layered options: a later
+// literal replaces only the fields it sets.
+func TestCursorParamsNormalizeLaterLiteralWins(t *testing.T) {
+	t.Parallel()
+
+	checkCursorNormalize(t, pagination.CursorParams{PerPage: 80}, pagination.CursorParams{PerPage: 50}, nil, {
+		MaxPerPage: 50,
+	}, {
+		DefaultPerPage: 20,
+	})
 }

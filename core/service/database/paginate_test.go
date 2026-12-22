@@ -38,10 +38,9 @@ func TestPaginateNotSelect(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{})
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.Delete()
-		statement.OrderBy("id")
-	})
+	b := query.Table("rows").
+		Delete().
+		OrderBy("id")
 
 	_, err := db.Paginate[paginateRow](context.Background(), b, pagination.PageParams{})
 
@@ -68,9 +67,7 @@ func TestCursorPaginateMissingColumn(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{})
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("missing")
-	})
+	b := query.Table("rows").OrderBy("missing")
 
 	_, err := db.CursorPaginate[paginateRow](context.Background(), b, pagination.CursorParams{})
 
@@ -91,9 +88,7 @@ func TestCursorPaginateMismatchedCursor(t *testing.T) {
 		t.Fatalf("CursorEncode() error = %v", err)
 	}
 
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	b := query.Table("rows").OrderBy("id")
 
 	_, err = db.CursorPaginate[paginateRow](context.Background(), b, pagination.CursorParams{Cursor: cursor})
 
@@ -121,9 +116,7 @@ func TestEachInvalidSize(t *testing.T) {
 
 	db := database.New(adapterStub{})
 
-	_, err := db.Each[paginateRow](context.Background(), query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	}), 0).Items()
+	_, err := db.Each[paginateRow](context.Background(), query.Table("rows").OrderBy("id"), 0).Items()
 
 	if !errors.Is(err, database.ErrInvalidBatchSize) {
 		t.Fatalf("Each() error = %v, want ErrInvalidBatchSize", err)
@@ -135,10 +128,9 @@ func TestPaginateLimitPreset(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{})
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-		statement.Limit(5)
-	})
+	b := query.Table("rows").
+		OrderBy("id").
+		Limit(5)
 
 	_, err := db.Paginate[paginateRow](context.Background(), b, pagination.PageParams{})
 
@@ -152,10 +144,9 @@ func TestPaginateOffsetPreset(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{})
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-		statement.Offset(5)
-	})
+	b := query.Table("rows").
+		OrderBy("id").
+		Offset(5)
 
 	_, err := db.Paginate[paginateRow](context.Background(), b, pagination.PageParams{})
 
@@ -169,10 +160,9 @@ func TestCursorPaginateLimitPreset(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{})
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-		statement.Limit(5)
-	})
+	b := query.Table("rows").
+		OrderBy("id").
+		Limit(5)
 
 	_, err := db.CursorPaginate[paginateRow](context.Background(), b, pagination.CursorParams{})
 
@@ -186,10 +176,9 @@ func TestCursorPaginateOffsetPreset(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{})
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-		statement.Offset(5)
-	})
+	b := query.Table("rows").
+		OrderBy("id").
+		Offset(5)
 
 	_, err := db.CursorPaginate[paginateRow](context.Background(), b, pagination.CursorParams{})
 
@@ -203,10 +192,9 @@ func TestEachLimitPreset(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{})
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-		statement.Limit(5)
-	})
+	b := query.Table("rows").
+		OrderBy("id").
+		Limit(5)
 
 	count := 0
 
@@ -228,10 +216,9 @@ func TestEachOffsetPreset(t *testing.T) {
 	t.Parallel()
 
 	db := database.New(adapterStub{})
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-		statement.Offset(5)
-	})
+	b := query.Table("rows").
+		OrderBy("id").
+		Offset(5)
 
 	count := 0
 
@@ -279,8 +266,8 @@ func signedCursorDB(t *testing.T, secret byte, ids ...int) *database.Database {
 		}
 	}}
 
-	return database.New(stub, func(connection *database.Builder) {
-		connection.CursorCodec(codec)
+	return database.New(stub, {
+		CursorCodec: codec,
 	})
 }
 
@@ -289,9 +276,7 @@ func TestCursorPaginateSignedRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	db := signedCursorDB(t, 1, 1, 2, 3)
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	b := query.Table("rows").OrderBy("id")
 
 	page, err := db.CursorPaginate[paginateRow](context.Background(), b, pagination.CursorParams{PerPage: 2})
 
@@ -313,12 +298,16 @@ func TestCursorPaginateSignedRejectsUnsignedCursor(t *testing.T) {
 	t.Parallel()
 
 	plain := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]paginateRow) = []paginateRow{{ID: 1}, {ID: 2}, {ID: 3}}
+		*dest.(*[]paginateRow) = []paginateRow{{
+			ID: 1,
+		}, {
+			ID: 2,
+		}, {
+			ID: 3,
+		}}
 	}})
 
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	b := query.Table("rows").OrderBy("id")
 
 	page, err := plain.CursorPaginate[paginateRow](context.Background(), b, pagination.CursorParams{PerPage: 2})
 
@@ -339,9 +328,7 @@ func TestCursorPaginateSignedRejectsUnsignedCursor(t *testing.T) {
 func TestCursorPaginateSignedRejectsOtherSecret(t *testing.T) {
 	t.Parallel()
 
-	b := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	b := query.Table("rows").OrderBy("id")
 
 	page, err := signedCursorDB(t, 1, 1, 2, 3).CursorPaginate[paginateRow](context.Background(), b, pagination.CursorParams{PerPage: 2})
 
@@ -361,14 +348,16 @@ func TestCursorPaginateSignedRejectsOtherSecret(t *testing.T) {
 func TestPaginateCollectionItems(t *testing.T) {
 	t.Parallel()
 
-	input := []paginateRow{{ID: 3}, {ID: 4}}
+	input := []paginateRow{{
+		ID: 3,
+	}, {
+		ID: 4,
+	}}
 	db := database.New(adapterStub{selectFn: func(dest any) {
 		*dest.(*[]paginateRow) = input
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	page, err := db.Paginate[paginateRow](t.Context(), statement, pagination.PageParams{Page: 2, PerPage: 2})
 
@@ -396,14 +385,18 @@ func TestPaginateCollectionItems(t *testing.T) {
 func TestCursorPaginateCollectionKeepsSQLAnchor(t *testing.T) {
 	t.Parallel()
 
-	input := []paginateRow{{ID: 3}, {ID: 4}, {ID: 5}}
+	input := []paginateRow{{
+		ID: 3,
+	}, {
+		ID: 4,
+	}, {
+		ID: 5,
+	}}
 	db := database.New(adapterStub{selectFn: func(dest any) {
 		*dest.(*[]paginateRow) = input
 	}})
 
-	statement := query.Table("rows", func(statement *query.Builder) {
-		statement.OrderBy("id")
-	})
+	statement := query.Table("rows").OrderBy("id")
 
 	page, err := db.CursorPaginate[paginateRow](t.Context(), statement, pagination.CursorParams{PerPage: 2})
 

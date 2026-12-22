@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/collection"
 	"arkoren.dev/foundation/problem"
 )
@@ -51,13 +52,15 @@ var ErrCursorDecode = problem.New(func(details *problem.Builder) {
 //
 // Example:
 //
-//	_, err := (pagination.PageParams{}).Normalize(pagination.WithMaxPerPage(-1))
+//	_, err := (pagination.PageParams{}).Normalize({
+//		MaxPerPage: -1,
+//	})
 //	if errors.Is(err, pagination.ErrInvalidConfig) {
 //		fmt.Println("configure a positive maximum")
 //	}
 var ErrInvalidConfig = errors.New("invalid pagination config")
 
-// ErrPageOverflow is returned when a page is above [Config.MaxPage] or the
+// ErrPageOverflow is returned when a page is above [PageOptions.MaxPage] or the
 // offset of a page would overflow an int. It is a [problem.Details], so a handler that returns it responds 400
 // Bad Request. Callers match it with [errors.Is].
 //
@@ -74,110 +77,91 @@ var ErrPageOverflow = problem.New(func(details *problem.Builder) {
 	details.Status(statusBadRequest)
 })
 
+const (
+	// defaultPage is the page [PageParams.Normalize] uses when none is given.
+	defaultPage = 1
+
+	// defaultPerPage is the page size [PageParams.Normalize] uses when none is
+	// given.
+	defaultPerPage = 25
+
+	// defaultMaxPerPage is the page size cap when [PageOptions.MaxPerPage] is zero.
+	defaultMaxPerPage = 100
+
+	// defaultMaxPage is the page number cap when [PageOptions.MaxPage] is zero.
+	defaultMaxPage = 10000
+
+	// defaultCursorPerPage is the window size [CursorParams.Normalize] uses when
+	// none is given.
+	defaultCursorPerPage = 25
+
+	// defaultCursorMaxPerPage is the window size cap when
+	// [CursorOptions.MaxPerPage] is zero.
+	defaultCursorMaxPerPage = 100
+)
+
 // maxCursorLength bounds complete encoded tokens for both codecs. Encoders
 // reject oversized data before base64 allocation; decoders reject raw input.
 const maxCursorLength = 4096
 
-// Config configures offset-based request pagination. Zero fields use the
-// built-in defaults when PageParams.Normalize consumes the configuration.
-// NewConfig itself applies options without validation or zero completion.
+// PageOptions configures [PageParams.Normalize]. Every field is optional: a zero
+// field selects the built-in default named on it, and a literal passed later
+// replaces the non-zero fields of an earlier one (see [options.Merge]). Normalize
+// rejects negative maxima with [ErrInvalidConfig]; there is no way to disable a
+// cap.
 //
 // Example:
 //
-//	config := pagination.Config{DefaultPerPage: 10, MaxPerPage: 50}
-//	params, err := (pagination.PageParams{}).Normalize(pagination.WithConfig(config))
+//	params, err := (pagination.PageParams{}).Normalize({
+//		DefaultPerPage: 10,
+//		MaxPerPage:     50,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = params.PerPage // 10.
-type Config struct {
-	// DefaultPage is the fallback page number when a request omits page.
-	// Normalize also uses it for explicit zero, then raises negatives to one.
-	//
-	// Example:
-	//
-	//	config := pagination.NewConfig(pagination.WithDefaultPage(2))
-	//	_ = config.DefaultPage // 2.
+type PageOptions struct {
+	// DefaultPage is the page used when a request omits it or sends zero.
+	// Zero selects 1. Normalize raises negatives to one.
 	DefaultPage int
 
-	// DefaultPerPage is the fallback page size when a request omits per_page.
-	// Normalize also uses it for explicit zero, then clamps to positive limits.
-	//
-	// Example:
-	//
-	//	config := pagination.NewConfig(pagination.WithDefaultPerPage(10))
-	//	_ = config.DefaultPerPage // 10.
+	// DefaultPerPage is the page size used when a request omits it or sends
+	// zero. Zero selects 25. Normalize clamps it between one and MaxPerPage.
 	DefaultPerPage int
 
-	// MaxPerPage caps the page size accepted from a request.
-	// Zero uses 100 during normalization; negative values are invalid.
-	//
-	// Example:
-	//
-	//	config := pagination.NewConfig(pagination.WithMaxPerPage(50))
-	//	_ = config.MaxPerPage // 50.
+	// MaxPerPage caps the page size accepted from a request. Zero selects 100;
+	// a negative value is invalid.
 	MaxPerPage int
 
 	// MaxPage caps the page number accepted from a request, because a deep
-	// page forces the database to scan and discard every row before it.
-	// Zero uses 10000. Raise it with [WithMaxPage] for datasets that need
-	// deeper offsets, or prefer cursor pagination for them.
-	//
-	// Example:
-	//
-	//	config := pagination.NewConfig(pagination.WithMaxPage(500))
-	//	_ = config.MaxPage // 500.
+	// page forces the database to scan and discard every row before it. Zero
+	// selects 10000; a negative value is invalid. Raise it for datasets that
+	// need deeper offsets, or prefer cursor pagination for them.
 	MaxPage int
 }
 
-// CursorConfig configures cursor-based request pagination. Zero fields use
-// built-in defaults when CursorParams.Normalize consumes it. Construction
-// alone neither completes missing fields nor validates a supplied maximum.
+// CursorOptions configures [CursorParams.Normalize]. Every field is optional: a
+// zero field selects the built-in default named on it, and a later literal
+// replaces the non-zero fields of an earlier one (see [options.Merge]).
 //
 // Example:
 //
-//	config := pagination.CursorConfig{DefaultPerPage: 10, MaxPerPage: 50}
-//	params, err := (pagination.CursorParams{}).Normalize(pagination.WithCursorConfig(config))
+//	params, err := (pagination.CursorParams{}).Normalize({
+//		DefaultPerPage: 10,
+//		MaxPerPage:     50,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = params.PerPage // 10.
-type CursorConfig struct {
-	// DefaultPerPage is the fallback page size when a request omits per_page.
-	// Zero uses 25 at normalization, which then applies positive size limits.
-	//
-	// Example:
-	//
-	//	config := pagination.NewCursorConfig(pagination.WithCursorDefaultPerPage(10))
-	//	_ = config.DefaultPerPage // 10.
+type CursorOptions struct {
+	// DefaultPerPage is the page size used when a request omits it or sends
+	// zero. Zero selects 25. Normalize clamps it between one and MaxPerPage.
 	DefaultPerPage int
 
-	// MaxPerPage caps the page size accepted from a request.
-	// Zero uses 100 at normalization; negative values yield ErrInvalidConfig.
-	//
-	// Example:
-	//
-	//	config := pagination.NewCursorConfig(pagination.WithCursorMaxPerPage(50))
-	//	_ = config.MaxPerPage // 50.
+	// MaxPerPage caps the page size accepted from a request. Zero selects 100;
+	// a negative value yields [ErrInvalidConfig].
 	MaxPerPage int
-}
-
-// defaultConfig returns standard offset pagination defaults.
-func defaultConfig() Config {
-	return Config{
-		DefaultPage:    1,
-		DefaultPerPage: 25,
-		MaxPerPage:     100,
-		MaxPage:        10000,
-	}
-}
-
-// defaultCursorConfig returns standard cursor pagination defaults.
-func defaultCursorConfig() CursorConfig {
-	return CursorConfig{
-		DefaultPerPage: 25,
-		MaxPerPage:     100,
-	}
 }
 
 // PageParams holds offset pagination parameters. It can be built by hand
@@ -263,7 +247,7 @@ func (params PageParams) Offset() int {
 // Normalize replaces zero fields with the defaults from opts, raises
 // values below one to one, and caps PerPage at the maximum. It returns
 // [ErrInvalidConfig] when a maximum is less than one, and
-// [ErrPageOverflow] when the page is above [Config.MaxPage] or its offset
+// [ErrPageOverflow] when the page is above [PageOptions.MaxPage] or its offset
 // would overflow.
 //
 // Example:
@@ -273,8 +257,13 @@ func (params PageParams) Offset() int {
 //		return err
 //	}
 //	_ = params.Offset() // 50, using the default size of 25.
-func (params PageParams) Normalize(opts ...Option) (PageParams, error) {
-	config := NewConfig(opts...).withDefaults()
+func (params PageParams) Normalize(layers ...PageOptions) (PageParams, error) {
+	config := options.Merge(layers)
+
+	config.DefaultPage = cmp.Or(config.DefaultPage, defaultPage)
+	config.DefaultPerPage = cmp.Or(config.DefaultPerPage, defaultPerPage)
+	config.MaxPerPage = cmp.Or(config.MaxPerPage, defaultMaxPerPage)
+	config.MaxPage = cmp.Or(config.MaxPage, defaultMaxPage)
 
 	if config.MaxPerPage < 1 || config.MaxPage < 1 {
 		return PageParams{}, ErrInvalidConfig
@@ -297,13 +286,18 @@ func (params PageParams) Normalize(opts ...Option) (PageParams, error) {
 //
 // Example:
 //
-//	params, err := (pagination.CursorParams{}).Normalize(pagination.WithCursorDefaultPerPage(10))
+//	params, err := (pagination.CursorParams{}).Normalize({
+//		DefaultPerPage: 10,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = params.PerPage // 10.
-func (params CursorParams) Normalize(opts ...CursorOption) (CursorParams, error) {
-	config := NewCursorConfig(opts...).withDefaults()
+func (params CursorParams) Normalize(layers ...CursorOptions) (CursorParams, error) {
+	config := options.Merge(layers)
+
+	config.DefaultPerPage = cmp.Or(config.DefaultPerPage, defaultCursorPerPage)
+	config.MaxPerPage = cmp.Or(config.MaxPerPage, defaultCursorMaxPerPage)
 
 	if config.MaxPerPage < 1 {
 		return CursorParams{}, ErrInvalidConfig
@@ -324,28 +318,6 @@ func (params CursorParams) Normalize(opts ...CursorOption) (CursorParams, error)
 //	_ = pagination.Offset(3, 20) // 40.
 func Offset(page, perPage int) int {
 	return (page - 1) * perPage
-}
-
-// withDefaults completes missing offset pagination configuration values.
-func (config Config) withDefaults() Config {
-	defaults := defaultConfig()
-
-	config.DefaultPage = cmp.Or(config.DefaultPage, defaults.DefaultPage)
-	config.DefaultPerPage = cmp.Or(config.DefaultPerPage, defaults.DefaultPerPage)
-	config.MaxPerPage = cmp.Or(config.MaxPerPage, defaults.MaxPerPage)
-	config.MaxPage = cmp.Or(config.MaxPage, defaults.MaxPage)
-
-	return config
-}
-
-// withDefaults completes missing cursor pagination configuration values.
-func (config CursorConfig) withDefaults() CursorConfig {
-	defaults := defaultCursorConfig()
-
-	config.DefaultPerPage = cmp.Or(config.DefaultPerPage, defaults.DefaultPerPage)
-	config.MaxPerPage = cmp.Or(config.MaxPerPage, defaults.MaxPerPage)
-
-	return config
 }
 
 // Paginate creates a new [Page] from the given items, total count, current page

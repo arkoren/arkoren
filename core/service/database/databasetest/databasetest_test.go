@@ -16,9 +16,11 @@ func ExampleRun() {
 	}
 }
 
-// ExampleWithTimeout shows how to give a slow remote database more time.
-func ExampleWithTimeout() {
+// ExampleOptions shows how to give a slow remote database more time.
+func ExampleOptions() {
 	_ = func(t *testing.T, factory func(*testing.T) database.Driver) {
-		databasetest.Run(t, factory, databasetest.WithTimeout(2*time.Minute))
+		databasetest.Run(t, factory, {
+			Timeout: 2 * time.Minute,
+		})
 	}
 }

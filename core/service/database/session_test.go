@@ -95,9 +95,7 @@ func TestSessionRoutesEveryOperation(t *testing.T) {
 			t.Fatalf("cursor error = %v", err)
 		}
 
-		ordered := query.Table("t", func(statement *query.Builder) {
-			statement.OrderBy("id")
-		})
+		ordered := query.Table("t").OrderBy("id")
 
 		if _, err := db.Paginate[paginateRow](ctx, ordered, pagination.PageParams{}); err != nil {
 			return err
@@ -262,8 +260,8 @@ func TestPostCommitCleanupRunsHooksAndCommittedEvent(t *testing.T) {
 
 	db := database.New(&postCommitDriver{
 		txDriver: &txDriver{log: &log},
-	}, func(connection *database.Builder) {
-		connection.Events(bus)
+	}, {
+		Events: bus,
 	})
 
 	err := db.WithTransaction(t.Context(), func(ctx context.Context) error {

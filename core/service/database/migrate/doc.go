@@ -1,17 +1,16 @@
 // Package migrate applies ordered schema migrations to a [database.Database]
 // and records them in a bookkeeping table.
 //
-//	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-//		migrator.OutOfOrder(migrate.OutOfOrderError)
+//	migrator := migrate.New(db, {
+//		OutOfOrder: migrate.OutOfOrderError,
 //	})
 //
 //	err := migrator.Add(
-//		migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//			migration.Up(migrate.Schema(schema.Create("users", func(table *schema.Table) {
+//		migrate.NewMigration("create-users", {
+//			schema.Create("users", func(table *schema.Table) {
 //				table.ID()
 //				table.String("email", 255).Unique()
-//			})))
-//			migration.Down(migrate.Schema(schema.Drop("users")))
+//			}),
 //		}),
 //	)
 //	if err != nil {
@@ -21,8 +20,31 @@
 //		return err
 //	}
 //
-// To revert separately, migrator.Rollback(ctx, migrate.Steps(1)) reverts the
-// most recently applied migration. Check its error before continuing.
+// Migrations are forward-only: there is no rollback. To undo a change, add a
+// later migration that does so, and take backups before risky ones.
+//
+// # Steps
+//
+// A migration is an ordered list of [Step] values. Schema operations
+// ([schema.Create], [schema.Alter] and the rest), queries and raw statements are
+// steps as they are; [Run] wraps Go code that needs the database. Steps run in
+// the order listed, whatever their kind, on the same session and in the same
+// transaction, so a [Run] between two SQL steps sees the first one's effects:
+//
+//	migrate.NewMigration("add-slug", {
+//		schema.Alter("posts", func(table *schema.Table) {
+//			table.String("slug", 255).Nullable()
+//		}),
+//		query.Raw("UPDATE posts SET slug = LOWER(title)"),
+//		migrate.Run(backfillSlugs),
+//	})
+//
+// A type from another package can be a step by implementing
+// Statements() []query.Statementer. It can contribute SQL only: the migrator
+// compiles and executes its statements for the database's dialect, in order, and
+// fails the migration when a step has no statements. It cannot run Go code; use
+// [Run] for that. A nil step is an [ErrInvalidMigration] naming its position,
+// reported by [Definition.Err] and [Migrator.Add].
 //
 // # Order and ids
 //
@@ -32,10 +54,6 @@
 // again and it runs a second time, while the old id shows up as
 // [Status.Missing]. Out-of-order detection applies within each group; see
 // Packaging.
-// Rollback uses newest batch first and reverse Add order within each batch,
-// not wall-clock timestamps. Preserve the relative Add order of applied ids.
-// Unknown ids in a target batch block rollback before known ids in that batch;
-// restore their definitions rather than guessing their original order.
 //
 // Id matching in Go is byte-exact. MySQL uses VARBINARY(191) NOT NULL with a
 // full single-column primary key for new ledgers and verifies actual metadata
@@ -57,12 +75,12 @@
 // By default a migration runs in a transaction together with its bookkeeping
 // row, when the dialect rolls back DDL ([query.Dialect.TransactionalDDL]):
 // PostgreSQL and SQLite. MySQL implicitly commits around DDL, so migrations
-// run there without a transaction. A migration marked
-// [MigrationBuilder.WithoutTransaction] never starts one. Such a migration must be
+// run there without a transaction. A migration with
+// [MigrationOptions.DisableTransaction] never starts one. Such a migration must be
 // idempotent: a failure can leave it partly applied and unrecorded, and the
 // next [Migrator.Up] runs it again.
 //
-// A step receives the migrator database and a context that carries the retained
+// A step runs on the migrator database with a context that carries the retained
 // session and, when applicable, its transaction. Its statements join both.
 // Calling [database.Database.WithTransaction] inside a transactional migration
 // creates a nested transaction, which fails with
@@ -71,28 +89,30 @@
 // later failure. Run deployments with an ordinary context. If ctx already
 // carries a transaction, the migrator joins it instead, so that outermost
 // transaction controls final commit and the migration lock's release. Even
-// WithoutTransaction cannot escape a transaction the caller already started.
+// DisableTransaction cannot escape a transaction the caller already started.
 //
 // # Dialects
 //
-// A migration runs on every dialect unless [MigrationBuilder.Only] restricts it.
+// A migration runs on every dialect unless [MigrationOptions.Only] restricts it.
 // Use Only for a shipped migration that is meant for one dialect, such as a
 // PostgreSQL-only cache table:
 //
-//	migrate.NewMigration("create-cache", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Exec(query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)")))
-//		migration.Down(migrate.Schema(schema.Drop("cache")))
-//		migration.Only(query.Postgres)
+//	migrate.NewMigration("create-cache", {
+//		query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)"),
+//	}, {
+//		Only: {
+//			query.Postgres,
+//		},
 //	})
 //
 // [Migrator.Add] rejects such a migration with [ErrInvalidMigration] when the
 // database uses another dialect, before any SQL runs. It is never skipped
 // silently. A migration whose logic differs per dialect should stay
-// unrestricted and switch on [database.Database.Dialect] inside its [Func].
+// unrestricted and switch on [database.Database.Dialect] inside a [Run] step.
 //
 // # MySQL ledger compatibility
 //
-// Up, Rollback, and Status use target-addressed SHOW FULL COLUMNS and SHOW INDEX
+// Up and Status use target-addressed SHOW FULL COLUMNS and SHOW INDEX
 // under the retained session and lock. Character columns (including _bin and
 // NO PAD collations), fixed BINARY, nullable/generated columns, and composite
 // or prefix primary keys are not canonical ID storage. Additional unique
@@ -124,8 +144,8 @@
 //
 // # Locking
 //
-// [Migrator.Up], [Migrator.Rollback], and [Migrator.Status] hold the
-// database lock named by [Builder.LockName] while they work. Each attempt enters
+// [Migrator.Up] and [Migrator.Status] hold the
+// database lock named by [Options.LockName] while they work. Each attempt enters
 // [database.Database.WithSession] and tries the lock once. A refused attempt
 // ends that scope before waiting to retry, releasing newly acquired pool
 // capacity. A successful attempt retains one physical connection for the lock,
@@ -152,7 +172,7 @@
 // the lock is not held, or never released. Run migrations over a direct
 // connection or a session-pooled one.
 //
-// Steps must pass their supplied context to every facade call, not use a fresh
+// Run steps must pass their supplied context to every facade call, not use a fresh
 // context or the raw [database.Database.Driver]. Those paths bypass the pinned
 // session and can wait forever for another connection in a one-connection pool.
 // Close streaming cursors before subsequent statements or transaction boundaries.
@@ -166,7 +186,7 @@
 //
 // # Lock timeout
 //
-// [Builder.LockTimeout] bounds session/pool acquisition and lock contention. Its
+// [Options.LockTimeout] bounds session/pool acquisition and lock contention. Its
 // timer stops on acquisition, before table preparation, history, or migrations.
 // Caller cancellation still applies throughout the work. Zero uses five minutes
 // and a negative value waits until the context ends. When acquisition times out,
@@ -180,19 +200,17 @@
 // # Idempotent migrations
 //
 // A migration that runs without a transaction, through
-// [MigrationBuilder.WithoutTransaction] or on MySQL, can stop half way and run
+// [MigrationOptions.DisableTransaction] or on MySQL, can stop half way and run
 // again on the next [Migrator.Up]. Write each step so a second run is safe:
 // prefer [schema.CreateIfNotExists] and [schema.DropIfExists].
 //
-//	migrate.NewMigration("create-audit", func(migration *migrate.MigrationBuilder) {
-//		migration.Up(migrate.Schema(
-//			schema.CreateIfNotExists("audit", func(table *schema.Table) {
-//				table.ID()
-//				table.String("action", 64)
-//			}),
-//		))
-//		migration.Down(migrate.Schema(schema.DropIfExists("audit")))
-//		migration.WithoutTransaction()
+//	migrate.NewMigration("create-audit", {
+//		schema.CreateIfNotExists("audit", func(table *schema.Table) {
+//			table.ID()
+//			table.String("action", 64)
+//		}),
+//	}, {
+//		DisableTransaction: true,
 //	})
 //
 // # Rolling deploys
@@ -219,9 +237,8 @@
 //
 //	func Migrations() []migrate.Definition {
 //		return migrate.NewGroup("acme.users").Migrations(
-//			migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-//				migration.Up(migrate.Exec(query.Raw("CREATE TABLE users (id INTEGER)")))
-//				migration.Down(migrate.Schema(schema.Drop("users")))
+//			migrate.NewMigration("create-users", {
+//				query.Raw("CREATE TABLE users (id INTEGER)"),
 //			}),
 //		)
 //	}
@@ -250,47 +267,35 @@
 //
 // # Validation
 //
-// [NewMigration] invokes its callbacks directly once, synchronously in order on
-// one [MigrationBuilder]. Settings return that draft. Nil callbacks panic and
-// application panics propagate; expanded nil or empty slices supply no edits.
-// Callbacks still run when domain validation fails. The published [Definition]
-// detaches owned step and dialect slices, so retaining a draft cannot change it.
-// Step functions and their closure captures are not copied or run at construction.
-// Exec and Schema do copy their own statement and operation slices immediately;
-// replacing an entry in the caller's slice cannot replace a published step.
-//
-// The draft retains the first domain error. Required Up is checked after all
-// callbacks; omission is invalid even when no callbacks were supplied.
-// [Migrator.Add] reports construction errors as [ErrInvalidMigration].
-// An unknown nonempty OutOfOrder policy is rejected with ErrInvalidMigration
-// by Up, Rollback, and Status before session acquisition or SQL; empty still
-// selects OutOfOrderWarn.
-// A [Func] is opaque, so [Exec] with no statements
-// or a nil statement, or [Schema] with no operations, is detected when the
-// step runs, before it executes anything, not at Add.
+// [NewMigration] runs nothing and compiles nothing. It checks the id and the
+// step list, keeps the first problem as [Definition.Err], and copies the step
+// and dialect slices so editing the caller's slices cannot change a published
+// definition. Steps, their functions and closure captures are shared.
+// [Migrator.Add] reports construction errors as [ErrInvalidMigration]. A step
+// with no statements, or a nil statement, fails when it runs, before any of its
+// SQL. An unknown nonempty OutOfOrder policy is rejected with
+// ErrInvalidMigration by Up and Status before session acquisition or SQL; empty
+// still selects OutOfOrderWarn.
 //
 // # Events
 //
-// With [Builder.Events], [Migrator.Up] publishes [Applied]
-// ("database.migration.applied") after each migration, [Migrator.Rollback]
-// publishes [RolledBack] ("database.migration.rolled-back"), and either
-// publishes [Failed] ("database.migration.failed") for the migration that
-// failed before completion. If a migration transaction commits its schema and
-// bookkeeping but cleanup or an after-commit hook then fails, it publishes the
-// success event with nil Err and returns the error without running later
-// migrations. An error returned by a step remains a failure even when it matches
-// [database.ErrAfterCommit]. An outer session cleanup error does not change events
-// for migrations that already completed. Events inside a caller-owned outer
-// transaction remain provisional until that transaction commits.
+// With [Options.Events], [Migrator.Up] publishes [Applied]
+// ("database.migration.applied") after each migration, or [Failed]
+// ("database.migration.failed") for the migration that failed before
+// completion. If a migration transaction commits its schema and bookkeeping but
+// cleanup or an after-commit hook then fails, it publishes [Applied] with nil
+// Err and returns the error without running later migrations. An error returned
+// by a step remains a failure even when it matches [database.ErrAfterCommit].
+// An outer session cleanup error does not change events for migrations that
+// already completed. Events inside a caller-owned outer transaction remain
+// provisional until that transaction commits.
 //
-//	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-//		migrator.Events(app.Events())
+//	migrator := migrate.New(db, {
+//		Events: app.Events(),
 //	})
 //
-// New configures the migrator component through Builder policies; declaration
-// policies remain the separate MigrationBuilder role. Component policies run
-// directly once in order on one draft before defaults are resolved. Nil entries
-// panic; expanded nil/empty slices supply no edits. Publication detaches settings,
-// not the database, logger or event bus. Construction performs no migration,
-// bookkeeping, session or lock I/O.
+// New takes the database and optional [Options] literals, merged field by
+// field with later non-zero fields winning; zero fields select the defaults.
+// The database, logger and event bus are shared, not copied. Construction
+// performs no migration, bookkeeping, session or lock I/O.
 package migrate

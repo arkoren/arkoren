@@ -14,43 +14,154 @@ const lockWait = 150 * time.Millisecond
 
 // lockTests cover Lock and TryLock.
 var lockTests = []conformanceTest{
-	{"Lock/ReleasedByUnlock", lockReleasedByUnlock},
-	{"Lock/UnlockIsIdempotent", lockUnlockIsIdempotent},
-	{"Lock/RejectsEmptyName", lockRejectsEmptyName},
-	{"Lock/AcceptsLongName", lockAcceptsLongName},
-	{"Lock/DifferentNamesDoNotBlock", lockDifferentNames},
-	{"Lock/WaiterHonoursContext", lockWaiterHonoursContext},
-	{"Lock/WaiterAcquiresAfterUnlock", lockWaiterAcquires},
-	{"Lock/HeldUntilTransactionCommits", lockHeldUntilTransactionEnds(nil)},
-	{"Lock/HeldUntilTransactionRollsBack", lockHeldUntilTransactionEnds(errRollback)},
-	{"Lock/UnlockInTransactionKeepsLock", lockUnlockInTransactionKeepsLock},
-	{"TryLock/AcquiresFreeLock", tryLockAcquiresFreeLock},
-	{"TryLock/NotAcquiredWhileLockHeld", tryLockNotAcquiredWhileLockHeld},
-	{"TryLock/NotAcquiredWhileTryLockHeld", tryLockNotAcquiredWhileTryLockHeld},
-	{"TryLock/BlocksLock", tryLockBlocksLock},
-	{"TryLock/AcquirableAfterUnlock", tryLockAcquirableAfterUnlock},
-	{"TryLock/UnlockIsIdempotent", tryLockUnlockIsIdempotent},
-	{"TryLock/RejectsEmptyName", tryLockRejectsEmptyName},
-	{"TryLock/AcceptsLongName", tryLockAcceptsLongName},
-	{"TryLock/DifferentNamesDoNotConflict", tryLockDifferentNames},
-	{"TryLock/NotAcquiredInTransactionWhileHeld", tryLockNotAcquiredInTransactionWhileHeld},
-	{"TryLock/HeldUntilTransactionCommits", tryLockHeldUntilTransactionEnds(nil)},
-	{"TryLock/HeldUntilTransactionRollsBack", tryLockHeldUntilTransactionEnds(errRollback)},
-	{"TryLock/UnlockInTransactionKeepsLock", tryLockUnlockInTransactionKeepsLock},
-	{"NestedLock/Rollback", nestedLockLifetime(false, errRollback, false, 1)},
-	{"NestedTryLock/Rollback", nestedLockLifetime(true, errRollback, false, 1)},
-	{"NestedLock/Panic", nestedLockLifetime(false, nil, true, 1)},
-	{"NestedTryLock/Panic", nestedLockLifetime(true, nil, true, 1)},
-	{"NestedLock/Success", nestedLockLifetime(false, nil, false, 1)},
-	{"NestedTryLock/Success", nestedLockLifetime(true, nil, false, 1)},
-	{"NestedLock/MultipleLevels", nestedLockLifetime(false, errRollback, false, 3)},
-	{"NestedTryLock/MultipleLevels", nestedLockLifetime(true, errRollback, false, 3)},
-	{"Lock/OuterPanicReleases", transactionLockPanic(false)},
-	{"TryLock/OuterPanicReleases", transactionLockPanic(true)},
-	{"Lock/OuterCancellationReleases", transactionLockCancellation(false)},
-	{"TryLock/OuterCancellationReleases", transactionLockCancellation(true)},
-	{"Lock/FreshNestedOuterRollback", transactionLockRollback(false)},
-	{"TryLock/FreshNestedOuterRollback", transactionLockRollback(true)},
+	{
+		"Lock/ReleasedByUnlock",
+		lockReleasedByUnlock,
+	},
+	{
+		"Lock/UnlockIsIdempotent",
+		lockUnlockIsIdempotent,
+	},
+	{
+		"Lock/RejectsEmptyName",
+		lockRejectsEmptyName,
+	},
+	{
+		"Lock/AcceptsLongName",
+		lockAcceptsLongName,
+	},
+	{
+		"Lock/DifferentNamesDoNotBlock",
+		lockDifferentNames,
+	},
+	{
+		"Lock/WaiterHonoursContext",
+		lockWaiterHonoursContext,
+	},
+	{
+		"Lock/WaiterAcquiresAfterUnlock",
+		lockWaiterAcquires,
+	},
+	{
+		"Lock/HeldUntilTransactionCommits",
+		lockHeldUntilTransactionEnds(nil),
+	},
+	{
+		"Lock/HeldUntilTransactionRollsBack",
+		lockHeldUntilTransactionEnds(errRollback),
+	},
+	{
+		"Lock/UnlockInTransactionKeepsLock",
+		lockUnlockInTransactionKeepsLock,
+	},
+	{
+		"TryLock/AcquiresFreeLock",
+		tryLockAcquiresFreeLock,
+	},
+	{
+		"TryLock/NotAcquiredWhileLockHeld",
+		tryLockNotAcquiredWhileLockHeld,
+	},
+	{
+		"TryLock/NotAcquiredWhileTryLockHeld",
+		tryLockNotAcquiredWhileTryLockHeld,
+	},
+	{
+		"TryLock/BlocksLock",
+		tryLockBlocksLock,
+	},
+	{
+		"TryLock/AcquirableAfterUnlock",
+		tryLockAcquirableAfterUnlock,
+	},
+	{
+		"TryLock/UnlockIsIdempotent",
+		tryLockUnlockIsIdempotent,
+	},
+	{
+		"TryLock/RejectsEmptyName",
+		tryLockRejectsEmptyName,
+	},
+	{
+		"TryLock/AcceptsLongName",
+		tryLockAcceptsLongName,
+	},
+	{
+		"TryLock/DifferentNamesDoNotConflict",
+		tryLockDifferentNames,
+	},
+	{
+		"TryLock/NotAcquiredInTransactionWhileHeld",
+		tryLockNotAcquiredInTransactionWhileHeld,
+	},
+	{
+		"TryLock/HeldUntilTransactionCommits",
+		tryLockHeldUntilTransactionEnds(nil),
+	},
+	{
+		"TryLock/HeldUntilTransactionRollsBack",
+		tryLockHeldUntilTransactionEnds(errRollback),
+	},
+	{
+		"TryLock/UnlockInTransactionKeepsLock",
+		tryLockUnlockInTransactionKeepsLock,
+	},
+	{
+		"NestedLock/Rollback",
+		nestedLockLifetime(false, errRollback, false, 1),
+	},
+	{
+		"NestedTryLock/Rollback",
+		nestedLockLifetime(true, errRollback, false, 1),
+	},
+	{
+		"NestedLock/Panic",
+		nestedLockLifetime(false, nil, true, 1),
+	},
+	{
+		"NestedTryLock/Panic",
+		nestedLockLifetime(true, nil, true, 1),
+	},
+	{
+		"NestedLock/Success",
+		nestedLockLifetime(false, nil, false, 1),
+	},
+	{
+		"NestedTryLock/Success",
+		nestedLockLifetime(true, nil, false, 1),
+	},
+	{
+		"NestedLock/MultipleLevels",
+		nestedLockLifetime(false, errRollback, false, 3),
+	},
+	{
+		"NestedTryLock/MultipleLevels",
+		nestedLockLifetime(true, errRollback, false, 3),
+	},
+	{
+		"Lock/OuterPanicReleases",
+		transactionLockPanic(false),
+	},
+	{
+		"TryLock/OuterPanicReleases",
+		transactionLockPanic(true),
+	},
+	{
+		"Lock/OuterCancellationReleases",
+		transactionLockCancellation(false),
+	},
+	{
+		"TryLock/OuterCancellationReleases",
+		transactionLockCancellation(true),
+	},
+	{
+		"Lock/FreshNestedOuterRollback",
+		transactionLockRollback(false),
+	},
+	{
+		"TryLock/FreshNestedOuterRollback",
+		transactionLockRollback(true),
+	},
 }
 
 // nestedLockLifetime checks fresh acquisitions after savepoint creation. A

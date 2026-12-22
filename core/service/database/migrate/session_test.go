@@ -15,31 +15,6 @@ import (
 	"arkoren.dev/foundation/query"
 )
 
-// TestMigratorRetainedPolicyCannotChangePublication verifies scalar defaults
-// detach at construction without acquiring a session or migration lock.
-func TestMigratorRetainedPolicyCannotChangePublication(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	migrations := New(nil, func(migrator *Builder) {
-		retained = migrator
-		migrator.Table("application_history")
-		migrator.LockName("application_lock")
-		migrator.LockTimeout(-1)
-	})
-	retained.Table("mutated")
-	retained.LockName("mutated")
-	retained.LockTimeout(time.Second)
-
-	if migrations.config.Table != "application_history" || migrations.config.LockName != "application_lock" {
-		t.Fatalf("published settings changed: %#v", migrations.config)
-	}
-
-	if migrations.config.LockTimeout != -1 {
-		t.Fatal("published lock budget changed")
-	}
-}
-
 // errRoutingRoot detects SQL or locking that escaped the pinned callback. The
 // fake deliberately has no usable pool executor, including for transactions.
 var errRoutingRoot = errors.New("operation escaped migration session")
@@ -98,55 +73,6 @@ type routingState struct {
 	// transactionErr is returned after a successful transaction body. With
 	// ErrAfterCommit it models confirmed commit followed by cleanup failure.
 	transactionErr error
-}
-
-// TestMigrationPublicationDetachesOwnedSlices exercises both ownership
-// boundaries: callers may edit input slices during construction, and retained
-// drafts may edit their own slices after a definition has been published.
-func TestMigrationPublicationDetachesOwnedSlices(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	step := func(context.Context, *database.Database) error {
-		calls++
-
-		return nil
-	}
-
-	up := []Func{step}
-	down := []Func{step}
-	dialects := []query.Dialect{query.Postgres, query.SQLite, query.Postgres}
-	var retained *MigrationBuilder
-	definition := NewMigration("owned", func(migration *MigrationBuilder) {
-		retained = migration
-		migration.Up(up...)
-		migration.Down(down...)
-		migration.Only(dialects...)
-
-		up[0] = nil
-		down[0] = nil
-		dialects[0] = query.MySQL
-	})
-
-	retained.definition.up[0] = nil
-	retained.definition.down[0] = nil
-	retained.definition.dialects[0] = query.MySQL
-
-	if err := definition.up[0](context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := definition.down[0](context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-
-	if calls != 2 {
-		t.Fatalf("step calls = %d", calls)
-	}
-
-	if !slices.Equal(definition.Dialects(), []query.Dialect{query.Postgres, query.SQLite}) {
-		t.Fatalf("Dialects() = %v", definition.Dialects())
-	}
 }
 
 // routingDriver exposes a root trap and distinct scoped executors. Transactions
@@ -310,15 +236,16 @@ func TestUpRoutesPreparationHistoryAndEveryMigrationThroughOneSession(t *testing
 	state := &routingState{}
 	migrator := New(database.New(&routingDriver{state: state}))
 
-	if err := migrator.Add(NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-a")))
+	if err := migrator.Add(NewMigration("a", {
+		query.Raw("up-a"),
 	}),
-		NewMigration("b", func(migration *MigrationBuilder) {
-			migration.Up(Exec(query.Raw("up-b")))
-			migration.WithoutTransaction()
+		NewMigration("b", {
+			query.Raw("up-b"),
+		}, {
+			DisableTransaction: true,
 		}),
-		NewMigration("c", func(migration *MigrationBuilder) {
-			migration.Up(Exec(query.Raw("up-c")))
+		NewMigration("c", {
+			query.Raw("up-c"),
 		})); err != nil {
 		t.Fatal(err)
 	}
@@ -358,46 +285,6 @@ func TestUpRoutesPreparationHistoryAndEveryMigrationThroughOneSession(t *testing
 	}
 }
 
-// TestRollbackRoutesTargetsAndRecordsThroughOneSession guards the downward
-// path independently, including the ledger delete inside each transaction.
-func TestRollbackRoutesTargetsAndRecordsThroughOneSession(t *testing.T) {
-	t.Parallel()
-
-	state := &routingState{records: []record{{ID: "a", Batch: 1}, {ID: "b", Batch: 1}}}
-	migrator := New(database.New(&routingDriver{state: state}))
-
-	if err := migrator.Add(NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-a")))
-		migration.Down(Exec(query.Raw("down-a")))
-	}),
-		NewMigration("b", func(migration *MigrationBuilder) {
-			migration.Up(Exec(query.Raw("up-b")))
-			migration.Down(Exec(query.Raw("down-b")))
-		})); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := migrator.Rollback(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if state.sessions != 1 || slices.Index(state.calls, "transaction exec down-b") >= slices.Index(state.calls, "transaction exec down-a") {
-		t.Fatalf("rollback order = %v", state.calls)
-	}
-
-	deletes := 0
-
-	for _, call := range state.calls {
-		if strings.HasPrefix(call, "transaction exec DELETE FROM") {
-			deletes++
-		}
-	}
-
-	if deletes != 2 {
-		t.Fatalf("ledger deletes = %d, calls = %v", deletes, state.calls)
-	}
-}
-
 // TestStatusPreparesAndReadsOnlyAfterSessionLock verifies that Status keeps its
 // historical write-on-first-use behavior without escaping the lock session.
 func TestStatusPreparesAndReadsOnlyAfterSessionLock(t *testing.T) {
@@ -426,8 +313,8 @@ func TestLockTimeoutIncludesSessionPoolAcquisition(t *testing.T) {
 			return ctx.Err()
 		}}
 
-		err := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-			migrator.LockTimeout(time.Second)
+		err := New(database.New(&routingDriver{state: state}), {
+			LockTimeout: time.Second,
 		}).Up(t.Context())
 
 		if !errors.Is(err, ErrLockTimeout) || !errors.Is(err, context.DeadlineExceeded) || len(state.calls) != 0 {
@@ -448,8 +335,8 @@ func TestLockTimeoutStopsBeforePreparation(t *testing.T) {
 			return ctx.Err()
 		}}
 
-		if err := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-			migrator.LockTimeout(time.Second)
+		if err := New(database.New(&routingDriver{state: state}), {
+			LockTimeout: time.Second,
 		}).Up(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -468,8 +355,8 @@ func TestLockExpiryRacingSuccessfulAcquisitionDoesNotRunSQL(t *testing.T) {
 			return true, nil
 		}}
 
-		err := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-			migrator.LockTimeout(time.Second)
+		err := New(database.New(&routingDriver{state: state}), {
+			LockTimeout: time.Second,
 		}).Up(t.Context())
 
 		if !errors.Is(err, ErrLockTimeout) || state.sessions != 1 || !slices.Equal(state.calls,
@@ -524,42 +411,6 @@ func TestRefusedLockWithSessionCleanupFailureIsTerminal(t *testing.T) {
 
 	if !errors.Is(err, errRoutingCleanup) || state.sessions != 1 {
 		t.Fatalf("error = %v, sessions = %d", err, state.sessions)
-	}
-}
-
-// TestSessionLossStopsBeforeLaterDestructiveMigration verifies that a failure on
-// the pinned executor is terminal, even if a fresh acquisition could succeed.
-func TestSessionLossStopsBeforeLaterDestructiveMigration(t *testing.T) {
-	t.Parallel()
-
-	state := &routingState{
-		records: []record{{ID: "a", Batch: 1}, {ID: "b", Batch: 1}},
-		exec: func(_ context.Context, statement string) error {
-			if statement == "down-b" {
-				return database.ErrSessionDone
-			}
-
-			return nil
-		},
-	}
-
-	migrator := New(database.New(&routingDriver{state: state}))
-
-	if err := migrator.Add(NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-a")))
-		migration.Down(Exec(query.Raw("DROP protected")))
-	}),
-		NewMigration("b", func(migration *MigrationBuilder) {
-			migration.Up(Exec(query.Raw("up-b")))
-			migration.Down(Exec(query.Raw("down-b")))
-		})); err != nil {
-		t.Fatal(err)
-	}
-
-	err := migrator.Rollback(t.Context())
-
-	if !errors.Is(err, database.ErrSessionDone) || state.sessions != 1 || slices.Contains(state.calls, "transaction exec DROP protected") {
-		t.Fatalf("error = %v, calls = %v", err, state.calls)
 	}
 }
 
@@ -628,8 +479,8 @@ func TestNegativeLockTimeoutWaitsForCaller(t *testing.T) {
 			return ctx.Err()
 		}}
 
-		err := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-			migrator.LockTimeout(-1)
+		err := New(database.New(&routingDriver{state: state}), {
+			LockTimeout: -1,
 		}).Up(ctx)
 
 		if !errors.Is(err, context.Canceled) || errors.Is(err, ErrLockTimeout) {
@@ -687,14 +538,14 @@ func TestCommittedMigrationCleanupFailurePublishesApplied(t *testing.T) {
 		}
 	}
 
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.Events(bus)
+	migrator := New(database.New(&routingDriver{state: state}), {
+		Events: bus,
 	})
 
-	if err := migrator.Add(NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-a")))
-	}), NewMigration("b", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-b")))
+	if err := migrator.Add(NewMigration("a", {
+		query.Raw("up-a"),
+	}), NewMigration("b", {
+		query.Raw("up-b"),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -723,14 +574,14 @@ func TestCallbackAfterCommitMarkerPublishesFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.Events(bus)
+	migrator := New(database.New(&routingDriver{state: state}), {
+		Events: bus,
 	})
 
-	if err := migrator.Add(NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(func(context.Context, *database.Database) error {
+	if err := migrator.Add(NewMigration("a", {
+		Run(func(context.Context, *database.Database) error {
 			return database.ErrAfterCommit
-		})
+		}),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -777,8 +628,8 @@ func TestHistorySessionLossIsTerminal(t *testing.T) {
 	state := &routingState{historyErr: database.ErrSessionDone}
 	migrator := New(database.New(&routingDriver{state: state}))
 
-	if err := migrator.Add(NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-a")))
+	if err := migrator.Add(NewMigration("a", {
+		query.Raw("up-a"),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -851,8 +702,8 @@ func TestInvalidTableFailsBeforeSessionAcquisition(t *testing.T) {
 
 	state := &routingState{}
 
-	err := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.Table("bad name;")
+	err := New(database.New(&routingDriver{state: state}), {
+		Table: "bad name;",
 	}).Up(t.Context())
 
 	if !errors.Is(err, ErrInvalidMigration) || state.sessions != 0 {
@@ -877,12 +728,12 @@ func TestCommitFailurePublishesFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.Events(bus)
+	migrator := New(database.New(&routingDriver{state: state}), {
+		Events: bus,
 	})
 
-	if err := migrator.Add(NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-a")))
+	if err := migrator.Add(NewMigration("a", {
+		query.Raw("up-a"),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -912,12 +763,12 @@ func TestSessionCleanupFailureDoesNotReplaceAppliedEvent(t *testing.T) {
 		}
 	}
 
-	migrator := New(database.New(&routingDriver{state: state}), func(migrator *Builder) {
-		migrator.Events(bus)
+	migrator := New(database.New(&routingDriver{state: state}), {
+		Events: bus,
 	})
 
-	if err := migrator.Add(NewMigration("a", func(migration *MigrationBuilder) {
-		migration.Up(Exec(query.Raw("up-a")))
+	if err := migrator.Add(NewMigration("a", {
+		query.Raw("up-a"),
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -929,12 +780,12 @@ func TestSessionCleanupFailureDoesNotReplaceAppliedEvent(t *testing.T) {
 	}
 }
 
-// TestBuilderDefaults preserves the original setting and default behavior.
+// TestOptionsDefaults preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderDefaults(t *testing.T) {
+func TestOptionsDefaults(t *testing.T) {
 	t.Parallel()
 
-	config := New(nil).config
+	config := New(nil).settings
 
 	if config.Logger != slog.Default() {
 		t.Fatal("Logger is not slog.Default()")
@@ -953,272 +804,146 @@ func TestBuilderDefaults(t *testing.T) {
 	}
 }
 
-// TestBuilderDefaultsLockTimeout preserves the original setting and default behavior.
+// TestOptionsDefaultsLockTimeout preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderDefaultsLockTimeout(t *testing.T) {
+func TestOptionsDefaultsLockTimeout(t *testing.T) {
 	t.Parallel()
 
-	if got := New(nil).config.LockTimeout; got != 5*time.Minute {
+	if got := New(nil).settings.LockTimeout; got != 5*time.Minute {
 		t.Fatalf("LockTimeout = %v, want 5m", got)
 	}
 }
 
-// TestBuilderKeepsNegativeLockTimeout preserves the original setting and default behavior.
+// TestOptionsKeepsNegativeLockTimeout preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderKeepsNegativeLockTimeout(t *testing.T) {
+func TestOptionsKeepsNegativeLockTimeout(t *testing.T) {
 	t.Parallel()
 
-	if got := New(nil, func(migrator *Builder) {
-		migrator.LockTimeout(-1)
-	}).config.LockTimeout; got != -1 {
+	if got := New(nil, {
+		LockTimeout: -1,
+	}).settings.LockTimeout; got != -1 {
 		t.Fatalf("LockTimeout = %v, want -1", got)
 	}
 }
 
-// TestBuilderLockTimeoutSetsLockTimeout preserves the original setting and default behavior.
+// TestOptionsLockTimeoutSetsLockTimeout preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderLockTimeoutSetsLockTimeout(t *testing.T) {
+func TestOptionsLockTimeoutSetsLockTimeout(t *testing.T) {
 	t.Parallel()
 
-	if got := New(nil, func(migrator *Builder) {
-		migrator.LockTimeout(time.Second)
-	}).config.LockTimeout; got != time.Second {
+	if got := New(nil, {
+		LockTimeout: time.Second,
+	}).settings.LockTimeout; got != time.Second {
 		t.Fatalf("LockTimeout = %v, want 1s", got)
 	}
 }
 
-// TestBuilderTablePreservesDefaults preserves the original setting and default behavior.
+// TestOptionsTablePreservesDefaults preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderTablePreservesDefaults(t *testing.T) {
+func TestOptionsTablePreservesDefaults(t *testing.T) {
 	t.Parallel()
 
-	config := New(nil, func(migrator *Builder) {
-		migrator.Table("t")
-	}).config
+	config := New(nil, {
+		Table: "t",
+	}).settings
 
 	if config.Table != "t" || config.LockName != "arkoren_migrations" {
 		t.Fatalf("config = %+v", config)
 	}
 }
 
-// TestBuilderLaterSettingWins preserves the original setting and default behavior.
+// TestOptionsLaterSettingWins preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderLaterSettingWins(t *testing.T) {
+func TestOptionsLaterSettingWins(t *testing.T) {
 	t.Parallel()
 
-	config := New(nil, func(migrator *Builder) {
-		migrator.Table("a")
-	}, func(migrator *Builder) {
-		migrator.Table("b")
-	}).config
+	config := New(nil, {
+		Table: "a",
+	}, {
+		Table: "b",
+	}).settings
 
 	if config.Table != "b" {
 		t.Fatalf("Table = %q", config.Table)
 	}
 }
 
-// TestBuilderLoggerSetsLogger preserves the original setting and default behavior.
+// TestOptionsLoggerSetsLogger preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderLoggerSetsLogger(t *testing.T) {
+func TestOptionsLoggerSetsLogger(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
 
-	if New(nil, func(migrator *Builder) {
-		migrator.Logger(logger)
-	}).config.Logger != logger {
+	if New(nil, {
+		Logger: logger,
+	}).settings.Logger != logger {
 		t.Fatal("Logger not set")
 	}
 }
 
-// TestBuilderTableSetsTable preserves the original setting and default behavior.
+// TestOptionsTableSetsTable preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderTableSetsTable(t *testing.T) {
+func TestOptionsTableSetsTable(t *testing.T) {
 	t.Parallel()
 
-	if got := New(nil, func(migrator *Builder) {
-		migrator.Table("x")
-	}).config.Table; got != "x" {
+	if got := New(nil, {
+		Table: "x",
+	}).settings.Table; got != "x" {
 		t.Fatalf("Table = %q", got)
 	}
 }
 
-// TestBuilderLockNameSetsLockName preserves the original setting and default behavior.
+// TestOptionsLockNameSetsLockName preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderLockNameSetsLockName(t *testing.T) {
+func TestOptionsLockNameSetsLockName(t *testing.T) {
 	t.Parallel()
 
-	if got := New(nil, func(migrator *Builder) {
-		migrator.LockName("x")
-	}).config.LockName; got != "x" {
+	if got := New(nil, {
+		LockName: "x",
+	}).settings.LockName; got != "x" {
 		t.Fatalf("LockName = %q", got)
 	}
 }
 
-// TestBuilderOutOfOrderSetsMode preserves the original setting and default behavior.
+// TestOptionsOutOfOrderSetsMode preserves the original setting and default behavior.
 // Construction performs no SQL or lock acquisition.
-func TestBuilderOutOfOrderSetsMode(t *testing.T) {
+func TestOptionsOutOfOrderSetsMode(t *testing.T) {
 	t.Parallel()
 
-	if got := New(nil, func(migrator *Builder) {
-		migrator.OutOfOrder(OutOfOrderError)
-	}).config.OutOfOrder; got != OutOfOrderError {
+	if got := New(nil, {
+		OutOfOrder: OutOfOrderError,
+	}).settings.OutOfOrder; got != OutOfOrderError {
 		t.Fatalf("OutOfOrder = %v", got)
 	}
 }
 
-// TestMigratorPoliciesRunOnceInOrder verifies synchronous callback identity and
-// ordering without running a driver, publishing a message, or doing lifecycle I/O.
-func TestMigratorPoliciesRunOnceInOrder(t *testing.T) {
+// TestSessionLossStopsBeforeLaterMigration verifies that a failure on the
+// pinned executor is terminal, even if a fresh acquisition could succeed: the
+// later migration never runs.
+func TestSessionLossStopsBeforeLaterMigration(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
-	component := New(nil, func(migrator *Builder) {
-		calls++
-		retained = migrator
-	}, func(migrator *Builder) {
-		if calls != 1 || retained != migrator {
-			t.Fatal("construction policies did not share the ordered draft")
+	state := &routingState{exec: func(_ context.Context, statement string) error {
+		if statement == "up-a" {
+			return database.ErrSessionDone
 		}
 
-		calls++
-	})
+		return nil
+	}}
+	migrator := New(database.New(&routingDriver{state: state}))
 
-	if calls != 2 || component == nil {
-		t.Fatalf("callback count = %d, component = %v", calls, component)
+	if err := migrator.Add(NewMigration("a", {
+		query.Raw("up-a"),
+	}), NewMigration("b", {
+		query.Raw("DROP protected"),
+	})); err != nil {
+		t.Fatal(err)
 	}
 
-	New(nil, func(migrator *Builder) {
-		if retained == migrator {
-			t.Fatal("independent constructors reused a draft")
-		}
-	})
-}
+	err := migrator.Up(t.Context())
 
-// TestMigratorNilExpansionOmitsPolicies preserves ordinary defaults for both nil
-// and allocated empty callback slices. Neither supplies a nil callback entry.
-func TestMigratorNilExpansionOmitsPolicies(t *testing.T) {
-	t.Parallel()
-
-	var absent []func(*Builder)
-	empty := []func(*Builder){}
-
-	if New(nil, absent...) == nil || New(nil, empty...) == nil {
-		t.Fatal("empty construction did not publish a component")
-	}
-}
-
-// TestMigratorNilPolicyPanics verifies that programmer misuse is not filtered and
-// that later policies do not run after a supplied nil construction callback.
-func TestMigratorNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	called := false
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		New(nil, nil, func(migrator *Builder) {
-			called = true
-		})
-	}()
-
-	if recovered == nil || called {
-		t.Fatalf("panic = %v, later callback ran = %v", recovered, called)
-	}
-}
-
-// TestMigratorPolicyPanicPropagates preserves application panic identity and stops
-// construction rather than recovering or converting the panic into a domain error.
-func TestMigratorPolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		New(nil, func(migrator *Builder) {
-			panic(marker)
-		})
-	}()
-
-	if recovered != marker {
-		t.Fatalf("panic = %v, want application marker", recovered)
-	}
-}
-
-// TestMigratorLoggerReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMigratorLoggerReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	migrator := &Builder{}
-
-	if migrator.Logger(nil) != migrator {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestMigratorEventsReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMigratorEventsReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	migrator := &Builder{}
-
-	if migrator.Events(nil) != migrator {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestMigratorTableReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMigratorTableReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	migrator := &Builder{}
-
-	if migrator.Table("custom") != migrator {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestMigratorLockNameReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMigratorLockNameReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	migrator := &Builder{}
-
-	if migrator.LockName("custom") != migrator {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestMigratorLockTimeoutReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMigratorLockTimeoutReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	migrator := &Builder{}
-
-	if migrator.LockTimeout(-1) != migrator {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestMigratorOutOfOrderReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMigratorOutOfOrderReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	migrator := &Builder{}
-
-	if migrator.OutOfOrder("") != migrator {
-		t.Fatal("setting returned a different draft")
+	if !errors.Is(err, database.ErrSessionDone) || state.sessions != 1 || slices.Contains(state.calls, "transaction exec DROP protected") {
+		t.Fatalf("error = %v, calls = %v", err, state.calls)
 	}
 }

@@ -12,7 +12,7 @@ import (
 
 // orderStatusHistory preserves deterministic reporting for unregistered rows:
 // ascending batch, then wall-clock timestamp, then byte-exact id. This order is
-// presentation only; it must never decide the reverse application sequence.
+// presentation only.
 func orderStatusHistory(records []record) {
 	slices.SortFunc(records, func(a, b record) int {
 		if byBatch := cmp.Compare(a.Batch, b.Batch); byBatch != 0 {
@@ -87,7 +87,7 @@ func lateMigrations(definitions []Definition, applied map[string]bool) []bool {
 
 // checkOutOfOrder applies the out-of-order mode to definitions.
 func (migrator *Migrator) checkOutOfOrder(ctx context.Context, definitions []Definition) error {
-	if len(definitions) == 0 || migrator.config.OutOfOrder == OutOfOrderAllow {
+	if len(definitions) == 0 || migrator.settings.OutOfOrder == OutOfOrderAllow {
 		return nil
 	}
 
@@ -97,34 +97,11 @@ func (migrator *Migrator) checkOutOfOrder(ctx context.Context, definitions []Def
 		ids[index] = definition.ID()
 	}
 
-	if migrator.config.OutOfOrder == OutOfOrderError {
+	if migrator.settings.OutOfOrder == OutOfOrderError {
 		return fmt.Errorf("migrate up: %w: %s", ErrOutOfOrder, strings.Join(ids, ", "))
 	}
 
-	migrator.config.Logger.WarnContext(ctx, "running out-of-order migrations", slog.Any("ids", ids))
+	migrator.settings.Logger.WarnContext(ctx, "running out-of-order migrations", slog.Any("ids", ids))
 
 	return nil
-}
-
-// orderRollback orders history newest batch first, then reverse Add order.
-// Every Up batch executes in Add order, whereas wall-clock timestamps can tie
-// or move backward. Unknown definitions sort first within their batch so the
-// caller refuses an ambiguous target rather than applying a potentially unsafe
-// partial rollback. The records slice is owned by the locked operation.
-func orderRollback(records []record, definitions []Definition) {
-	positions := make(map[string]int, len(definitions))
-
-	for index, definition := range definitions {
-		positions[definition.ID()] = index + 1
-	}
-
-	unknown := len(definitions) + 1
-	slices.SortStableFunc(records, func(left, right record) int {
-		if byBatch := cmp.Compare(left.Batch, right.Batch); byBatch != 0 {
-			return byBatch
-		}
-
-		return cmp.Compare(cmp.Or(positions[left.ID], unknown), cmp.Or(positions[right.ID], unknown))
-	})
-	slices.Reverse(records)
 }

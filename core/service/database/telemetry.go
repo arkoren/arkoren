@@ -47,9 +47,18 @@ var knownOperations = map[string]bool{
 
 // errorSentinels name the package errors reported as error.type.
 var errorSentinels = []errtype.Sentinel{
-	{Err: ErrEmptyLockName, Name: "database.ErrEmptyLockName"},
-	{Err: ErrNestedTransaction, Name: "database.ErrNestedTransaction"},
-	{Err: ErrSessionDone, Name: "database.ErrSessionDone"},
+	{
+		Err:  ErrEmptyLockName,
+		Name: "database.ErrEmptyLockName",
+	},
+	{
+		Err:  ErrNestedTransaction,
+		Name: "database.ErrNestedTransaction",
+	},
+	{
+		Err:  ErrSessionDone,
+		Name: "database.ErrSessionDone",
+	},
 }
 
 // instruments are the tracer and metrics of one [Telemetry].
@@ -93,8 +102,8 @@ type operation struct {
 // resolveSystem returns the db.system.name of database: the configured value,
 // else the one matching the dialect its driver reports, else "other_sql".
 func resolveSystem(database *Database) string {
-	if database.config.System != "" {
-		return database.config.System
+	if database.settings.System != "" {
+		return database.settings.System
 	}
 
 	if system, ok := systemByDialect[database.Dialect().String()]; ok {
@@ -107,7 +116,7 @@ func resolveSystem(database *Database) string {
 // begin starts a traced operation for statement s compiled to sqlText. It
 // returns a nil operation, without allocating, when telemetry is disabled.
 func (database *Database) begin(ctx context.Context, s query.Statementer, sqlText string) (context.Context, *operation) {
-	t := database.config.Telemetry
+	t := database.settings.Telemetry
 
 	if t == nil {
 		t = telemetry.Default()
@@ -125,7 +134,7 @@ func (database *Database) begin(ctx context.Context, s query.Statementer, sqlTex
 // beginLock starts a traced lock acquisition named opName, either
 // [lockOperation] or [tryLockOperation].
 func (database *Database) beginLock(ctx context.Context, opName string) (context.Context, *operation) {
-	t := database.config.Telemetry
+	t := database.settings.Telemetry
 
 	if t == nil {
 		t = telemetry.Default()
@@ -142,13 +151,13 @@ func (database *Database) beginLock(ctx context.Context, opName string) (context
 func (database *Database) open(ctx context.Context, t *telemetry.Telemetry, name, collection, sqlText string) (context.Context, *operation) {
 	attrs := make([]telemetry.Attr, 0, 5)
 	attrs = append(attrs, telemetry.String(semconv.DBSystemName, database.system))
-	attrs = appendNonEmpty(attrs, semconv.DBNamespace, database.config.Namespace)
+	attrs = appendNonEmpty(attrs, semconv.DBNamespace, database.settings.Namespace)
 	attrs = appendNonEmpty(attrs, semconv.DBOperationName, name)
 	attrs = appendNonEmpty(attrs, semconv.DBCollectionName, collection)
 
 	spanAttrs := attrs
 
-	if database.config.QueryText && sqlText != "" {
+	if database.settings.QueryText && sqlText != "" {
 		spanAttrs = append(spanAttrs[:len(spanAttrs):len(spanAttrs)], telemetry.String(semconv.DBQueryText, sqlText))
 	}
 

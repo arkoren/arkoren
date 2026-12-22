@@ -118,9 +118,11 @@ func TestPageOptions(t *testing.T) {
 	t.Parallel()
 
 	params, err := request.Page(httptest.NewRequest(http.MethodGet, "/?per_page=80", nil),
-		pagination.WithDefaultPage(3),
-		pagination.WithDefaultPerPage(10),
-		pagination.WithMaxPerPage(50),
+		{
+			DefaultPage:    3,
+			DefaultPerPage: 10,
+			MaxPerPage:     50,
+		},
 	)
 
 	if err != nil || params != (pagination.PageParams{
@@ -135,7 +137,9 @@ func TestPageOptions(t *testing.T) {
 func TestPageInvalidMaximum(t *testing.T) {
 	t.Parallel()
 
-	_, err := request.Page(httptest.NewRequest(http.MethodGet, "/", nil), pagination.WithMaxPerPage(-1))
+	_, err := request.Page(httptest.NewRequest(http.MethodGet, "/", nil), {
+		MaxPerPage: -1,
+	})
 
 	if !errors.Is(err, pagination.ErrInvalidConfig) {
 		t.Fatalf("got %v, want ErrInvalidConfig", err)
@@ -208,8 +212,10 @@ func TestCursorOptions(t *testing.T) {
 	t.Parallel()
 
 	params, err := request.Cursor(httptest.NewRequest(http.MethodGet, "/", nil),
-		pagination.WithCursorDefaultPerPage(7),
-		pagination.WithCursorMaxPerPage(9),
+		{
+			DefaultPerPage: 7,
+			MaxPerPage:     9,
+		},
 	)
 
 	if err != nil || params.PerPage != 7 {
@@ -221,7 +227,9 @@ func TestCursorOptions(t *testing.T) {
 func TestCursorInvalidMaximum(t *testing.T) {
 	t.Parallel()
 
-	_, err := request.Cursor(httptest.NewRequest(http.MethodGet, "/", nil), pagination.WithCursorMaxPerPage(-1))
+	_, err := request.Cursor(httptest.NewRequest(http.MethodGet, "/", nil), {
+		MaxPerPage: -1,
+	})
 
 	if !errors.Is(err, pagination.ErrInvalidConfig) {
 		t.Fatalf("got %v, want ErrInvalidConfig", err)

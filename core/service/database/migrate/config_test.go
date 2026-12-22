@@ -21,31 +21,32 @@ func TestOutOfOrderJSONUsesStrings(t *testing.T) {
 	}
 }
 
-// TestEmptyOutOfOrderDefaultsToWarn retains the old zero-value warning policy
-// when settings are omitted or explicitly reset from an earlier callback.
+// TestEmptyOutOfOrderDefaultsToWarn keeps the warning policy when the field is
+// omitted or only set to its zero value by a later literal.
 func TestEmptyOutOfOrderDefaultsToWarn(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(func(migrator *Builder) {
-		migrator.OutOfOrder(OutOfOrderAllow)
-		migrator.OutOfOrder("")
-	})
+	settings := New(nil, {
+		OutOfOrder: OutOfOrderAllow,
+	}, {
+		OutOfOrder: "",
+	}).settings
 
-	if config.OutOfOrder != OutOfOrderWarn || newSettings().OutOfOrder != OutOfOrderWarn {
-		t.Fatalf("default policy = %q", config.OutOfOrder)
+	if settings.OutOfOrder != OutOfOrderAllow || New(nil).settings.OutOfOrder != OutOfOrderWarn {
+		t.Fatalf("policy = %q, default = %q", settings.OutOfOrder, New(nil).settings.OutOfOrder)
 	}
 }
 
-// TestUnknownOutOfOrderPreserved retains the previous constructor behavior for
-// unrecognized policies instead of silently substituting a known policy.
+// TestUnknownOutOfOrderPreserved keeps unrecognized policies instead of
+// silently substituting a known policy; Up and Status reject them.
 func TestUnknownOutOfOrderPreserved(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(func(migrator *Builder) {
-		migrator.OutOfOrder("unknown")
-	})
+	settings := New(nil, {
+		OutOfOrder: "unknown",
+	}).settings
 
-	if config.OutOfOrder != "unknown" {
-		t.Fatalf("unknown policy = %q", config.OutOfOrder)
+	if settings.OutOfOrder != "unknown" {
+		t.Fatalf("unknown policy = %q", settings.OutOfOrder)
 	}
 }

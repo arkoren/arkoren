@@ -91,6 +91,13 @@ var ExportReport = queue.NewJob[Export]("export-report", reports, {
   caller cannot change published values afterwards. Foundation modules cannot import
   core; the few that need it keep a small private merge.
 - Options structs have only exported fields, each documented with its default.
+- Constructor pattern: `func New(required..., layers ...Options) T`. The variadic
+  parameter is `layers` (`options` would shadow the package). The constructor runs
+  `settings := options.Merge(layers)`, validates `settings`, then defaults zero
+  values with `cmp.Or`. All three happen at construction, or at the start of a call
+  that takes its own literal. An empty list or map counts as unset, so it neither
+  replaces nor clears an earlier value. Where that would widen a restriction
+  (`migrate.MigrationOptions.Only`), reject a list that is set but empty.
 - `Derive` keeps its name where a definition has variants (`problem.Details`,
   `cache.Key`, `workflow.Step`) and takes literals instead of callbacks.
 

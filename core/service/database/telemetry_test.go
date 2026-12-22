@@ -15,26 +15,28 @@ import (
 	"arkoren.dev/foundation/query"
 )
 
-// TestRetainedDatabasePolicyCannotReconfigurePublishedFacade verifies detached
-// namespace and telemetry settings without opening a connection or transaction.
-func TestRetainedDatabasePolicyCannotReconfigurePublishedFacade(t *testing.T) {
+// TestDatabaseLaterLiteralWins verifies layered options: a later literal
+// replaces only the fields it sets, without opening a connection or transaction.
+func TestDatabaseLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	var retained *database.Builder
-	db := database.New(adapterStub{}, func(connection *database.Builder) {
-		retained = connection
-		connection.Telemetry(fake.Telemetry(t))
-		connection.Namespace("billing")
+	db := database.New(adapterStub{}, {
+		Telemetry: fake.Telemetry(t),
+		Namespace: "base",
+		System:    "custom",
+	}, {
+		Namespace: "billing",
 	})
-	retained.Telemetry(telemetry.New(nil))
-	retained.Namespace("mutated")
 
 	if _, err := db.Exec(t.Context(), query.Raw("SELECT 1")); err != nil {
 		t.Fatal(err)
 	}
 
-	fake.AssertSpan(t, "SELECT", telemetry.String("db.namespace", "billing"))
+	fake.AssertSpan(t, "SELECT",
+		telemetry.String("db.namespace", "billing"),
+		telemetry.String("db.system.name", "custom"),
+	)
 }
 
 // errSecret carries a value that must never reach telemetry.
@@ -170,14 +172,14 @@ func (driver dialectedDriver) WithSession(_ context.Context, fn func(database.Dr
 
 // newTraced creates an isolated telemetry recorder and applies caller settings
 // after the initial tracing policy, allowing tests to override it.
-func newTraced(t *testing.T, driver database.Driver, opts ...func(*database.Builder)) (*database.Database, *telemetrytest.Fake) {
+func newTraced(t *testing.T, driver database.Driver, layers ...database.Options) (*database.Database, *telemetrytest.Fake) {
 	t.Helper()
 
 	fake := telemetrytest.New()
 
-	return database.New(driver, append([]func(*database.Builder){func(connection *database.Builder) {
-		connection.Telemetry(fake.Telemetry(t))
-	}}, opts...)...), fake
+	return database.New(driver, append([]database.Options{{
+		Telemetry: fake.Telemetry(t),
+	}}, layers...)...), fake
 }
 
 // attr reads a string span attribute, preserving absence as a false result.
@@ -197,15 +199,14 @@ func attr(t *testing.T, span memorytelemetry.Span, key string) (string, bool) {
 func TestExecSpanAndMetric(t *testing.T) {
 	t.Parallel()
 
-	db, fake := newTraced(t, dialectedDriver{}, func(connection *database.Builder) {
-		connection.Namespace("app")
-		connection.QueryText(true)
+	db, fake := newTraced(t, dialectedDriver{}, {
+		Namespace: "app",
+		QueryText: true,
 	})
 
-	statement := query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 7)
-		statement.Delete()
-	})
+	statement := query.Table("users").
+		Where("id", 7).
+		Delete()
 
 	if _, err := db.Exec(t.Context(), statement); err != nil {
 		t.Fatal(err)
@@ -252,8 +253,8 @@ func TestExecSpanAndMetric(t *testing.T) {
 func TestQueryTextDisabled(t *testing.T) {
 	t.Parallel()
 
-	db, fake := newTraced(t, fakeDriver{}, func(connection *database.Builder) {
-		connection.QueryText(false)
+	db, fake := newTraced(t, fakeDriver{}, {
+		QueryText: false,
 	})
 
 	if _, err := db.Select[int](t.Context(), query.Raw("SELECT 1")); err != nil {
@@ -302,8 +303,8 @@ func TestQueryTextDefaultsToPrivate(t *testing.T) {
 func TestQueryTextOptInRetainsVerbatimSQL(t *testing.T) {
 	t.Parallel()
 
-	db, fake := newTraced(t, fakeDriver{}, func(connection *database.Builder) {
-		connection.QueryText(true)
+	db, fake := newTraced(t, fakeDriver{}, {
+		QueryText: true,
 	})
 
 	if _, err := db.Exec(t.Context(), query.Raw("SELECT 'fixed-literal', ?", "private-bound-value")); err != nil {
@@ -341,8 +342,8 @@ func TestOperationRecognizesSQLWhitespace(t *testing.T) {
 func TestSystemOverride(t *testing.T) {
 	t.Parallel()
 
-	db, fake := newTraced(t, dialectedDriver{}, func(connection *database.Builder) {
-		connection.System("cockroachdb")
+	db, fake := newTraced(t, dialectedDriver{}, {
+		System: "cockroachdb",
 	})
 
 	if _, err := db.Exec(t.Context(), query.Raw("VACUUM")); err != nil {
@@ -360,9 +361,7 @@ func TestFindNotFoundIsNotAnError(t *testing.T) {
 	for _, notFound := range []error{database.ErrNoRows, sql.ErrNoRows} {
 		db, fake := newTraced(t, fakeDriver{err: notFound})
 
-		if _, err := db.Find[int](t.Context(), query.Table("users", func(statement *query.Builder) {
-			statement.Select("id")
-		})); !errors.Is(err, notFound) {
+		if _, err := db.Find[int](t.Context(), query.Table("users").Select("id")); !errors.Is(err, notFound) {
 			t.Fatalf("err = %v, want %v", err, notFound)
 		}
 
@@ -384,9 +383,7 @@ func TestErrorsRecordTypeOnly(t *testing.T) {
 
 	db, fake := newTraced(t, fakeDriver{err: errSecret})
 
-	if _, err := db.Exec(t.Context(), query.Table("users", func(statement *query.Builder) {
-		statement.Insert(map[string]any{"email": "alice@example.com"})
-	})); err == nil {
+	if _, err := db.Exec(t.Context(), query.Table("users").Insert(map[string]any{"email": "alice@example.com"})); err == nil {
 		t.Fatal("expected error")
 	}
 
@@ -490,9 +487,7 @@ func TestCursorSpanCoversIteration(t *testing.T) {
 	rows := &fakeRows{values: []int{1, 2}}
 	db, fake := newTraced(t, fakeDriver{rows: rows})
 
-	cursor := db.Cursor[int](t.Context(), query.Table("users", func(statement *query.Builder) {
-		statement.Select("id")
-	}))
+	cursor := db.Cursor[int](t.Context(), query.Table("users").Select("id"))
 
 	fake.AssertSpanCount(t, 0)
 
@@ -522,9 +517,7 @@ func TestCursorSpanEndsWhenAbandonedAndOnError(t *testing.T) {
 
 	db, fake := newTraced(t, fakeDriver{rows: &fakeRows{values: []int{1, 2, 3}}})
 
-	for range db.Cursor[int](t.Context(), query.Table("users", func(statement *query.Builder) {
-		statement.Select("id")
-	})).Iter() {
+	for range db.Cursor[int](t.Context(), query.Table("users").Select("id")).Iter() {
 		break
 	}
 
@@ -532,9 +525,7 @@ func TestCursorSpanEndsWhenAbandonedAndOnError(t *testing.T) {
 
 	failing, failingFake := newTraced(t, fakeDriver{rows: &fakeRows{values: []int{1}, err: errSecret}})
 
-	for range failing.Cursor[int](t.Context(), query.Table("users", func(statement *query.Builder) {
-		statement.Select("id")
-	})).Iter() {
+	for range failing.Cursor[int](t.Context(), query.Table("users").Select("id")).Iter() {
 	}
 
 	failingFake.AssertSpan(t, "SELECT users", telemetry.String("error.type", "*errors.errorString"))
@@ -598,10 +589,9 @@ func TestBuildErrorsAreNotTraced(t *testing.T) {
 
 	db, fake := newTraced(t, fakeDriver{})
 
-	if _, err := db.Select[int](t.Context(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 1)
-		statement.Delete()
-	})); err == nil {
+	if _, err := db.Select[int](t.Context(), query.Table("users").
+		Where("id", 1).
+		Delete()); err == nil {
 		t.Fatal("expected build error")
 	}
 
@@ -612,15 +602,14 @@ func TestBuildErrorsAreNotTraced(t *testing.T) {
 func TestTransactionInheritsTelemetry(t *testing.T) {
 	t.Parallel()
 
-	db, fake := newTraced(t, dialectedDriver{}, func(connection *database.Builder) {
-		connection.Namespace("app")
+	db, fake := newTraced(t, dialectedDriver{}, {
+		Namespace: "app",
 	})
 
 	err := db.WithTransaction(t.Context(), func(ctx context.Context) error {
-		_, err := db.Exec(ctx, query.Table("users", func(statement *query.Builder) {
-			statement.Where("id", 1)
-			statement.Delete()
-		}))
+		_, err := db.Exec(ctx, query.Table("users").
+			Where("id", 1).
+			Delete())
 
 		return err
 	})
@@ -643,10 +632,9 @@ func TestDefaultResolvedLazily(t *testing.T) {
 		telemetry.SetDefault(nil)
 	})
 
-	if _, err := db.Exec(t.Context(), query.Table("users", func(statement *query.Builder) {
-		statement.Where("id", 1)
-		statement.Delete()
-	})); err != nil {
+	if _, err := db.Exec(t.Context(), query.Table("users").
+		Where("id", 1).
+		Delete()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -657,8 +645,8 @@ func TestDefaultResolvedLazily(t *testing.T) {
 func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 	statement := query.Raw("SELECT 1")
 	var statementer query.Statementer = statement
-	plain := database.New(fakeDriver{}, func(connection *database.Builder) {
-		connection.Telemetry(telemetry.New(nil))
+	plain := database.New(fakeDriver{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	ctx := context.Background()
@@ -681,8 +669,8 @@ func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 
 // BenchmarkExecNoTelemetry measures facade execution with instrumentation disabled.
 func BenchmarkExecNoTelemetry(b *testing.B) {
-	db := database.New(fakeDriver{}, func(connection *database.Builder) {
-		connection.Telemetry(telemetry.New(nil))
+	db := database.New(fakeDriver{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	var statement query.Statementer = query.Raw("SELECT 1")
@@ -706,161 +694,5 @@ func BenchmarkExecDriverBaseline(b *testing.B) {
 	for b.Loop() {
 		built, _ := statement.BuildFor(query.ANSI)
 		_, _ = driver.Exec(ctx, built.SQL(), built.Args()...)
-	}
-}
-
-// TestDatabasePoliciesRunOnceInOrder verifies synchronous callback identity and
-// ordering without running a driver, publishing a message, or doing lifecycle I/O.
-func TestDatabasePoliciesRunOnceInOrder(t *testing.T) {
-	t.Parallel()
-
-	var retained *database.Builder
-	calls := 0
-	component := database.New(adapterStub{}, func(connection *database.Builder) {
-		calls++
-		retained = connection
-	}, func(connection *database.Builder) {
-		if calls != 1 || retained != connection {
-			t.Fatal("construction policies did not share the ordered draft")
-		}
-
-		calls++
-	})
-
-	if calls != 2 || component == nil {
-		t.Fatalf("callback count = %d, component = %v", calls, component)
-	}
-
-	database.New(adapterStub{}, func(connection *database.Builder) {
-		if retained == connection {
-			t.Fatal("independent constructors reused a draft")
-		}
-	})
-}
-
-// TestDatabaseNilExpansionOmitsPolicies preserves ordinary defaults for both nil
-// and allocated empty callback slices. Neither supplies a nil callback entry.
-func TestDatabaseNilExpansionOmitsPolicies(t *testing.T) {
-	t.Parallel()
-
-	var absent []func(*database.Builder)
-	empty := []func(*database.Builder){}
-
-	if database.New(adapterStub{}, absent...) == nil || database.New(adapterStub{}, empty...) == nil {
-		t.Fatal("empty construction did not publish a component")
-	}
-}
-
-// TestDatabaseNilPolicyPanics verifies that programmer misuse is not filtered and
-// that later policies do not run after a supplied nil construction callback.
-func TestDatabaseNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	called := false
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		database.New(adapterStub{}, nil, func(connection *database.Builder) {
-			called = true
-		})
-	}()
-
-	if recovered == nil || called {
-		t.Fatalf("panic = %v, later callback ran = %v", recovered, called)
-	}
-}
-
-// TestDatabasePolicyPanicPropagates preserves application panic identity and stops
-// construction rather than recovering or converting the panic into a domain error.
-func TestDatabasePolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		database.New(adapterStub{}, func(connection *database.Builder) {
-			panic(marker)
-		})
-	}()
-
-	if recovered != marker {
-		t.Fatalf("panic = %v, want application marker", recovered)
-	}
-}
-
-// TestDatabaseTelemetryReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestDatabaseTelemetryReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	connection := &database.Builder{}
-
-	if connection.Telemetry(nil) != connection {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestDatabaseSystemReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestDatabaseSystemReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	connection := &database.Builder{}
-
-	if connection.System("custom") != connection {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestDatabaseNamespaceReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestDatabaseNamespaceReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	connection := &database.Builder{}
-
-	if connection.Namespace("billing") != connection {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestDatabaseQueryTextReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestDatabaseQueryTextReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	connection := &database.Builder{}
-
-	if connection.QueryText(false) != connection {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestDatabaseCursorCodecReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestDatabaseCursorCodecReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	connection := &database.Builder{}
-
-	if connection.CursorCodec(nil) != connection {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestDatabaseEventsReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestDatabaseEventsReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	connection := &database.Builder{}
-
-	if connection.Events(nil) != connection {
-		t.Fatal("setting returned a different draft")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/foundation/collection"
 	"arkoren.dev/foundation/query"
@@ -194,8 +195,8 @@ type Database struct {
 	// driver executes the queries.
 	driver Driver
 
-	// config holds the telemetry settings.
-	config settings
+	// settings holds the merged construction options.
+	settings Options
 
 	// system is the resolved db.system.name.
 	system string
@@ -205,28 +206,28 @@ type Database struct {
 	instruments *telemetry.Instruments[instruments]
 }
 
-// New creates a Database that delegates operations to driver. Policies
-// configure its telemetry: every Exec, Select, Find, Cursor, and Lock emits a
-// client span and a db.client.operation.duration measurement when the
-// telemetry is enabled, and costs nothing otherwise.
-// Query text is disabled by default because literals and SQL comments can
-// contain private data; Builder.QueryText enables deliberate verbatim export.
+// New creates a Database that delegates operations to driver. Every Exec,
+// Select, Find, Cursor, and Lock emits a client span and a
+// db.client.operation.duration measurement when the telemetry is enabled, and
+// costs nothing otherwise. Query text is off by default because literals and
+// SQL comments can contain private data; [Options.QueryText] enables deliberate
+// verbatim export.
+//
+// New performs no lifecycle, transaction, session or query I/O. Several
+// literals are merged as [options.Merge] describes. Services in the options
+// (telemetry, codec, event bus) stay shared, not copied.
 //
 // Example:
 //
-//	db := database.New(driver, func(connection *database.Builder) {
-//		connection.Telemetry(app.Telemetry())
-//		connection.Namespace("billing")
+//	db := database.New(driver, {
+//		Telemetry: app.Telemetry(),
+//		Namespace: "billing",
 //	})
 //	_ = db.Driver()
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
-func New(driver Driver, configure ...BuilderFunc) *Database {
+func New(driver Driver, layers ...Options) *Database {
 	database := &Database{
 		driver:      driver,
-		config:      newSettings(configure...),
+		settings:    options.Merge(layers),
 		instruments: telemetry.NewInstruments(newInstruments),
 	}
 

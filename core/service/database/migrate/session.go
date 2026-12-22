@@ -21,9 +21,8 @@ const (
 )
 
 // locked acquires the migration lock before preparing or reading history, then
-// runs fn on that same physical session. Each operation owns its history order:
-// rollback follows batches/Add order, while status orders missing records by
-// batch/time/id. Only refused TryLock attempts are retried, with their scope
+// runs fn on that same physical session. Status orders missing records by
+// batch/time/id; Up works from the unordered snapshot. Only refused TryLock attempts are retried, with their scope
 // released before polling; any acquired-lock work or cleanup error is terminal.
 // A prepared ledger freezes the operation's MySQL target and validates storage
 // before history access. The handle is private to this retained callback scope.
@@ -40,9 +39,9 @@ func (migrator *Migrator) locked(ctx context.Context, fn func(context.Context, l
 	// deadlineAt bounds acquisition only; the watchdog stops once the lock is held.
 	var deadlineAt time.Time
 
-	if migrator.config.LockTimeout > 0 {
-		deadlineAt = time.Now().Add(migrator.config.LockTimeout)
-		watchdog = time.AfterFunc(migrator.config.LockTimeout, func() {
+	if migrator.settings.LockTimeout > 0 {
+		deadlineAt = time.Now().Add(migrator.settings.LockTimeout)
+		watchdog = time.AfterFunc(migrator.settings.LockTimeout, func() {
 			cancel(context.DeadlineExceeded)
 		})
 		defer watchdog.Stop()
@@ -56,8 +55,8 @@ func (migrator *Migrator) locked(ctx context.Context, fn func(context.Context, l
 		}
 
 		if errors.Is(context.Cause(workCtx), context.DeadlineExceeded) {
-			return fmt.Errorf("migrate lock %q after %s: %w", migrator.config.LockName,
-				migrator.config.LockTimeout, errors.Join(ErrLockTimeout, context.DeadlineExceeded, err))
+			return fmt.Errorf("migrate lock %q after %s: %w", migrator.settings.LockName,
+				migrator.settings.LockTimeout, errors.Join(ErrLockTimeout, context.DeadlineExceeded, err))
 		}
 
 		return fmt.Errorf("migrate lock: %w", err)
@@ -71,7 +70,7 @@ func (migrator *Migrator) locked(ctx context.Context, fn func(context.Context, l
 		acquired := false
 
 		err := migrator.db.WithSession(workCtx, func(scopedCtx context.Context) (e error) {
-			unlock, held, err := migrator.db.TryLock(scopedCtx, migrator.config.LockName)
+			unlock, held, err := migrator.db.TryLock(scopedCtx, migrator.settings.LockName)
 
 			if err != nil || !held {
 				return err
@@ -97,7 +96,7 @@ func (migrator *Migrator) locked(ctx context.Context, fn func(context.Context, l
 				return lockError(err)
 			}
 
-			history, err := prepareLedger(scopedCtx, migrator.db, migrator.config.Table)
+			history, err := prepareLedger(scopedCtx, migrator.db, migrator.settings.Table)
 
 			if err != nil {
 				return err
@@ -135,14 +134,12 @@ func (migrator *Migrator) locked(ctx context.Context, fn func(context.Context, l
 // checkConfig validates the execution policy and bookkeeping identifier before
 // a session is acquired. An unknown policy must not silently become warn/allow.
 func (migrator *Migrator) checkConfig() error {
-	if !slices.Contains([]OutOfOrder{OutOfOrderWarn, OutOfOrderAllow, OutOfOrderError}, migrator.config.OutOfOrder) {
-		return fmt.Errorf("migrate out-of-order policy %q: %w", migrator.config.OutOfOrder, ErrInvalidMigration)
+	if !slices.Contains([]OutOfOrder{OutOfOrderWarn, OutOfOrderAllow, OutOfOrderError}, migrator.settings.OutOfOrder) {
+		return fmt.Errorf("migrate out-of-order policy %q: %w", migrator.settings.OutOfOrder, ErrInvalidMigration)
 	}
 
-	if _, err := query.Table(migrator.config.Table, func(statement *query.Builder) {
-		statement.Select("id")
-	}).Build(); err != nil {
-		return fmt.Errorf("migrate table %q: %w", migrator.config.Table, errors.Join(ErrInvalidMigration, err))
+	if _, err := query.Table(migrator.settings.Table).Select("id").Build(); err != nil {
+		return fmt.Errorf("migrate table %q: %w", migrator.settings.Table, errors.Join(ErrInvalidMigration, err))
 	}
 
 	return nil

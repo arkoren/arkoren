@@ -11,7 +11,7 @@ Read request parameters with `request.Page` and `request.Cursor` from
 `arkoren.dev/core/http/request`; this package does not import `net/http`. They return
 `PageParams` and `CursorParams`, which can also be built without HTTP and
 passed to their `Normalize` methods. `PageParams.Offset` returns the SQL
-offset. Zero configuration fields and zero parameter values use the package
+offset. Zero `PageOptions` and `CursorOptions` fields and zero parameter values use the package
 defaults: page 1, 25 rows, at most 100 rows and page 10,000. Negative page and
 per-page values normalize to one. A negative `MaxPerPage` or `MaxPage` returns
 `ErrInvalidConfig`. A page whose offset would overflow returns
@@ -39,7 +39,7 @@ backing array. JSON still uses the `items` array and existing metadata fields.
 previous...)` returns a `*CursorCodec` whose generic `Encode` and `Decode` methods sign cursors with
 HMAC-SHA256 (valid `key.Shared` values holding exactly 32 bytes; `previous` secrets only verify, for rotation) and
 reject unsigned or altered ones with `ErrCursorDecode`. Pass it to the database with
-`database.Builder.CursorCodec` in a construction policy.
+the `CursorCodec` field of `database.Options`.
 Both encoders return `ErrCursorEncode` if the complete token would exceed the
 decoders' 4096-byte limit. For signed tokens, that limit includes the signature
 and separator, not only the JSON payload.

@@ -9,9 +9,18 @@ import (
 
 // statementTests cover Exec and context cancellation.
 var statementTests = []conformanceTest{
-	{"Exec/ReportsRowsAffected", execReportsRowsAffected},
-	{"Exec/InvalidSQL", execInvalidSQL},
-	{"Context/CanceledBeforeCall", contextCanceledBeforeCall},
+	{
+		"Exec/ReportsRowsAffected",
+		execReportsRowsAffected,
+	},
+	{
+		"Exec/InvalidSQL",
+		execInvalidSQL,
+	},
+	{
+		"Context/CanceledBeforeCall",
+		contextCanceledBeforeCall,
+	},
 }
 
 // execReportsRowsAffected checks the count for insert, update, and delete.

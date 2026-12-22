@@ -14,56 +14,42 @@ Install `arkoren.dev/core` with `go get arkoren.dev/core`. Import
 context; focused snippets expose error results, which your caller must check
 before continuing.
 
-Declare migrations with `NewMigration(id, configure...)`. Each callback edits
-the same `*MigrationBuilder` once, synchronously in order, and returns no value.
-Settings return that draft. The published `Definition` is immutable: owned step
-and dialect slices are copied on input and publication, so retained drafts do
-not change it. Step functions and their captures remain shared, and are not run
-during construction. Nil callback entries panic; expanded nil or empty slices
-make no edits. Application panics propagate. Construction retains the first
-domain error; missing `Up` is checked only after all callbacks, and `Add`
-rejects invalid definitions before SQL runs.
-`Exec` and `Schema` also copy their statement and operation slices immediately,
-without running migration work. Replacing an input slice entry cannot change
-the published step; arbitrary statement arguments still retain their own
-ownership rules.
+Declare migrations with `NewMigration(id, steps, options...)`. A step is a schema
+operation, a query, a raw statement, or `migrate.Run(fn)` for Go code, and the
+steps run in the order listed on one session and in one transaction. The
+published `Definition` is immutable: the step and dialect slices are copied, while
+steps and their captures stay shared and are not run during construction. A
+nil step, an empty step list or an invalid id is kept as `Definition.Err`, and
+`Add` rejects the definition before SQL runs. Migrations only move forward:
+there is no rollback, so undo a change with a later migration.
 
 ```go
-migrator := migrate.New(db, func(migrator *migrate.Builder) {
-	migrator.OutOfOrder(migrate.OutOfOrderError)
+migrator := migrate.New(db, {
+	OutOfOrder: migrate.OutOfOrderError,
 })
 
 err := migrator.Add(
-	migrate.NewMigration("create-users", func(migration *migrate.MigrationBuilder) {
-		migration.Up(migrate.Schema(schema.Create("users", func(table *schema.Table) {
+	migrate.NewMigration("create-users", {
+		schema.Create("users", func(table *schema.Table) {
 			table.ID()
 			table.String("email", 255).Unique()
-		})))
-		migration.Down(migrate.Schema(schema.Drop("users")))
+		}),
+	}),
+	migrate.NewMigration("backfill-users", {
+		query.Raw("UPDATE users SET email = LOWER(email)"),
+		migrate.Run(notifyAdmins),
 	}),
 )
 err = migrator.Up(ctx) // apply pending migrations as one batch
 statuses, err := migrator.Status(ctx)
 ```
 
-To undo an applied change, use `Rollback`. These calls are alternatives: the
-first reverts the last batch, while the second reverts the last two migrations.
-Down steps may delete tables and their data; review them before rollback.
-
-```go
-err := migrator.Rollback(ctx)
-err = migrator.Rollback(ctx, migrate.Steps(2))
-```
-
-Rollback selects the newest batch first and reverses Add order within each
-batch, even if timestamps tie or the wall clock moves backward. Preserve the
-relative Add order of applied migrations. An unknown recorded id takes
-precedence over known ids in its batch and blocks rollback; restore its original
-definition before retrying.
+A type from another package can be a step by implementing
+`Statements() []query.Statementer`. It can contribute SQL only; Go code goes
+through `migrate.Run`. A step without statements fails when it runs.
 
 - Add order is run order. The list is append-only.
-- An unrecognized nonempty `OutOfOrder` label makes `Up`, `Rollback`, and
-  `Status` return `ErrInvalidMigration` before session acquisition or SQL.
+- An unrecognized nonempty `OutOfOrder` label makes `Up` and `Status` return `ErrInvalidMigration` before session acquisition or SQL.
   An empty label still selects the default warning policy.
 - Ids need no number or date prefix: order comes from Add order. Name the
   change (`create-users`, `add-users-email-index`). A package writes short ids
@@ -74,7 +60,7 @@ primary key. Existing unsupported layouts are rejected before migration
   callbacks; the migrator never converts them automatically. See below before
   upgrading an existing MySQL ledger.
 - Migrations run in a transaction on PostgreSQL and SQLite. MySQL runs without
-  one. `WithoutTransaction` migrations must be idempotent.
+  one. `DisableTransaction` migrations must be idempotent.
 - A step runs with the migration's transaction in its context. A
   `WithTransaction` inside a step is a nested transaction.
 - Every operation retains one physical session for its lock, planning,
@@ -91,24 +77,26 @@ primary key. Existing unsupported layouts are rejected before migration
 
 ## Dialects
 
-A migration runs on every dialect unless `Only` restricts it. `Add` returns
+A migration runs on every dialect unless `MigrationOptions.Only` restricts it. `Add` returns
 `migrate.ErrInvalidMigration` when the database uses another dialect; it never
 skips silently. For logic that differs per dialect, switch on `db.Dialect()`
-inside a migration step (`migrate.Func`) instead.
+inside a `migrate.Run` step instead.
 
 ```go
-migrate.NewMigration("create-cache", func(migration *migrate.MigrationBuilder) {
-	migration.Up(migrate.Exec(query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)")))
-	migration.Down(migrate.Schema(schema.Drop("cache")))
-	migration.Only(query.Postgres)
+migrate.NewMigration("create-cache", {
+	query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)"),
+}, {
+	Only: {
+		query.Postgres,
+	},
 })
 ```
 
 ### Existing MySQL ledgers
 
-`Up`, `Rollback`, and `Status` verify the actual `id` column and primary key with
+`Up` and `Status` verify the actual `id` column and primary key with
 `SHOW FULL COLUMNS` and `SHOW INDEX` on the lock-owning session. This happens
-before history reads, any Up/Down callback, or ledger-row mutation. A confirmed
+before history reads, any step, or ledger-row mutation. A confirmed
 unsupported layout returns `ErrInvalidMigration`, names its actual metadata,
 and requests explicit operator review. No migration event represents an
 unstarted step. Missing/hidden metadata and SQL inspection errors fail closed;
@@ -125,7 +113,7 @@ nonunique secondary indexes do not change that uniqueness invariant.
 
 An unqualified MySQL table is resolved against the retained session's current
 database once. Qualified names are quoted component by component. All metadata,
-history, inserts, and deletes then use that frozen target, even if a callback
+history and inserts then use that frozen target, even if a callback
 changes the current database. IDs bind as their original UTF-8 bytes only at
 the MySQL ledger seam; they are not normalized, hashed, or renamed.
 
@@ -158,7 +146,7 @@ version; a fake SQL protocol test is not backend evidence.
 
 ## Horizontal scaling
 
-`Up`, `Rollback`, and `Status` hold the lock named by `Builder.LockName` while they work.
+`Up` and `Status` hold the lock named by `Options.LockName` while they work.
 
 | Dialect    | Lock                                                        | Scope                                   |
 | ---------- | ----------------------------------------------------------- | --------------------------------------- |
@@ -173,7 +161,7 @@ no cross-process lock, and is not a horizontal-scaling database.
 lock and unlock can reach different server connections. Run migrations over a
 direct connection or a session-pooled one.
 
-**Lock timeout.** `Builder.LockTimeout(d)` bounds the wait for the lock,
+**Lock timeout.** `Options.LockTimeout` bounds the wait for the lock,
 including pool acquisition, not the migrations. Zero uses 5 minutes; a negative value waits until the
 context ends. A timeout fails with an error that wraps `migrate.ErrLockTimeout`
 and `context.DeadlineExceeded`.
@@ -185,18 +173,18 @@ the failure, and stops before the next migration; inspect status before retrying
 
 ## Idempotent migrations
 
-A migration without a transaction (`WithoutTransaction`, and every MySQL
+A migration without a transaction (`DisableTransaction`, and every MySQL
 migration) may stop half way and run again. Make each step safe to repeat, and
 prefer `schema.CreateIfNotExists` and `schema.DropIfExists`:
 
 ```go
-migrate.NewMigration("create-audit", func(migration *migrate.MigrationBuilder) {
-	migration.Up(migrate.Schema(schema.CreateIfNotExists("audit", func(table *schema.Table) {
+migrate.NewMigration("create-audit", {
+	schema.CreateIfNotExists("audit", func(table *schema.Table) {
 		table.ID()
 		table.String("action", 64)
-	})))
-	migration.Down(migrate.Schema(schema.DropIfExists("audit")))
-	migration.WithoutTransaction()
+	}),
+}, {
+	DisableTransaction: true,
 })
 ```
 

@@ -44,9 +44,7 @@ var (
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.OrderBy("id")
-//	})
+//	users := query.Table("users").OrderBy("id")
 //	page, err := db.Paginate[User](ctx, users, pagination.PageParams{PerPage: 20})
 //	if err != nil {
 //		return err
@@ -81,10 +79,7 @@ func (database *Database) Paginate[T any](
 		return pagination.Page[T]{}, fmt.Errorf("paginate: count rows: %w", err)
 	}
 
-	items, err := database.Select[T](ctx, statement.Derive(func(statement *query.Builder) {
-		statement.Limit(p.PerPage)
-		statement.Offset(p.Offset())
-	}))
+	items, err := database.Select[T](ctx, statement.Limit(p.PerPage).Offset(p.Offset()))
 
 	if err != nil {
 		return pagination.Page[T]{}, fmt.Errorf("paginate: select rows: %w", err)
@@ -99,7 +94,7 @@ func (database *Database) Paginate[T any](
 // lowercase field name, as in [query.Values]). End the order with a unique
 // tiebreaker; uniqueness is the caller's responsibility and is not checked.
 // A malformed cursor or one for other columns or directions fails with
-// [pagination.ErrCursorDecode]. Without [Builder.CursorCodec], positions are
+// [pagination.ErrCursorDecode]. Without [Options.CursorCodec], positions are
 // unsigned and can be forged. With a codec, unsigned, altered and wrongly
 // signed cursors fail with ErrCursorDecode. A query with a Limit or Offset
 // fails with [ErrPaged].
@@ -116,9 +111,7 @@ func (database *Database) Paginate[T any](
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.OrderBy("id")
-//	})
+//	users := query.Table("users").OrderBy("id")
 //	page, err := db.CursorPaginate[User](ctx, users, pagination.CursorParams{PerPage: 20})
 //	if err != nil {
 //		return err
@@ -145,7 +138,7 @@ func (database *Database) CursorPaginate[T any](
 		return pagination.Cursor[T]{}, err
 	}
 
-	keys.codec = database.config.CursorCodec
+	keys.codec = database.settings.CursorCodec
 
 	fetch, backward, err := keys.seek(statement, p.Cursor)
 
@@ -153,9 +146,7 @@ func (database *Database) CursorPaginate[T any](
 		return pagination.Cursor[T]{}, err
 	}
 
-	rows, err := database.Select[T](ctx, fetch.Derive(func(statement *query.Builder) {
-		statement.Limit(p.PerPage + 1)
-	}))
+	rows, err := database.Select[T](ctx, fetch.Limit(p.PerPage+1))
 
 	if err != nil {
 		return pagination.Cursor[T]{}, fmt.Errorf("cursor paginate: select rows: %w", err)
@@ -219,9 +210,7 @@ func (database *Database) CursorPaginate[T any](
 //
 // Example:
 //
-//	users := query.Table("users", func(statement *query.Builder) {
-//		statement.OrderBy("id")
-//	})
+//	users := query.Table("users").OrderBy("id")
 //	for user, err := range db.Each[User](ctx, users, 100).Iter() {
 //		if err != nil {
 //			return err
@@ -265,9 +254,7 @@ func (database *Database) Each[T any](
 				return
 			}
 
-			rows, err := database.Select[T](ctx, fetch.Derive(func(statement *query.Builder) {
-				statement.Limit(size)
-			}))
+			rows, err := database.Select[T](ctx, fetch.Limit(size))
 
 			if err != nil {
 				yield(zero, fmt.Errorf("each: select rows: %w", err))

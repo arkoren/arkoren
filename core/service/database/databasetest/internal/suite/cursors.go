@@ -8,12 +8,30 @@ import (
 
 // cursorTests cover Query.
 var cursorTests = []conformanceTest{
-	{"Query/IteratesRows", queryIteratesRows},
-	{"Query/ScansScalar", queryScansScalar},
-	{"Query/EmptyResult", queryEmptyResult},
-	{"Query/InvalidSQL", queryInvalidSQL},
-	{"Query/CloseIsIdempotent", queryCloseIsIdempotent},
-	{"Query/EarlyCloseReleasesConnection", queryEarlyClose},
+	{
+		"Query/IteratesRows",
+		queryIteratesRows,
+	},
+	{
+		"Query/ScansScalar",
+		queryScansScalar,
+	},
+	{
+		"Query/EmptyResult",
+		queryEmptyResult,
+	},
+	{
+		"Query/InvalidSQL",
+		queryInvalidSQL,
+	},
+	{
+		"Query/CloseIsIdempotent",
+		queryCloseIsIdempotent,
+	},
+	{
+		"Query/EarlyCloseReleasesConnection",
+		queryEarlyClose,
+	},
 }
 
 // collect drains rows into records, closing them, and checks the cursor

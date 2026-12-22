@@ -10,17 +10,50 @@ import (
 
 // transactionTests cover WithTransaction.
 var transactionTests = []conformanceTest{
-	{"Transaction/CommitsOnNil", transactionCommits},
-	{"Transaction/RollsBackOnError", transactionRollsBackOnError},
-	{"Transaction/RollsBackOnPanic", transactionRollsBackOnPanic},
-	{"Transaction/SeesOwnWrites", transactionSeesOwnWrites},
-	{"Transaction/UsableAfterRollback", transactionUsableAfterRollback},
-	{"Nested/InnerErrorRollsBackInner", nestedInnerErrorRollsBackInner},
-	{"Nested/InnerFailedStatementKeepsOuterUsable", nestedInnerFailedStatementKeepsOuterUsable},
-	{"Nested/InnerCommitsWithOuter", nestedInnerCommitsWithOuter},
-	{"Nested/OuterRollbackDiscardsInner", nestedOuterRollbackDiscardsInner},
-	{"Nested/InnerPanicRollsBackInner", nestedInnerPanicRollsBackInner},
-	{"Nested/CanceledContextRollsBackAll", nestedCanceledContextRollsBackAll},
+	{
+		"Transaction/CommitsOnNil",
+		transactionCommits,
+	},
+	{
+		"Transaction/RollsBackOnError",
+		transactionRollsBackOnError,
+	},
+	{
+		"Transaction/RollsBackOnPanic",
+		transactionRollsBackOnPanic,
+	},
+	{
+		"Transaction/SeesOwnWrites",
+		transactionSeesOwnWrites,
+	},
+	{
+		"Transaction/UsableAfterRollback",
+		transactionUsableAfterRollback,
+	},
+	{
+		"Nested/InnerErrorRollsBackInner",
+		nestedInnerErrorRollsBackInner,
+	},
+	{
+		"Nested/InnerFailedStatementKeepsOuterUsable",
+		nestedInnerFailedStatementKeepsOuterUsable,
+	},
+	{
+		"Nested/InnerCommitsWithOuter",
+		nestedInnerCommitsWithOuter,
+	},
+	{
+		"Nested/OuterRollbackDiscardsInner",
+		nestedOuterRollbackDiscardsInner,
+	},
+	{
+		"Nested/InnerPanicRollsBackInner",
+		nestedInnerPanicRollsBackInner,
+	},
+	{
+		"Nested/CanceledContextRollsBackAll",
+		nestedCanceledContextRollsBackAll,
+	},
 }
 
 // errRollback is returned by transaction bodies that ask for a rollback.
