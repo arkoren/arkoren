@@ -5,52 +5,61 @@ import (
 	"log/slog"
 )
 
-// redacted replaces non-empty secrets when a [Config] is formatted.
+// redacted replaces a non-empty secret when [Options] is formatted.
 const redacted = "[REDACTED]"
 
-// plainConfig has the fields of [Config] but none of its methods, so
-// formatting it cannot call [Config.String] again.
-type plainConfig Config
+// plainOptions has the fields of [Options] but none of its methods, so
+// formatting it cannot call [Options.String] again.
+type plainOptions Options
 
-// redact returns a copy of config in which each secret field (ClientSecret) that
-// is set is replaced by a placeholder. Empty secrets stay empty.
-func (config Config) redact() plainConfig {
-	if config.ClientSecret != "" {
-		config.ClientSecret = redacted
+// redact returns a copy of settings in which the secret field (ClientSecret),
+// when set, is replaced by a placeholder. An empty secret stays empty.
+func (settings Options) redact() plainOptions {
+	if settings.ClientSecret != "" {
+		settings.ClientSecret = redacted
 	}
 
-	return plainConfig(config)
+	return plainOptions(settings)
 }
 
-// String formats config with its secrets replaced by "[REDACTED]" when set,
-// so %v and %+v never print them.
+// String formats the options with the client secret replaced by "[REDACTED]"
+// when set, so %v and %+v never print it.
 //
 // Example:
 //
-//	text := (oauth.Config{ClientSecret: "secret"}).String()
+//	settings := oauth.Options{
+//		ClientSecret: "secret",
+//	}
+//	text := settings.String()
 //	_ = text // contains [REDACTED]
-func (config Config) String() string {
-	return fmt.Sprintf("%+v", config.redact())
+func (settings Options) String() string {
+	return fmt.Sprintf("%+v", settings.redact())
 }
 
-// GoString formats config like [Config.String] for %#v.
-// Empty secrets remain empty; formatting does not mutate the representation.
+// GoString formats the options like [Options.String] for %#v. An empty secret
+// remains empty; formatting does not mutate the options.
 //
 // Example:
 //
-//	text := (oauth.Config{ClientSecret: "secret"}).GoString()
+//	settings := oauth.Options{
+//		ClientSecret: "secret",
+//	}
+//	text := settings.GoString()
 //	_ = text // contains [REDACTED]
-func (config Config) GoString() string {
-	return fmt.Sprintf("%#v", config.redact())
+func (settings Options) GoString() string {
+	return fmt.Sprintf("%#v", settings.redact())
 }
 
-// LogValue implements [slog.LogValuer] with the redacted form of config.
-// Use it for diagnostics without logging confidential client credentials.
+// LogValue implements [slog.LogValuer] with the redacted form of the options.
+// Use it for diagnostics without logging the confidential client secret.
 //
 // Example:
 //
-//	value := (oauth.Config{ClientSecret: "secret"}).LogValue()
+//	settings := oauth.Options{
+//		ClientSecret: "secret",
+//	}
+//	value := settings.LogValue()
 //	_ = value.String() // contains [REDACTED]
-func (config Config) LogValue() slog.Value {
-	return slog.StringValue(config.String())
+func (settings Options) LogValue() slog.Value {
+	return slog.StringValue(settings.String())
 }

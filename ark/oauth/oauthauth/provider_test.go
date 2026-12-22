@@ -263,26 +263,39 @@ func testCipher(t *testing.T) *crypto.Encrypter {
 }
 
 // newClient returns a started client with baseline login settings followed by
-// caller policies. Every policy is passed through once to New on a fresh draft.
-func newClient(t *testing.T, provider Provider, configure ...func(*ClientBuilder)) *Client {
+// caller literals, which replace its fields as in New.
+func newClient(t *testing.T, provider Provider, layers ...Options) *Client {
 	t.Helper()
 
-	return newClientAt(t, t.Context(), provider, configure...)
+	return newClientAt(t, t.Context(), provider, layers...)
 }
 
 // newClientAt is like newClient but starts the client with ctx, which can carry
 // the HTTP client of an offline provider.
-func newClientAt(t *testing.T, ctx context.Context, provider Provider, configure ...func(*ClientBuilder)) *Client {
+func newClientAt(t *testing.T, ctx context.Context, provider Provider, layers ...Options) *Client {
 	t.Helper()
 
-	policies := append([]func(*ClientBuilder){func(client *ClientBuilder) {
-		client.ClientSecret("secret")
-		client.RedirectURL("http://app.test/callback")
-		client.Scopes("openid", "read")
-		client.Audiences("cid")
-	}}, configure...)
+	base := Options{
+		ClientSecret: "secret",
+		RedirectURL:  "http://app.test/callback",
+		Scopes: {
+			"openid",
+			"read",
+		},
+		Audiences: {
+			"cid",
+		},
+	}
 
-	client, err := New(provider, testCipher(t), "cid", policies...)
+	return startClient(t, ctx, provider, append([]Options{base}, layers...)...)
+}
+
+// startClient builds a client from exactly layers, with no baseline settings,
+// and starts it with ctx. Use it where a test needs the provider's own scopes.
+func startClient(t *testing.T, ctx context.Context, provider Provider, layers ...Options) *Client {
+	t.Helper()
+
+	client, err := New(provider, testCipher(t), "cid", layers...)
 
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -342,7 +355,14 @@ func login(t *testing.T, client *Client, jar cookieJar) url.Values {
 // callbackRequest builds a callback carrying the cookies of jar. The code
 // doubles as the nonce the test provider embeds in the ID token.
 func callbackRequest(method string, jar cookieJar, sess *session.Session, state, code string) *http.Request {
-	values := url.Values{"state": {state}, "code": {code}}
+	values := url.Values{
+		"state": {
+			state,
+		},
+		"code": {
+			code,
+		},
+	}
 
 	var request *http.Request
 
@@ -374,8 +394,8 @@ var testSubjects = []string{"user-1", "default", "selected", "object-1", "stub-1
 
 // newGuard returns a guard over an in-memory user directory holding
 // testSubjects, with a fresh in-memory cache. Callers pass second-factor and
-// session-handle policies through configure.
-func newGuard(t *testing.T, configure ...auth.GuardBuilderFunc) *auth.Guard {
+// session-handle settings as guard options.
+func newGuard(t *testing.T, layers ...auth.GuardOptions) *auth.Guard {
 	t.Helper()
 
 	driver := memoryauth.New()
@@ -392,7 +412,7 @@ func newGuard(t *testing.T, configure ...auth.GuardBuilderFunc) *auth.Guard {
 		t.Fatalf("NewUserProvider: %v", err)
 	}
 
-	guard, err := auth.NewGuard(users, cache.New(memorycache.New()), configure...)
+	guard, err := auth.NewGuard(users, cache.New(memorycache.New()), layers...)
 
 	if err != nil {
 		t.Fatalf("NewGuard: %v", err)
@@ -417,17 +437,19 @@ func testCredential(method auth.Method, kind auth.Kind, enrolled bool) auth.Cred
 }
 
 // withSecondFactor requires a second factor for every login.
-func withSecondFactor(policy *auth.GuardBuilder) {
-	policy.SecondFactor(testCredential(auth.MethodOTP, auth.KindPossession, true))
+var withSecondFactor = auth.GuardOptions{
+	SecondFactor: {
+		testCredential(auth.MethodOTP, auth.KindPossession, true),
+	},
 }
 
 // withStepUp registers a password and a TOTP step-up method that every user
 // has, so freshness follows those methods and not the federated login.
-func withStepUp(policy *auth.GuardBuilder) {
-	policy.StepUp(
+var withStepUp = auth.GuardOptions{
+	StepUp: {
 		testCredential(auth.MethodPassword, auth.KindKnowledge, true),
 		testCredential(auth.MethodOTP, auth.KindPossession, true),
-	)
+	},
 }
 
 // userOf returns the subject logged in on the session of request.

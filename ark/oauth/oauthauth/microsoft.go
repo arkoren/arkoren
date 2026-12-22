@@ -32,8 +32,8 @@ const microsoftAuthority = "https://login.microsoftonline.com"
 //
 // Example:
 //
-//	client, err := oauth.New(oauth.Microsoft("common"), cipher, id, func(client *oauth.ClientBuilder) {
-//		client.ClientSecret(secret)
+//	client, err := oauth.New(oauth.Microsoft("common"), cipher, id, {
+//		ClientSecret: secret,
 //	})
 //	if err != nil {
 //		return err

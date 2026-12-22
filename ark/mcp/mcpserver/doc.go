@@ -3,7 +3,7 @@
 // separate inspection protocol. The application owns authentication, Origin
 // validation, timeouts and the HTTP lifecycle.
 //
-// Construct tools with core/mcp.NewTool, register them through Builder.Tools,
+// Construct tools with core/mcp.NewTool, register them through Options.Tools,
 // and attach the resulting Server to a router group behind the application's
 // middleware. [Server.Register] adds one exact POST route at the group path;
 // the router answers GET and DELETE with 405, as the Streamable HTTP
@@ -13,8 +13,10 @@
 //	status := mcp.NewTool("status", func(context.Context, mcp.NoInput) (struct{}, error) {
 //		return struct{}{}, nil
 //	})
-//	server, err := mcpserver.New("catalog", "1.0", func(listener *mcpserver.Builder) {
-//		listener.Tools(status)
+//	server, err := mcpserver.New("catalog", "1.0", {
+//		Tools: {
+//			status,
+//		},
 //	})
 //	if err != nil {
 //		return err

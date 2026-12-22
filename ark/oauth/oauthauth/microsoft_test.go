@@ -250,10 +250,12 @@ func newMicrosoftPolicyClient(t *testing.T, tenant string, claims map[string]any
 	ctx := oidc.ClientContext(t.Context(), &http.Client{
 		Transport: microsoftPolicyTransport{discovery: discovery},
 	})
-	client, err := New(Microsoft(tenant), testCipher(t), "cid", func(client *ClientBuilder) {
-		client.ClientSecret("secret")
-		client.RedirectURL("http://app.test/callback")
-		client.Audiences("api")
+	client, err := New(Microsoft(tenant), testCipher(t), "cid", {
+		ClientSecret: "secret",
+		RedirectURL:  "http://app.test/callback",
+		Audiences: {
+			"api",
+		},
 	})
 
 	if err != nil {

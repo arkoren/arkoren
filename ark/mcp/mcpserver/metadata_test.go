@@ -18,8 +18,20 @@ func TestListReportsNativeCLIMetadata(t *testing.T) {
 
 	tool := mcp.NewTool("Exact.v1", func(_ context.Context, input message) (message, error) {
 		return input, nil
-	}, func(action *mcp.ToolBuilder[message, message]) {
-		action.CLI("diagnostics", "show").Positional("text").Example("Hello", `{"text":"hello"}`)
+	}, {
+		CLI: {
+			Group:     "diagnostics",
+			Operation: "show",
+			Positional: {
+				"text",
+			},
+			Examples: {
+				{
+					Description: "Hello",
+					Input:       jsontext.Value(`{"text":"hello"}`),
+				},
+			},
+		},
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")
 
@@ -79,10 +91,10 @@ func TestPolicyFailureOverridesSafeFailure(t *testing.T) {
 		t.Fatal("handler invoked")
 
 		return message{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-		action.Available(func(context.Context) (bool, error) {
+	}, {
+		Available: func(context.Context) (bool, error) {
 			return false, mcp.ToolFailure("secret", "private policy", nil)
-		})
+		},
 	})
 
 	expectFailure(t, tool, "tool failed")
@@ -93,7 +105,12 @@ func TestInputFailureReportsOnlyPointersAndMessages(t *testing.T) {
 
 	tool := mcp.NewTool("invalid", func(context.Context, mcp.NoInput) (message, error) {
 		return message{}, errors.Join(mcp.ErrInvalidInput, validate.Errors{
-			"/name": {{Code: "required", Message: "Name is required"}},
+			"/name": {
+				{
+					Code:    "required",
+					Message: "Name is required",
+				},
+			},
 		})
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")
@@ -121,12 +138,10 @@ func TestInputSchemaOperationalFailureStaysPrivate(t *testing.T) {
 		t.Error("handler invoked after failed input schema")
 
 		return message{}, nil
-	}, func(action *mcp.ToolBuilder[message, message]) {
-		action.Input(validate.Struct(func(object *validate.StructBuilder[message]) {
-			object.Check(func(context.Context, message) error {
-				return mcp.ToolFailure("private", "private schema dependency", jsontext.Value(`{"secret":true}`))
-			})
-		}))
+	}, {
+		Input: validate.Struct[message](nil).Check(func(context.Context, message) error {
+			return mcp.ToolFailure("private", "private schema dependency", jsontext.Value(`{"secret":true}`))
+		}),
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")
 
@@ -170,8 +185,8 @@ func TestOutputEncodingFailureOverridesSafeMarker(t *testing.T) {
 
 	tool := mcp.NewTool("encode", func(context.Context, mcp.NoInput) (failedEncoding, error) {
 		return failedEncoding{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, failedEncoding]) {
-		action.Output(validate.Struct[failedEncoding]())
+	}, {
+		Output: validate.Struct[failedEncoding](nil),
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")
 
@@ -210,8 +225,17 @@ func TestProtocolMetadataPreservesJSONNumbers(t *testing.T) {
 	tool := mcp.NewTool("number", func(context.Context, numericRequest) (message, error) {
 		return message{}, mcp.ToolFailure("retry", "try later", jsontext.Value(
 			`{"id":9007199254740993,"decimal":1.234567890123456789,"nested":[1e-1000]}`))
-	}, func(action *mcp.ToolBuilder[numericRequest, message]) {
-		action.CLI("numbers", "read").Example("Exact identifier", `{"id":9007199254740993}`)
+	}, {
+		CLI: {
+			Group:     "numbers",
+			Operation: "read",
+			Examples: {
+				{
+					Description: "Exact identifier",
+					Input:       jsontext.Value(`{"id":9007199254740993}`),
+				},
+			},
+		},
 	})
 
 	handler, wire := captureProtocol(handlerOf(managed(t, tool)))

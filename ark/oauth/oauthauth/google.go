@@ -5,57 +5,35 @@ import (
 
 	"arkoren.dev/ark/oauth/oauthauth/internal/provider"
 	"arkoren.dev/core/auth"
+	"arkoren.dev/core/options"
 )
-
-// GoogleBuilderFunc edits one fresh provider draft synchronously, once in order.
-// Nil entries panic; expanded nil or empty slices omit edits. Google detaches
-// the completed hosted-domain restriction before returning its provider value.
-//
-// Example:
-//
-//	configure := func(provider *oauth.GoogleBuilder) {
-//		provider.HostedDomain("example.com")
-//	}
-//	policies := []oauth.GoogleBuilderFunc{configure}
-//	provider := oauth.Google(policies...)
-//	_ = provider
-type GoogleBuilderFunc = func(*GoogleBuilder)
 
 // googleIssuer is the OIDC issuer of Google accounts.
 const googleIssuer = "https://accounts.google.com"
 
-// GoogleBuilder restricts the Google preset to a verified Workspace domain.
-// Callbacks run directly once in order on one fresh draft; nil entries panic
-// and expanded nil or empty slices omit edits. Published providers detach this
-// root so a retained draft cannot change authorization or identity checks.
+// GoogleOptions configures [Google]. Every field is optional. Several literals
+// merge in order, later non-zero fields winning (see [options.Merge]), so a field
+// cannot be reset to its zero value by a later literal.
 //
 // Example:
 //
-//	provider := oauth.Google(func(provider *oauth.GoogleBuilder) {
-//		provider.HostedDomain("example.com")
+//	provider := oauth.Google({
+//		HostedDomain: "example.com",
 //	})
 //	_ = provider
-type GoogleBuilder struct {
-	// hostedDomain restricts logins to one Google Workspace domain.
-	hostedDomain string
-}
-
-// HostedDomain restricts logins to the Google Workspace domain. It sends
-// the "hd" authorization parameter, which is only a hint to the account
-// chooser, and rejects every identity whose verified "hd" claim differs.
-// It replaces the restriction and returns the same draft; empty permits all
-// domains. The constructed provider detaches this setting from retained drafts.
-//
-// Example:
-//
-//	provider := oauth.Google(func(provider *oauth.GoogleBuilder) {
-//		provider.HostedDomain("example.com")
-//	})
-//	_ = provider
-func (definition *GoogleBuilder) HostedDomain(domain string) *GoogleBuilder {
-	definition.hostedDomain = domain
-
-	return definition
+type GoogleOptions struct {
+	// HostedDomain restricts logins to one Google Workspace domain. It sends the
+	// "hd" authorization parameter, which is only a hint to the account chooser,
+	// and rejects every identity whose verified "hd" claim is missing or differs.
+	// Empty, the default, permits all domains.
+	//
+	// Example:
+	//
+	//	options := oauth.GoogleOptions{
+	//		HostedDomain: "example.com",
+	//	}
+	//	_ = options
+	HostedDomain string
 }
 
 // Google returns the Google Sign-In provider. It requests the scopes openid,
@@ -66,35 +44,27 @@ func (definition *GoogleBuilder) HostedDomain(domain string) *GoogleBuilder {
 // email_verified; otherwise it is empty. Match users on Issuer + Subject, not
 // on email. The client is named "google" and supports native ID-token login
 // (see [Client.NativeHandler]).
-// Construction callbacks run directly once in order on one fresh GoogleBuilder;
-// nil entries panic and expanded nil or empty slices omit edits. Publication
-// detaches the completed restriction before capturing it in claim validation.
+// The layers merge in order (see [GoogleOptions]); the completed restriction is
+// captured by value in claim validation.
 //
 // Example:
 //
-//	client, err := oauth.New(oauth.Google(), cipher, id, func(client *oauth.ClientBuilder) {
-//		client.ClientSecret(secret)
+//	client, err := oauth.New(oauth.Google(), cipher, id, {
+//		ClientSecret: secret,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = client
-func Google(configure ...GoogleBuilderFunc) Provider {
-	return google(googleIssuer, configure...)
+func Google(layers ...GoogleOptions) Provider {
+	return google(googleIssuer, layers...)
 }
 
-// google builds the Google preset with a testable issuer override. It invokes
-// policies directly once in order on a fresh draft, then copies the completed
-// root before capturing it in claim checks. Required claim functions remain
-// deferred until identity validation; constructor policies are never replayed.
-func google(issuer string, configure ...GoogleBuilderFunc) Provider {
-	definition := &GoogleBuilder{}
-
-	for _, configure := range configure {
-		configure(definition)
-	}
-
-	config := *definition
+// google builds the Google preset with a testable issuer override. It merges
+// the layers once and captures the completed settings by value in the claim
+// check, which runs later during identity validation.
+func google(issuer string, layers ...GoogleOptions) Provider {
+	settings := options.Merge(layers)
 
 	// Google also issues tokens with the scheme-less issuer.
 	bare := issuer
@@ -108,7 +78,7 @@ func google(issuer string, configure ...GoogleBuilderFunc) Provider {
 		scopes: []string{"openid", "email", "profile"},
 		name:   "google",
 		identity: func(external auth.External) (auth.External, error) {
-			return provider.Google(external, issuer, bare, config.hostedDomain)
+			return provider.Google(external, issuer, bare, settings.HostedDomain)
 		},
 		// Google returns the nonce an app passes to Credential Manager or
 		// Google Sign-In unchanged, in the nonce claim.
@@ -117,8 +87,8 @@ func google(issuer string, configure ...GoogleBuilderFunc) Provider {
 		},
 	}
 
-	if config.hostedDomain != "" {
-		result.authParams = map[string]string{"hd": config.hostedDomain}
+	if settings.HostedDomain != "" {
+		result.authParams = map[string]string{"hd": settings.HostedDomain}
 	}
 
 	return result

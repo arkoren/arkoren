@@ -35,10 +35,12 @@ func TestTelemetryExecutionErrorsArePayloadFree(t *testing.T) {
 		return message{}, mcp.ToolError("private-output")
 	})
 
-	server, err := mcpserver.New("test", "1", func(listener *mcpserver.Builder) {
-		listener.Tools(tool)
-		listener.Telemetry(service)
-		listener.Logger(slog.New(slog.DiscardHandler))
+	server, err := mcpserver.New("test", "1", {
+		Tools: {
+			tool,
+		},
+		Telemetry: service,
+		Logger:    slog.New(slog.DiscardHandler),
 	})
 
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 
 	"arkoren.dev/ark/oauth/oauthauth/internal/provider"
 	"arkoren.dev/core/auth"
+	"arkoren.dev/core/options"
 )
 
 // Endpoint holds the authorization and token URLs of an OAuth2 provider that
@@ -162,56 +163,34 @@ type Provider struct {
 	clientSecret func(clientID, secret string) (string, error)
 }
 
-// OIDCBuilderFunc edits one fresh [OIDC] provider draft synchronously, once in
-// order. Nil entries panic; expanded nil or empty slices omit edits. OIDC
-// detaches the completed settings before returning its provider value.
+// OIDCOptions configures [OIDC]. Every field is optional. Several literals merge
+// in order, later non-zero fields winning (see [options.Merge]), so a field
+// cannot be reset to its zero value by a later literal.
 //
 // Example:
 //
-//	configure := func(provider *oauth.OIDCBuilder) {
-//		provider.TrustEmail(true)
-//	}
-//	policies := []oauth.OIDCBuilderFunc{configure}
-//	provider := oauth.OIDC("https://id.example.com", policies...)
-//	_ = provider
-type OIDCBuilderFunc = func(*OIDCBuilder)
-
-// OIDCBuilder holds the optional settings of the generic [OIDC] provider.
-// Callbacks run directly once in order on one fresh draft; nil entries panic
-// and expanded nil or empty slices omit edits. Published providers detach this
-// root so a retained draft cannot change the email policy.
-//
-// Example:
-//
-//	provider := oauth.OIDC("https://id.example.com", func(provider *oauth.OIDCBuilder) {
-//		provider.TrustEmail(true)
+//	provider := oauth.OIDC("https://id.example.com", {
+//		TrustEmail: true,
 //	})
 //	_ = provider
-type OIDCBuilder struct {
-	// trustEmail accepts the email_verified claim of the issuer.
-	trustEmail bool
-}
-
-// TrustEmail makes the provider report the email, with EmailVerified true, when
-// the ID token carries email_verified as the boolean true. It replaces the
-// setting and returns the same draft. Off is the default: the claim is an
-// assertion by the issuer, and many issuers let users set their own address or
-// never verify it, so trusting it for every OIDC server would let a user of a
-// permissive one take over a local account that has the same email. Turn it on
-// only for an issuer you operate or whose email verification you have reviewed.
-// With it off, External.EmailVerified is false and External.Email is empty,
-// and the application matches users on Issuer and Subject alone.
-//
-// Example:
-//
-//	provider := oauth.OIDC("https://id.example.com", func(provider *oauth.OIDCBuilder) {
-//		provider.TrustEmail(true)
-//	})
-//	_ = provider
-func (definition *OIDCBuilder) TrustEmail(enabled bool) *OIDCBuilder {
-	definition.trustEmail = enabled
-
-	return definition
+type OIDCOptions struct {
+	// TrustEmail makes the provider report the email, with EmailVerified true,
+	// when the ID token carries email_verified as the boolean true. The default,
+	// false, trusts nothing: the claim is an assertion by the issuer, and many
+	// issuers let users set their own address or never verify it, so trusting it
+	// for every OIDC server would let a user of a permissive one take over a
+	// local account that has the same email. Turn it on only for an issuer you
+	// operate or whose email verification you have reviewed. With it off,
+	// External.EmailVerified is false and External.Email is empty, and the
+	// application matches users on Issuer and Subject alone.
+	//
+	// Example:
+	//
+	//	options := oauth.OIDCOptions{
+	//		TrustEmail: true,
+	//	}
+	//	_ = options
+	TrustEmail bool
 }
 
 // OIDC returns a provider that discovers its endpoints from issuerURL, and
@@ -220,7 +199,7 @@ func (definition *OIDCBuilder) TrustEmail(enabled bool) *OIDCBuilder {
 // The issuer's email_verified claim is not trusted by default: External.Email is
 // empty and EmailVerified false, whatever the token says, so that an issuer
 // that lets users choose an unproven address cannot take over a local account
-// by email. Opt in with [OIDCBuilder.TrustEmail] when you operate the issuer or
+// by email. Opt in with [OIDCOptions.TrustEmail] when you operate the issuer or
 // have reviewed how it verifies addresses. The named presets decide their own
 // email policy: [Google] and [Microsoft] by their verified claims, [Apple] by
 // its string-or-boolean claim.
@@ -228,19 +207,13 @@ func (definition *OIDCBuilder) TrustEmail(enabled bool) *OIDCBuilder {
 // Example:
 //
 //	client, err := oauth.New(oauth.OIDC("https://accounts.example.com"), cipher, "web")
-func OIDC(issuerURL string, configure ...OIDCBuilderFunc) Provider {
-	definition := &OIDCBuilder{}
-
-	for _, configure := range configure {
-		configure(definition)
-	}
-
-	config := *definition
+func OIDC(issuerURL string, layers ...OIDCOptions) Provider {
+	settings := options.Merge(layers)
 
 	return Provider{
 		issuer: issuerURL,
 		claims: func(claims map[string]any) auth.External {
-			return provider.OIDC(claims, config.trustEmail)
+			return provider.OIDC(claims, settings.TrustEmail)
 		},
 	}
 }

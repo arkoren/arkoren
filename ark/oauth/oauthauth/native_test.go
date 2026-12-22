@@ -60,16 +60,18 @@ func nativePost(idToken string, current *session.Session) *http.Request {
 
 // nativeGoogle returns a started Google client for the fixture provider that
 // accepts nativeAudience, with the events bus of recordEvents.
-func nativeGoogle(t *testing.T, provider *testProvider, configure ...func(*ClientBuilder)) (*Client, *[]string) {
+func nativeGoogle(t *testing.T, provider *testProvider, layers ...Options) (*Client, *[]string) {
 	t.Helper()
 
 	bus, seen := recordEvents(t)
-	policies := append([]func(*ClientBuilder){func(client *ClientBuilder) {
-		client.NativeAudiences(nativeAudience)
-		client.Events(bus)
-	}}, configure...)
+	base := Options{
+		NativeAudiences: {
+			nativeAudience,
+		},
+		Events: bus,
+	}
 
-	return newClient(t, google(provider.server.URL), policies...), seen
+	return newClient(t, google(provider.server.URL), append([]Options{base}, layers...)...), seen
 }
 
 // resolveCapturing maps the identity to its subject and keeps the External.
@@ -90,8 +92,10 @@ func TestNativeGoogleThenExchange(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client, seen := nativeGoogle(t, provider)
-	guard := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.StepUp(testCredential(auth.MethodPassword, auth.KindKnowledge, true))
+	guard := newGuard(t, {
+		StepUp: {
+			testCredential(auth.MethodPassword, auth.KindKnowledge, true),
+		},
 	})
 	current := newSession()
 	nonce := nativeNonceFor(t, client, current)
@@ -244,8 +248,10 @@ func TestNativeAppleRequiresHashedNonce(t *testing.T) {
 	apple := Apple("TEAM", "KEYID", signing)
 	apple.issuer = provider.server.URL
 	apple.clientSecret = nil
-	client := newClient(t, apple, func(client *ClientBuilder) {
-		client.NativeAudiences(nativeAudience)
+	client := newClient(t, apple, {
+		NativeAudiences: {
+			nativeAudience,
+		},
 	})
 	guard := newGuard(t)
 
@@ -254,8 +260,16 @@ func TestNativeAppleRequiresHashedNonce(t *testing.T) {
 		hash bool
 		want bool
 	}{
-		{name: "hashed", hash: true, want: true},
-		{name: "raw", hash: false, want: false},
+		{
+			name: "hashed",
+			hash: true,
+			want: true,
+		},
+		{
+			name: "raw",
+			hash: false,
+			want: false,
+		},
 	} {
 		current := newSession()
 		nonce := nativeNonceFor(t, client, current)
@@ -321,8 +335,10 @@ func TestNativeConfiguration(t *testing.T) {
 	current.MarkAsUnchanged()
 
 	noAudiences := newClient(t, google(provider.server.URL))
-	generic := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.NativeAudiences(nativeAudience)
+	generic := newClient(t, OIDC(provider.server.URL), {
+		NativeAudiences: {
+			nativeAudience,
+		},
 	})
 	ready, _ := nativeGoogle(t, provider)
 
@@ -331,12 +347,36 @@ func TestNativeConfiguration(t *testing.T) {
 		request *http.Request
 		want    error
 	}{
-		"nonce without audiences":  {noAudiences.NonceHandler(), withSession(httptest.NewRequest(http.MethodGet, "/", nil), current), ErrNoNativeAudiences},
-		"native without audiences": {noAudiences.NativeHandler(guard, idLogin), nativePost("x", current), ErrNoNativeAudiences},
-		"nonce unsupported":        {generic.NonceHandler(), withSession(httptest.NewRequest(http.MethodGet, "/", nil), current), ErrUnsupported},
-		"native unsupported":       {generic.NativeHandler(guard, idLogin), nativePost("x", current), ErrUnsupported},
-		"nonce without session":    {ready.NonceHandler(), httptest.NewRequest(http.MethodGet, "/", nil), auth.ErrUnauthenticated},
-		"native without session":   {ready.NativeHandler(guard, idLogin), httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`)), auth.ErrUnauthenticated},
+		"nonce without audiences": {
+			handler: noAudiences.NonceHandler(),
+			request: withSession(httptest.NewRequest(http.MethodGet, "/", nil), current),
+			want:    ErrNoNativeAudiences,
+		},
+		"native without audiences": {
+			handler: noAudiences.NativeHandler(guard, idLogin),
+			request: nativePost("x", current),
+			want:    ErrNoNativeAudiences,
+		},
+		"nonce unsupported": {
+			handler: generic.NonceHandler(),
+			request: withSession(httptest.NewRequest(http.MethodGet, "/", nil), current),
+			want:    ErrUnsupported,
+		},
+		"native unsupported": {
+			handler: generic.NativeHandler(guard, idLogin),
+			request: nativePost("x", current),
+			want:    ErrUnsupported,
+		},
+		"nonce without session": {
+			handler: ready.NonceHandler(),
+			request: httptest.NewRequest(http.MethodGet, "/", nil),
+			want:    auth.ErrUnauthenticated,
+		},
+		"native without session": {
+			handler: ready.NativeHandler(guard, idLogin),
+			request: httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`)),
+			want:    auth.ErrUnauthenticated,
+		},
 	} {
 		if err := test.handler(httptest.NewRecorder(), test.request); !errors.Is(err, test.want) {
 			t.Errorf("%s: error = %v, want %v", name, err, test.want)
@@ -396,8 +436,8 @@ func TestNativeNonceSurvivesSessionPersistence(t *testing.T) {
 	provider := newTestProvider(t)
 	client, _ := nativeGoogle(t, provider)
 	guard := newGuard(t)
-	middleware := session.Middleware(cache.New(memorycache.New()), func(cookies *session.Builder) {
-		cookies.AllowInsecure(true)
+	middleware := session.Middleware(cache.New(memorycache.New()), {
+		AllowInsecure: true,
 	})
 	jar := cookieJar{}
 

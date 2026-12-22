@@ -19,8 +19,11 @@ func (server *Server) invoke(ctx context.Context, entry registration, input json
 		service = telemetry.Default()
 	}
 
-	ctx, span := service.Tracer("arkoren.dev/driver/mcp").Start(ctx, "mcp call_tool",
-		telemetry.Attrs(telemetry.String("arkoren.mcp.tool", entry.tool.Name())))
+	ctx, span := service.Tracer("arkoren.dev/driver/mcp").Start(ctx, "mcp call_tool", {
+		Attrs: {
+			telemetry.String("arkoren.mcp.tool", entry.tool.Name()),
+		},
+	})
 	defer span.End()
 
 	startedAt := time.Now()
@@ -40,11 +43,19 @@ func (server *Server) invoke(ctx context.Context, entry registration, input json
 	span.SetAttributes(attributes...)
 
 	meter := service.Meter("arkoren.dev/driver/mcp")
-	meter.Counter("arkoren.mcp.calls", telemetry.Keys("arkoren.mcp.tool", "arkoren.mcp.outcome")).
-		Add(ctx, 1, attributes...)
-	meter.Histogram("arkoren.mcp.call.duration", telemetry.Unit("s"),
-		telemetry.Keys("arkoren.mcp.tool", "arkoren.mcp.outcome")).Record(ctx,
-		time.Since(startedAt).Seconds(), attributes...)
+	meter.Counter("arkoren.mcp.calls", {
+		Keys: {
+			"arkoren.mcp.tool",
+			"arkoren.mcp.outcome",
+		},
+	}).Add(ctx, 1, attributes...)
+	meter.Histogram("arkoren.mcp.call.duration", {
+		Unit: "s",
+		Keys: {
+			"arkoren.mcp.tool",
+			"arkoren.mcp.outcome",
+		},
+	}).Record(ctx, time.Since(startedAt).Seconds(), attributes...)
 
 	return result
 }

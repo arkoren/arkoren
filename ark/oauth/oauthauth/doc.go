@@ -29,29 +29,28 @@
 // # End to end
 //
 // Place this setup inside an application composition callback
-// (func(compose *application.Composer)), passed to app.Run. The cipher's cleanup
-// is active before later validation, and discovery starts only after composition
-// succeeds. Keep the route registrations in the same callback.
+// (func(compose *application.Composer)), passed to app.Run. Discovery
+// starts only after composition succeeds. Keep the route registrations in the same callback.
 //
 //	// The cipher seals the login cookies; keep the key stable across instances.
 //	// Any crypto.Driver works, e.g. arkoren.dev/driver/aes/aescrypto.
-//	driver := compose.Must(aes.New(key))
-//	compose.Cleanup(driver.Stop)
+//	ring := compose.Must(key.NewRing(cookieKey))
+//	sealer := compose.Must(aescrypto.New(ring))
+//	cipher := compose.Must(crypto.New(sealer))
 //
-//	cipher := compose.Must(crypto.New(driver))
-//
-//	client := compose.Must(oauth.New(
-//		oauth.OIDC("https://id.example.com/realms/app"),
-//		cipher,
-//		"web",
-//		func(client *oauth.ClientBuilder) {
-//			client.ClientSecret(os.Getenv("OAUTH_CLIENT_SECRET"))
-//			client.RedirectURL("https://app.example.com/oauth/callback")
-//			client.Scopes("openid", "profile", "email")
-//			client.Audiences("https://api.example.com")
-//			client.AllowInsecure(compose.App().Environment() == application.Development)
+//	client := compose.Must(oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "web", {
+//		ClientSecret: os.Getenv("OAUTH_CLIENT_SECRET"),
+//		RedirectURL:  "https://app.example.com/oauth/callback",
+//		Scopes: {
+//			"openid",
+//			"profile",
+//			"email",
 //		},
-//	))
+//		Audiences: {
+//			"https://api.example.com",
+//		},
+//		AllowInsecure: compose.App().Environment() == application.Development,
+//	}))
 //
 //	// Start performs OIDC discovery.
 //	compose.Startup(client.Start)
@@ -72,21 +71,20 @@
 //
 //	// Browser routes: the session holds the subject.
 //	web := r.With(
-//		session.Middleware(store, func(cookies *session.Builder) {
-//			cookies.Name(session.HostPrefix + "app.session")
+//		session.Middleware(store, {
+//			Name: session.HostPrefix + "app.session",
 //		}),
-//
 //		auth.Middleware(guard.Authenticator()),
 //	)
 //	web.Get("/login", client.LoginHandler(), oauthauth.LoginOperation) // supports ?return_to=/local/path
 //	web.Get("/oauth/callback", client.CallbackHandler(guard, resolve), oauthauth.CallbackOperation)
-//	web.Post("/logout", guard.LogoutHandler(func(logout *auth.LogoutBuilder) {
-//		logout.Redirect("/")
+//	web.Post("/logout", guard.LogoutHandler({
+//		Redirect: "/",
 //	}))
 //	web.With(auth.Require()).Get("/me", me)
 //
 //	// API routes: wrap Verify so the token maps to the application's subject.
-//	// The construction callback configures the API's accepted audience above.
+//	// The options above configure the API's accepted audience.
 //	bearer := auth.Bearer(func(ctx context.Context, token string) (auth.Identity, error) {
 //		external, err := client.Verify(ctx, token)
 //		if err != nil {
@@ -100,8 +98,8 @@
 //
 //		scope, _ := external.Claims["scope"].(string)
 //
-//		return auth.NewIdentity(subject, func(principal *auth.IdentityBuilder) {
-//			principal.Scopes(strings.Fields(scope)...)
+//		return auth.NewIdentity(subject, {
+//			Scopes: strings.Fields(scope),
 //		}), nil
 //	})
 //	api := r.With(auth.Middleware(bearer))
@@ -111,7 +109,7 @@
 //
 // A login that needs a second factor is parked as pending by auth.Guard.Begin,
 // which returns an auth.Outcome that is not complete. CallbackHandler then
-// redirects to [ClientBuilder.ChallengeURL] and publishes no [LoginSucceeded];
+// redirects to [Options.ChallengeURL] and publishes no [LoginSucceeded];
 // return_to is not carried over. The page there finishes the login through the
 // core challenge route (auth.Guard.ChallengeHandler). Without a challenge URL
 // CallbackHandler ends the pending login and fails with [ErrNoChallengeURL]; it
@@ -149,13 +147,16 @@
 // [Client.NativeHandler], which verifies signature, expiry, issuer, audience and
 // nonce, calls the resolver and auth.Guard.Begin, and answers
 // outcome.Response. The nonce is single use. Accepted audiences are exactly
-// [ClientBuilder.NativeAudiences]: for Google the server client ID the apps
+// [Options.NativeAudiences]: for Google the server client ID the apps
 // configure in their SDK, which Google documents as the token's audience
 // (usually the web client ID), plus any iOS or Android client ID they request
 // tokens for; for Apple the app's bundle ID.
 //
-//	client := compose.Must(oauth.New(oauth.Google(), cipher, webClientID, func(client *oauth.ClientBuilder) {
-//		client.NativeAudiences(webClientID, iosClientID)
+//	client := compose.Must(oauth.New(oauth.Google(), cipher, webClientID, {
+//		NativeAudiences: {
+//			webClientID,
+//			iosClientID,
+//		},
 //	}))
 //	web.Get("/auth/google/nonce", client.NonceHandler(), oauthauth.NonceOperation)
 //	web.Post("/auth/google/native", client.NativeHandler(guard, resolve), oauthauth.NativeOperation)
@@ -175,7 +176,7 @@
 // The resolver receives an [auth.External]: Issuer and Subject name the external
 // account; Email and EmailVerified are set only on the provider's positive
 // evidence (the generic [OIDC] provider gives no email at all unless
-// [OIDCBuilder.TrustEmail] is on); Claims holds the verified token claims, with the display name in
+// [OIDCOptions.TrustEmail] is on); Claims holds the verified token claims, with the display name in
 // Claims["name"] and the granted scopes as the string claim "scope" (browser
 // logins; Verify keeps the token's own claims). Match local users on the pair
 // Issuer + Subject, which the provider guarantees stable and unique. Never link
@@ -193,15 +194,15 @@
 // HTTPS and localhost work in Chrome and Firefox, because the login cookie is
 // Secure and uses the "__Host-" prefix. Safari rejects such cookies over HTTP,
 // on .test domains and on LAN addresses. In those cases use
-// ClientBuilder.AllowInsecure(app.Environment() == application.Development)
-// in the construction callback: the cookie loses Secure and the prefix.
+// Options.AllowInsecure set to app.Environment() == application.Development:
+// the cookie loses Secure and the prefix.
 // Never enable it in production.
 //
 // # Bearer tokens
 //
 // Verify, wrapped for auth.Bearer, works for OIDC providers only. OAuth2 providers have no
 // signed tokens to verify and return ErrUnsupported. Verify requires
-// ClientBuilder.Audiences naming your API and returns ErrNoAudiences otherwise:
+// Options.Audiences naming your API and returns ErrNoAudiences otherwise:
 // the client ID is not a default because it is the audience of ID tokens.
 // Browser callbacks always use the positional client ID, independently of API
 // audiences. Verify rejects nonce and typ=ID claims as purpose heuristics only.
@@ -214,7 +215,7 @@
 //
 // # Events
 //
-// With [ClientBuilder.Events], [Client.CallbackHandler] and
+// With [Options.Events], [Client.CallbackHandler] and
 // [Client.NativeHandler] publish [LoginSucceeded] ("oauth.login.succeeded") with
 // the external subject and issuer and the local subject, or [LoginFailed]
 // ("oauth.login.failed"); and [Client.Verify] publishes [TokenRejected]
@@ -233,7 +234,7 @@
 //
 //	| Provider | Setup |
 //	|---|---|
-//	| Google | oauth.Google(); use GoogleBuilder.HostedDomain for one Workspace domain; native login |
+//	| Google | oauth.Google(); use GoogleOptions.HostedDomain for one Workspace domain; native login |
 //	| Microsoft | `oauth.Microsoft("common")`, or a tenant ID; Subject is the `oid` claim |
 //	| GitHub | `oauth.GitHub()` (OAuth2; subject is the numeric user ID) |
 //	| Apple | `oauth.Apple(teamID, keyID, identity)` with an Apple-issued key.Signing (form_post; see CSRF note) |
@@ -247,25 +248,25 @@
 // Google Workspace restrictions require a verified hosted-domain claim, not just
 // the authorization hint:
 //
-//	provider := oauth.Google(func(provider *oauth.GoogleBuilder) {
-//		provider.HostedDomain("example.com")
+//	provider := oauth.Google({
+//		HostedDomain: "example.com",
 //	})
 //	_ = provider
 //
-// Client and Google callbacks run directly once in order on one fresh draft;
-// nil entries panic and expanded nil or empty slices omit edits. Retained drafts
-// cannot change published clients or providers. Scopes and audiences are copied
-// on input and publication; service pointers and function captures stay shared.
-// Other provider presets have no optional settings or construction callbacks.
-// New validates the final client name as a cookie-name prefix before serving requests. PKCE starts
-// enabled; explicit false disables it unless a provider disables it regardless.
-// Client has no Stop method and does not own its shared cipher or event bus.
-// Keep constructor pointers rather than copying atomic Client state. Formatting
-// a Client pointer or a ClientBuilder value/pointer emits fixed redaction markers;
-// arbitrary caller-supplied objects and returned error causes are not sanitized.
+// [New], [Google] and [OIDC] take their optional settings as literals that merge
+// in order, later non-zero fields winning (see [Options]). Scopes and audiences
+// are copied on input; service pointers and function captures stay shared. The
+// other presets have no optional settings. New validates the final client name as a
+// cookie-name prefix before serving requests. PKCE is on by default; set
+// [Options.DisablePKCE] to turn it off, which has no effect for a provider that
+// never uses it. Client has no Stop method and does not own its shared cipher or
+// event bus. Keep constructor pointers rather than copying atomic Client state.
+// Formatting a Client pointer emits a fixed redaction marker and formatting
+// [Options] redacts the client secret; arbitrary caller-supplied objects and
+// returned error causes are not sanitized.
 //
 // Apple sends its callback as a cross-site POST, so CSRF middleware rejects it.
-// Register the callback outside csrf.Middleware, or use csrf.Builder.Protection
+// Register the callback outside csrf.Middleware, or use csrf.Options.Protection
 // with an http.CrossOriginProtection that calls
 // AddInsecureBypassPattern("POST /auth/apple/callback"). The login state and
 // cookie are the CSRF defense of that route. Mount the callback for POST and
@@ -276,7 +277,7 @@
 //
 // Each client has a name ([Client.Name]): "google", "github", "microsoft" or
 // "apple" for the presets, "oauth" for [OIDC] and [OAuth2], or the value of
-// [ClientBuilder.Name]. It starts the login cookie names, so give clients of
+// [Options.Name]. It starts the login cookie names, so give clients of
 // one application distinct names when they share a provider kind.
 //
 // Local logout belongs to core (auth.Guard.LogoutHandler); this package has no

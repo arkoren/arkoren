@@ -6,31 +6,16 @@ import (
 	"arkoren.dev/core/auth"
 )
 
-// TestGoogleBuilderPublishesCompletedRestriction checks ordered callback edits
-// are copied before the provider captures its verified-domain restriction.
-func TestGoogleBuilderPublishesCompletedRestriction(t *testing.T) {
+// TestGoogleLaterLayerReplacesHostedDomain checks that the last literal sets the
+// verified-domain restriction and the authorization hint.
+func TestGoogleLaterLayerReplacesHostedDomain(t *testing.T) {
 	t.Parallel()
 
-	var retained *GoogleBuilder
-	calls := 0
-	provider := Google(func(provider *GoogleBuilder) {
-		retained = provider
-		calls++
-
-		if provider.HostedDomain("first.example") != provider {
-			t.Fatal("method returned another draft")
-		}
-	}, func(provider *GoogleBuilder) {
-		calls++
-
-		if provider != retained || calls != 2 {
-			t.Fatal("callbacks were replayed or reordered")
-		}
-
-		provider.HostedDomain("example.com")
+	provider := Google({
+		HostedDomain: "first.example",
+	}, {
+		HostedDomain: "example.com",
 	})
-
-	retained.HostedDomain("attacker.example")
 
 	_, err := provider.identity(auth.External{
 		Issuer: googleIssuer,
@@ -42,73 +27,45 @@ func TestGoogleBuilderPublishesCompletedRestriction(t *testing.T) {
 	}
 
 	if provider.authParams["hd"] != "example.com" {
-		t.Fatal("authorization hint retained the mutable draft")
-	}
-}
-
-// TestGoogleNilCallbackPanics checks provider construction uses the same direct
-// nil-entry behavior as client construction, without filtering callbacks.
-func TestGoogleNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_ = Google(nil)
-}
-
-// TestGoogleEmptyCallbackSlicesKeepPreset checks nil and empty expansion do not
-// add a hosted-domain restriction or alter Google's required default scopes.
-func TestGoogleEmptyCallbackSlicesKeepPreset(t *testing.T) {
-	t.Parallel()
-
-	var configure []func(*GoogleBuilder)
-	provider := Google(configure...)
-
-	if len(provider.authParams) != 0 || len(provider.scopes) != 3 {
-		t.Fatal("nil expansion changed the preset")
+		t.Fatal("authorization hint did not follow the later literal")
 	}
 
-	provider = Google([]func(*GoogleBuilder){}...)
-
-	if len(provider.authParams) != 0 || len(provider.scopes) != 3 {
-		t.Fatal("empty expansion changed the preset")
-	}
-}
-
-// TestGoogleApplicationPanicPropagates checks Google preset construction keeps
-// application panics distinct from identity validation errors at request time.
-func TestGoogleApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "application panic" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-
-	_ = Google(func(provider *GoogleBuilder) {
-		panic("application panic")
+	_, err = provider.identity(auth.External{
+		Issuer: googleIssuer,
+		Claims: map[string]any{"hd": "first.example"},
 	})
+
+	if err == nil {
+		t.Fatal("earlier hosted domain still accepted")
+	}
+}
+
+// TestGoogleEmptyOptionsKeepPreset checks that an empty literal adds no
+// hosted-domain restriction and leaves Google's required default scopes.
+func TestGoogleEmptyOptionsKeepPreset(t *testing.T) {
+	t.Parallel()
+
+	provider := Google(GoogleOptions{})
+
+	if len(provider.authParams) != 0 || len(provider.scopes) != 3 {
+		t.Fatal("empty literal changed the preset")
+	}
 }
 
 // requireGoogleVerify verifies a token with the given claims against a Google
-// provider built with configure: Verify must fail exactly when wantErr is set, and
+// provider built with settings: Verify must fail exactly when wantErr is set, and
 // on success must report the test issuer and the wantEmail address.
 func requireGoogleVerify(
 	t *testing.T,
 	idp *testProvider,
-	configure []func(*GoogleBuilder),
+	settings GoogleOptions,
 	claims map[string]any,
 	wantErr bool,
 	wantEmail string,
 ) {
 	t.Helper()
 
-	client := newClient(t, google(idp.server.URL, configure...))
+	client := newClient(t, google(idp.server.URL, settings))
 
 	identity, err := client.Verify(t.Context(), idp.sign(claims))
 
@@ -127,7 +84,7 @@ func TestGoogleFullIssuer(t *testing.T) {
 
 	idp := newTestProvider(t)
 
-	requireGoogleVerify(t, idp, nil, map[string]any{"email": "a@b.c", "email_verified": true}, false, "a@b.c")
+	requireGoogleVerify(t, idp, GoogleOptions{}, map[string]any{"email": "a@b.c", "email_verified": true}, false, "a@b.c")
 }
 
 // TestGoogleBareIssuer verifies the Google bare issuer case: issuer normalization, hosted domain and email checks.
@@ -137,7 +94,7 @@ func TestGoogleBareIssuer(t *testing.T) {
 	idp := newTestProvider(t)
 	bare := idp.server.URL[len("http://"):]
 
-	requireGoogleVerify(t, idp, nil, map[string]any{"iss": bare, "email": "a@b.c", "email_verified": true}, false, "a@b.c")
+	requireGoogleVerify(t, idp, GoogleOptions{}, map[string]any{"iss": bare, "email": "a@b.c", "email_verified": true}, false, "a@b.c")
 }
 
 // TestGoogleOtherIssuer verifies the Google other issuer case: issuer normalization, hosted domain and email checks.
@@ -146,7 +103,7 @@ func TestGoogleOtherIssuer(t *testing.T) {
 
 	idp := newTestProvider(t)
 
-	requireGoogleVerify(t, idp, nil, map[string]any{"iss": "https://evil.test"}, true, "")
+	requireGoogleVerify(t, idp, GoogleOptions{}, map[string]any{"iss": "https://evil.test"}, true, "")
 }
 
 // TestGoogleUnverifiedEmail verifies the Google unverified email case: issuer normalization, hosted domain and email checks.
@@ -155,7 +112,7 @@ func TestGoogleUnverifiedEmail(t *testing.T) {
 
 	idp := newTestProvider(t)
 
-	requireGoogleVerify(t, idp, nil, map[string]any{"email": "a@b.c", "email_verified": false}, false, "")
+	requireGoogleVerify(t, idp, GoogleOptions{}, map[string]any{"email": "a@b.c", "email_verified": false}, false, "")
 }
 
 // TestGoogleMissingVerified verifies the Google missing verified case: issuer normalization, hosted domain and email checks.
@@ -164,7 +121,7 @@ func TestGoogleMissingVerified(t *testing.T) {
 
 	idp := newTestProvider(t)
 
-	requireGoogleVerify(t, idp, nil, map[string]any{"email": "a@b.c"}, false, "")
+	requireGoogleVerify(t, idp, GoogleOptions{}, map[string]any{"email": "a@b.c"}, false, "")
 }
 
 // TestGoogleHostedDomainMatch verifies the Google hd match case: issuer normalization, hosted domain and email checks.
@@ -173,9 +130,9 @@ func TestGoogleHostedDomainMatch(t *testing.T) {
 
 	idp := newTestProvider(t)
 
-	requireGoogleVerify(t, idp, []func(*GoogleBuilder){func(provider *GoogleBuilder) {
-		provider.HostedDomain("b.c")
-	}}, map[string]any{"hd": "b.c"}, false, "")
+	requireGoogleVerify(t, idp, GoogleOptions{
+		HostedDomain: "b.c",
+	}, map[string]any{"hd": "b.c"}, false, "")
 }
 
 // TestGoogleHostedDomainMismatch verifies the Google hd mismatch case: issuer normalization, hosted domain and email checks.
@@ -184,9 +141,9 @@ func TestGoogleHostedDomainMismatch(t *testing.T) {
 
 	idp := newTestProvider(t)
 
-	requireGoogleVerify(t, idp, []func(*GoogleBuilder){func(provider *GoogleBuilder) {
-		provider.HostedDomain("b.c")
-	}}, map[string]any{"hd": "x.y"}, true, "")
+	requireGoogleVerify(t, idp, GoogleOptions{
+		HostedDomain: "b.c",
+	}, map[string]any{"hd": "x.y"}, true, "")
 }
 
 // TestGoogleHostedDomainAbsent verifies the Google hd absent case: issuer normalization, hosted domain and email checks.
@@ -195,17 +152,17 @@ func TestGoogleHostedDomainAbsent(t *testing.T) {
 
 	idp := newTestProvider(t)
 
-	requireGoogleVerify(t, idp, []func(*GoogleBuilder){func(provider *GoogleBuilder) {
-		provider.HostedDomain("b.c")
-	}}, nil, true, "")
+	requireGoogleVerify(t, idp, GoogleOptions{
+		HostedDomain: "b.c",
+	}, nil, true, "")
 }
 
 // TestGoogleHostedDomainParam verifies the hd authorization parameter and defaults.
 func TestGoogleHostedDomainParam(t *testing.T) {
 	t.Parallel()
 
-	provider := Google(func(provider *GoogleBuilder) {
-		provider.HostedDomain("b.c")
+	provider := Google({
+		HostedDomain: "b.c",
 	})
 
 	if provider.authParams["hd"] != "b.c" || provider.issuer != "https://accounts.google.com" || len(provider.scopes) != 3 {

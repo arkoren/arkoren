@@ -113,7 +113,7 @@ func (client *Client) newState(returnTo string, fresh bool) (loginState, error) 
 
 // pkce reports whether logins use PKCE.
 func (client *Client) pkce() bool {
-	return client.config.PKCE && !client.provider.noPKCE
+	return !client.config.DisablePKCE && !client.provider.noPKCE
 }
 
 // authOptions returns the authorization URL parameters of a login.

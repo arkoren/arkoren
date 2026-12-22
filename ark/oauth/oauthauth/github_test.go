@@ -105,8 +105,12 @@ func TestGitHubFlow(t *testing.T) {
 
 	provider := github(api.URL)
 	provider.endpoint.TokenURL = api.URL + "/token"
-	client := newClient(t, provider, func(client *ClientBuilder) {
-		client.Scopes()
+	client := startClient(t, t.Context(), provider, {
+		ClientSecret: "secret",
+		RedirectURL:  "http://app.test/callback",
+		Audiences: {
+			"cid",
+		},
 	})
 
 	jar := cookieJar{}

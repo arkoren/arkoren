@@ -20,7 +20,7 @@ import (
 )
 
 // defaultName is the client name of [OIDC] and [OAuth2] providers that
-// [Config.Name] leaves empty. Presets bring their own name.
+// [Options.Name] leaves empty. Presets bring their own name.
 const defaultName = "oauth"
 
 // Client logs users in through one provider and verifies its bearer tokens.
@@ -31,8 +31,8 @@ const defaultName = "oauth"
 //
 // Example:
 //
-//	client, err := oauth.New(oauth.Google(), cipher, "web", func(client *oauth.ClientBuilder) {
-//		client.RedirectURL("https://app.example.com/oauth/callback")
+//	client, err := oauth.New(oauth.Google(), cipher, "web", {
+//		RedirectURL: "https://app.example.com/oauth/callback",
 //	})
 //	if err != nil {
 //		return err
@@ -47,7 +47,7 @@ type Client struct {
 	clientID string
 
 	// config is the validated optional configuration, fixed at construction.
-	config Config
+	config Options
 
 	// cipher seals the login cookies.
 	cipher *crypto.Encrypter
@@ -76,9 +76,9 @@ type endpoints struct {
 // provider is the identity provider. cipher seals the login cookies; use a
 // long-lived key shared by all instances. clientID is the registered client
 // identifier, also the ID-token audience used by login callbacks. Configure
-// access-token audiences separately with ClientBuilder.Audiences. Callbacks
-// run directly once in order on a fresh draft before validation; nil entries
-// panic. Expanded nil or empty slices omit edits.
+// access-token audiences separately with [Options.Audiences]. The layers are
+// merged in order, later non-zero fields winning (see [Options]); the client
+// keeps its own copy of the lists.
 //
 // New returns an error when cipher is nil, clientID is empty ("OAuth client ID
 // cannot be empty"), the provider is incomplete, or the provider cannot derive
@@ -87,25 +87,15 @@ type endpoints struct {
 //
 // Example:
 //
-//	client, err := oauth.New(
-//		oauth.OIDC("https://id.example.com/realms/app"),
-//		cipher,
-//		"web",
-//		func(client *oauth.ClientBuilder) {
-//			client.RedirectURL("https://app.example.com/oauth/callback")
-//		},
-//	)
+//	client, err := oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "web", {
+//		RedirectURL: "https://app.example.com/oauth/callback",
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = client
-func New(
-	provider Provider,
-	cipher *crypto.Encrypter,
-	clientID string,
-	configure ...ClientBuilderFunc,
-) (*Client, error) {
-	config := configureClient(configure...)
+func New(provider Provider, cipher *crypto.Encrypter, clientID string, layers ...Options) (*Client, error) {
+	config := mergeOptions(layers)
 
 	if err := validateClientInputs(provider, cipher, clientID); err != nil {
 		return nil, err
@@ -167,8 +157,8 @@ func New(
 	return client, nil
 }
 
-// Name returns the name of this login method: [Config.Name] if the client
-// builder set one, otherwise the preset's name ("google", "github",
+// Name returns the name of this login method: [Options.Name] if the
+// options set one, otherwise the preset's name ("google", "github",
 // "microsoft" or "apple"), otherwise "oauth". Applications with several
 // providers use it to mount and look up clients (for example under
 // "/auth/{name}"), and ark/iam reads it through its Provider interface.

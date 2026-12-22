@@ -6,122 +6,135 @@ import (
 	"testing"
 )
 
-// TestClientBuilderCopiesInputsAndPublication checks scope and audience input
-// ownership separately from retained-root isolation and once-only ordering.
-func TestClientBuilderCopiesInputsAndPublication(t *testing.T) {
+// TestClientCopiesInputLists checks that the client owns its scope and audience
+// lists, so the caller's literal can change after construction.
+func TestClientCopiesInputLists(t *testing.T) {
 	t.Parallel()
 
 	scopes := []string{"openid", "email"}
 	audiences := []string{"api"}
-	var retained *ClientBuilder
-	calls := 0
-	client, err := New(OIDC("https://issuer.example"), testCipher(t), "client", func(client *ClientBuilder) {
-		retained = client
-		calls++
-		client.Scopes(scopes...)
-		client.Audiences(audiences...)
-		client.PKCE(false)
+	native := []string{"app"}
 
-		scopes[0] = "input-mutated"
-		audiences[0] = "input-mutated"
-	}, func(client *ClientBuilder) {
-		calls++
-
-		if client != retained || calls != 2 {
-			t.Fatal("callbacks were replayed or reordered")
-		}
+	client, err := New(OIDC("https://issuer.example"), testCipher(t), "client", {
+		Scopes:          scopes,
+		Audiences:       audiences,
+		NativeAudiences: native,
+		DisablePKCE:     true,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.config.Scopes[0] = "draft-mutated"
-	retained.config.Audiences[0] = "draft-mutated"
-	retained.Name("later").PKCE(true)
+	scopes[0] = "input-mutated"
+	audiences[0] = "input-mutated"
+	native[0] = "input-mutated"
 
 	if !slices.Equal(client.config.Scopes, []string{"openid", "email"}) {
 		t.Fatal("scope storage escaped")
 	}
 
-	if !slices.Equal(client.config.Audiences, []string{"api"}) || client.config.PKCE {
-		t.Fatal("audiences or explicit false changed after publication")
+	if !slices.Equal(client.config.Audiences, []string{"api"}) || !slices.Equal(client.config.NativeAudiences, []string{"app"}) {
+		t.Fatal("audience storage escaped")
+	}
+
+	if !client.config.DisablePKCE {
+		t.Fatal("explicit PKCE disable was lost")
 	}
 }
 
-// TestClientBuilderMethodsReturnDraft verifies each setting returns the same
-// draft; nil services remain ordinary settings rather than callback misuse.
-func TestClientBuilderMethodsReturnDraft(t *testing.T) {
+// TestClientLaterLayerReplacesWholeList checks that a later literal replaces a
+// list instead of joining it, and keeps the fields it does not set.
+func TestClientLaterLayerReplacesWholeList(t *testing.T) {
 	t.Parallel()
 
-	client := &ClientBuilder{}
-	drafts := []*ClientBuilder{
-		client.ClientSecret("secret"), client.RedirectURL("https://app.example/callback"),
-		client.Scopes("openid"), client.Audiences("api"), client.Name("login"),
-		client.AllowInsecure(false), client.PKCE(true), client.Events(nil),
-	}
-
-	for _, draft := range drafts {
-		if draft != client {
-			t.Fatal("method returned another draft")
-		}
-	}
-}
-
-// TestClientCallbacksPrecedeValidation checks invalid required credentials do
-// not prevent construction policies from running directly and exactly once.
-func TestClientCallbacksPrecedeValidation(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	_, err := New(Provider{}, nil, "", func(client *ClientBuilder) {
-		calls++
-		client.PKCE(false)
+	client, err := New(OIDC("https://issuer.example"), testCipher(t), "client", {
+		Scopes: {
+			"openid",
+			"email",
+		},
+		Name: "first",
+	}, {
+		Scopes: {
+			"openid",
+		},
 	})
 
-	if err == nil || calls != 1 {
-		t.Fatal("validation skipped a callback")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Equal(client.config.Scopes, []string{"openid"}) || client.Name() != "first" {
+		t.Fatalf("config = %v", client.config)
 	}
 }
 
-// TestClientNilCallbackPanics verifies direct-call misuse even when required
-// arguments are invalid, rather than masking it with a configuration error.
-func TestClientNilCallbackPanics(t *testing.T) {
+// TestClientEmptyAudienceListClearsEarlierList checks that an explicitly empty
+// audience list, stricter than a list, replaces an earlier one and that an
+// omitted list leaves it in force.
+func TestClientEmptyAudienceListClearsEarlierList(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = New(Provider{}, nil, "", nil)
-}
-
-// TestClientEmptyCallbackSlicesKeepSecureDefaults checks nil and empty slice
-// expansion both omit edits and preserve PKCE and secure cookie naming.
-func TestClientEmptyCallbackSlicesKeepSecureDefaults(t *testing.T) {
-	t.Parallel()
-
-	var configure []func(*ClientBuilder)
-	client, err := New(OIDC("https://issuer.example"), testCipher(t), "client", configure...)
+	client, err := New(OIDC("https://issuer.example"), testCipher(t), "client", {
+		Audiences: {
+			"api",
+		},
+		NativeAudiences: {
+			"app",
+		},
+	}, {
+		Audiences:       []string{},
+		NativeAudiences: []string{},
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if !client.config.PKCE || client.prefix != "__Host-oauth." {
-		t.Fatal("nil expansion changed secure defaults")
+	if len(client.config.Audiences) != 0 || len(client.config.NativeAudiences) != 0 {
+		t.Fatalf("empty lists did not clear: %v", client.config)
 	}
 
-	client, err = New(OIDC("https://issuer.example"), testCipher(t), "client", []func(*ClientBuilder){}...)
+	client, err = New(OIDC("https://issuer.example"), testCipher(t), "client", {
+		Audiences: {
+			"api",
+		},
+	}, {
+		Name: "later",
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if !client.config.PKCE || client.config.AllowInsecure {
-		t.Fatal("empty expansion changed secure defaults")
+	if !slices.Equal(client.config.Audiences, []string{"api"}) {
+		t.Fatalf("omitted list changed audiences: %v", client.config)
+	}
+}
+
+// TestClientEmptyLiteralKeepsSecureDefaults checks that omitted options and an
+// empty literal both keep PKCE on and the secure cookie naming.
+func TestClientEmptyLiteralKeepsSecureDefaults(t *testing.T) {
+	t.Parallel()
+
+	client, err := New(OIDC("https://issuer.example"), testCipher(t), "client")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !client.pkce() || client.prefix != "__Host-oauth." {
+		t.Fatal("omitted options changed secure defaults")
+	}
+
+	client, err = New(OIDC("https://issuer.example"), testCipher(t), "client", Options{})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !client.pkce() || client.config.AllowInsecure {
+		t.Fatal("empty literal changed secure defaults")
 	}
 }
 
@@ -130,8 +143,8 @@ func TestClientEmptyCallbackSlicesKeepSecureDefaults(t *testing.T) {
 func TestClientExplicitPKCEDisableChangesAuthorization(t *testing.T) {
 	t.Parallel()
 
-	client := newClient(t, OIDC(newTestProvider(t).server.URL), func(client *ClientBuilder) {
-		client.PKCE(false)
+	client := newClient(t, OIDC(newTestProvider(t).server.URL), {
+		DisablePKCE: true,
 	})
 
 	query := login(t, client, cookieJar{})
@@ -145,51 +158,30 @@ func TestClientExplicitPKCEDisableChangesAuthorization(t *testing.T) {
 	}
 }
 
-// TestClientApplicationPanicPropagates checks policies are invoked directly,
-// without recovery, even when required credentials would fail validation.
-func TestClientApplicationPanicPropagates(t *testing.T) {
+// TestClientOptionsKeepSettings verifies independent settings and secure defaults
+// after the merge.
+func TestClientOptionsKeepSettings(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if got := recover(); got != "application panic" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-
-	_, _ = New(Provider{}, nil, "", func(client *ClientBuilder) {
-		panic("application panic")
-	})
-}
-
-// TestClientBuilderSettings verifies independent settings and secure defaults.
-func TestClientBuilderSettings(t *testing.T) {
-	t.Parallel()
-
-	config := configureClient(func(client *ClientBuilder) {
-		client.ClientSecret("secret")
-		client.RedirectURL("https://app.example/callback")
-		client.Scopes("openid")
-		client.Audiences("api")
-		client.Name("n")
-		client.AllowInsecure(true)
-		client.PKCE(true)
-	})
-	want := Config{
-		ClientSecret:  "secret",
-		RedirectURL:   "https://app.example/callback",
-		Scopes:        []string{"openid"},
-		Audiences:     []string{"api"},
+	config := mergeOptions([]Options{{
+		ClientSecret: "secret",
+		RedirectURL:  "https://app.example/callback",
+		Scopes: {
+			"openid",
+		},
+		Audiences: {
+			"api",
+		},
 		Name:          "n",
 		AllowInsecure: true,
-		PKCE:          true,
-	}
+	}})
 
-	if config.Name != want.Name || !config.AllowInsecure || !config.PKCE ||
-		!slices.Equal(config.Scopes, want.Scopes) || !slices.Equal(config.Audiences, want.Audiences) {
+	if config.Name != "n" || !config.AllowInsecure || config.DisablePKCE ||
+		!slices.Equal(config.Scopes, []string{"openid"}) || !slices.Equal(config.Audiences, []string{"api"}) {
 		t.Fatalf("config = %#v", config)
 	}
 
-	if defaults := configureClient(); defaults.Name != "" || !defaults.PKCE {
+	if defaults := mergeOptions(nil); defaults.Name != "" || defaults.DisablePKCE {
 		t.Errorf("defaults = %#v", defaults)
 	}
 }
@@ -200,8 +192,8 @@ func TestNewRejectsUnsafeChallengeURL(t *testing.T) {
 	t.Parallel()
 
 	for _, target := range []string{"//evil.example", "https://evil.example/challenge", `/\evil.example`} {
-		_, err := New(OIDC("https://issuer.example"), testCipher(t), "cid", func(client *ClientBuilder) {
-			client.ChallengeURL(target)
+		_, err := New(OIDC("https://issuer.example"), testCipher(t), "cid", {
+			ChallengeURL: target,
 		})
 
 		if err == nil {
@@ -215,8 +207,8 @@ func TestNewRejectsUnsafeChallengeURL(t *testing.T) {
 func TestNewAcceptsLocalChallengeURL(t *testing.T) {
 	t.Parallel()
 
-	client, err := New(OIDC("https://issuer.example"), testCipher(t), "cid", func(client *ClientBuilder) {
-		client.ChallengeURL("/login/challenge")
+	client, err := New(OIDC("https://issuer.example"), testCipher(t), "cid", {
+		ChallengeURL: "/login/challenge",
 	})
 
 	if err != nil {

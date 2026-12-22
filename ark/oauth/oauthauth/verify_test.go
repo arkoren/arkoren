@@ -26,8 +26,10 @@ func TestVerifyUsesAPIAudiencesAlongsideBrowserLogin(t *testing.T) {
 	t.Parallel()
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 
 	identity, err := client.Verify(t.Context(), provider.sign(map[string]any{"aud": "api"}))
@@ -57,8 +59,8 @@ func bearerIdentity(ctx context.Context, client *Client, token string) (auth.Ide
 
 	scope, _ := external.Claims["scope"].(string)
 
-	return auth.NewIdentity(external.Subject, func(principal *auth.IdentityBuilder) {
-		principal.Scopes(strings.Fields(scope)...)
+	return auth.NewIdentity(external.Subject, {
+		Scopes: strings.Fields(scope),
 	}), external, nil
 }
 
@@ -160,8 +162,8 @@ func TestVerifyRequiresAudiences(t *testing.T) {
 	t.Parallel()
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences()
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: []string{},
 	})
 
 	if _, err := client.Verify(t.Context(), provider.sign(nil)); !errors.Is(err, ErrNoAudiences) {
@@ -175,8 +177,10 @@ func TestVerifyRejectsClientIDAudienceWhenAudiencesSet(t *testing.T) {
 	t.Parallel()
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 
 	if _, err := client.Verify(t.Context(), provider.sign(nil)); err == nil {
@@ -203,13 +207,14 @@ func TestVerifyConformance(t *testing.T) {
 		}
 	}
 
-	authtest.Run(t, bearer(client), request(""), request("Bearer "+provider.sign(nil)),
-		authtest.WithInvalid(request("Bearer forged")),
-		authtest.WithIdentity(func(t *testing.T, identity auth.Identity) {
+	authtest.Run(t, bearer(client), request(""), request("Bearer "+provider.sign(nil)), {
+		Invalid: request("Bearer forged"),
+		Identity: func(t *testing.T, identity auth.Identity) {
 			if identity.Subject() != "user-1" {
 				t.Fatalf("Subject = %q, want user-1", identity.Subject())
 			}
-		}))
+		},
+	})
 }
 
 // Keycloak test constants configure the shared integration-test provider.
@@ -226,10 +231,13 @@ func keycloakToken(t *testing.T, ctx context.Context, audiences ...string) (*Cli
 	t.Helper()
 
 	client, err := New(OIDC(keycloakIssuerURL), testCipher(t), keycloakClientID,
-		func(client *ClientBuilder) {
-			client.ClientSecret(keycloakClientSecret)
-			client.Scopes("openid", "profile")
-			client.Audiences(audiences...)
+		{
+			ClientSecret: keycloakClientSecret,
+			Scopes: {
+				"openid",
+				"profile",
+			},
+			Audiences: audiences,
 		},
 	)
 
@@ -306,8 +314,10 @@ func TestVerifyAcceptsUnmarkedJWTForExplicitAudience(t *testing.T) {
 	t.Parallel()
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 
 	identity, err := client.Verify(t.Context(), provider.sign(map[string]any{"aud": "api"}))
@@ -371,8 +381,10 @@ func TestVerifyPreservesExpiredDeadline(t *testing.T) {
 func staticVerifierClient(t *testing.T, provider Provider, key crypto.PublicKey) *Client {
 	t.Helper()
 
-	client, err := New(provider, testCipher(t), "cid", func(client *ClientBuilder) {
-		client.Audiences("cid")
+	client, err := New(provider, testCipher(t), "cid", {
+		Audiences: {
+			"cid",
+		},
 	})
 
 	if err != nil {

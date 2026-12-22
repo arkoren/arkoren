@@ -79,11 +79,11 @@ func (client *Client) nativeReady() error {
 //     nonce the token carries is not the secret kept in the session.
 //
 // The session is the default session of [session.Middleware]; a guard built
-// with a custom GuardBuilder.Handle needs the default session to hold the
+// with a custom auth.GuardOptions.Handle needs the default session to hold the
 // nonce, so run the session middleware for both. A request without a session
 // returns auth.ErrUnauthenticated. Presets without native login (every one but
 // Google and Apple) return [ErrUnsupported]; without
-// [ClientBuilder.NativeAudiences] the handler returns [ErrNoNativeAudiences]
+// [Options.NativeAudiences] the handler returns [ErrNoNativeAudiences]
 // before touching the session. Mount it behind the same rate limit as login.
 //
 // Example:
@@ -130,8 +130,8 @@ func (client *Client) NonceHandler() router.Handler {
 // login method. The session ID is regenerated and the app keeps using its
 // cookie; a successful login publishes [LoginSucceeded].
 //
-// Accepted audiences are exactly [ClientBuilder.NativeAudiences]; neither the
-// client ID nor [ClientBuilder.Audiences] is added. For Google the ID token's
+// Accepted audiences are exactly [Options.NativeAudiences]; neither the
+// client ID nor [Options.Audiences] is added. For Google the ID token's
 // audience is the server client ID the app passed to the SDK (Credential
 // Manager setServerClientId, Google Sign-In serverClientID), usually the web
 // client ID, and then the same as the client ID given to [New]; list it, and
@@ -191,7 +191,9 @@ func (client *Client) NativeHandler(guard *auth.Guard, resolve auth.Resolver) ro
 			return auth.ErrUnauthenticated
 		}
 
-		body, err := request.ParseJSON(httpRequest, nativeLoginSchema, request.MaxSize(maxNativeBody))
+		body, err := request.ParseJSON(httpRequest, nativeLoginSchema, {
+			MaxSize: maxNativeBody,
+		})
 
 		if err != nil {
 			return err

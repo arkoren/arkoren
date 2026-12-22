@@ -74,8 +74,8 @@ type appleConnectFixture struct {
 }
 
 // newAppleConnectFixture builds the fixture around the fake Apple provider.
-// guardConfig and clientConfig adjust the guard and the client.
-func newAppleConnectFixture(t *testing.T, guardConfig []auth.GuardBuilderFunc, clientConfig ...func(*ClientBuilder)) *appleConnectFixture {
+// guardOptions and clientOptions adjust the guard and the client.
+func newAppleConnectFixture(t *testing.T, guardOptions auth.GuardOptions, clientOptions ...Options) *appleConnectFixture {
 	t.Helper()
 
 	_, pemKey := appleKey(t)
@@ -90,8 +90,8 @@ func newAppleConnectFixture(t *testing.T, guardConfig []auth.GuardBuilderFunc, c
 	apple.clientSecret = nil
 
 	fixture := &appleConnectFixture{
-		client: newClient(t, apple, clientConfig...),
-		guard:  newGuard(t, guardConfig...),
+		client: newClient(t, apple, clientOptions...),
+		guard:  newGuard(t, guardOptions),
 		linked: map[string]string{},
 	}
 
@@ -163,7 +163,14 @@ func (f *appleConnectFixture) startLogin(t *testing.T, b *browser, signedIn bool
 
 	query := location.Query()
 
-	return url.Values{"state": {query.Get("state")}, "code": {query.Get("nonce")}}
+	return url.Values{
+		"state": {
+			query.Get("state"),
+		},
+		"code": {
+			query.Get("nonce"),
+		},
+	}
 }
 
 // post sends Apple's form_post callback: a cross-site POST.
@@ -189,7 +196,7 @@ func (f *appleConnectFixture) follow(b *browser, response *http.Response) *http.
 func TestAppleConnectLinksToLoggedInUser(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil)
+	f := newAppleConnectFixture(t, auth.GuardOptions{})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, true)
 
@@ -225,7 +232,7 @@ func TestAppleConnectLinksToLoggedInUser(t *testing.T) {
 func TestAppleLoginWithoutSession(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil)
+	f := newAppleConnectFixture(t, auth.GuardOptions{})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, false)
 
@@ -245,7 +252,7 @@ func TestAppleLoginWithoutSession(t *testing.T) {
 func TestAppleHandoffIsDeletedAndBoundToState(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil)
+	f := newAppleConnectFixture(t, auth.GuardOptions{})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, true)
 	posted := f.post(b, form)
@@ -290,7 +297,7 @@ func TestAppleHandoffIsDeletedAndBoundToState(t *testing.T) {
 func TestFormPostRejectsDirectGetCallback(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil)
+	f := newAppleConnectFixture(t, auth.GuardOptions{})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, false)
 
@@ -311,7 +318,7 @@ func TestFormPostRejectsDirectGetCallback(t *testing.T) {
 func TestAppleHandoffCopyWorksUntilItExpires(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil)
+	f := newAppleConnectFixture(t, auth.GuardOptions{})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, false)
 	posted := f.post(b, form)
@@ -347,7 +354,12 @@ func TestAppleHandoffCopyWorksUntilItExpires(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		return &browser{cookies: map[string]*http.Cookie{name: {Name: name, Value: base64.RawURLEncoding.EncodeToString(sealed)}}}
+		return &browser{cookies: map[string]*http.Cookie{
+			name: {
+				Name:  name,
+				Value: base64.RawURLEncoding.EncodeToString(sealed),
+			},
+		}}
 	}
 
 	if status := f.follow(forge(3*time.Second), posted).StatusCode; status != http.StatusFound {
@@ -364,7 +376,7 @@ func TestAppleHandoffCopyWorksUntilItExpires(t *testing.T) {
 func TestAppleLoginCookieIsNotAHandoff(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil)
+	f := newAppleConnectFixture(t, auth.GuardOptions{})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, false)
 	state := form.Get("state")
@@ -387,8 +399,8 @@ func TestAppleLoginCookieIsNotAHandoff(t *testing.T) {
 func TestAppleHandoffRedirectKeepsCallbackQuery(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil, func(client *ClientBuilder) {
-		client.RedirectURL("http://app.test/callback?tenant=a")
+	f := newAppleConnectFixture(t, auth.GuardOptions{}, {
+		RedirectURL: "http://app.test/callback?tenant=a",
 	})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, false)
@@ -409,7 +421,9 @@ func TestFormPostRejectsRelativeRedirectURL(t *testing.T) {
 		provider := OIDC("https://issuer.test")
 		provider.formPost = true
 
-		if _, err := New(provider, testCipher(t), "cid", func(client *ClientBuilder) { client.RedirectURL(redirect) }); err == nil {
+		if _, err := New(provider, testCipher(t), "cid", {
+			RedirectURL: redirect,
+		}); err == nil {
 			t.Errorf("RedirectURL %q accepted", redirect)
 		}
 	}
@@ -417,7 +431,9 @@ func TestFormPostRejectsRelativeRedirectURL(t *testing.T) {
 	provider := OIDC("https://issuer.test")
 	provider.formPost = true
 
-	if _, err := New(provider, testCipher(t), "cid", func(client *ClientBuilder) { client.RedirectURL("https://app.test/cb") }); err != nil {
+	if _, err := New(provider, testCipher(t), "cid", {
+		RedirectURL: "https://app.test/cb",
+	}); err != nil {
 		t.Fatalf("valid RedirectURL: %v", err)
 	}
 }
@@ -428,7 +444,7 @@ func TestFormPostRejectsRelativeRedirectURL(t *testing.T) {
 func TestAppleHandoffRejectsOversizedIdentity(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil)
+	f := newAppleConnectFixture(t, auth.GuardOptions{})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, false)
 	form.Set("user", `{"name":{"firstName":"`+strings.Repeat("a", 5000)+`"}}`)
@@ -449,7 +465,7 @@ func TestAppleHandoffRejectsOversizedIdentity(t *testing.T) {
 func TestPruneKeepsHandoffCookies(t *testing.T) {
 	t.Parallel()
 
-	f := newAppleConnectFixture(t, nil)
+	f := newAppleConnectFixture(t, auth.GuardOptions{})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 
 	var oldest string
@@ -493,8 +509,13 @@ func TestAppleHandoffEndsInSecondFactor(t *testing.T) {
 		Enrolled: func(context.Context, string) (bool, error) { return true, nil },
 	}
 
-	f := newAppleConnectFixture(t, []auth.GuardBuilderFunc{func(policy *auth.GuardBuilder) { policy.SecondFactor(otp) }},
-		func(client *ClientBuilder) { client.ChallengeURL("/2fa") })
+	f := newAppleConnectFixture(t, auth.GuardOptions{
+		SecondFactor: {
+			otp,
+		},
+	}, {
+		ChallengeURL: "/2fa",
+	})
 	b := &browser{cookies: map[string]*http.Cookie{}}
 	form := f.startLogin(t, b, false)
 	posted := f.post(b, form)

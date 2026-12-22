@@ -2,6 +2,7 @@ package oauthauth
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -10,8 +11,8 @@ import (
 func TestOwnedClientFormattingRedactsCredentials(t *testing.T) {
 	t.Parallel()
 
-	client, err := New(GitHub(), testCipher(t), "cid", func(client *ClientBuilder) {
-		client.ClientSecret("synthetic-owned-secret")
+	client, err := New(GitHub(), testCipher(t), "cid", {
+		ClientSecret: "synthetic-owned-secret",
 	})
 
 	if err != nil {
@@ -25,24 +26,20 @@ func TestOwnedClientFormattingRedactsCredentials(t *testing.T) {
 	}
 }
 
-// TestRetainedDraftFormattingRedactsCredentials protects a retained public
-// construction draft as well as the completed client, including draft copies.
-func TestRetainedDraftFormattingRedactsCredentials(t *testing.T) {
+// TestOptionsFormattingRedactsCredentials protects the options literal a caller
+// keeps after construction, whether it is formatted as a value or a pointer.
+func TestOptionsFormattingRedactsCredentials(t *testing.T) {
 	t.Parallel()
 
-	var draft *ClientBuilder
-	_, err := New(GitHub(), testCipher(t), "cid", func(client *ClientBuilder) {
-		client.ClientSecret("synthetic-owned-secret")
-		draft = client
-	})
-
-	if err != nil {
-		t.Fatal(err)
+	settings := Options{
+		ClientSecret: "synthetic-owned-secret",
 	}
 
-	for _, value := range []any{draft, *draft} {
-		if got := fmt.Sprintf("%#v", value); got != "[REDACTED OAuth draft]" {
-			t.Fatal("owned draft was not redacted")
+	for _, value := range []any{settings, &settings} {
+		for _, format := range []string{"%v", "%+v", "%#v"} {
+			if got := fmt.Sprintf(format, value); strings.Contains(got, "synthetic-owned-secret") {
+				t.Fatalf("options not redacted for %s: %s", format, got)
+			}
 		}
 	}
 }

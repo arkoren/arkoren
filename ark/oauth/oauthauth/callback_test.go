@@ -37,8 +37,8 @@ func TestOIDCLoginSelectsSessionHandle(t *testing.T) {
 	defaultID := defaultSession.ID()
 
 	handle := session.NewHandle()
-	guard := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.Handle(handle)
+	guard := newGuard(t, {
+		Handle: handle,
 	})
 
 	httpRequest := callbackRequest(http.MethodGet, jar, defaultSession, query.Get("state"), query.Get("nonce"))
@@ -48,7 +48,9 @@ func TestOIDCLoginSelectsSessionHandle(t *testing.T) {
 		t.Fatalf("callback status = %d", status)
 	}
 
-	if request.MustSession(httpRequest, request.WithSessionHandle(handle)) != current {
+	if request.MustSession(httpRequest, {
+		Handle: handle,
+	}) != current {
 		t.Fatal("request did not select the keyed login session")
 	}
 
@@ -465,8 +467,10 @@ func TestCallbackUsesClientIDAudienceWithAPIAudiences(t *testing.T) {
 	guard := newGuard(t)
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 	jar := cookieJar{}
 
@@ -497,8 +501,10 @@ func TestCallbackRejectsAPIAudienceWithAPIAudiences(t *testing.T) {
 	t.Parallel()
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 
 	raw := provider.sign(map[string]any{"aud": "api", "nonce": "saved-nonce"})
@@ -515,8 +521,10 @@ func TestCallbackChecksNonceWithAPIAudiences(t *testing.T) {
 	t.Parallel()
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 
 	raw := provider.sign(map[string]any{"nonce": "different-nonce"})
@@ -533,8 +541,10 @@ func TestCallbackChecksIssuerWithAPIAudiences(t *testing.T) {
 	t.Parallel()
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 
 	raw := provider.sign(map[string]any{"iss": "https://other.example", "nonce": "saved-nonce"})
@@ -551,8 +561,10 @@ func TestCallbackChecksExpiryWithAPIAudiences(t *testing.T) {
 	t.Parallel()
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 
 	raw := provider.sign(map[string]any{"exp": time.Now().Add(-time.Hour).Unix(), "nonce": "saved-nonce"})
@@ -570,8 +582,10 @@ func TestCallbackChecksSignatureWithAPIAudiences(t *testing.T) {
 
 	provider := newTestProvider(t)
 	untrusted := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Audiences("api")
+	client := newClient(t, OIDC(provider.server.URL), {
+		Audiences: {
+			"api",
+		},
 	})
 
 	raw := untrusted.sign(map[string]any{"iss": provider.server.URL, "nonce": "saved-nonce"})
@@ -658,9 +672,9 @@ func TestCallbackSecondFactorRedirectsToChallengeURL(t *testing.T) {
 	t.Parallel()
 
 	bus, events := recordEvents(t)
-	client := newClient(t, OIDC(newTestProvider(t).server.URL), func(client *ClientBuilder) {
-		client.Events(bus)
-		client.ChallengeURL("/login/challenge")
+	client := newClient(t, OIDC(newTestProvider(t).server.URL), {
+		Events:       bus,
+		ChallengeURL: "/login/challenge",
 	})
 	guard := newGuard(t, withSecondFactor)
 	jar := cookieJar{}
@@ -693,8 +707,8 @@ func TestCallbackSecondFactorWithoutChallengeURLFails(t *testing.T) {
 	t.Parallel()
 
 	bus, events := recordEvents(t)
-	client := newClient(t, OIDC(newTestProvider(t).server.URL), func(client *ClientBuilder) {
-		client.Events(bus)
+	client := newClient(t, OIDC(newTestProvider(t).server.URL), {
+		Events: bus,
 	})
 	guard := newGuard(t, withSecondFactor)
 	jar := cookieJar{}
@@ -808,8 +822,8 @@ func TestCallbackNilGuardHasNoEffects(t *testing.T) {
 
 	provider := newTestProvider(t)
 	bus, events := recordEvents(t)
-	client := newClient(t, OIDC(provider.server.URL), func(application *ClientBuilder) {
-		application.Events(bus)
+	client := newClient(t, OIDC(provider.server.URL), {
+		Events: bus,
 	})
 	jar := cookieJar{}
 
@@ -847,8 +861,8 @@ func TestCallbackNilMapperHasNoEffects(t *testing.T) {
 
 	provider := newTestProvider(t)
 	bus, events := recordEvents(t)
-	client := newClient(t, OIDC(provider.server.URL), func(application *ClientBuilder) {
-		application.Events(bus)
+	client := newClient(t, OIDC(provider.server.URL), {
+		Events: bus,
 	})
 	guard := newGuard(t)
 	jar := cookieJar{}
@@ -892,8 +906,8 @@ func TestCallbackMissingSelectedSessionDoesNotFallback(t *testing.T) {
 	query := login(t, client, jar)
 
 	handle := session.NewHandle()
-	guard := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.Handle(handle)
+	guard := newGuard(t, {
+		Handle: handle,
 	})
 	r := callbackRequest(http.MethodGet, jar, newSession(), query.Get("state"), query.Get("nonce"))
 	w := httptest.NewRecorder()
@@ -920,12 +934,9 @@ func TestChallengeURLWhenNotComplete(t *testing.T) {
 
 	for _, challengeURL := range []string{"/login/challenge", ""} {
 		bus, seen := recordEvents(t)
-		client := newClient(t, OIDC(newTestProvider(t).server.URL), func(client *ClientBuilder) {
-			client.Events(bus)
-
-			if challengeURL != "" {
-				client.ChallengeURL(challengeURL)
-			}
+		client := newClient(t, OIDC(newTestProvider(t).server.URL), {
+			Events:       bus,
+			ChallengeURL: challengeURL,
 		})
 		guard := newGuard(t, withSecondFactor)
 		jar := cookieJar{}
@@ -1042,8 +1053,8 @@ func TestOIDCTrustEmailReportsVerifiedEmail(t *testing.T) {
 	t.Parallel()
 
 	issuer := newTestProvider(t)
-	provider := OIDC(issuer.server.URL, func(provider *OIDCBuilder) {
-		provider.TrustEmail(true)
+	provider := OIDC(issuer.server.URL, {
+		TrustEmail: true,
 	})
 
 	identity, err := idToken(t, provider, issuer, map[string]any{"email": "ada@example.com", "email_verified": true})
@@ -1063,8 +1074,8 @@ func TestOIDCTrustEmailBlanksUnverifiedEmail(t *testing.T) {
 	t.Parallel()
 
 	issuer := newTestProvider(t)
-	provider := OIDC(issuer.server.URL, func(provider *OIDCBuilder) {
-		provider.TrustEmail(true)
+	provider := OIDC(issuer.server.URL, {
+		TrustEmail: true,
 	})
 
 	for _, verified := range []any{false, "true", nil} {

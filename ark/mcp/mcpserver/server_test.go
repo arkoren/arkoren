@@ -58,11 +58,11 @@ func ExampleNew() {
 	tool := mcp.NewTool("status", func(context.Context, mcp.NoInput) (Status, error) {
 		return Status{Ready: true}, nil
 	})
-	policy := mcpserver.BuilderFunc(func(listener *mcpserver.Builder) {
-		listener.Tools(tool)
+	server, err := mcpserver.New("catalog", "1.0", {
+		Tools: {
+			tool,
+		},
 	})
-
-	server, err := mcpserver.New("catalog", "1.0", policy)
 
 	if err != nil {
 		fmt.Println(err)
@@ -266,8 +266,12 @@ func connect(t *testing.T, handler http.Handler, version string) *sdkmcp.ClientS
 
 	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "1"}, nil)
 	session, err := client.Connect(t.Context(), &sdkmcp.StreamableClientTransport{
-		Endpoint: endpoint.URL + "/mcp", MaxRetries: -1, DisableStandaloneSSE: true,
-	}, &sdkmcp.ClientSessionOptions{ProtocolVersion: version})
+		Endpoint:             endpoint.URL + "/mcp",
+		MaxRetries:           -1,
+		DisableStandaloneSSE: true,
+	}, &sdkmcp.ClientSessionOptions{
+		ProtocolVersion: version,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -287,9 +291,9 @@ func connect(t *testing.T, handler http.Handler, version string) *sdkmcp.ClientS
 func managed(t *testing.T, tools ...mcp.Tool) *mcpserver.Server {
 	t.Helper()
 
-	server, err := mcpserver.New("test", "1", func(listener *mcpserver.Builder) {
-		listener.Tools(tools...)
-		listener.Logger(slog.New(slog.DiscardHandler))
+	server, err := mcpserver.New("test", "1", {
+		Tools:  tools,
+		Logger: slog.New(slog.DiscardHandler),
 	})
 
 	if err != nil {
@@ -544,8 +548,11 @@ func TestDuplicateRejected(t *testing.T) {
 		return message{}, nil
 	})
 
-	server, err := mcpserver.New("test", "1", func(listener *mcpserver.Builder) {
-		listener.Tools(tool, tool)
+	server, err := mcpserver.New("test", "1", {
+		Tools: {
+			tool,
+			tool,
+		},
 	})
 
 	if err == nil || server != nil {
@@ -556,8 +563,10 @@ func TestDuplicateRejected(t *testing.T) {
 func TestZeroToolRejected(t *testing.T) {
 	t.Parallel()
 
-	server, err := mcpserver.New("test", "1", func(listener *mcpserver.Builder) {
-		listener.Tools(mcp.Tool{})
+	server, err := mcpserver.New("test", "1", {
+		Tools: {
+			{},
+		},
 	})
 
 	if !errors.Is(err, mcp.ErrInvalidTool) || server != nil {
@@ -575,18 +584,16 @@ func TestInvalidIdentityRejected(t *testing.T) {
 	}
 }
 
-func TestPublicationDetachesBuilder(t *testing.T) {
+func TestPublicationDetachesToolList(t *testing.T) {
 	t.Parallel()
 
-	var retained *mcpserver.Builder
 	tool := mcp.NewTool("original", func(context.Context, mcp.NoInput) (message, error) {
 		return message{}, nil
 	})
 	tools := []mcp.Tool{tool}
 
-	server, err := mcpserver.New("test", "1", func(listener *mcpserver.Builder) {
-		listener.Tools(tools...)
-		retained = listener
+	server, err := mcpserver.New("test", "1", {
+		Tools: tools,
 	})
 
 	if err != nil {
@@ -594,7 +601,6 @@ func TestPublicationDetachesBuilder(t *testing.T) {
 	}
 
 	tools[0] = mcp.Tool{}
-	retained.Tools(mcp.Tool{})
 
 	session := connect(t, handlerOf(server), "2026-07-28")
 
@@ -609,18 +615,44 @@ func TestPublicationDetachesBuilder(t *testing.T) {
 	}
 }
 
-func TestConstructionCallbackPanicPropagates(t *testing.T) {
+// TestLaterToolsReplaceEarlierLayer checks that a later literal replaces the
+// whole tool list of an earlier one instead of extending it.
+func TestLaterToolsReplaceEarlierLayer(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() != "callback" {
-			t.Error("construction panic did not propagate")
-		}
-	}()
-
-	_, _ = mcpserver.New("test", "1", func(*mcpserver.Builder) {
-		panic("callback")
+	first := mcp.NewTool("first", func(context.Context, mcp.NoInput) (message, error) {
+		return message{}, nil
 	})
+	second := mcp.NewTool("second", func(context.Context, mcp.NoInput) (message, error) {
+		return message{}, nil
+	})
+
+	server, err := mcpserver.New("test", "1", mcpserver.Options{
+		Tools: {
+			first,
+		},
+		Logger: slog.New(slog.DiscardHandler),
+	}, {
+		Tools: {
+			second,
+		},
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	session := connect(t, handlerOf(server), "2026-07-28")
+
+	listed, err := session.ListTools(t.Context(), nil)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(listed.Tools) != 1 || listed.Tools[0].Name != "second" {
+		t.Fatalf("tools = %+v, want only second", listed.Tools)
+	}
 }
 
 // principalKey is application-owned context metadata, not MCP protocol state.
@@ -780,12 +812,10 @@ func TestOutputValidationDoesNotReplaySideEffects(t *testing.T) {
 		calls.Add(1)
 
 		return message{Text: "x"}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-		action.Output(validate.Struct(func(object *validate.StructBuilder[message]) {
-			object.Field("Text", func(text *validate.StringBuilder[string]) {
-				text.Min(3)
-			})
-		}))
+	}, {
+		Output: validate.Struct[message]({
+			"Text": validate.String().Min(3),
+		}),
 	})
 
 	expectFailure(t, tool, "invalid tool output")
@@ -800,12 +830,10 @@ func TestInputNormalizationRunsOnce(t *testing.T) {
 
 	tool := mcp.NewTool("normalize", func(_ context.Context, input message) (message, error) {
 		return input, nil
-	}, func(action *mcp.ToolBuilder[message, message]) {
-		action.Input(validate.Struct(func(object *validate.StructBuilder[message]) {
-			object.Field("Text", func(text *validate.StringBuilder[string]) {
-				text.TrimPrefix("x")
-			})
-		}))
+	}, {
+		Input: validate.Struct[message]({
+			"Text": validate.String().TrimPrefix("x"),
+		}),
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")
 
@@ -827,12 +855,10 @@ func TestOutputNormalizationDoesNotRun(t *testing.T) {
 
 	tool := mcp.NewTool("output", func(context.Context, mcp.NoInput) (message, error) {
 		return message{Text: "xxvalue"}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-		action.Output(validate.Struct(func(object *validate.StructBuilder[message]) {
-			object.Field("Text", func(text *validate.StringBuilder[string]) {
-				text.TrimPrefix("x")
-			})
-		}))
+	}, {
+		Output: validate.Struct[message]({
+			"Text": validate.String().TrimPrefix("x"),
+		}),
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")
 
@@ -863,11 +889,10 @@ func TestOutputNullRejected(t *testing.T) {
 
 	tool := mcp.NewTool("null", func(context.Context, mcp.NoInput) (nullOutput, error) {
 		return nullOutput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, nullOutput]) {
-		action.Output(validate.Struct(func(object *validate.StructBuilder[nullOutput]) {
-			object.Field("Text", func(*validate.StringBuilder[string]) {
-			})
-		}))
+	}, {
+		Output: validate.Struct[nullOutput]({
+			"Text": validate.String(),
+		}),
 	})
 
 	expectFailure(t, tool, "invalid tool output")

@@ -27,12 +27,10 @@ func TestOutputMinimumRejectsAdjacentLargeInteger(t *testing.T) {
 		calls.Add(1)
 
 		return numericRequest{ID: 9007199254740992}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, numericRequest]) {
-		action.Output(validate.Struct(func(object *validate.StructBuilder[numericRequest]) {
-			object.Field("ID", func(identifier *validate.IntBuilder[int64]) {
-				identifier.Min(9007199254740993)
-			})
-		}))
+	}, {
+		Output: validate.Struct[numericRequest]({
+			"ID": validate.IntOf[int64]().Min(9007199254740993),
+		}),
 	})
 
 	expectFailure(t, tool, "invalid tool output")
@@ -49,12 +47,10 @@ func TestOutputMaximumRejectsAdjacentLargeInteger(t *testing.T) {
 
 	tool := mcp.NewTool("maximum", func(context.Context, mcp.NoInput) (numericRequest, error) {
 		return numericRequest{ID: 9007199254740993}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, numericRequest]) {
-		action.Output(validate.Struct(func(object *validate.StructBuilder[numericRequest]) {
-			object.Field("ID", func(identifier *validate.IntBuilder[int64]) {
-				identifier.Max(9007199254740992)
-			})
-		}))
+	}, {
+		Output: validate.Struct[numericRequest]({
+			"ID": validate.IntOf[int64]().Max(9007199254740992),
+		}),
 	})
 
 	expectFailure(t, tool, "invalid tool output")
@@ -78,12 +74,10 @@ func TestOutputMaximumRejectsRoundedDecimal(t *testing.T) {
 
 	tool := mcp.NewTool("decimal", func(context.Context, mcp.NoInput) (decimalOutput, error) {
 		return decimalOutput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, decimalOutput]) {
-		action.Output(validate.Struct(func(object *validate.StructBuilder[decimalOutput]) {
-			object.Field("Value", func(number *validate.FloatBuilder[float64]) {
-				number.Max(0.1)
-			})
-		}))
+	}, {
+		Output: validate.Struct[decimalOutput]({
+			"Value": validate.Float().Max(0.1),
+		}),
 	})
 
 	expectFailure(t, tool, "invalid tool output")
@@ -107,11 +101,10 @@ func TestOutputIntegerRejectsRoundedFraction(t *testing.T) {
 
 	tool := mcp.NewTool("integer", func(context.Context, mcp.NoInput) (fractionalOutput, error) {
 		return fractionalOutput{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, fractionalOutput]) {
-		action.Output(validate.Struct(func(object *validate.StructBuilder[fractionalOutput]) {
-			object.Field("Value", func(*validate.IntBuilder[int64]) {
-			})
-		}))
+	}, {
+		Output: validate.Struct[fractionalOutput]({
+			"Value": validate.IntOf[int64](),
+		}),
 	})
 
 	expectFailure(t, tool, "invalid tool output")
@@ -123,13 +116,14 @@ func TestOutputUniqueItemsAcceptsDistinctLargeIntegers(t *testing.T) {
 	t.Parallel()
 
 	tool := mcp.NewTool("unique", func(context.Context, mcp.NoInput) (map[string][]int64, error) {
-		return map[string][]int64{"values": {9007199254740992, 9007199254740993}}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, map[string][]int64]) {
-		action.Output(validate.Map(func(entries *validate.MapBuilder[string, []int64]) {
-			entries.Values(func(items *validate.SliceBuilder[int64]) {
-				items.Unique()
-			})
-		}))
+		return map[string][]int64{
+			"values": {
+				9007199254740992,
+				9007199254740993,
+			},
+		}, nil
+	}, {
+		Output: validate.Map[string, []int64](nil, validate.Slice[int64]().Unique()),
 	})
 
 	result := callEncodedOutput(t, tool)
@@ -146,8 +140,8 @@ func TestOutputAcceptsExactNumberOutsideFloat64(t *testing.T) {
 
 	tool := mcp.NewTool("large", func(context.Context, mcp.NoInput) (map[string]jsontext.Value, error) {
 		return map[string]jsontext.Value{"number": jsontext.Value(`1e1000`)}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, map[string]jsontext.Value]) {
-		action.Output(validate.Map[string, jsontext.Value]())
+	}, {
+		Output: validate.Map[string, jsontext.Value](nil, nil),
 	})
 
 	result := callEncodedOutput(t, tool)
@@ -164,18 +158,18 @@ func TestOutputSchemaSDKOverflowReturnsDeclarationError(t *testing.T) {
 
 	tool := mcp.NewTool("output-default", func(context.Context, mcp.NoInput) (map[string]jsontext.Value, error) {
 		return nil, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, map[string]jsontext.Value]) {
-		action.Output(validate.Map(func(entries *validate.MapBuilder[string, jsontext.Value]) {
-			entries.Default(map[string]jsontext.Value{"number": jsontext.Value(`1e1000`)})
-		}))
+	}, {
+		Output: validate.Map[string, jsontext.Value](nil, nil).Default(map[string]jsontext.Value{"number": jsontext.Value(`1e1000`)}),
 	})
 
 	if err := tool.Err(); err != nil {
 		t.Fatal(err)
 	}
 
-	server, err := mcpserver.New("test", "1", func(listener *mcpserver.Builder) {
-		listener.Tools(tool)
+	server, err := mcpserver.New("test", "1", {
+		Tools: {
+			tool,
+		},
 	})
 
 	if err == nil || server != nil {
@@ -190,18 +184,18 @@ func TestInputSchemaSDKOverflowReturnsDeclarationError(t *testing.T) {
 
 	tool := mcp.NewTool("input-default", func(context.Context, map[string]jsontext.Value) (message, error) {
 		return message{Text: "unused"}, nil
-	}, func(action *mcp.ToolBuilder[map[string]jsontext.Value, message]) {
-		action.Input(validate.Map(func(entries *validate.MapBuilder[string, jsontext.Value]) {
-			entries.Default(map[string]jsontext.Value{"number": jsontext.Value(`1e1000`)})
-		}))
+	}, {
+		Input: validate.Map[string, jsontext.Value](nil, nil).Default(map[string]jsontext.Value{"number": jsontext.Value(`1e1000`)}),
 	})
 
 	if err := tool.Err(); err != nil {
 		t.Fatal(err)
 	}
 
-	server, err := mcpserver.New("test", "1", func(listener *mcpserver.Builder) {
-		listener.Tools(tool)
+	server, err := mcpserver.New("test", "1", {
+		Tools: {
+			tool,
+		},
 	})
 
 	if err == nil || server != nil {
@@ -276,8 +270,9 @@ func TestProtocolPreservesRawJSONNumbers(t *testing.T) {
 		}
 
 		return input, nil
-	}, func(action *mcp.ToolBuilder[map[string]jsontext.Value, map[string]jsontext.Value]) {
-		action.Input(validate.Map[string, jsontext.Value]()).Output(validate.Map[string, jsontext.Value]())
+	}, {
+		Input:  validate.Map[string, jsontext.Value](nil, nil),
+		Output: validate.Map[string, jsontext.Value](nil, nil),
 	})
 
 	handler, wire := captureProtocol(handlerOf(managed(t, tool)))
@@ -305,28 +300,24 @@ func TestProtocolPreservesRawJSONNumbers(t *testing.T) {
 }
 
 // TestProtocolCapturesExactSchemaNumbers checks the owned schema snapshots
-// across publication, reporting, retained draft edits, and SDK registration.
+// across publication, reporting, and SDK registration.
 func TestProtocolCapturesExactSchemaNumbers(t *testing.T) {
 	t.Parallel()
 
-	schema := validate.Struct(func(object *validate.StructBuilder[numericRequest]) {
-		object.Field("ID", func(identifier *validate.IntBuilder[int64]) {
-			identifier.Min(9007199254740993)
-		})
+	schema := validate.Struct[numericRequest]({
+		"ID": validate.IntOf[int64]().Min(9007199254740993),
 	})
 
-	var retained *mcp.ToolBuilder[numericRequest, numericRequest]
 	tool := mcp.NewTool("number", func(_ context.Context, input numericRequest) (numericRequest, error) {
 		return input, nil
-	}, func(action *mcp.ToolBuilder[numericRequest, numericRequest]) {
-		retained = action
-		action.Input(schema).Output(schema)
+	}, {
+		Input:  schema,
+		Output: schema,
 	})
 
 	report := tool.Describe()
 	clear(report.InputSchema)
 	clear(report.OutputSchema)
-	retained.Input(validate.Struct[numericRequest]()).Output(validate.Struct[numericRequest]())
 
 	handler, wire := captureProtocol(handlerOf(managed(t, tool)))
 	session := connect(t, handler, "2026-07-28")
@@ -363,8 +354,8 @@ func TestOutputValidatorResourceLimitStaysInternal(t *testing.T) {
 		calls.Add(1)
 
 		return map[string]jsontext.Value{"number": jsontext.Value(`1e4097`)}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, map[string]jsontext.Value]) {
-		action.Output(validate.Map[string, jsontext.Value]())
+	}, {
+		Output: validate.Map[string, jsontext.Value](nil, nil),
 	})
 
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")

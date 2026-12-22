@@ -16,13 +16,10 @@ import (
 //
 // Example:
 //
-//	client, err := oauth.New(oauth.GitHub(), cipher,
-//		os.Getenv("GITHUB_CLIENT_ID"),
-//		func(client *oauth.ClientBuilder) {
-//			client.ClientSecret(os.Getenv("GITHUB_CLIENT_SECRET"))
-//			client.RedirectURL("https://app.example.com/oauth/callback")
-//		},
-//	)
+//	client, err := oauth.New(oauth.GitHub(), cipher, os.Getenv("GITHUB_CLIENT_ID"), {
+//		ClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
+//		RedirectURL:  "https://app.example.com/oauth/callback",
+//	})
 func GitHub() Provider {
 	return github("https://api.github.com")
 }

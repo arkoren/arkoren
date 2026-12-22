@@ -63,9 +63,11 @@ func TestClientRejectsUseBeforeStart(t *testing.T) {
 
 	guard := newGuard(t)
 
-	client, err := New(OIDC("https://issuer.example"), testCipher(t), "id", func(client *ClientBuilder) {
-		client.RedirectURL("https://app/cb")
-		client.Audiences("api")
+	client, err := New(OIDC("https://issuer.example"), testCipher(t), "id", {
+		RedirectURL: "https://app/cb",
+		Audiences: {
+			"api",
+		},
 	})
 
 	if err != nil {
@@ -103,8 +105,12 @@ func (transport protocolTransport) RoundTrip(request *http.Request) (*http.Respo
 func protocolResponse(status int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
-		Header:     http.Header{"Content-Type": {"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
+		Header: http.Header{
+			"Content-Type": {
+				"application/json",
+			},
+		},
+		Body: io.NopCloser(strings.NewReader(body)),
 	}
 }
 
@@ -113,8 +119,8 @@ func protocolResponse(status int, body string) *http.Response {
 func TestNewRejectsInvalidCookieName(t *testing.T) {
 	t.Parallel()
 
-	client, err := New(GitHub(), testCipher(t), "cid", func(client *ClientBuilder) {
-		client.Name("invalid name")
+	client, err := New(GitHub(), testCipher(t), "cid", {
+		Name: "invalid name",
 	})
 
 	if err == nil || client != nil {
@@ -202,12 +208,33 @@ func TestNameDefaultsPerPreset(t *testing.T) {
 		provider Provider
 		want     string
 	}{
-		"google":    {Google(), "google"},
-		"github":    {GitHub(), "github"},
-		"microsoft": {Microsoft("common"), "microsoft"},
-		"apple":     {Apple("TEAM", "KEYID", signing), "apple"},
-		"oidc":      {OIDC("https://id.example.com"), "oauth"},
-		"oauth2":    {OAuth2(Endpoint{AuthURL: "https://a.example/auth", TokenURL: "https://a.example/token"}, userInfoStub), "oauth"},
+		"google": {
+			provider: Google(),
+			want:     "google",
+		},
+		"github": {
+			provider: GitHub(),
+			want:     "github",
+		},
+		"microsoft": {
+			provider: Microsoft("common"),
+			want:     "microsoft",
+		},
+		"apple": {
+			provider: Apple("TEAM", "KEYID", signing),
+			want:     "apple",
+		},
+		"oidc": {
+			provider: OIDC("https://id.example.com"),
+			want:     "oauth",
+		},
+		"oauth2": {
+			provider: OAuth2(Endpoint{
+				AuthURL:  "https://a.example/auth",
+				TokenURL: "https://a.example/token",
+			}, userInfoStub),
+			want: "oauth",
+		},
 	} {
 		client, err := New(test.provider, testCipher(t), "client")
 
@@ -224,8 +251,8 @@ func TestNameDefaultsPerPreset(t *testing.T) {
 		}
 	}
 
-	client, err := New(Google(), testCipher(t), "client", func(client *ClientBuilder) {
-		client.Name("workspace")
+	client, err := New(Google(), testCipher(t), "client", {
+		Name: "workspace",
 	})
 
 	if err != nil || client.Name() != "workspace" {

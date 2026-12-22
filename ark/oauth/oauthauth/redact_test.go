@@ -9,11 +9,11 @@ import (
 	"arkoren.dev/ark/oauth/oauthauth"
 )
 
-// TestConfigDoesNotPrintSecrets verifies fmt and slog never show secret fields.
-func TestConfigDoesNotPrintSecrets(t *testing.T) {
+// TestOptionsDoNotPrintSecrets verifies fmt and slog never show secret fields.
+func TestOptionsDoNotPrintSecrets(t *testing.T) {
 	t.Parallel()
 
-	config := oauthauth.Config{
+	config := oauthauth.Options{
 		ClientSecret: "secret-clientsecret-value",
 	}
 
@@ -33,11 +33,11 @@ func TestConfigDoesNotPrintSecrets(t *testing.T) {
 	}
 }
 
-// TestConfigPrintsEmptySecretsEmpty verifies unset secrets are not redacted.
-func TestConfigPrintsEmptySecretsEmpty(t *testing.T) {
+// TestOptionsPrintEmptySecretsEmpty verifies unset secrets are not redacted.
+func TestOptionsPrintEmptySecretsEmpty(t *testing.T) {
 	t.Parallel()
 
-	if strings.Contains(fmt.Sprintf("%+v", oauthauth.Config{}), "[REDACTED]") {
+	if strings.Contains(fmt.Sprintf("%+v", oauthauth.Options{}), "[REDACTED]") {
 		t.Fatal("empty secret was redacted")
 	}
 }

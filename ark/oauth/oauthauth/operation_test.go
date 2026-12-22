@@ -43,11 +43,36 @@ func TestOperationsExportOpenAPI(t *testing.T) {
 	}
 
 	want := map[string][]string{
-		"get /auth/google":           {"302", "400", "502", "503"},
-		"get /auth/google/callback":  {"302", "400", "401"},
-		"post /auth/google/callback": {"302", "400", "401"},
-		"get /auth/google/nonce":     {"200", "401", "501"},
-		"post /auth/google/native":   {"204", "202", "400", "401", "413", "422", "501"},
+		"get /auth/google": {
+			"302",
+			"400",
+			"502",
+			"503",
+		},
+		"get /auth/google/callback": {
+			"302",
+			"400",
+			"401",
+		},
+		"post /auth/google/callback": {
+			"302",
+			"400",
+			"401",
+		},
+		"get /auth/google/nonce": {
+			"200",
+			"401",
+			"501",
+		},
+		"post /auth/google/native": {
+			"204",
+			"202",
+			"400",
+			"401",
+			"413",
+			"422",
+			"501",
+		},
 	}
 
 	for route, statuses := range want {

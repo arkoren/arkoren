@@ -30,16 +30,15 @@ composition callback (`func(compose *application.Composer)`). Keep the browser
 route registrations below in that same callback:
 
 ```go
-client := compose.Must(oauth.New(
-	oauth.OIDC("https://id.example.com/realms/app"),
-	cipher,
-	"web",
-	func(client *oauth.ClientBuilder) {
-		client.ClientSecret(os.Getenv("OAUTH_CLIENT_SECRET"))
-		client.RedirectURL("https://app.example.com/oauth/callback")
-		client.Scopes("openid", "profile", "email")
+client := compose.Must(oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "web", {
+	ClientSecret: os.Getenv("OAUTH_CLIENT_SECRET"),
+	RedirectURL:  "https://app.example.com/oauth/callback",
+	Scopes: {
+		"openid",
+		"profile",
+		"email",
 	},
-))
+}))
 ```
 
 Browser callbacks always validate ID tokens against the positional client ID.
@@ -73,8 +72,8 @@ r.Use(csrf.Middleware())
 r.Use(auth.Middleware(guard.Authenticator()))
 r.Get("/login", client.LoginHandler(), oauthauth.LoginOperation) // supports ?return_to=/local/path
 r.Get("/oauth/callback", client.CallbackHandler(guard, resolve), oauthauth.CallbackOperation)
-r.Post("/logout", guard.LogoutHandler(func(logout *auth.LogoutBuilder) {
-	logout.Redirect("/")
+r.Post("/logout", guard.LogoutHandler({
+	Redirect: "/",
 }))
 ```
 
@@ -82,24 +81,22 @@ r.Post("/logout", guard.LogoutHandler(func(logout *auth.LogoutBuilder) {
 
 When `guard` has a registered second-factor check for the user, `Begin` holds the
 login as pending and the callback redirects to the local path set with
-`ClientBuilder.ChallengeURL`, without publishing `LoginSucceeded` or carrying
+`Options.ChallengeURL`, without publishing `LoginSucceeded` or carrying
 `return_to`. Your challenge page finishes the login through core's challenge route
 (`guard.ChallengeHandler()`). Without
 a challenge URL the callback ends the pending login and fails with
 `ErrNoChallengeURL`; it never signs the user in without the second factor.
 
 ```go
-client, err := oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "web",
-	func(client *oauth.ClientBuilder) {
-		client.RedirectURL("https://app.example.com/oauth/callback")
-		client.ChallengeURL("/login/challenge")
-	},
-)
+client, err := oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "web", {
+	RedirectURL:  "https://app.example.com/oauth/callback",
+	ChallengeURL: "/login/challenge",
+})
 ```
 
 Use HTTPS in production. Apple sends a cross-site POST callback, which CSRF
 middleware blocks. Register only that callback outside `csrf.Middleware`, or
-use `csrf.Builder.Protection` with an `http.CrossOriginProtection` configured
+use `csrf.Options.Protection` with an `http.CrossOriginProtection` configured
 with `AddInsecureBypassPattern("POST /oauth/callback")`. Its encrypted login
 state cookie protects that callback; keep CSRF protection on logout and other
 cookie-authenticated state-changing routes. The POST callback only verifies the identity: it keeps it in a 30-second sealed `SameSite=Lax` cookie and
@@ -139,11 +136,12 @@ A mobile app that signs in with Google's or Apple's SDK holds an ID token and no
 authorization code. Two routes on the app's session (its cookie jar) log it in:
 
 ```go
-client := compose.Must(oauth.New(oauth.Google(), cipher, webClientID,
-	func(client *oauth.ClientBuilder) {
-		client.NativeAudiences(webClientID, iosClientID)
+client := compose.Must(oauth.New(oauth.Google(), cipher, webClientID, {
+	NativeAudiences: {
+		webClientID,
+		iosClientID,
 	},
-))
+}))
 
 r.Get("/auth/google/nonce", client.NonceHandler(), oauthauth.NonceOperation)
 r.Post("/auth/google/native", client.NativeHandler(guard, resolve), oauthauth.NativeOperation)
@@ -171,8 +169,10 @@ dedicated verifier inside the composition callback with the API's registered
 audience, not the browser client ID:
 
 ```go
-verifier := compose.Must(oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "api", func(client *oauth.ClientBuilder) {
-	client.Audiences("https://api.example.com")
+verifier := compose.Must(oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "api", {
+	Audiences: {
+		"https://api.example.com",
+	},
 }))
 compose.Startup(verifier.Start)
 ```
@@ -194,8 +194,8 @@ bearer := auth.Bearer(func(ctx context.Context, token string) (auth.Identity, er
 
 	scope, _ := external.Claims["scope"].(string)
 
-	return auth.NewIdentity(subject, func(principal *auth.IdentityBuilder) {
-		principal.Scopes(strings.Fields(scope)...)
+	return auth.NewIdentity(subject, {
+		Scopes: strings.Fields(scope),
 	}), nil
 })
 ```
@@ -212,8 +212,8 @@ api.With(gate.Require(gate.HasScopes("posts:write"))).Post("/posts", createPost)
 
 ## API
 
-- `oauth.New(provider, cipher, clientID, configure...)`: pure constructor; `client.Start(ctx)` runs OIDC discovery (no-op for OAuth2).
-- `oauth.OIDC(issuerURL, configure...)`, `oauth.OAuth2(endpoint, userInfo)`: providers. `OIDCBuilder.TrustEmail(enabled bool)` makes a generic OIDC provider report a boolean `email_verified` claim; off by default, the email is empty.
+- `oauth.New(provider, cipher, clientID, layers...)`: pure constructor taking `oauth.Options` literals; `client.Start(ctx)` runs OIDC discovery (no-op for OAuth2).
+- `oauth.OIDC(issuerURL, layers...)`, `oauth.OAuth2(endpoint, userInfo)`: providers. `OIDCOptions.TrustEmail` makes a generic OIDC provider report a boolean `email_verified` claim; off by default, the email is empty.
 - `client.Name()`: the login method name (`google`, `github`, `microsoft`, `apple`, else `oauth`).
 - `client.LoginHandler()`, `client.CallbackHandler(guard, resolve)`: browser flow handlers. `resolve` is an
   `auth.Resolver`: it maps the external `auth.External` identity to the app's user subject. Mapper errors matching `auth.ErrNoCredentials`
@@ -229,21 +229,20 @@ api.With(gate.Require(gate.HasScopes("posts:write"))).Post("/posts", createPost)
   provider or mapper. A nil guard or mapper returns a configuration error before
   those effects. Successful mutation still depends on session middleware for
   response-time persistence.
-- `client.Verify(ctx, token)`: verifies a JWT access token and returns the external `auth.External`; wrap it for `auth.Bearer` as shown above. OIDC only; needs `ClientBuilder.Audiences`
+- `client.Verify(ctx, token)`: verifies a JWT access token and returns the external `auth.External`; wrap it for `auth.Bearer` as shown above. OIDC only; needs `Options.Audiences`
   (`ErrNoAudiences` otherwise).
 - Errors: `ErrInvalidLoginRequest`, `ErrInvalidCallback`, `ErrProviderUnavailable`, `ErrNotStarted`, `ErrUnsupported`, `ErrNoAudiences`, `ErrNoNativeAudiences`, `ErrNoChallengeURL`.
 - `oauth.MethodFederated` is the `auth.Method` of every login this module proves.
 
-`ClientBuilder` provides `ClientSecret`, `RedirectURL`, `ChallengeURL`, `Scopes`, `Audiences`,
-`NativeAudiences`, `Name` (default: the preset's name, else `oauth`), `AllowInsecure(bool)`, `PKCE(bool)` (default on), and `Events`.
-Callbacks run directly once in order on one fresh draft before validation. Nil entries panic;
-expanded nil or empty slices omit edits. Retained drafts cannot change published settings.
-Scope and audience slices are copied at input and publication; services stay shared.
-`Config` remains a redacted formatting representation, never a constructor input.
+`Options` has `ClientSecret`, `RedirectURL`, `ChallengeURL`, `Scopes`, `Audiences`,
+`NativeAudiences`, `Name` (default: the preset's name, else `oauth`), `AllowInsecure`, `DisablePKCE` (PKCE is on by default),
+and `Events`. Several literals merge in order: each non-zero field of a later literal replaces the earlier
+value, lists whole, and a field cannot be reset to its zero value. The exception is `Audiences` and
+`NativeAudiences`, where an explicitly empty list is stricter than an omitted one and does replace an earlier list.
+Scope and audience slices are copied; services stay shared. Formatting `Options` redacts `ClientSecret`.
 `New` rejects invalid final HTTP cookie names. `Client` does not own or stop the
 shared cipher or event bus. Keep its constructor pointer rather than copying its
-atomic state. Client pointers and retained `ClientBuilder` values/pointers format
-as fixed redaction markers; arbitrary caller-owned dependencies are not traversed.
+atomic state. Client pointers format as a fixed redaction marker; arbitrary caller-owned dependencies are not traversed.
 
 ## Login cookie
 
@@ -263,7 +262,7 @@ wrap `ErrProviderUnavailable`. Original native causes remain inspectable.
 The resolver receives an `auth.External`. Match local users on the pair `Issuer`
 + `Subject`, which the provider guarantees stable and unique. `Email` is set,
 with `EmailVerified` true, only on the provider's positive evidence (a generic
-`oauth.OIDC` provider reports no email unless you opt in with `TrustEmail(true)`
+`oauth.OIDC` provider reports no email unless you opt in with `OIDCOptions.TrustEmail`
 for an issuer you operate or have reviewed); never link
 accounts by email otherwise: providers differ in whether they verify it, so an
 attacker could register the victim's address at a lax provider and take over the
@@ -277,7 +276,7 @@ requires a positive numeric user ID before the mapper runs.
 HTTPS and localhost work in Chrome and Firefox, because the login cookie is
 Secure and uses the "__Host-" prefix. Safari rejects such cookies over HTTP,
 on `.test` domains and on LAN addresses. In those cases use
-`ClientBuilder.AllowInsecure(app.Environment() == application.Development)` in the construction callback: the cookie loses Secure and the
+`Options.AllowInsecure` set to `app.Environment() == application.Development`: the cookie loses Secure and the
 prefix. Never enable it in production.
 
 ## Bearer tokens
@@ -299,7 +298,7 @@ provider text; do not log returned errors or unwrapped causes indiscriminately.
 
 ## Observing login outcomes
 
-Set `ClientBuilder.Events(bus)` to share your existing `event.Bus`. Nil publishes
+Set `Options.Events` to share your existing `event.Bus`. Nil publishes
 nothing. Completed logins, browser or native, report the external subject and issuer and the
 local subject through `LoginSucceeded` (a login held for a second factor publishes
 nothing); those identifiers still require your application's privacy policy.
@@ -322,7 +321,7 @@ failures use the shared bus's logger and cannot change the recorded outcome.
 
 | Provider | Setup |
 |---|---|
-| Google | `oauth.Google()`; use `GoogleBuilder.HostedDomain` for one Workspace domain; native login |
+| Google | `oauth.Google()`; use `GoogleOptions.HostedDomain` for one Workspace domain; native login |
 | Microsoft | `oauth.Microsoft("common")`, or a tenant ID; Subject is the `oid` claim |
 | GitHub | `oauth.GitHub()` (OAuth2; subject is the numeric user ID) |
 | Apple | `oauth.Apple(teamID, keyID, identity)` with `key.Signing` loaded from Apple's `.p8` file, not locally generated (form_post; see CSRF note); native login |
@@ -336,14 +335,13 @@ failures use the shared bus's logger and cannot change the recorded outcome.
 Restrict Google to a verified Workspace domain:
 
 ```go
-provider := oauth.Google(func(provider *oauth.GoogleBuilder) {
-	provider.HostedDomain("example.com")
+provider := oauth.Google({
+	HostedDomain: "example.com",
 })
 ```
 
 The preset checks the verified `hd` claim as well as sending the account-chooser hint.
-Google callbacks use the same direct ordered once-only rules and detach the completed draft.
-OIDC, OAuth2, Apple, Microsoft, and GitHub have no optional builders.
+OIDC takes `OIDCOptions`; OAuth2, Apple, Microsoft, and GitHub have no optional settings.
 
 For provider-specific email handling, Apple callback setup, and event payloads,
 follow the [browser login guide](../../cmd/arkoren/skills/arkoren/references/guides/oauth/browser-login.md).

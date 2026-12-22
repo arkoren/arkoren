@@ -26,7 +26,7 @@ const appleIssuer = "https://appleid.apple.com"
 // the callback for both methods, for example with Router.Methods; connecting
 // Apple needs a SameSite=Lax session cookie. [New] rejects a RedirectURL that is
 // not absolute or has no path. Register the callback outside csrf.Middleware, or pass
-// csrf.Builder.Protection with an http.CrossOriginProtection that calls
+// csrf.Options.Protection with an http.CrossOriginProtection that calls
 // AddInsecureBypassPattern("POST /auth/apple/callback"); the state and the
 // login cookie are the CSRF defense of this route.
 //
@@ -46,12 +46,9 @@ const appleIssuer = "https://appleid.apple.com"
 //		return err
 //	}
 //
-//	client, err := oauth.New(oauth.Apple("TEAM123456", "ABC123DEFG", identity), cipher,
-//		"com.example.web",
-//		func(client *oauth.ClientBuilder) {
-//			client.RedirectURL("https://app.example.com/auth/apple/callback")
-//		},
-//	)
+//	client, err := oauth.New(oauth.Apple("TEAM123456", "ABC123DEFG", identity), cipher, "com.example.web", {
+//		RedirectURL: "https://app.example.com/auth/apple/callback",
+//	})
 func Apple(teamID, keyID string, identity key.Signing) Provider {
 	privateKey, keyErr := identity.PrivateKey(), identity.Err()
 

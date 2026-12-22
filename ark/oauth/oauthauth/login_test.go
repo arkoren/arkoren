@@ -34,9 +34,9 @@ func TestLoginCapsCookies(t *testing.T) {
 func TestAllowInsecure(t *testing.T) {
 	t.Parallel()
 
-	client := newClient(t, OIDC(newTestProvider(t).server.URL), func(client *ClientBuilder) {
-		client.AllowInsecure(true)
-		client.Name("dev")
+	client := newClient(t, OIDC(newTestProvider(t).server.URL), {
+		AllowInsecure: true,
+		Name:          "dev",
 	})
 	jar := cookieJar{}
 

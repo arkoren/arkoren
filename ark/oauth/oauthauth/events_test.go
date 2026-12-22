@@ -59,8 +59,8 @@ func TestCallbackPublishesLoginEvents(t *testing.T) {
 	guard := newGuard(t)
 
 	bus, seen := recordEvents(t)
-	client := newClient(t, OIDC(newTestProvider(t).server.URL), func(client *ClientBuilder) {
-		client.Events(bus)
+	client := newClient(t, OIDC(newTestProvider(t).server.URL), {
+		Events: bus,
 	})
 	jar := cookieJar{}
 
@@ -85,8 +85,8 @@ func TestVerifyPublishesTokenRejected(t *testing.T) {
 	t.Parallel()
 
 	bus, seen := recordEvents(t)
-	client := newClient(t, OIDC(newTestProvider(t).server.URL), func(client *ClientBuilder) {
-		client.Events(bus)
+	client := newClient(t, OIDC(newTestProvider(t).server.URL), {
+		Events: bus,
 	})
 
 	if _, err := client.Verify(t.Context(), "not-a-token"); err == nil {
@@ -116,8 +116,8 @@ func TestLoginFailedDoesNotPublishMapperCause(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client := newClient(t, OIDC(newTestProvider(t).server.URL), func(client *ClientBuilder) {
-		client.Events(bus)
+	client := newClient(t, OIDC(newTestProvider(t).server.URL), {
+		Events: bus,
 	})
 	jar := cookieJar{}
 
@@ -157,8 +157,8 @@ func TestLoginFailedBoundsProviderError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client := newClient(t, GitHub(), func(client *ClientBuilder) {
-		client.Events(bus)
+	client := newClient(t, GitHub(), {
+		Events: bus,
 	})
 	jar := cookieJar{}
 
@@ -194,8 +194,8 @@ func TestLoginFailedKeepsStandardProviderHint(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client := newClient(t, GitHub(), func(client *ClientBuilder) {
-		client.Events(bus)
+	client := newClient(t, GitHub(), {
+		Events: bus,
 	})
 	jar := cookieJar{}
 
@@ -230,8 +230,8 @@ func TestTokenRejectedDoesNotPublishClaims(t *testing.T) {
 	}
 
 	provider := newTestProvider(t)
-	client := newClient(t, OIDC(provider.server.URL), func(client *ClientBuilder) {
-		client.Events(bus)
+	client := newClient(t, OIDC(provider.server.URL), {
+		Events: bus,
 	})
 
 	_, err := client.Verify(t.Context(), provider.sign(map[string]any{"iss": "synthetic-private-issuer"}))

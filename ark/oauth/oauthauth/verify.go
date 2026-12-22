@@ -18,7 +18,7 @@ import (
 // provider-specific purpose policy where needed; do not rely on overlapping
 // browser-client and API audiences to distinguish token purpose. OAuth2
 // providers return [ErrUnsupported]. The accepted audiences must be set with
-// [ClientBuilder.Audiences]; without them Verify returns [ErrNoAudiences], because the
+// [Options.Audiences]; without them Verify returns [ErrNoAudiences], because the
 // default audience of an ID token is the client ID and would make ID tokens
 // pass as bearer tokens. Errors are plain; [auth.Bearer] turns them into a
 // 401 challenge. Verify returns the external [auth.External], not an [auth.Identity]:
@@ -35,7 +35,7 @@ import (
 //
 // Example:
 //
-//	// client was built with ClientBuilder.Audiences("https://api.example.com").
+//	// client was built with Options.Audiences set to "https://api.example.com".
 //	r.Use(auth.Middleware(auth.Bearer(func(ctx context.Context, token string) (auth.Identity, error) {
 //		external, err := client.Verify(ctx, token)
 //		if err != nil {
@@ -49,8 +49,8 @@ import (
 //
 //		scope, _ := external.Claims["scope"].(string)
 //
-//		return auth.NewIdentity(subject, func(principal *auth.IdentityBuilder) {
-//			principal.Scopes(strings.Fields(scope)...)
+//		return auth.NewIdentity(subject, {
+//			Scopes: strings.Fields(scope),
 //		}), nil
 //	})))
 func (client *Client) Verify(ctx context.Context, token string) (auth.External, error) {

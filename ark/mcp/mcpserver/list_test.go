@@ -21,10 +21,10 @@ func TestAvailabilityTwoPrincipalsAndPlanChanges(t *testing.T) {
 	var upgraded atomic.Bool
 	tool := mcp.NewTool("premium", func(context.Context, mcp.NoInput) (message, error) {
 		return message{Text: "premium"}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-		action.Available(func(ctx context.Context) (bool, error) {
+	}, {
+		Available: func(ctx context.Context) (bool, error) {
 			return ctx.Value(principalKey{}) == "paid" || upgraded.Load(), nil
-		})
+		},
 	})
 
 	server := managed(t, tool)
@@ -86,10 +86,10 @@ func TestAvailabilityLegacyContext(t *testing.T) {
 
 	tool := mcp.NewTool("premium", func(context.Context, mcp.NoInput) (message, error) {
 		return message{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-		action.Available(func(ctx context.Context) (bool, error) {
+	}, {
+		Available: func(ctx context.Context) (bool, error) {
 			return ctx.Value(principalKey{}) == "paid", nil
-		})
+		},
 	})
 	server := managed(t, tool)
 
@@ -105,12 +105,12 @@ func TestAvailabilityFailureListingFailsClosed(t *testing.T) {
 		t.Error("listing or failed policy executed handler")
 
 		return message{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-		action.Available(func(context.Context) (bool, error) {
+	}, {
+		Available: func(context.Context) (bool, error) {
 			evaluations.Add(1)
 
 			return false, mcp.ToolError("secret-policy-diagnostic")
-		})
+		},
 	})
 
 	server := managed(t, tool)
@@ -139,10 +139,10 @@ func TestAvailabilityPanicListingIsSanitized(t *testing.T) {
 
 	tool := mcp.NewTool("private", func(context.Context, mcp.NoInput) (message, error) {
 		return message{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-		action.Available(func(context.Context) (bool, error) {
+	}, {
+		Available: func(context.Context) (bool, error) {
 			panic("secret-policy-panic")
-		})
+		},
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")
 
@@ -168,10 +168,10 @@ func TestAvailabilityLargeCatalogIncludesNativeTools(t *testing.T) {
 		tools = append(tools, mcp.NewTool(fmt.Sprintf("tool-%04d", index),
 			func(context.Context, mcp.NoInput) (message, error) {
 				return message{}, nil
-			}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-				action.Available(func(context.Context) (bool, error) {
+			}, {
+				Available: func(context.Context) (bool, error) {
 					return index%2 == 0, nil
-				})
+				},
 			}))
 	}
 
@@ -205,14 +205,14 @@ func TestAvailabilityListingCancellationReachesPolicy(t *testing.T) {
 		t.Error("listing ran handler")
 
 		return message{}, nil
-	}, func(action *mcp.ToolBuilder[mcp.NoInput, message]) {
-		action.Available(func(ctx context.Context) (bool, error) {
+	}, {
+		Available: func(ctx context.Context) (bool, error) {
 			close(entered)
 			<-ctx.Done()
 			close(canceled)
 
 			return false, ctx.Err()
-		})
+		},
 	})
 
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")

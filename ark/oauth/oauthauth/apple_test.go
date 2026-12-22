@@ -134,8 +134,12 @@ func requireAppleFormPostName(t *testing.T, user, want string) {
 	provider := Apple("TEAM", "KEYID", identity)
 	provider.issuer = newTestProvider(t).server.URL
 	provider.clientSecret = nil
-	client := newClient(t, provider, func(client *ClientBuilder) {
-		client.Scopes()
+	client := startClient(t, t.Context(), provider, {
+		ClientSecret: "secret",
+		RedirectURL:  "http://app.test/callback",
+		Audiences: {
+			"cid",
+		},
 	})
 
 	jar := cookieJar{}
@@ -152,7 +156,17 @@ func requireAppleFormPostName(t *testing.T, user, want string) {
 		}
 	}
 
-	form := url.Values{"state": {query.Get("state")}, "code": {query.Get("nonce")}, "user": {user}}
+	form := url.Values{
+		"state": {
+			query.Get("state"),
+		},
+		"code": {
+			query.Get("nonce"),
+		},
+		"user": {
+			user,
+		},
+	}
 	request := httptest.NewRequest(http.MethodPost, "/callback", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request = jar.attach(request)

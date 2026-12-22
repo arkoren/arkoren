@@ -71,7 +71,11 @@ func TestCollectionPageSchemaValidatesEncodedElements(t *testing.T) {
 	t.Parallel()
 
 	tool := mcp.NewTool("documents", func(context.Context, mcp.NoInput) (pagination.Page[collectionDocument], error) {
-		return pagination.Paginate([]collectionDocument{{Name: "invoice"}}, 1, 1, 10), nil
+		return pagination.Paginate([]collectionDocument{
+			{
+				Name: "invoice",
+			},
+		}, 1, 1, 10), nil
 	})
 
 	if err := tool.Err(); err != nil {

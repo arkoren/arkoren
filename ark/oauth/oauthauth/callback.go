@@ -48,7 +48,7 @@ import (
 // A completed login publishes [LoginSucceeded] and redirects to the validated
 // return_to target. When login requires a second factor, Begin parks the login
 // as pending and the request stays anonymous: the handler then redirects to the
-// path set with [ClientBuilder.ChallengeURL], publishes no [LoginSucceeded] and
+// path set with [Options.ChallengeURL], publishes no [LoginSucceeded] and
 // does not carry return_to along; the page there finishes the login through
 // the core challenge route ([auth.Guard.ChallengeHandler]). Without a challenge
 // URL it ends the pending login with guard.Logout and fails with
@@ -78,7 +78,7 @@ import (
 // with an error. resolve runs once, in the GET, and sees the claims after a
 // JSON round trip.
 //
-// With [ClientBuilder.Events] a rejected callback publishes [LoginFailed].
+// With [Options.Events] a rejected callback publishes [LoginFailed].
 //
 // A missing, tampered or expired login cookie, a failed ID-token check, or a
 // native invalid_grant code-exchange rejection is reported as ErrInvalidCallback.

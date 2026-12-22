@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"arkoren.dev/ark/mcp/mcpserver/internal/wire"
 	"arkoren.dev/core/http/router"
 	"arkoren.dev/core/mcp"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/foundation/validate"
 )
@@ -52,49 +54,50 @@ type registration struct {
 }
 
 // New publishes a tools-only adapter without network I/O. Name and version must
-// be nonempty. Callbacks run directly, once, in order; their panics propagate.
-// Invalid tools, duplicate names, and unsupported schemas return errors before
-// any SDK tool is registered. Handler closures and services remain shared.
-// New itself opens no connections; supplied callbacks remain application code.
+// be nonempty. The layers are merged in order, later non-zero fields winning
+// (see [Options]); a later Tools list replaces an earlier one. Invalid tools,
+// duplicate names, and unsupported schemas return errors before any SDK tool is
+// registered. Handler closures and services remain shared. New itself opens no
+// connections.
+//
+// A tool without an availability policy is offered to everyone. A policy that
+// returns an error or panics still fails closed: the listing fails with a
+// generic error and a call to the tool is refused, with the cause only in the
+// local log.
 //
 // Example:
 //
-//	server, err := mcpserver.New("catalog", "1.0", func(listener *mcpserver.Builder) {
-//		listener.Logger(slog.Default())
+//	server, err := mcpserver.New("catalog", "1.0", {
+//		Tools: {
+//			status,
+//		},
+//		Logger: slog.Default(),
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	routes.Group("/mcp", server.Register)
-func New(name, version string, configure ...BuilderFunc) (*Server, error) {
-	listener := &Builder{}
-
-	for _, configure := range configure {
-		configure(listener)
-	}
+func New(name, version string, layers ...Options) (*Server, error) {
+	settings := options.Merge(layers)
 
 	if strings.TrimSpace(name) == "" || strings.TrimSpace(version) == "" {
 		return nil, fmt.Errorf("mcpserver: name and version must be nonempty")
 	}
 
-	registrations, err := prepare(listener.tools)
+	registrations, err := prepare(settings.Tools)
 
 	if err != nil {
 		return nil, err
 	}
 
-	logger := listener.logger
-
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := cmp.Or(settings.Logger, slog.Default())
 
 	server := &Server{
 		native: sdkmcp.NewServer(&sdkmcp.Implementation{Name: name, Version: version}, &sdkmcp.ServerOptions{
 			PageSize: int(^uint(0) >> 1), // Catalogs are deliberately unpaginated; see listTools.
 		}),
-		logger: logger, telemetry: listener.telemetry,
-		managed: make(map[string]mcp.Tool, len(listener.tools)),
+		logger: logger, telemetry: settings.Telemetry,
+		managed: make(map[string]mcp.Tool, len(settings.Tools)),
 	}
 
 	for _, entry := range registrations {
@@ -106,7 +109,9 @@ func New(name, version string, configure ...BuilderFunc) (*Server, error) {
 	server.handler = sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server {
 		return server.native
 	}, &sdkmcp.StreamableHTTPOptions{
-		Stateless: true, JSONResponse: true, PropagateRequestCancellation: true,
+		Stateless:                    true,
+		JSONResponse:                 true,
+		PropagateRequestCancellation: true,
 	})
 
 	return server, nil

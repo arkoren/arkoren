@@ -15,11 +15,11 @@ import (
 //	if errors.Is(err, oauth.ErrInvalidLoginRequest) {
 //		// The return_to value was rejected.
 //	}
-var ErrInvalidLoginRequest = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:driver/oauth:oauthauth:invalid-login-request")
-	details.Title("Invalid login request")
-	details.Detail("The login request could not be processed.")
-	details.Status(http.StatusBadRequest)
+var ErrInvalidLoginRequest = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:driver/oauth:oauthauth:invalid-login-request",
+	Title:  "Invalid login request",
+	Detail: "The login request could not be processed.",
+	Status: http.StatusBadRequest,
 })
 
 // ErrInvalidCallback is returned when a callback cannot be verified: the
@@ -36,11 +36,11 @@ var ErrInvalidLoginRequest = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, oauth.ErrInvalidCallback) {
 //		// Ask the user to start the login again.
 //	}
-var ErrInvalidCallback = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:driver/oauth:oauthauth:invalid-callback")
-	details.Title("Invalid authentication callback")
-	details.Detail("The authentication callback could not be verified.")
-	details.Status(http.StatusBadRequest)
+var ErrInvalidCallback = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:driver/oauth:oauthauth:invalid-callback",
+	Title:  "Invalid authentication callback",
+	Detail: "The authentication callback could not be verified.",
+	Status: http.StatusBadRequest,
 })
 
 // ErrProviderUnavailable is returned when the provider cannot complete an
@@ -51,11 +51,11 @@ var ErrInvalidCallback = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, oauth.ErrProviderUnavailable) {
 //		// Retry later.
 //	}
-var ErrProviderUnavailable = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:driver/oauth:oauthauth:provider-unavailable")
-	details.Title("Authentication provider unavailable")
-	details.Detail("The authentication provider could not complete the request.")
-	details.Status(http.StatusBadGateway)
+var ErrProviderUnavailable = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:driver/oauth:oauthauth:provider-unavailable",
+	Title:  "Authentication provider unavailable",
+	Detail: "The authentication provider could not complete the request.",
+	Status: http.StatusBadGateway,
 })
 
 // ErrNotStarted is returned when the client is used before [Client.Start]
@@ -66,11 +66,11 @@ var ErrProviderUnavailable = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, oauth.ErrNotStarted) {
 //		// Start has not succeeded yet.
 //	}
-var ErrNotStarted = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:driver/oauth:oauthauth:not-started")
-	details.Title("Authentication not ready")
-	details.Detail("The authentication client has not started.")
-	details.Status(http.StatusServiceUnavailable)
+var ErrNotStarted = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:driver/oauth:oauthauth:not-started",
+	Title:  "Authentication not ready",
+	Detail: "The authentication client has not started.",
+	Status: http.StatusServiceUnavailable,
 })
 
 // ErrUnsupported is returned when an operation needs OIDC but the provider is
@@ -81,73 +81,71 @@ var ErrNotStarted = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, oauth.ErrUnsupported) {
 //		// Use an OIDC provider for bearer tokens.
 //	}
-var ErrUnsupported = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-09:driver/oauth:oauthauth:unsupported")
-	details.Title("Operation not supported")
-	details.Detail("The authentication provider does not support this operation.")
-	details.Status(http.StatusNotImplemented)
+var ErrUnsupported = problem.New({
+	Type:   "tag:arkoren.dev,2026-09:driver/oauth:oauthauth:unsupported",
+	Title:  "Operation not supported",
+	Detail: "The authentication provider does not support this operation.",
+	Status: http.StatusNotImplemented,
 })
 
 // ErrNoAudiences is returned by [Client.Verify] when the client has no
-// accepted audiences. Configure them with [ClientBuilder.Audiences]: the client ID is
+// accepted audiences. Configure them with [Options.Audiences]: the client ID is
 // deliberately not a default, because it is the audience of ID tokens.
 //
 // Example:
 //
 //	if errors.Is(err, oauth.ErrNoAudiences) {
-//		// Set client.Audiences("https://api.example.com") in its construction callback.
+//		// Set Options.Audiences to "https://api.example.com" in the client options.
 //	}
-var ErrNoAudiences = errors.New("oauth: Verify requires ClientBuilder.Audiences")
+var ErrNoAudiences = errors.New("oauth: Verify requires Options.Audiences")
 
 // ErrNoNativeAudiences is returned by [Client.NativeHandler] when the client
 // has no accepted native audiences. Configure them with
-// [ClientBuilder.NativeAudiences]: neither the client ID nor an API audience is
+// [Options.NativeAudiences]: neither the client ID nor an API audience is
 // a default, because a native ID token is issued to the mobile app's own client.
 //
 // Example:
 //
 //	if errors.Is(err, oauth.ErrNoNativeAudiences) {
-//		// Set client.NativeAudiences("com.example.app") in its construction callback.
+//		// Set Options.NativeAudiences to "com.example.app" in the client options.
 //	}
-var ErrNoNativeAudiences = errors.New("oauth: native login requires ClientBuilder.NativeAudiences")
+var ErrNoNativeAudiences = errors.New("oauth: native login requires Options.NativeAudiences")
 
 // ErrNoChallengeURL is returned by [Client.CallbackHandler] when the login requires a
-// second factor but [ClientBuilder.ChallengeURL] is unset. The pending login is
+// second factor but [Options.ChallengeURL] is unset. The pending login is
 // ended first; the callback never completes a login without its second factor.
 //
 // Example:
 //
 //	if errors.Is(err, oauth.ErrNoChallengeURL) {
-//		// Set client.ChallengeURL("/login/challenge") in its construction callback.
+//		// Set Options.ChallengeURL to "/login/challenge" in the client options.
 //	}
-var ErrNoChallengeURL = errors.New("oauth: second factor required but ClientBuilder.ChallengeURL is unset")
+var ErrNoChallengeURL = errors.New("oauth: second factor required but Options.ChallengeURL is unset")
 
-// invalidCallback adds callback failure details to the standard problem.
+// invalidCallback adds callback failure details to the standard problem. A nil
+// err adds only the reason.
 func invalidCallback(err error) problem.Details {
-	details := ErrInvalidCallback.Derive(func(details *problem.Builder) {
-		details.Extension("reason", "invalid_callback")
-	})
-
-	if err == nil {
-		return details
-	}
-
-	return details.Derive(func(details *problem.Builder) {
-		details.Error(err)
+	return ErrInvalidCallback.Derive({
+		Extensions: {
+			"reason": "invalid_callback",
+		},
+		Cause: err,
 	})
 }
 
 // invalidLoginRequest adds login-request failure details to the standard problem.
 func invalidLoginRequest(err error) problem.Details {
-	return ErrInvalidLoginRequest.Derive(func(details *problem.Builder) {
-		details.Extension("reason", "invalid_login_request")
-		details.Error(err)
+	return ErrInvalidLoginRequest.Derive({
+		Extensions: {
+			"reason": "invalid_login_request",
+		},
+		Cause: err,
 	})
 }
 
 // providerUnavailable adds the provider error to the standard problem.
 func providerUnavailable(err error) problem.Details {
-	return ErrProviderUnavailable.Derive(func(details *problem.Builder) {
-		details.Error(err)
+	return ErrProviderUnavailable.Derive({
+		Cause: err,
 	})
 }

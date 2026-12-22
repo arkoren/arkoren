@@ -2,109 +2,47 @@ package mcpserver
 
 import (
 	"log/slog"
-	"slices"
 
 	"arkoren.dev/core/mcp"
 	"arkoren.dev/core/service/telemetry"
 )
 
-// Builder is a construction-only draft. New snapshots its tool registrations;
-// retained drafts cannot change a published Server. Services remain shared.
+// Options configures [New]. Every field is optional. When [New] receives several
+// literals, each non-zero field of a later one replaces the earlier value as a
+// whole (see [options.Merge]): a later Tools list replaces the earlier list
+// instead of extending it, so join lists from several sources with
+// [slices.Concat] before passing them. A field cannot be reset to its zero value
+// by a later literal. The published [Server] keeps its own copy of the tool
+// list; loggers, telemetry services and handler captures stay shared.
 //
 // Example:
 //
-//	server, err := mcpserver.New("catalog", "1.0", func(listener *mcpserver.Builder) {
-//		listener.Logger(slog.Default())
+//	server, err := mcpserver.New("catalog", "1.0", {
+//		Tools: {
+//			status,
+//		},
+//		Logger: slog.Default(),
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	routes := router.New()
 //	routes.Group("/mcp", server.Register)
-type Builder struct {
-	// tools preserves registration order and is detached on publication.
-	tools []mcp.Tool
-	// logger receives original local failures; its storage must be protected.
-	logger *slog.Logger
-	// telemetry overrides the dynamic default when non-nil.
-	telemetry *telemetry.Telemetry
-}
+type Options struct {
+	// Tools is the complete list of managed definitions, in registration order.
+	// [New] rejects invalid definitions and duplicate names before registering
+	// anything with the SDK. The default is no managed tool, which leaves only
+	// native additions made through [Server.Server]. A tool without an
+	// availability policy is offered to every caller.
+	Tools []mcp.Tool
 
-// BuilderFunc edits one fresh draft synchronously during New. Nil callbacks
-// panic; an expanded nil slice supplies no edits.
-//
-// Example:
-//
-//	policy := mcpserver.BuilderFunc(func(listener *mcpserver.Builder) {
-//		listener.Logger(slog.Default())
-//	})
-//	server, err := mcpserver.New("catalog", "1.0", policy)
-//	if err != nil {
-//		return err
-//	}
-//	routes := router.New()
-//	routes.Group("/mcp", server.Register)
-type BuilderFunc = func(*Builder)
+	// Logger receives the original local failures of tools and availability
+	// policies, which can contain application secrets, so protect its storage.
+	// The default is [slog.Default], resolved at construction.
+	Logger *slog.Logger
 
-// Tools appends managed definitions in order, copying the supplied slice.
-// New rejects invalid definitions and duplicate names before SDK registration.
-//
-// Example:
-//
-//	status := mcp.NewTool("status", func(context.Context, mcp.NoInput) (struct{}, error) {
-//		return struct{}{}, nil
-//	})
-//	policy := func(listener *mcpserver.Builder) {
-//		listener.Tools(status)
-//	}
-//	server, err := mcpserver.New("catalog", "1.0", policy)
-//	if err != nil {
-//		return err
-//	}
-//	routes := router.New()
-//	routes.Group("/mcp", server.Register)
-func (listener *Builder) Tools(tools ...mcp.Tool) *Builder {
-	listener.tools = append(slices.Clone(listener.tools), tools...)
-
-	return listener
-}
-
-// Logger replaces the local logger. Nil restores slog.Default at construction.
-// Log storage must be protected: handler errors may contain application secrets.
-//
-// Example:
-//
-//	policy := func(listener *mcpserver.Builder) {
-//		listener.Logger(slog.Default())
-//	}
-//	server, err := mcpserver.New("catalog", "1.0", policy)
-//	if err != nil {
-//		return err
-//	}
-//	routes := router.New()
-//	routes.Group("/mcp", server.Register)
-func (listener *Builder) Logger(logger *slog.Logger) *Builder {
-	listener.logger = logger
-
-	return listener
-}
-
-// Telemetry selects the shared telemetry service. Nil follows telemetry.Default
-// per call. Arguments, outputs, and error messages are never recorded.
-//
-// Example:
-//
-//	policy := func(listener *mcpserver.Builder) {
-//		listener.Telemetry(telemetry.Default())
-//	}
-//	server, err := mcpserver.New("catalog", "1.0", policy)
-//	if err != nil {
-//		return err
-//	}
-//	routes := router.New()
-//	routes.Group("/mcp", server.Register)
-func (listener *Builder) Telemetry(service *telemetry.Telemetry) *Builder {
-	listener.telemetry = service
-
-	return listener
+	// Telemetry is the shared telemetry service recording tool calls. Arguments,
+	// outputs and error messages are never recorded. The default follows
+	// [telemetry.Default] on every call.
+	Telemetry *telemetry.Telemetry
 }

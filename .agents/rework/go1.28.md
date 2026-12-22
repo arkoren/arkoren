@@ -391,9 +391,9 @@ can restore it.
 | driver-async | `nats`, `rabbitmq`, `mqtt`, `temporal`, `restate` | all core | done |
 | driver-cloud | `aws`, `azure`, `gcp`, `cloudflare`, `vault`, `filesystem`, `launchdarkly`, `openfeature`, `openai` | all core | done |
 | driver-other | `aes`, `argon2`, `bcrypt`, `chacha20`, `webpush`, `mailgun`, `postmark`, `resend`, `smtp`, `mollie`, `paypal`, `stripe`, `otel`, `prometheus` | all core | done |
-| ark-oauth-mcp | `ark/oauth`, `ark/mcp` | all core | todo |
+| ark-oauth-mcp | `ark/oauth`, `ark/mcp` | all core | done |
 | ark-iam | `ark/iam` | driver-data, driver-other | todo |
 | cli | `cmd/arkoren`: code, templates, `check` rules, generated-project test | ark-iam, ark-oauth-mcp | todo |
-| guides-core | Guides for application, HTTP, validation, database, migrations and queries | cli | todo |
+| guides-core | Guides for application, HTTP, validation, database, migrations and queries | all core | todo |
 | guides-services | Remaining guides, driver pages, consumer `SKILL.md`, website examples | cli | todo |
 | final | `cmd/arkoren-wiring`, leftover sweep, restore tool checks, remove mentions of this document, full CI | everything | todo |
