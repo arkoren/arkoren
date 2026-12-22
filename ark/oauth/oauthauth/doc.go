@@ -36,6 +36,8 @@
 //	// Any crypto.Driver works, e.g. arkoren.dev/driver/aes/aescrypto.
 //	ring := compose.Must(key.NewRing(cookieKey))
 //	sealer := compose.Must(aescrypto.New(ring))
+//	compose.Cleanup(sealer.Stop)
+//
 //	cipher := compose.Must(crypto.New(sealer))
 //
 //	client := compose.Must(oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "web", {
