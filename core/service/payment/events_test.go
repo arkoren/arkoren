@@ -40,7 +40,9 @@ func observeOperations(t *testing.T, bus *event.Bus) *[]payment.OperationEvent {
 	return observed
 }
 
-func TestPaymentEventsBuilderPublishesOnceOnlySnapshot(t *testing.T) {
+// TestPaymentEventsLaterLiteralReplacesBus verifies that the last non-zero
+// Events field selects the bus that receives the notification.
+func TestPaymentEventsLaterLiteralReplacesBus(t *testing.T) {
 	t.Parallel()
 
 	bus := event.New()
@@ -49,17 +51,11 @@ func TestPaymentEventsBuilderPublishesOnceOnlySnapshot(t *testing.T) {
 	other := observeOperations(t, unused)
 	fake := paymenttest.New()
 	fake.ReplyGetPayment(payment.Payment{Status: payment.StatusPending}, nil)
-	var retained *payment.Builder
-	calls := 0
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		calls++
-		retained = checkout
-
-		if checkout.Events(unused).Events(bus) != checkout {
-			t.Fatal("Events must return the same draft")
-		}
+	client := payment.New(fake, {
+		Events: unused,
+	}, {
+		Events: bus,
 	})
-	retained.Events(unused)
 
 	result, err := client.GetPayment(t.Context(), "private-id")
 
@@ -67,8 +63,8 @@ func TestPaymentEventsBuilderPublishesOnceOnlySnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if calls != 1 || result.Status != payment.StatusPending {
-		t.Fatalf("calls=%d result=%+v", calls, result)
+	if result.Status != payment.StatusPending {
+		t.Fatalf("result=%+v", result)
 	}
 
 	if len(*observed) != 1 || len(*other) != 0 {
@@ -77,27 +73,6 @@ func TestPaymentEventsBuilderPublishesOnceOnlySnapshot(t *testing.T) {
 
 	if got := (*observed)[0]; got != (payment.OperationEvent{Operation: "get_payment"}) {
 		t.Fatalf("completion must report the read, not settlement: %+v", got)
-	}
-}
-
-func TestPaymentEventsNilDisablesEarlierBus(t *testing.T) {
-	t.Parallel()
-
-	bus := event.New()
-	observed := observeOperations(t, bus)
-	fake := paymenttest.New()
-	fake.ReplyGetPayment(payment.Payment{}, nil)
-
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus).Events(nil)
-	})
-
-	if _, err := client.GetPayment(t.Context(), "private-id"); err != nil {
-		t.Fatal(err)
-	}
-
-	if len(*observed) != 0 {
-		t.Fatalf("disabled notifications: %v", *observed)
 	}
 }
 
@@ -111,8 +86,8 @@ func TestPaymentEventsFailurePreservesResultAndEveryUnknownCause(t *testing.T) {
 	fake := paymenttest.New()
 	fake.ReplyGetPayment(want, errors.Join(context.Canceled, payment.ErrUnavailable, cause, payment.ErrOutcomeUnknown))
 
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(fake, {
+		Events: bus,
 	})
 
 	result, err := client.GetPayment(t.Context(), "private-id")
@@ -127,7 +102,10 @@ func TestPaymentEventsFailurePreservesResultAndEveryUnknownCause(t *testing.T) {
 		t.Fatalf("result changed: got %+v want %+v", result, want)
 	}
 
-	wantEvents := []payment.OperationEvent{{Operation: "get_payment", ErrorType: "payment.ErrOutcomeUnknown"}}
+	wantEvents := []payment.OperationEvent{{
+		Operation: "get_payment",
+		ErrorType: "payment.ErrOutcomeUnknown",
+	}}
 
 	if !slices.Equal(*observed, wantEvents) {
 		t.Fatalf("unknown outcome must outrank joined causes: %v", *observed)
@@ -139,12 +117,10 @@ func TestPaymentEventsRejectPreflightWithoutNotifications(t *testing.T) {
 
 	bus := event.New()
 	observed := observeOperations(t, bus)
-	policy := func(checkout *payment.Builder) {
-		checkout.Events(bus)
-	}
-
 	fake := paymenttest.New()
-	client := payment.New(fake, policy)
+	client := payment.New(fake, {
+		Events: bus,
+	})
 
 	if _, err := client.GetPayment(t.Context(), ""); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatal(err)
@@ -164,7 +140,9 @@ func TestPaymentEventsRejectPreflightWithoutNotifications(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := payment.New(nil, policy).GetPayment(t.Context(), "private-id"); !errors.Is(err, payment.ErrInvalidRequest) {
+	if _, err := payment.New(nil, {
+		Events: bus,
+	}).GetPayment(t.Context(), "private-id"); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatal(err)
 	}
 
@@ -210,8 +188,8 @@ func TestPaymentEventsListenerFailureCannotChangeResultOrContext(t *testing.T) {
 
 	t.Cleanup(stop)
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(driver, {
+		Events: bus,
 	})
 
 	result, err := client.GetPayment(ctx, "private-id")
@@ -248,8 +226,8 @@ func TestPaymentEventsListenerPanicCannotChangeError(t *testing.T) {
 	fake := paymenttest.New()
 	fake.ReplyGetPayment(payment.Payment{}, payment.ErrDeclined)
 
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(fake, {
+		Events: bus,
 	})
 
 	if _, err := client.GetPayment(t.Context(), "private-id"); !errors.Is(err, payment.ErrDeclined) {
@@ -273,16 +251,16 @@ func TestPaymentEventsRedactPreparationSecretsAndNativeErrors(t *testing.T) {
 	}, nil)
 	fake.ReplyPreparePayment(payment.Preparation{}, errors.New("private-native-error"))
 
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(fake, {
+		Events: bus,
 	})
 
 	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 123456, Currency: "USD"}, "private-key",
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Description("private-description")
-			details.Reference("private-reference")
-			details.ReturnURL("https://private.example/callback")
-			details.DeviceReference("private-device")
+		{
+			Description:     "private-description",
+			Reference:       "private-reference",
+			ReturnURL:       "https://private.example/callback",
+			DeviceReference: "private-device",
 		})
 
 	if _, err := client.PreparePayment(t.Context(), request); err != nil {
@@ -294,8 +272,13 @@ func TestPaymentEventsRedactPreparationSecretsAndNativeErrors(t *testing.T) {
 	}
 
 	want := []payment.OperationEvent{
-		{Operation: "prepare_payment"},
-		{Operation: "prepare_payment", ErrorType: "unknown"},
+		{
+			Operation: "prepare_payment",
+		},
+		{
+			Operation: "prepare_payment",
+			ErrorType: "unknown",
+		},
 	}
 
 	if !slices.Equal(*observed, want) {
@@ -318,8 +301,8 @@ func TestPaymentEventsObserveAllReadOperations(t *testing.T) {
 	fake.ReplyGetRefund(payment.Refund{}, nil)
 	fake.ReplyGetSubscription(payment.Subscription{}, nil)
 
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(fake, {
+		Events: bus,
 	})
 
 	if _, err := client.GetCheckout(t.Context(), "private-checkout"); err != nil {
@@ -339,10 +322,18 @@ func TestPaymentEventsObserveAllReadOperations(t *testing.T) {
 	}
 
 	want := []payment.OperationEvent{
-		{Operation: "get_checkout"},
-		{Operation: "get_payment"},
-		{Operation: "get_refund"},
-		{Operation: "get_subscription"},
+		{
+			Operation: "get_checkout",
+		},
+		{
+			Operation: "get_payment",
+		},
+		{
+			Operation: "get_refund",
+		},
+		{
+			Operation: "get_subscription",
+		},
 	}
 
 	if !slices.Equal(*observed, want) {
@@ -361,8 +352,8 @@ func TestPaymentEventsObserveHostedAndSubscriptionCalls(t *testing.T) {
 	fake.ReplyCompleteCheckout(payment.Checkout{PaymentStatus: payment.StatusPending}, nil)
 	fake.ReplyCancelSubscription(nil)
 
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(fake, {
+		Events: bus,
 	})
 
 	amount := payment.Money{Amount: 2500, Currency: "USD"}
@@ -384,10 +375,18 @@ func TestPaymentEventsObserveHostedAndSubscriptionCalls(t *testing.T) {
 	}
 
 	want := []payment.OperationEvent{
-		{Operation: "create_checkout"},
-		{Operation: "create_subscription_checkout"},
-		{Operation: "complete_checkout"},
-		{Operation: "cancel_subscription"},
+		{
+			Operation: "create_checkout",
+		},
+		{
+			Operation: "create_subscription_checkout",
+		},
+		{
+			Operation: "complete_checkout",
+		},
+		{
+			Operation: "cancel_subscription",
+		},
 	}
 
 	if !slices.Equal(*observed, want) {
@@ -405,8 +404,8 @@ func TestPaymentEventsRefundReplayReportsCallsNotReturnedFunds(t *testing.T) {
 	fake.ReplyRefundPayment(want, nil)
 	fake.ReplyRefundPayment(want, nil)
 
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(fake, {
+		Events: bus,
 	})
 
 	request := payment.NewRefundRequest("private-payment", payment.Money{Amount: 500, Currency: "USD"}, "private-key")
@@ -423,7 +422,11 @@ func TestPaymentEventsRefundReplayReportsCallsNotReturnedFunds(t *testing.T) {
 		}
 	}
 
-	wantEvents := []payment.OperationEvent{{Operation: "refund_payment"}, {Operation: "refund_payment"}}
+	wantEvents := []payment.OperationEvent{{
+		Operation: "refund_payment",
+	}, {
+		Operation: "refund_payment",
+	}}
 
 	if !slices.Equal(*observed, wantEvents) {
 		t.Fatalf("replayed API calls must each be observed: %v", *observed)
@@ -444,15 +447,18 @@ func TestPaymentEventsDispatchedCancellationStillNotifies(t *testing.T) {
 		return payment.Payment{}, context.Canceled
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(driver, {
+		Events: bus,
 	})
 
 	if _, err := client.GetPayment(ctx, "private-id"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 
-	want := []payment.OperationEvent{{Operation: "get_payment", ErrorType: "context.Canceled"}}
+	want := []payment.OperationEvent{{
+		Operation: "get_payment",
+		ErrorType: "context.Canceled",
+	}}
 
 	if !slices.Equal(*observed, want) {
 		t.Fatalf("dispatched cancellation observation: %v", *observed)
@@ -467,15 +473,18 @@ func TestPaymentEventsUnsupportedProviderResultIsClassified(t *testing.T) {
 	fake := paymenttest.New()
 	fake.ReplyCancelSubscription(payment.ErrUnsupported)
 
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(fake, {
+		Events: bus,
 	})
 
 	if err := client.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("private-subscription")); !errors.Is(err, payment.ErrUnsupported) {
 		t.Fatal(err)
 	}
 
-	want := []payment.OperationEvent{{Operation: "cancel_subscription", ErrorType: "payment.ErrUnsupported"}}
+	want := []payment.OperationEvent{{
+		Operation: "cancel_subscription",
+		ErrorType: "payment.ErrUnsupported",
+	}}
 
 	if !slices.Equal(*observed, want) {
 		t.Fatalf("unsupported is an API-call failure: %v", *observed)
@@ -505,9 +514,9 @@ func TestPaymentEventsRunAfterExistingTelemetryEnds(t *testing.T) {
 	fake := paymenttest.New()
 	fake.ReplyGetPayment(payment.Payment{}, nil)
 
-	client := payment.New(fake, func(checkout *payment.Builder) {
-		checkout.Events(bus)
-		checkout.Telemetry(instrumentation.Telemetry(t))
+	client := payment.New(fake, {
+		Events:    bus,
+		Telemetry: instrumentation.Telemetry(t),
 	})
 
 	if _, err := client.GetPayment(t.Context(), "private-id"); err != nil {
@@ -524,8 +533,8 @@ func TestPaymentEventsProviderPanicHasNoResultNotification(t *testing.T) {
 		panic("provider panic")
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Events(bus)
+	client := payment.New(driver, {
+		Events: bus,
 	})
 	defer func() {
 		if recovered := recover(); recovered != "provider panic" {

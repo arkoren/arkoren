@@ -51,12 +51,16 @@ func TestConformance(t *testing.T) {
 
 	secrettest.Run(t, func(*testing.T) secret.Driver {
 		return envsecret.New(env.lookup)
-	}, secrettest.WithReadOnly(), secrettest.WithTextOnly(), secrettest.WithSeed(func(t testing.TB, data []byte) string {
-		name := fmt.Sprintf("ENVSECRET_TEST_%d", env.next.Add(1))
-		env.set(name, string(data))
+	}, {
+		ReadOnly: true,
+		TextOnly: true,
+		Seed: func(t testing.TB, data []byte) string {
+			name := fmt.Sprintf("ENVSECRET_TEST_%d", env.next.Add(1))
+			env.set(name, string(data))
 
-		return name
-	}))
+			return name
+		},
+	})
 }
 
 // TestGetUnsetIsNotFound verifies an unset variable wraps secret.ErrNotFound.

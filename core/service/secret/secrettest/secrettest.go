@@ -2,6 +2,7 @@ package secrettest
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/secret"
 )
 
@@ -17,7 +19,7 @@ var binary = []byte{0, 1, 0xff, '\n', 0x80}
 
 // document is the JSON object payload of the round-trip scenarios. It is
 // compact with keys sorted at every nesting level, so it is also the exact form
-// a [WithJSONObjectValues] backend returns. It carries many keys, nested
+// a [Options.JSONObjectValues] backend returns. It carries many keys, nested
 // objects and an array of objects so that a driver which rebuilds the object
 // from a Go map without sorting cannot return these bytes by chance. Values
 // avoid numbers and characters that JSON encoders spell differently.
@@ -34,98 +36,58 @@ const documentReads = 5
 // used by memory, Vault and Google Secret Manager.
 const defaultMissingVersion = "999999"
 
-// config holds the settings produced by [Option] values.
-type config struct {
-	// text restricts payloads to UTF-8 text.
-	text bool
-
-	// jsonObject restricts payloads to compact, key-sorted JSON objects.
-	jsonObject bool
-
-	// readOnly declares that every write returns [secret.ErrUnsupported].
-	readOnly bool
-
-	// seed creates a secret with the given payload in a read-only backend and
-	// returns the reference that reads it.
-	seed func(t testing.TB, data []byte) string
-
-	// reference maps a plain suite name to the reference the driver expects.
-	reference func(name string) string
-
-	// missingVersion is a well-formed version that was never issued.
-	missingVersion string
-}
-
-// Option declares a capability of the driver under test. Options never relax
-// the contract's semantics.
-type Option func(*config)
-
-// WithTextOnly declares that the backend stores UTF-8 text only. The suite then
-// expects a write of non-UTF-8 bytes to fail with [secret.ErrUnsupported],
-// leaving nothing stored, instead of round-tripping them. Environment
-// variables and Azure Key Vault are examples.
-func WithTextOnly() Option {
-	return func(config *config) {
-		config.text = true
-	}
-}
-
-// WithJSONObjectValues declares that the backend stores JSON objects and
-// returns them re-encoded compactly with sorted keys, so the suite writes only
-// such payloads. It implies [WithTextOnly]: bytes that are not UTF-8 are
-// expected to fail with [secret.ErrUnsupported].
-func WithJSONObjectValues() Option {
-	return func(config *config) {
-		config.text = true
-		config.jsonObject = true
-	}
-}
-
-// WithReadOnly declares a source that cannot be written, such as files or
-// environment variables. The suite then runs only read scenarios, creating
-// secrets through the hook given to [WithSeed], and expects Put, Update and
-// Delete to fail with [secret.ErrUnsupported] without changing anything.
-// WithReadOnly requires WithSeed. A read-only source has no versions: asking
-// for any concrete version must return [secret.ErrNotFound].
-func WithReadOnly() Option {
-	return func(config *config) {
-		config.readOnly = true
-	}
-}
-
-// WithSeed supplies the hook a read-only source is tested through. The hook
-// makes data readable in the backend (writing a file, setting a variable in
-// the lookup the driver was built with), arranges its cleanup through t, and
-// returns the reference to read it back. The suite derives a reference that
-// was never seeded by appending "_missing" to a seeded one, so the backend
-// must accept that suffix in a name. WithSeed is used with [WithReadOnly].
-func WithSeed(seed func(t testing.TB, data []byte) string) Option {
-	return func(config *config) {
-		config.seed = seed
-	}
-}
-
-// WithReference maps the plain names the suite invents (lowercase letters,
-// digits and hyphens) to the references the driver expects. A multiplexing
-// driver such as secretmux uses it to add its scheme prefix:
+// Options declares the capabilities of the driver under test. Its options never
+// relax the contract's semantics. When [Run] receives several literals, each
+// non-zero field of a later one replaces the earlier value.
 //
-//	secrettest.WithReference(func(name string) string { return "memory:" + name })
+// Example:
 //
-// The mapping must keep names distinct; the suite appends "-other" to a mapped
-// name to get a second secret.
-func WithReference(reference func(name string) string) Option {
-	return func(config *config) {
-		config.reference = reference
-	}
-}
+//	secrettest.Run(t, newDriver, {
+//		TextOnly: true,
+//	})
+type Options struct {
+	// TextOnly declares that the backend stores UTF-8 text only. The suite then
+	// expects a write of non-UTF-8 bytes to fail with [secret.ErrUnsupported],
+	// leaving nothing stored, instead of round-tripping them. Environment
+	// variables and Azure Key Vault are examples.
+	TextOnly bool
 
-// WithMissingVersion supplies a version identifier that is well formed for the
-// backend but was never issued, for example a zero UUID. The default is
-// "999999".
-func WithMissingVersion(version string) Option {
-	return func(config *config) {
-		config.missingVersion = version
-	}
+	// JSONObjectValues declares that the backend stores JSON objects and
+	// returns them re-encoded compactly with sorted keys, so the suite writes
+	// only such payloads. It implies TextOnly: bytes that are not UTF-8 are
+	// expected to fail with [secret.ErrUnsupported].
+	JSONObjectValues bool
+
+	// ReadOnly declares a source that cannot be written, such as files or
+	// environment variables. The suite then runs only read scenarios, creating
+	// secrets through the hook given as Seed, and expects Put, Update and
+	// Delete to fail with [secret.ErrUnsupported] without changing anything.
+	// ReadOnly requires Seed. A read-only source has no versions: asking for
+	// any concrete version must return [secret.ErrNotFound].
+	ReadOnly bool
+
+	// Seed supplies the hook a read-only source is tested through. The hook
+	// makes data readable in the backend (writing a file, setting a variable in
+	// the lookup the driver was built with), arranges its cleanup through t,
+	// and returns the reference to read it back. The suite derives a reference
+	// that was never seeded by appending "_missing" to a seeded one, so the
+	// backend must accept that suffix in a name. Seed is used with ReadOnly.
+	Seed func(t testing.TB, data []byte) string
+
+	// Reference maps the plain names the suite invents (lowercase letters,
+	// digits and hyphens) to the references the driver expects. A multiplexing
+	// driver such as secretmux uses it to add its scheme prefix:
+	//
+	//	Reference: func(name string) string { return "memory:" + name }
+	//
+	// The mapping must keep names distinct; the suite appends "-other" to a
+	// mapped name to get a second secret. Nil uses the names unchanged.
+	Reference func(name string) string
+
+	// MissingVersion is a version identifier that is well formed for the
+	// backend but was never issued, for example a zero UUID. Empty uses
+	// "999999".
+	MissingVersion string
 }
 
 // suite carries the state shared by the subtests of one [Run] call.
@@ -133,29 +95,27 @@ type suite struct {
 	// newDriver creates the driver under test.
 	newDriver func(t *testing.T) secret.Driver
 
-	// config holds the declared options.
-	config config
+	// config holds the declared options with defaults applied.
+	config Options
 }
 
 // Run executes the secret conformance suite against drivers produced by
 // newDriver. The factory is called once per subtest. Run marks every subtest
 // parallel and gives each its own secret name, so a shared backend works.
-func Run(t *testing.T, newDriver func(t *testing.T) secret.Driver, opts ...Option) {
+func Run(t *testing.T, newDriver func(t *testing.T) secret.Driver, layers ...Options) {
 	t.Helper()
 
-	settings := config{missingVersion: defaultMissingVersion}
+	settings := options.Merge(layers)
+	settings.MissingVersion = cmp.Or(settings.MissingVersion, defaultMissingVersion)
+	settings.TextOnly = settings.TextOnly || settings.JSONObjectValues
 
-	for _, opt := range opts {
-		opt(&settings)
-	}
-
-	if settings.readOnly && settings.seed == nil {
-		t.Fatal("secrettest: WithReadOnly requires WithSeed")
+	if settings.ReadOnly && settings.Seed == nil {
+		t.Fatal("secrettest: Options.ReadOnly requires Options.Seed")
 	}
 
 	s := suite{newDriver: newDriver, config: settings}
 
-	if settings.readOnly {
+	if settings.ReadOnly {
 		t.Run("ReadOnly", func(t *testing.T) {
 			readOnly(t, s)
 		})
@@ -169,14 +129,38 @@ func Run(t *testing.T, newDriver func(t *testing.T) secret.Driver, opts ...Optio
 		// fn runs the group with its shared suite configuration.
 		fn func(*testing.T, suite)
 	}{
-		{"Get", get},
-		{"Put", creating},
-		{"Payloads", payloads},
-		{"Versions", versions},
-		{"Update", update},
-		{"Delete", deletion},
-		{"Isolation", isolation},
-		{"Cancellation", cancellation},
+		{
+			"Get",
+			get,
+		},
+		{
+			"Put",
+			creating,
+		},
+		{
+			"Payloads",
+			payloads,
+		},
+		{
+			"Versions",
+			versions,
+		},
+		{
+			"Update",
+			update,
+		},
+		{
+			"Delete",
+			deletion,
+		},
+		{
+			"Isolation",
+			isolation,
+		},
+		{
+			"Cancellation",
+			cancellation,
+		},
 	} {
 		t.Run(group.name, func(t *testing.T) {
 			group.fn(t, s)
@@ -192,13 +176,13 @@ type env struct {
 	// name is unique to the subtest.
 	name string
 
-	// config holds the declared options.
-	config config
+	// config holds the declared options with defaults applied.
+	config Options
 }
 
 // payload returns a distinct payload valid for the backend.
 func (env env) payload(n int) []byte {
-	if env.config.jsonObject {
+	if env.config.JSONObjectValues {
 		return fmt.Appendf(nil, `{"value":"v%d"}`, n)
 	}
 
@@ -232,11 +216,11 @@ func (suite suite) sub(t *testing.T, name string, fn func(t *testing.T, e env)) 
 
 // reference maps a plain suite name to the driver's reference syntax.
 func (suite suite) reference(name string) string {
-	if suite.config.reference == nil {
+	if suite.config.Reference == nil {
 		return name
 	}
 
-	return suite.config.reference(name)
+	return suite.config.Reference(name)
 }
 
 // must fails the test immediately when err is not nil.
@@ -296,14 +280,14 @@ func get(t *testing.T, s suite) {
 		wantNotFound(t, "Get", err)
 	})
 	s.sub(t, "MissingSecretWithVersionIsNotFound", func(t *testing.T, e env) {
-		_, err := e.driver.Get(t.Context(), secret.Reference{Name: e.name, Version: e.config.missingVersion})
+		_, err := e.driver.Get(t.Context(), secret.Reference{Name: e.name, Version: e.config.MissingVersion})
 
 		wantNotFound(t, "Get", err)
 	})
 	s.sub(t, "UnknownVersionIsNotFound", func(t *testing.T, e env) {
 		write(t, e, e.payload(1))
 
-		_, err := e.driver.Get(t.Context(), secret.Reference{Name: e.name, Version: e.config.missingVersion})
+		_, err := e.driver.Get(t.Context(), secret.Reference{Name: e.name, Version: e.config.MissingVersion})
 
 		wantNotFound(t, "Get", err)
 	})
@@ -351,7 +335,7 @@ func creating(t *testing.T, s suite) {
 // payload must read back exactly as written, including a trailing newline. The
 // JSON object, [document], must read back identically every time.
 func payloads(t *testing.T, s suite) {
-	if !s.config.jsonObject {
+	if !s.config.JSONObjectValues {
 		s.sub(t, "TextRoundTrip", func(t *testing.T, e env) {
 			want := []byte("p\u00e4ssword-\u2713\n")
 			write(t, e, want)
@@ -369,7 +353,7 @@ func payloads(t *testing.T, s suite) {
 		}
 	})
 
-	if s.config.text {
+	if s.config.TextOnly {
 		s.sub(t, "BinaryIsUnsupported", func(t *testing.T, e env) {
 			_, err := e.driver.Put(t.Context(), e.name, binary)
 
@@ -405,7 +389,13 @@ func versions(t *testing.T, s suite) {
 			version secret.Value
 			// data is the expected payload for the selected secret version.
 			data []byte
-		}{{first, e.payload(1)}, {second, e.payload(2)}} {
+		}{{
+			first,
+			e.payload(1),
+		}, {
+			second,
+			e.payload(2),
+		}} {
 			got, err := e.driver.Get(t.Context(), secret.Reference{Name: e.name, Version: want.version.Version})
 
 			must(t, "Get by version", err)
@@ -587,7 +577,7 @@ func readOnly(t *testing.T, s suite) {
 	seeded := func(t *testing.T, data []byte) (secret.Driver, string) {
 		t.Helper()
 
-		return s.newDriver(t), s.config.seed(t, data)
+		return s.newDriver(t), s.config.Seed(t, data)
 	}
 
 	read := func(t *testing.T, driver secret.Driver, reference string) secret.Value {
@@ -619,7 +609,7 @@ func readOnly(t *testing.T, s suite) {
 		}
 	})
 
-	if !s.config.text {
+	if !s.config.TextOnly {
 		t.Run("ReadsSeededBinary", func(t *testing.T) {
 			t.Parallel()
 
@@ -643,7 +633,7 @@ func readOnly(t *testing.T, s suite) {
 
 		driver, reference := seeded(t, []byte("value"))
 
-		_, err := driver.Get(t.Context(), secret.Reference{Name: reference, Version: s.config.missingVersion})
+		_, err := driver.Get(t.Context(), secret.Reference{Name: reference, Version: s.config.MissingVersion})
 
 		wantNotFound(t, "Get", err)
 	})

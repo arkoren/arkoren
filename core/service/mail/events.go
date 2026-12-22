@@ -95,7 +95,7 @@ type FailedEvent struct {
 }
 
 var (
-	// Sent reports a returned driver acceptance when Builder.Events is set.
+	// Sent reports a returned driver acceptance when Options.Events is set.
 	// It is synchronous and best effort, never confirmation of delivery.
 	// Driver panics publish no outcome; listener failures cannot replace it.
 	//

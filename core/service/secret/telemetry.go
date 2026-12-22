@@ -54,7 +54,7 @@ func failureClass(err error) string {
 // begin starts a provider-operation span, resolving the dynamic default only
 // for this call. Disabled instrumentation returns ctx unchanged and a nil op.
 func (store *Store) begin(ctx context.Context, operation string) (context.Context, *clientop.Op) {
-	return clientop.Begin(ctx, store.config.telemetry, store.instruments, telemetry.Client, "secret", operation,
+	return clientop.Begin(ctx, store.config.Telemetry, store.instruments, telemetry.Client, "secret", operation,
 		telemetry.String(semconv.SecretOperation, operation))
 }
 

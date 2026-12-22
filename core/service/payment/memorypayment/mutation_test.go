@@ -87,9 +87,12 @@ func TestPreparationReplaysSemanticDecodedPayload(t *testing.T) {
 
 	driver := memorypayment.New()
 	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-1",
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Description("Book").Reference("order-1").Channel(payment.ClientChannelIOS)
-			details.ReturnURL("com.example.shop:/payment").DeviceReference("device-1")
+		{
+			Description:     "Book",
+			Reference:       "order-1",
+			Channel:         payment.ClientChannelIOS,
+			ReturnURL:       "com.example.shop:/payment",
+			DeviceReference: "device-1",
 		})
 
 	original, err := driver.PreparePayment(t.Context(), request)
@@ -131,8 +134,8 @@ func TestPreparationChangedOptionalPayloadRejectsKeyReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	changed := payment.NewPreparePaymentRequest(amount, "prepare-1", func(details *payment.PreparePaymentRequestBuilder) {
-		details.DeviceReference("different-device")
+	changed := payment.NewPreparePaymentRequest(amount, "prepare-1", {
+		DeviceReference: "different-device",
 	})
 
 	if _, err := driver.PreparePayment(t.Context(), changed); !errors.Is(err, payment.ErrInvalidRequest) {

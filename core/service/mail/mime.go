@@ -38,12 +38,15 @@ import (
 //
 //	message := mail.NewMessage(mail.Recipients{
 //		To: []mail.Address{{Email: "reader@example.com"}},
-//	}, mail.Body{Text: "Notes attached."}, func(letter *mail.MessageBuilder) {
-//		letter.From(mail.Address{Email: "sender@example.com"})
-//		letter.Attachments(mail.Attachment{
-//			Filename: "notes.txt", ContentType: "text/plain; charset=UTF-8",
-//			Data: []byte("meeting notes"),
-//		})
+//	}, mail.Body{Text: "Notes attached."}, {
+//		From: mail.Address{Email: "sender@example.com"},
+//		Attachments: {
+//			{
+//				Filename:    "notes.txt",
+//				ContentType: "text/plain; charset=UTF-8",
+//				Data:        []byte("meeting notes"),
+//			},
+//		},
 //	})
 //	contents, err := mail.EncodeMIME(message, "<notes@example.com>")
 //	if err != nil {

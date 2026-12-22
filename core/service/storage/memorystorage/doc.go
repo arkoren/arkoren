@@ -1,12 +1,9 @@
 // Package memorystorage provides a concurrent in-memory storage driver. Its Open and
-// Stat methods wrap [storage.ErrNotFound] when a key is absent. [Builder.ListLimit]
+// Stat methods wrap [storage.ErrNotFound] when a key is absent. [Options.ListLimit]
 // changes the page size List uses when a request sets no limit.
 //
-// New takes Builder policies for ListLimit. They run directly once in order on
-// a fresh draft; nil entries panic and expanded nil/empty slices supply no edits.
-// Nonpositive limits resolve to 100 after the final policy. Publication detaches
-// settings, so retained drafts cannot change pagination. Construction performs
-// no object I/O and starts no background work.
+// New takes an Options literal for ListLimit. Nonpositive limits resolve to 100.
+// Construction performs no object I/O and starts no background work.
 //
 // Open returns an independent seekable snapshot; callers close it. Put never
 // closes a supplied reader and checks cancellation between reads, but cannot
@@ -17,8 +14,8 @@
 //
 // Example:
 //
-//	driver := memorystorage.New(func(store *memorystorage.Builder) {
-//		store.ListLimit(25)
+//	driver := memorystorage.New({
+//		ListLimit: 25,
 //	})
 //	store := storage.New(driver)
 //	_ = store.Driver()

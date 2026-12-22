@@ -356,8 +356,8 @@ func TestRateLimitUsesWrapperMethods(t *testing.T) {
 	}), func(limiter *ratelimit.Builder) {
 		limiter.Limit(2)
 		limiter.Window(time.Minute)
-		limiter.Namespace(cache.NewNamespace[int64]("rl", func(space *cache.NamespaceBuilder) {
-			space.Separator(":")
+		limiter.Namespace(cache.NewNamespace[int64]("rl", {
+			Separator: ":",
 		}))
 		limiter.KeyFunc(func(*http.Request) string {
 			return "client"

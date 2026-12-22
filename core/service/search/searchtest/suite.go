@@ -14,15 +14,6 @@ import (
 	"arkoren.dev/core/service/search"
 )
 
-// config holds the settings produced by [Option] values.
-type config struct{}
-
-// Option declares a capability of the driver under test. Options never relax
-// the contract's semantics; the suite has none yet, and a driver that cannot
-// express a feature will declare it here, with [search.ErrUnsupported], once
-// one exists.
-type Option func(*config)
-
 // suite carries the state shared by the subtests of one [Run] call.
 type suite struct {
 	// newDriver creates the driver under test.
@@ -36,14 +27,8 @@ type suite struct {
 // t.Run for every subtest and marks them parallel.
 //
 // Infrastructure-backed drivers call Run only when testing.Short() is false.
-func Run(t *testing.T, newDriver func(t *testing.T) search.Driver, opts ...Option) {
+func Run(t *testing.T, newDriver func(t *testing.T) search.Driver) {
 	t.Helper()
-
-	var settings config
-
-	for _, opt := range opts {
-		opt(&settings)
-	}
 
 	s := suite{newDriver: newDriver}
 
@@ -53,14 +38,38 @@ func Run(t *testing.T, newDriver func(t *testing.T) search.Driver, opts ...Optio
 		// fn runs the group with its shared suite configuration.
 		fn func(*testing.T, suite)
 	}{
-		{"Text", textCases},
-		{"Filters", filterCases},
-		{"Order", orderCases},
-		{"Paging", pagingCases},
-		{"Documents", documentCases},
-		{"Lifecycle", lifecycleCases},
-		{"Cancellation", cancellationCases},
-		{"Concurrency", concurrencyCases},
+		{
+			"Text",
+			textCases,
+		},
+		{
+			"Filters",
+			filterCases,
+		},
+		{
+			"Order",
+			orderCases,
+		},
+		{
+			"Paging",
+			pagingCases,
+		},
+		{
+			"Documents",
+			documentCases,
+		},
+		{
+			"Lifecycle",
+			lifecycleCases,
+		},
+		{
+			"Cancellation",
+			cancellationCases,
+		},
+		{
+			"Concurrency",
+			concurrencyCases,
+		},
 	} {
 		t.Run(group.name, func(t *testing.T) {
 			group.fn(t, s)
@@ -214,10 +223,24 @@ var allIDs = []string{"p01", "p02", "p03", "p04", "p05", "p06", "p07", "p08", "p
 func newIndex(name string) search.Index[product] {
 	return search.NewIndex(name, func(product product) string {
 		return product.ID
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title", "description")
-		index.Filterable("category", "price", "in_stock", "created_at")
-		index.Sortable("price", "created_at", "rating", "title", "category")
+	}, {
+		Searchable: {
+			"title",
+			"description",
+		},
+		Filterable: {
+			"category",
+			"price",
+			"in_stock",
+			"created_at",
+		},
+		Sortable: {
+			"price",
+			"created_at",
+			"rating",
+			"title",
+			"category",
+		},
 	})
 }
 
@@ -248,8 +271,10 @@ func (suite suite) fixtureFor(t *testing.T, index func(name string) search.Index
 
 	name := "conf_" + strings.ToLower(rand.Text())[:16]
 	fx := fixture{index: index(name)}
-	fx.engine = search.New(suite.newDriver(t), func(engine *search.Builder) {
-		engine.Indexes(fx.index)
+	fx.engine = search.New(suite.newDriver(t), {
+		Indexes: {
+			fx.index,
+		},
 	})
 	t.Cleanup(func() {
 		if err := fx.engine.Drop(context.WithoutCancel(t.Context()), fx.index); err != nil {
@@ -282,11 +307,9 @@ func (suite suite) loaded(t *testing.T) fixture {
 	return fx
 }
 
-// query publishes a query on the fixture's index with optional draft policies.
-// Callers refine through callbacks rather than mutating an inferred Query value;
-// forwarding the callbacks preserves the public constructor's order and errors.
-func (fixture fixture) query(text string, configure ...search.QueryBuilderFunc) search.Query[product] {
-	return search.NewQuery(fixture.index, text, configure...)
+// query starts a query on the fixture's index; callers chain the refinements.
+func (fixture fixture) query(text string) search.Query[product] {
+	return search.NewQuery(fixture.index, text)
 }
 
 // search runs query for the first page of 100 and fails the test on an error. It
@@ -496,10 +519,7 @@ func textCases(t *testing.T, s suite) {
 func filterCases(t *testing.T, s suite) {
 	s.sub(t, "TypedComparisonConstants", func(t *testing.T) {
 		fx := s.loaded(t)
-		query := search.NewQuery(fx.index, "", func(query *search.QueryBuilder) {
-			query.Where("price", search.OpGreater, 50)
-			query.Where("price", search.OpLessOrEqual, 120)
-		})
+		query := search.NewQuery(fx.index, "").Where("price", search.OpGreater, 50).Where("price", search.OpLessOrEqual, 120)
 
 		wantOrder(t, "typed numeric comparisons", fx.ids(t, query), "p01", "p02", "p09")
 	})
@@ -507,113 +527,68 @@ func filterCases(t *testing.T, s suite) {
 	s.sub(t, "EqualIsCaseInsensitive", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "shoes", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "shoes")
-		})), "p01", "p02", "p04", "p09")
-		wantOrder(t, "SHOES", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "SHOES")
-		})), "p01", "p02", "p04", "p09")
-		wantOrder(t, "= operator", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "=", "Socks")
-		})), "p05", "p06")
+		wantOrder(t, "shoes", fx.ids(t, fx.query("").Where("category", "shoes")), "p01", "p02", "p04", "p09")
+		wantOrder(t, "SHOES", fx.ids(t, fx.query("").Where("category", "SHOES")), "p01", "p02", "p04", "p09")
+		wantOrder(t, "= operator", fx.ids(t, fx.query("").Where("category", "=", "Socks")), "p05", "p06")
 	})
 
 	s.sub(t, "NotEqual", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "!=", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "!=", "Shoes")
-		})),
+		wantOrder(t, "!=", fx.ids(t, fx.query("").Where("category", "!=", "Shoes")),
 			"p03", "p05", "p06", "p07", "p08", "p10")
 	})
 
 	s.sub(t, "NumberComparisons", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "<=", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("price", "<=", 30)
-		})), "p05", "p06", "p07", "p08")
-		wantOrder(t, "<", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("price", "<", 30)
-		})), "p05", "p06", "p07")
-		wantOrder(t, ">", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("price", ">", 150)
-		})), "p03")
-		wantOrder(t, ">=", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("price", ">=", 120)
-		})), "p02", "p03", "p10")
-		wantOrder(t, "=", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("price", 15)
-		})), "p05", "p06")
-		wantOrder(t, "range", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("price", ">", 25)
-			query.Where("price", "<", 100)
-		})),
+		wantOrder(t, "<=", fx.ids(t, fx.query("").Where("price", "<=", 30)), "p05", "p06", "p07", "p08")
+		wantOrder(t, "<", fx.ids(t, fx.query("").Where("price", "<", 30)), "p05", "p06", "p07")
+		wantOrder(t, ">", fx.ids(t, fx.query("").Where("price", ">", 150)), "p03")
+		wantOrder(t, ">=", fx.ids(t, fx.query("").Where("price", ">=", 120)), "p02", "p03", "p10")
+		wantOrder(t, "=", fx.ids(t, fx.query("").Where("price", 15)), "p05", "p06")
+		wantOrder(t, "range", fx.ids(t, fx.query("").Where("price", ">", 25).Where("price", "<", 100)),
 			"p01", "p04", "p08", "p09")
 	})
 
 	s.sub(t, "Booleans", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "false", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("in_stock", false)
-		})), "p03", "p06", "p08")
-		wantOrder(t, "true", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("in_stock", true)
-			query.Where("category", "socks")
-		})), "p05")
+		wantOrder(t, "false", fx.ids(t, fx.query("").Where("in_stock", false)), "p03", "p06", "p08")
+		wantOrder(t, "true", fx.ids(t, fx.query("").Where("in_stock", true).Where("category", "socks")), "p05")
 	})
 
 	s.sub(t, "Times", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, ">=", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("created_at", ">=", day(9))
-		})), "p09", "p10")
-		wantOrder(t, "<", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("created_at", "<", day(3))
-		})), "p01", "p02")
+		wantOrder(t, ">=", fx.ids(t, fx.query("").Where("created_at", ">=", day(9))), "p09", "p10")
+		wantOrder(t, "<", fx.ids(t, fx.query("").Where("created_at", "<", day(3))), "p01", "p02")
 
 		plusTwo := time.FixedZone("plus-two", 2*60*60)
 		sameInstant := time.Date(2026, time.January, 5, 2, 0, 0, 0, plusTwo)
 
-		wantOrder(t, "same instant in another zone", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("created_at", sameInstant)
-		})), "p05")
+		wantOrder(t, "same instant in another zone", fx.ids(t, fx.query("").Where("created_at", sameInstant)), "p05")
 	})
 
 	s.sub(t, "In", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "in strings", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.WhereIn("category", "boots", "SOCKS")
-		})), "p03", "p05", "p06")
-		wantOrder(t, "in numbers", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.WhereIn("price", 15, 25)
-		})), "p05", "p06", "p07")
-		wantOrder(t, "not in", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.WhereNotIn[string]("category", "shoes", "socks")
-		})),
+		wantOrder(t, "in strings", fx.ids(t, fx.query("").WhereIn("category", "boots", "SOCKS")), "p03", "p05", "p06")
+		wantOrder(t, "in numbers", fx.ids(t, fx.query("").WhereIn("price", 15, 25)), "p05", "p06", "p07")
+		wantOrder(t, "not in", fx.ids(t, fx.query("").WhereNotIn[string]("category", "shoes", "socks")),
 			"p03", "p07", "p08", "p10")
 	})
 
 	s.sub(t, "Or", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "or", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "boots")
-			query.OrWhere("category", "jackets")
-		})), "p03", "p10")
+		wantOrder(t, "or", fx.ids(t, fx.query("").Where("category", "boots").OrWhere("category", "jackets")), "p03", "p10")
 	})
 
 	s.sub(t, "AndBindsTighterThanOr", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		query := fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "socks")
-			query.Where("in_stock", true)
-			query.OrWhere("category", "boots")
-		})
+		query := fx.query("").Where("category", "socks").Where("in_stock", true).OrWhere("category", "boots")
 
 		wantOrder(t, "a and b or c", fx.ids(t, query), "p03", "p05")
 	})
@@ -621,24 +596,11 @@ func filterCases(t *testing.T, s suite) {
 	s.sub(t, "Groups", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		query := fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "shoes")
-			query.WhereGroup(func(predicate *search.PredicateBuilder) {
-				predicate.Where("price", "<", 50)
-				predicate.OrWhere("price", ">", 100)
-			})
-		})
+		query := fx.query("").Where("category", "shoes").WhereGroup(search.Where("price", "<", 50).OrWhere("price", ">", 100))
 
 		wantOrder(t, "and group", fx.ids(t, query), "p02", "p04")
 
-		query = fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "boots")
-			query.WhereGroup(func(predicate *search.PredicateBuilder) {
-				predicate.Where("in_stock", true)
-				predicate.Where("price", "<", 100)
-			})
-			query.OrWhere("category", "jackets")
-		})
+		query = fx.query("").Where("category", "boots").WhereGroup(search.Where("in_stock", true).Where("price", "<", 100)).OrWhere("category", "jackets")
 
 		wantOrder(t, "group in a chain", fx.ids(t, query), "p10")
 	})
@@ -646,15 +608,9 @@ func filterCases(t *testing.T, s suite) {
 	s.sub(t, "FiltersCombineWithText", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantSet(t, "text and category", fx.ids(t, fx.query("wool", func(query *search.QueryBuilder) {
-			query.Where("category", "socks")
-		})), "p05", "p06")
-		wantSet(t, "text and price", fx.ids(t, fx.query("wool", func(query *search.QueryBuilder) {
-			query.Where("price", ">", 20)
-		})), "p08")
-		wantSet(t, "excluded word and filter", fx.ids(t, fx.query("winter -wool", func(query *search.QueryBuilder) {
-			query.Where("in_stock", false)
-		})), "p03")
+		wantSet(t, "text and category", fx.ids(t, fx.query("wool").Where("category", "socks")), "p05", "p06")
+		wantSet(t, "text and price", fx.ids(t, fx.query("wool").Where("price", ">", 20)), "p08")
+		wantSet(t, "excluded word and filter", fx.ids(t, fx.query("winter -wool").Where("in_stock", false)), "p03")
 	})
 }
 
@@ -663,28 +619,21 @@ func orderCases(t *testing.T, s suite) {
 	s.sub(t, "NumberAscending", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "price asc", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.OrderBy("price")
-		})),
+		wantOrder(t, "price asc", fx.ids(t, fx.query("").OrderBy("price")),
 			"p05", "p06", "p07", "p08", "p04", "p09", "p01", "p02", "p10", "p03")
 	})
 
 	s.sub(t, "NumberDescendingTiesByAscendingID", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "price desc", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.OrderByDesc("price")
-		})),
+		wantOrder(t, "price desc", fx.ids(t, fx.query("").OrderByDesc("price")),
 			"p03", "p10", "p02", "p01", "p09", "p04", "p08", "p07", "p05", "p06")
 	})
 
 	s.sub(t, "SeveralKeys", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		query := fx.query("", func(query *search.QueryBuilder) {
-			query.OrderBy("category")
-			query.OrderByDesc("price")
-		})
+		query := fx.query("").OrderBy("category").OrderByDesc("price")
 
 		wantOrder(t, "category then price desc", fx.ids(t, query),
 			"p08", "p07", "p03", "p10", "p02", "p01", "p09", "p04", "p05", "p06")
@@ -693,56 +642,39 @@ func orderCases(t *testing.T, s suite) {
 	s.sub(t, "StringsByLowercaseBytes", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "title asc", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.OrderBy("title")
-		})),
+		wantOrder(t, "title asc", fx.ids(t, fx.query("").OrderBy("title")),
 			"p07", "p02", "p06", "p04", "p03", "p01", "p05", "p09", "p08", "p10")
-		wantOrder(t, "title desc", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.OrderByDesc("title")
-		})),
+		wantOrder(t, "title desc", fx.ids(t, fx.query("").OrderByDesc("title")),
 			"p10", "p08", "p09", "p05", "p01", "p03", "p04", "p06", "p02", "p07")
 	})
 
 	s.sub(t, "TimesChronologically", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "created desc", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.OrderByDesc("created_at")
-		})),
+		wantOrder(t, "created desc", fx.ids(t, fx.query("").OrderByDesc("created_at")),
 			"p10", "p09", "p08", "p07", "p06", "p05", "p04", "p03", "p02", "p01")
 	})
 
 	s.sub(t, "MissingValuesSortLast", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "rating asc", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.OrderBy("rating")
-		})),
+		wantOrder(t, "rating asc", fx.ids(t, fx.query("").OrderBy("rating")),
 			"p05", "p09", "p02", "p08", "p01", "p03", "p10", "p07", "p04", "p06")
-		wantOrder(t, "rating desc", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.OrderByDesc("rating")
-		})),
+		wantOrder(t, "rating desc", fx.ids(t, fx.query("").OrderByDesc("rating")),
 			"p07", "p01", "p03", "p10", "p08", "p02", "p09", "p05", "p04", "p06")
 	})
 
 	s.sub(t, "OrdersApplyBeforeRelevance", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		wantOrder(t, "text then order", fx.ids(t, fx.query("wool", func(query *search.QueryBuilder) {
-			query.OrderBy("created_at")
-		})), "p05", "p06", "p08")
-		wantOrder(t, "text then order desc", fx.ids(t, fx.query("wool", func(query *search.QueryBuilder) {
-			query.OrderByDesc("created_at")
-		})), "p08", "p06", "p05")
+		wantOrder(t, "text then order", fx.ids(t, fx.query("wool").OrderBy("created_at")), "p05", "p06", "p08")
+		wantOrder(t, "text then order desc", fx.ids(t, fx.query("wool").OrderByDesc("created_at")), "p08", "p06", "p05")
 	})
 
 	s.sub(t, "FilteredOrder", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		query := fx.query("", func(query *search.QueryBuilder) {
-			query.Where("in_stock", true)
-			query.OrderByDesc("price")
-		})
+		query := fx.query("").Where("in_stock", true).OrderByDesc("price")
 
 		wantOrder(t, "in stock by price", fx.ids(t, query), "p10", "p02", "p01", "p09", "p04", "p07", "p05")
 	})
@@ -750,14 +682,10 @@ func orderCases(t *testing.T, s suite) {
 	s.sub(t, "OrderIsStableAcrossCalls", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		first := fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.OrderBy("price")
-		}))
+		first := fx.ids(t, fx.query("").OrderBy("price"))
 
 		for range 3 {
-			wantOrder(t, "repeated query", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-				query.OrderBy("price")
-			})), first...)
+			wantOrder(t, "repeated query", fx.ids(t, fx.query("").OrderBy("price")), first...)
 		}
 	})
 }
@@ -769,7 +697,21 @@ func pagingCases(t *testing.T, s suite) {
 
 		var all []string
 
-		for page, wantItems := 1, [][]string{{"p01", "p02", "p03"}, {"p04", "p05", "p06"}, {"p07", "p08", "p09"}, {"p10"}}; page <= 4; page++ {
+		for page, wantItems := 1, [][]string{{
+			"p01",
+			"p02",
+			"p03",
+		}, {
+			"p04",
+			"p05",
+			"p06",
+		}, {
+			"p07",
+			"p08",
+			"p09",
+		}, {
+			"p10",
+		}}; page <= 4; page++ {
 			got, err := fx.engine.Search(t.Context(), fx.query(""), pagination.PageParams{Page: page, PerPage: 3})
 
 			must(t, "Search", err)
@@ -836,7 +778,13 @@ func pagingCases(t *testing.T, s suite) {
 	s.sub(t, "PageBeyondTheCapIsInvalid", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		for _, params := range []pagination.PageParams{{Page: 11, PerPage: 100}, {Page: 101, PerPage: 10}} {
+		for _, params := range []pagination.PageParams{{
+			Page:    11,
+			PerPage: 100,
+		}, {
+			Page:    101,
+			PerPage: 10,
+		}} {
 			_, err := fx.engine.Search(t.Context(), fx.query(""), params)
 
 			wantErr(t, "Search beyond the cap", err, search.ErrInvalidQuery)
@@ -882,9 +830,7 @@ func pagingCases(t *testing.T, s suite) {
 
 		wantErr(t, "Search past the cap", err, search.ErrInvalidQuery)
 
-		ordered, err := fx.engine.Search(t.Context(), fx.query("", func(query *search.QueryBuilder) {
-			query.OrderByDesc("price")
-		}), pagination.PageParams{Page: 1, PerPage: 3})
+		ordered, err := fx.engine.Search(t.Context(), fx.query("").OrderByDesc("price"), pagination.PageParams{Page: 1, PerPage: 3})
 
 		must(t, "Search ordered", err)
 
@@ -902,9 +848,7 @@ func documentCases(t *testing.T, s suite) {
 	s.sub(t, "HitsCarryTheStoredDocument", func(t *testing.T) {
 		fx := s.loaded(t)
 
-		page := fx.search(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "boots")
-		}))
+		page := fx.search(t, fx.query("").Where("category", "boots"))
 
 		if len(page.Items) != 1 || page.Items[0].ID != "p03" {
 			t.Fatalf("boots matched %v, want p03", idsOf(page))
@@ -918,10 +862,7 @@ func documentCases(t *testing.T, s suite) {
 			t.Fatalf("document = %+v, want %+v", got, want)
 		}
 
-		if absent := fx.search(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "shoes")
-			query.Where("price", 45)
-		})).Items[0].Document; absent.Rating != nil {
+		if absent := fx.search(t, fx.query("").Where("category", "shoes").Where("price", 45)).Items[0].Document; absent.Rating != nil {
 			t.Fatalf("document without a rating came back with %v", *absent.Rating)
 		}
 	})
@@ -945,7 +886,13 @@ func documentCases(t *testing.T, s suite) {
 		fx := s.empty(t)
 
 		for _, id := range []string{"", "has space", "slash/id", "dot.id", "café", strings.Repeat("x", 256)} {
-			docs := []product{{ID: "good", Title: "valid"}, {ID: id, Title: "invalid"}}
+			docs := []product{{
+				ID:    "good",
+				Title: "valid",
+			}, {
+				ID:    id,
+				Title: "invalid",
+			}}
 
 			wantErr(t, "Put with invalid ID", fx.engine.Put(t.Context(), fx.index, docs...), search.ErrInvalidID)
 		}
@@ -973,12 +920,8 @@ func documentCases(t *testing.T, s suite) {
 
 		wantSet(t, "old word", fx.ids(t, fx.query("red")))
 		wantSet(t, "new word", fx.ids(t, fx.query("green")), "a")
-		wantSet(t, "old category", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "hats")
-		})))
-		wantSet(t, "new category", fx.ids(t, fx.query("", func(query *search.QueryBuilder) {
-			query.Where("category", "caps")
-		})), "a")
+		wantSet(t, "old category", fx.ids(t, fx.query("").Where("category", "hats")))
+		wantSet(t, "new category", fx.ids(t, fx.query("").Where("category", "caps")), "a")
 		wantSet(t, "every document", fx.ids(t, fx.query("")), "a")
 	})
 
@@ -1087,8 +1030,10 @@ func lifecycleCases(t *testing.T, s suite) {
 	s.sub(t, "InvalidKeyRegistrationFailsEveryOperation", func(t *testing.T) {
 		driver := s.newDriver(t)
 		index := search.NewIndex[product]("conf_"+strings.ToLower(rand.Text())[:16], nil,
-			func(index *search.IndexBuilder) {
-				index.Searchable("title")
+			{
+				Searchable: {
+					"title",
+				},
 			})
 		t.Cleanup(func() {
 			if err := driver.Drop(context.WithoutCancel(t.Context()), index.Schema()); err != nil {
@@ -1096,8 +1041,10 @@ func lifecycleCases(t *testing.T, s suite) {
 			}
 		})
 
-		engine := search.New(driver, func(engine *search.Builder) {
-			engine.Indexes(index)
+		engine := search.New(driver, {
+			Indexes: {
+				index,
+			},
 		})
 
 		ctx := t.Context()
@@ -1146,10 +1093,17 @@ func lifecycleCases(t *testing.T, s suite) {
 		oldDefinition := func(name string) search.Index[product] {
 			return search.NewIndex(name, func(product product) string {
 				return product.ID
-			}, func(index *search.IndexBuilder) {
-				index.Searchable("title", "description")
-				index.Filterable("category")
-				index.Sortable("price")
+			}, {
+				Searchable: {
+					"title",
+					"description",
+				},
+				Filterable: {
+					"category",
+				},
+				Sortable: {
+					"price",
+				},
 			})
 		}
 
@@ -1160,14 +1114,24 @@ func lifecycleCases(t *testing.T, s suite) {
 
 		changed := search.NewIndex(fx.index.Name(), func(product product) string {
 			return product.ID
-		}, func(index *search.IndexBuilder) {
-			index.Searchable("title")
-			index.Filterable("category", "price")
-			index.Sortable("price", "created_at")
+		}, {
+			Searchable: {
+				"title",
+			},
+			Filterable: {
+				"category",
+				"price",
+			},
+			Sortable: {
+				"price",
+				"created_at",
+			},
 		})
 
-		next := search.New(fx.engine.Driver(), func(engine *search.Builder) {
-			engine.Indexes(changed)
+		next := search.New(fx.engine.Driver(), {
+			Indexes: {
+				changed,
+			},
 		})
 
 		wantErr(t, "Check of the new definition", next.Check(t.Context()), search.ErrSchemaChanged)
@@ -1176,10 +1140,7 @@ func lifecycleCases(t *testing.T, s suite) {
 		must(t, "Check after Sync", next.Check(t.Context()))
 		wantErr(t, "Check of the old definition", fx.engine.Check(t.Context()), search.ErrSchemaChanged)
 
-		cheap, err := next.Search(t.Context(), search.NewQuery(changed, "", func(query *search.QueryBuilder) {
-			query.Where("price", "<", 30)
-			query.OrderBy("created_at")
-		}),
+		cheap, err := next.Search(t.Context(), search.NewQuery(changed, "").Where("price", "<", 30).OrderBy("created_at"),
 			pagination.PageParams{Page: 1, PerPage: 100})
 
 		must(t, "Search by a newly filterable field", err)
@@ -1231,8 +1192,11 @@ func lifecycleCases(t *testing.T, s suite) {
 		driver := s.newDriver(t)
 		one := newIndex("conf_" + strings.ToLower(rand.Text())[:16])
 		two := newIndex("conf_" + strings.ToLower(rand.Text())[:16])
-		engine := search.New(driver, func(engine *search.Builder) {
-			engine.Indexes(one, two)
+		engine := search.New(driver, {
+			Indexes: {
+				one,
+				two,
+			},
 		})
 		t.Cleanup(func() {
 			for _, index := range []search.Indexer{one, two} {
@@ -1252,8 +1216,10 @@ func lifecycleCases(t *testing.T, s suite) {
 		counter := &countingDriver{Driver: s.newDriver(t)}
 		registered := newIndex("conf_" + strings.ToLower(rand.Text())[:16])
 		other := newIndex("conf_" + strings.ToLower(rand.Text())[:16])
-		engine := search.New(counter, func(engine *search.Builder) {
-			engine.Indexes(registered)
+		engine := search.New(counter, {
+			Indexes: {
+				registered,
+			},
 		})
 
 		ctx := t.Context()
@@ -1268,11 +1234,10 @@ func lifecycleCases(t *testing.T, s suite) {
 
 		redefined := search.NewIndex(registered.Name(), func(product product) string {
 			return product.ID
-		}, func(index *search.IndexBuilder) {
-			index.Searchable(registered.SearchableValue()...)
-			index.Filterable(registered.FilterableValue()...)
-			index.Filterable("rating")
-			index.Sortable(registered.SortableValue()...)
+		}, {
+			Searchable: registered.SearchableValue(),
+			Filterable: append(registered.FilterableValue(), "rating"),
+			Sortable:   registered.SortableValue(),
 		})
 
 		wantErr(t, "Put of another definition", engine.Put(ctx, redefined, catalog[0]), search.ErrNotFound)
@@ -1285,30 +1250,20 @@ func lifecycleCases(t *testing.T, s suite) {
 	s.sub(t, "InvalidQueryNeverReachesTheDriver", func(t *testing.T) {
 		counter := &countingDriver{Driver: s.newDriver(t)}
 		index := newIndex("conf_" + strings.ToLower(rand.Text())[:16])
-		engine := search.New(counter, func(engine *search.Builder) {
-			engine.Indexes(index)
+		engine := search.New(counter, {
+			Indexes: {
+				index,
+			},
 		})
 
 		for _, query := range []search.Query[product]{
 			{},
-			search.NewQuery(index, "", func(query *search.QueryBuilder) {
-				query.Where("description", "x")
-			}),
-			search.NewQuery(index, "", func(query *search.QueryBuilder) {
-				query.Where("price", "~", 3)
-			}),
-			search.NewQuery(index, "", func(query *search.QueryBuilder) {
-				query.Where("in_stock", "<", true)
-			}),
-			search.NewQuery(index, "", func(query *search.QueryBuilder) {
-				query.OrderBy("description")
-			}),
-			search.NewQuery(index, "", func(query *search.QueryBuilder) {
-				query.Where("price", nil)
-			}),
-			search.NewQuery(index, "", func(query *search.QueryBuilder) {
-				query.WhereIn[float64]("price")
-			}),
+			search.NewQuery(index, "").Where("description", "x"),
+			search.NewQuery(index, "").Where("price", "~", 3),
+			search.NewQuery(index, "").Where("in_stock", "<", true),
+			search.NewQuery(index, "").OrderBy("description"),
+			search.NewQuery(index, "").Where("price", nil),
+			search.NewQuery(index, "").WhereIn[float64]("price"),
 		} {
 			_, err := engine.Search(t.Context(), query, pagination.PageParams{})
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/secret"
 )
 
@@ -37,9 +38,11 @@ var ErrUnknownScheme = errors.New("secretmux: unknown scheme")
 //
 // Example:
 //
-//	sources, err := secretmux.New(func(sources *secretmux.Builder) {
-//		sources.Source("file", filesecret.New())
-//		sources.Source("env", envsecret.New(os.LookupEnv))
+//	sources, err := secretmux.New({
+//		Sources: map[string]secret.Driver{
+//			"file": filesecret.New(),
+//			"env":  envsecret.New(os.LookupEnv),
+//		},
 //	})
 //	if err != nil {
 //		return err
@@ -51,29 +54,23 @@ type Driver struct {
 	routes map[string]secret.Driver
 }
 
-// New builds a multiplexing driver from the sources registered by configure.
-// Callbacks run directly once, synchronously in order on one fresh draft; nil
-// entries panic. New performs no I/O and does not start the sources. It returns
-// an error wrapping [ErrInvalidConfig] when no source is registered, a scheme is
-// empty or contains a colon, a driver is nil, or a scheme is registered twice.
+// New builds a multiplexing driver from [Options.Sources]. It performs no I/O
+// and does not start the sources. It returns an error wrapping
+// [ErrInvalidConfig] when no source is given, a scheme is empty or contains a
+// colon, or a driver is nil. The routing table is a copy: later changes to the
+// input map cannot change the driver.
 //
 // Example:
 //
-//	sources, err := secretmux.New(func(sources *secretmux.Builder) {
-//		sources.Source("file", filesecret.New())
+//	sources, err := secretmux.New({
+//		Sources: map[string]secret.Driver{"file": filesecret.New()},
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	secrets := secret.New(sources)
-func New(configure ...BuilderFunc) (*Driver, error) {
-	sources := &Builder{}
-
-	for _, configure := range configure {
-		configure(sources)
-	}
-
-	routes, err := sources.validate()
+func New(layers ...Options) (*Driver, error) {
+	routes, err := validate(options.Merge(layers).Sources)
 
 	if err != nil {
 		return nil, err

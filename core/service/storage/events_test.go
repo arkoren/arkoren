@@ -34,10 +34,10 @@ func TestPutAndDeletePublishEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := storage.New(memorystorage.New(), func(store *storage.Builder) {
-		store.Name("uploads")
-	}, func(store *storage.Builder) {
-		store.Events(bus)
+	store := storage.New(memorystorage.New(), {
+		Name: "uploads",
+	}, {
+		Events: bus,
 	})
 
 	if _, err := store.PutBytes(t.Context(), "avatars/1.png", []byte("png")); err != nil {
@@ -72,8 +72,8 @@ func TestInvalidPutPublishesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := storage.New(memorystorage.New(), func(store *storage.Builder) {
-		store.Events(bus)
+	store := storage.New(memorystorage.New(), {
+		Events: bus,
 	})
 
 	if _, err := store.PutBytes(t.Context(), "../escape", []byte("x")); err == nil {
@@ -103,14 +103,10 @@ func ExampleObjectWritten() {
 	}
 
 	defer unsubscribe()
-	policies := []storage.BuilderFunc{
-		func(store *storage.Builder) {
-			store.Events(bus)
-			store.Name("reports")
-		},
-	}
-
-	files := storage.New(memorystorage.New(), policies...)
+	files := storage.New(memorystorage.New(), {
+		Events: bus,
+		Name:   "reports",
+	})
 
 	if _, err := files.PutBytes(context.Background(), "report.txt", []byte("report")); err != nil {
 		fmt.Println(err)

@@ -11,6 +11,7 @@ import (
 	"arkoren.dev/core/internal/errtype"
 	"arkoren.dev/core/internal/semconv"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -28,12 +29,30 @@ var operationNames = clientop.Names{
 // errorSentinels classify contract errors without recording provider text.
 // Context and native errors retain the shared clientop classification rules.
 var errorSentinels = []errtype.Sentinel{
-	{Err: ErrInvalidMessage, Name: "push.ErrInvalidMessage"},
-	{Err: ErrUnsupported, Name: "push.ErrUnsupported"},
-	{Err: ErrNotFound, Name: "push.ErrNotFound"},
-	{Err: ErrRateLimited, Name: "push.ErrRateLimited"},
-	{Err: ErrUnavailable, Name: "push.ErrUnavailable"},
-	{Err: ErrOutcomeUnknown, Name: "push.ErrOutcomeUnknown"},
+	{
+		Err:  ErrInvalidMessage,
+		Name: "push.ErrInvalidMessage",
+	},
+	{
+		Err:  ErrUnsupported,
+		Name: "push.ErrUnsupported",
+	},
+	{
+		Err:  ErrNotFound,
+		Name: "push.ErrNotFound",
+	},
+	{
+		Err:  ErrRateLimited,
+		Name: "push.ErrRateLimited",
+	},
+	{
+		Err:  ErrUnavailable,
+		Name: "push.ErrUnavailable",
+	},
+	{
+		Err:  ErrOutcomeUnknown,
+		Name: "push.ErrOutcomeUnknown",
+	},
 }
 
 // Driver submits notifications to one push provider and is safe for concurrent
@@ -114,29 +133,24 @@ type Sender struct {
 	instruments *telemetry.Instruments[clientop.Instruments]
 }
 
-// New constructs a Sender without I/O. Callbacks run directly once,
-// synchronously, in order on a fresh draft. Nil entries and callback panics
-// propagate; expanded nil or empty slices omit edits. Publication detaches the
-// draft, not the driver, telemetry service, or event bus. Nil drivers fail on Send.
+// New constructs a Sender without I/O. Later literals replace earlier fields as
+// [options.Merge] describes. Publication shares the driver, telemetry service
+// and event bus. Nil drivers fail on Send.
 //
 // Example:
 //
-//	sender := push.New(driver, func(delivery *push.Builder) {
-//		delivery.TTL(time.Hour)
+//	sender := push.New(driver, {
+//		TTL: time.Hour,
 //	})
 //	_ = sender.Driver()
-func New(driver Driver, configure ...BuilderFunc) *Sender {
-	delivery := &Builder{}
-
-	for _, configure := range configure {
-		configure(delivery)
-	}
+func New(driver Driver, layers ...Options) *Sender {
+	settings := options.Merge(layers)
 
 	return &Sender{
-		events:      delivery.events,
+		events:      settings.Events,
 		driver:      driver,
-		defaults:    SendConfig{TTL: resolveTTL(delivery.ttl, DefaultTTL)},
-		telemetry:   delivery.telemetry,
+		defaults:    SendConfig{TTL: resolveTTL(settings.TTL, DefaultTTL)},
+		telemetry:   settings.Telemetry,
 		instruments: telemetry.NewInstruments(clientop.Build(operationNames)),
 	}
 }
@@ -177,17 +191,14 @@ func (sender *Sender) DriverAs[T any]() (T, bool) {
 //
 // Example:
 //
-//	receipt, err := sender.Send(ctx, message, push.TTL(time.Hour))
+//	receipt, err := sender.Send(ctx, message, {
+//		TTL: time.Hour,
+//	})
 //	if err != nil { return err }
 //	_ = receipt.ID
-func (sender *Sender) Send(ctx context.Context, message Message, opts ...SendOption) (receipt Receipt, err error) {
-	policy := &sendOptions{}
-
-	for _, option := range opts {
-		option(policy)
-	}
-
-	config := SendConfig{TTL: resolveTTL(policy.ttl, sender.defaults.TTL)}
+func (sender *Sender) Send(ctx context.Context, message Message, layers ...SendOptions) (receipt Receipt, err error) {
+	settings := options.Merge(layers)
+	config := SendConfig{TTL: resolveTTL(settings.TTL, sender.defaults.TTL)}
 
 	if err := CheckSend(ctx, message, config); err != nil {
 		return Receipt{}, err

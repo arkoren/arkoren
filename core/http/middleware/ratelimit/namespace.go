@@ -36,7 +36,7 @@ func counterKey(space cache.Namespace[int64], client string, index int64) cache.
 
 // deniedMarker shares the counter's literal identity and two-window retention.
 func deniedMarker(current cache.Key[int64], separator string, length time.Duration) cache.Key[bool] {
-	return cache.NewKey[bool](current.Name()+separator+"denied", func(entry *cache.KeyBuilder) {
-		entry.TTL(2 * length)
+	return cache.NewKey[bool](current.Name()+separator+"denied", {
+		TTL: 2 * length,
 	})
 }

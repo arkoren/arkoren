@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -92,7 +93,7 @@ type Driver interface {
 	// authentication under every key yields an error wrapping
 	// [ErrInvalidCiphertext]. The input is not modified and the returned
 	// plaintext does not alias it. A driver's previous keys are its own ring;
-	// the Encrypter's previous drivers (see [Builder.Previous]) are a separate,
+	// the Encrypter's previous drivers (see [Options.Previous]) are a separate,
 	// facade-owned fallback for moving between ciphers.
 	//
 	// Example:
@@ -111,7 +112,7 @@ type Driver interface {
 // Encrypter provides typed encryption over a [Driver]. A "previous key" signal
 // from its Rotation methods means the ciphertext needs re-encryption, either
 // because the driver decrypted it with a previous key of its own ring or because
-// a previous driver from [Builder.Previous] did. It is immutable after
+// a previous driver from [Options.Previous] did. It is immutable after
 // [New] and safe for concurrent use whenever its drivers are.
 // Aggregate metrics describe complete calls, not individual fallback attempts.
 // The zero Encrypter has no driver; construct it with New before use.
@@ -143,47 +144,43 @@ type Encrypter struct {
 
 // New creates an Encrypter that encrypts and decrypts with driver. To rotate
 // keys of one cipher, give the driver a key.Ring whose previous keys still
-// decrypt. To move between ciphers, pass older drivers with [Builder.Previous].
+// decrypt. To move between ciphers, pass older drivers in [Options.Previous].
 // Either way, decrypt with DecryptWithRotation and, when it reports a previous
 // key, encrypt with this Encrypter and persist the replacement in the caller's
 // transaction.
 //
 // It returns [ErrInvalidDriver] when driver or any previous driver is nil.
-// The primary driver is validated before callbacks; fallback validation follows
-// them. Callbacks run directly once in order; supplied nil entries panic, while
-// expanded nil or empty slices omit edits. Construction performs no I/O.
-// Driver objects and any state they reference remain shared; construction
-// callbacks are not retained. The caller owns each driver's lifecycle and must
-// not stop it while this Encrypter can still use it.
+// Later literals replace earlier fields as [options.Merge] describes.
+// Construction performs no I/O. Driver objects and any state they reference
+// remain shared. The caller owns each driver's lifecycle and must not stop it
+// while this Encrypter can still use it.
 //
 // Example:
 //
-//	encrypter, err := crypto.New(current, func(encrypter *crypto.Builder) {
-//		encrypter.Previous(previous)
+//	encrypter, err := crypto.New(current, {
+//		Previous: {
+//			previous,
+//		},
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = encrypter
-func New(driver Driver, configure ...BuilderFunc) (*Encrypter, error) {
+func New(driver Driver, layers ...Options) (*Encrypter, error) {
 	if driver == nil {
 		return nil, ErrInvalidDriver
 	}
 
-	encrypter := &Builder{}
+	settings := options.Merge(layers)
 
-	for _, configure := range configure {
-		configure(encrypter)
-	}
-
-	if slices.Contains(encrypter.previous, nil) {
+	if slices.Contains(settings.Previous, nil) {
 		return nil, ErrInvalidDriver
 	}
 
 	return &Encrypter{
 		driver:      driver,
-		previous:    slices.Clone(encrypter.previous),
-		telemetry:   encrypter.telemetry,
+		previous:    settings.Previous,
+		telemetry:   settings.Telemetry,
 		instruments: telemetry.NewInstruments(newInstruments),
 	}, nil
 }
@@ -410,7 +407,7 @@ func (encrypter *Encrypter) DecryptRawWithRotation(value []byte) (result []byte,
 
 // decrypt tries the complete key chain without recording individual attempts.
 // The primary driver's answer wins, including its own previous-key signal;
-// success in any of the Builder.Previous drivers always reports previous,
+// success in any of the Options.Previous drivers always reports previous,
 // whatever that driver's ring says. It preserves the primary error if every
 // driver fails, regardless of fallback errors.
 func (encrypter *Encrypter) decrypt(value []byte) ([]byte, bool, error) {

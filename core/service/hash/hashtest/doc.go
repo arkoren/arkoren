@@ -5,8 +5,8 @@
 //
 //	func TestDriver(t *testing.T) {
 //		hashtest.Run(t, func(t *testing.T) hash.Driver {
-//			return bcrypthash.New(func(hasher *bcrypthash.Builder) {
-//				hasher.Cost(4)
+//			return bcrypthash.New({
+//				Cost: 4,
 //			})
 //		})
 //	}

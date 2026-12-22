@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"sync"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/secret"
 )
 
@@ -35,31 +36,20 @@ type Driver struct {
 	values map[string][]secret.Value
 }
 
-// settings holds fixture payloads captured by Builder.Values. New materializes
-// each entry in private storage without retaining the seed map or byte slices.
-type settings struct {
-	// Values seeds version 1 of each named secret. The driver copies the map
-	// and every byte slice. Nil or empty starts with no secrets.
-	Values map[string][]byte
-}
-
-// New creates a driver seeded with copies of [Builder.Values] from construction policies.
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// New copies the completed seed map and bytes; callbacks are not retained.
+// New creates a driver seeded with copies of [Options.Values]. It performs no
+// I/O and retains neither the seed map nor its byte slices.
 //
 // Example:
 //
-//	memorysecret.New(func(secrets *memorysecret.Builder) {
-//		secrets.Values(nil)
+//	memorysecret.New({
+//		Values: map[string][]byte{"api": []byte("local-value")},
 //	})
-func New(configure ...BuilderFunc) *Driver {
-	config := newSettings(configure...)
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers)
 
-	driver := &Driver{values: make(map[string][]secret.Value, len(config.Values))}
+	driver := &Driver{values: make(map[string][]secret.Value, len(settings.Values))}
 
-	for name, value := range config.Values {
+	for name, value := range settings.Values {
 		driver.values[name] = []secret.Value{{
 			Data:    append([]byte(nil), value...),
 			Version: "1",

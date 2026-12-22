@@ -52,8 +52,9 @@ func Run(t *testing.T, newDriver func(t *testing.T) (push.Driver, push.Recipient
 // retention. It deliberately does not require a provider receipt ID.
 func (checks suite) acceptsMessage(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
-	message := push.NewMessage(recipient, "Order ready", func(notification *push.MessageBuilder) {
-		notification.Body("Collect your order.").Data(map[string]string{"order": "42"})
+	message := push.NewMessage(recipient, "Order ready", {
+		Body: "Collect your order.",
+		Data: map[string]string{"order": "42"},
 	})
 
 	if _, err := driver.Send(t.Context(), message, push.SendConfig{TTL: time.Hour}); err != nil {
@@ -77,12 +78,12 @@ func (checks suite) rejectsZeroMessage(t *testing.T) {
 	}
 }
 
-// rejectsInvalidDeclaration checks sticky declaration errors, not just the
+// rejectsInvalidDeclaration checks declaration errors, not just the
 // all-zero sentinel case, before a driver reaches its provider backend.
 func (checks suite) rejectsInvalidDeclaration(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
-	message := push.NewMessage(recipient, "Ready", func(notification *push.MessageBuilder) {
-		notification.Body("\xff").Body("valid replacement")
+	message := push.NewMessage(recipient, "Ready", {
+		Body: "\xff",
 	})
 
 	receipt, err := driver.Send(t.Context(), message, push.SendConfig{})
@@ -154,8 +155,8 @@ func (checks suite) rejectsExpiredDeadline(t *testing.T) {
 func (checks suite) preservesOwnership(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
 	data := map[string]string{"order": "42"}
-	message := push.NewMessage(recipient, "Ready", func(notification *push.MessageBuilder) {
-		notification.Data(data)
+	message := push.NewMessage(recipient, "Ready", {
+		Data: data,
 	})
 
 	data["order"] = "caller mutation"

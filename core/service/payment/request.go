@@ -3,6 +3,8 @@ package payment
 import (
 	"context"
 	"encoding/json/v2"
+
+	"arkoren.dev/core/options"
 )
 
 // CheckoutRequest is an immutable hosted approval request. Its zero value is
@@ -36,101 +38,55 @@ type checkoutPayload struct {
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
-// CheckoutRequestBuilder edits one fresh hosted request draft. Retaining it
-// cannot change published requests; invalid settings remain sticky.
+// CheckoutRequestOptions configures the optional parts of [NewCheckoutRequest].
+// When several literals are given, each non-zero field of a later one replaces
+// the earlier value (see [options.Merge]).
 //
 // Example:
 //
-//	request := payment.NewCheckoutRequest(amount, "https://shop.example/paid", "order-1",
-//		func(details *payment.CheckoutRequestBuilder) {
-//			details.Description("Book")
-//		})
+//	request := payment.NewCheckoutRequest(amount, "https://shop.example/paid", "order-1", {
+//		Description: "Book",
+//	})
 //	_ = request.Description()
-type CheckoutRequestBuilder struct {
-	// request holds draft-owned values and the first construction error.
-	request CheckoutRequest
+type CheckoutRequestOptions struct {
+	// Description is optional provider-visible text, limited to 127 runes
+	// without controls. Empty means no description.
+	Description string
+
+	// CancelURL is the optional hosted cancellation location. Empty omits it;
+	// nonempty input requires HTTPS or loopback HTTP, never native schemes.
+	CancelURL string
+
+	// Reference is optional application correlation text, at most 127 runes
+	// without controls or secrets. It is not an idempotency key.
+	Reference string
 }
 
-// CheckoutRequestBuilderFunc edits a hosted request synchronously. Callbacks run
-// once in order, including invalid declarations; supplied nil entries panic.
-//
-// Example:
-//
-//	var describe payment.CheckoutRequestBuilderFunc = func(details *payment.CheckoutRequestBuilder) {
-//		details.Description("Book")
-//	}
-//	_ = payment.NewCheckoutRequest(amount, "https://shop.example/paid", "order-1", describe)
-type CheckoutRequestBuilderFunc = func(*CheckoutRequestBuilder)
-
 // NewCheckoutRequest publishes a detached hosted request without I/O. Required
-// input errors precede optional errors. Callbacks run once synchronously in order
-// even on invalid input; nil entries panic and empty callback slices omit edits.
+// input errors precede optional errors, which are checked in the order
+// Description, CancelURL, Reference; the first error is kept and reported by
+// [CheckoutRequest.Err].
 //
 // Example:
 //
 //	request := payment.NewCheckoutRequest(payment.Money{Amount: 2500, Currency: "USD"},
 //		"https://shop.example/paid", "order-1")
 //	if err := request.Err(); err != nil { return err }
-func NewCheckoutRequest(amount Money, returnURL, key string, configure ...CheckoutRequestBuilderFunc) CheckoutRequest {
-	details := &CheckoutRequestBuilder{request: CheckoutRequest{payload: checkoutPayload{
+func NewCheckoutRequest(amount Money, returnURL, key string, layers ...CheckoutRequestOptions) CheckoutRequest {
+	settings := options.Merge(layers)
+	request := CheckoutRequest{payload: checkoutPayload{
 		Amount: amount, ReturnURL: returnURL, IdempotencyKey: key,
-	}}}
+	}}
+	request.err = request.Err()
+	request.err = firstError(request.err,
+		checkText(settings.Description, "description", 127),
+		checkOptionalHostedURL(settings.CancelURL),
+		checkText(settings.Reference, "reference", 127))
+	request.payload.Description = settings.Description
+	request.payload.CancelURL = settings.CancelURL
+	request.payload.Reference = settings.Reference
 
-	details.request.err = details.request.Err()
-
-	for _, configure := range configure {
-		configure(details)
-	}
-
-	return details.request
-}
-
-// Description replaces optional text, limited to 127 runes without controls.
-// Invalid input remains an error even if another call replaces the value.
-//
-// Example:
-//
-//	var describe payment.CheckoutRequestBuilderFunc = func(details *payment.CheckoutRequestBuilder) {
-//		details.Description("Book order")
-//	}
-//	_ = describe
-func (details *CheckoutRequestBuilder) Description(value string) *CheckoutRequestBuilder {
-	details.request.err = firstError(details.request.err, checkText(value, "description", 127))
-	details.request.payload.Description = value
-
-	return details
-}
-
-// CancelURL replaces the optional hosted cancellation location. Empty omits it;
-// nonempty input requires HTTPS or loopback HTTP, never native schemes.
-//
-// Example:
-//
-//	var cancel payment.CheckoutRequestBuilderFunc = func(details *payment.CheckoutRequestBuilder) {
-//		details.CancelURL("https://shop.example/cart")
-//	}
-//	_ = cancel
-func (details *CheckoutRequestBuilder) CancelURL(value string) *CheckoutRequestBuilder {
-	details.request.err = firstError(details.request.err, checkOptionalHostedURL(value))
-	details.request.payload.CancelURL = value
-
-	return details
-}
-
-// Reference replaces optional application correlation text, at most 127 runes.
-// It must contain no controls or secrets and is not an idempotency key.
-//
-// Example:
-//
-//	var correlate payment.CheckoutRequestBuilderFunc = func(details *payment.CheckoutRequestBuilder) {
-//		details.Reference("order-123")
-//	}
-//	_ = correlate
-func (details *CheckoutRequestBuilder) Reference(value string) *CheckoutRequestBuilder {
-	details.request.err = firstError(details.request.err, checkText(value, "reference", 127))
-	details.request.payload.Reference = value
-
-	return details
+	return request
 }
 
 // Amount returns a Money copy. Changing that copy cannot mutate the request.
@@ -312,86 +268,49 @@ type subscriptionCheckoutPayload struct {
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
-// SubscriptionCheckoutRequestBuilder edits a fresh subscription approval draft.
-// Publication copies its values, and invalid settings cannot be repaired.
+// SubscriptionCheckoutRequestOptions configures the optional parts of
+// [NewSubscriptionCheckoutRequest]. When several literals are given, each
+// non-zero field of a later one replaces the earlier value (see [options.Merge]).
 //
 // Example:
 //
-//	request := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-1",
-//		func(details *payment.SubscriptionCheckoutRequestBuilder) {
-//			details.Reference("customer-order")
-//		})
+//	request := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-1", {
+//		Reference: "customer-order",
+//	})
 //	_ = request.Reference()
-type SubscriptionCheckoutRequestBuilder struct {
-	// request contains draft-owned scalar values and sticky validation state.
-	request SubscriptionCheckoutRequest
+type SubscriptionCheckoutRequestOptions struct {
+	// CancelURL is the optional hosted cancellation location. Empty omits it;
+	// nonempty input requires HTTPS or loopback HTTP.
+	CancelURL string
+
+	// Reference is optional application correlation text, at most 127 runes with
+	// no controls. Do not include credentials or sensitive customer data.
+	Reference string
 }
 
-// SubscriptionCheckoutRequestBuilderFunc supplies one ordered synchronous edit.
-// Nil entries panic; expanded nil or empty callback slices supply no edits.
-//
-// Example:
-//
-//	var configure payment.SubscriptionCheckoutRequestBuilderFunc = func(details *payment.SubscriptionCheckoutRequestBuilder) {
-//		details.CancelURL("https://shop.example/plans")
-//	}
-//	_ = configure
-type SubscriptionCheckoutRequestBuilderFunc = func(*SubscriptionCheckoutRequestBuilder)
-
 // NewSubscriptionCheckoutRequest snapshots a request without I/O. Required
-// validation runs first; all callbacks run once in order even on invalid input.
-// Supplied nil callbacks panic. Retained drafts cannot change the result.
+// validation runs first, then CancelURL and Reference; the first error is kept
+// and reported by [SubscriptionCheckoutRequest.Err].
 //
 // Example:
 //
 //	request := payment.NewSubscriptionCheckoutRequest("price_monthly", "https://shop.example/account", "signup-1")
 //	if err := request.Err(); err != nil { return err }
 func NewSubscriptionCheckoutRequest(plan, returnURL, key string,
-	configure ...SubscriptionCheckoutRequestBuilderFunc,
+	layers ...SubscriptionCheckoutRequestOptions,
 ) SubscriptionCheckoutRequest {
-	details := &SubscriptionCheckoutRequestBuilder{request: SubscriptionCheckoutRequest{
+	settings := options.Merge(layers)
+	request := SubscriptionCheckoutRequest{
 		payload: subscriptionCheckoutPayload{PlanReference: plan, ReturnURL: returnURL, IdempotencyKey: key},
-	}}
-
-	details.request.err = details.request.Err()
-
-	for _, configure := range configure {
-		configure(details)
 	}
+	request.err = request.Err()
+	request.err = firstError(request.err,
+		checkOptionalHostedURL(settings.CancelURL),
+		checkText(settings.Reference, "reference", 127))
+	request.payload.CancelURL = settings.CancelURL
+	request.payload.Reference = settings.Reference
 
-	return details.request
-}
-
-// CancelURL sets an optional hosted cancellation location. Empty omits it;
-// invalid HTTPS/loopback policy input remains sticky after later replacements.
-//
-// Example:
-//
-//	var configure payment.SubscriptionCheckoutRequestBuilderFunc = func(details *payment.SubscriptionCheckoutRequestBuilder) {
-//		details.CancelURL("https://shop.example/plans")
-//	}
-//	_ = configure
-func (details *SubscriptionCheckoutRequestBuilder) CancelURL(value string) *SubscriptionCheckoutRequestBuilder {
-	details.request.err = firstError(details.request.err, checkOptionalHostedURL(value))
-	details.request.payload.CancelURL = value
-
-	return details
-}
-
-// Reference sets optional application correlation text, at most 127 runes with
-// no controls. Do not include credentials or sensitive customer data.
-//
-// Example:
-//
-//	var configure payment.SubscriptionCheckoutRequestBuilderFunc = func(details *payment.SubscriptionCheckoutRequestBuilder) {
-//		details.Reference("signup-123")
-//	}
-//	_ = configure
-func (details *SubscriptionCheckoutRequestBuilder) Reference(value string) *SubscriptionCheckoutRequestBuilder {
-	details.request.err = firstError(details.request.err, checkText(value, "reference", 127))
-	details.request.payload.Reference = value
-
-	return details
+	return request
 }
 
 // PlanReference returns the existing provider plan identity verbatim. It is not

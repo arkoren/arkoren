@@ -33,8 +33,8 @@ func TestValuePublishesEvaluationFailed(t *testing.T) {
 
 	bus := event.New()
 	got := listenEvaluationFailed(t, bus)
-	flags := feature.New(memoryfeature.New(), func(flags *feature.Builder) {
-		flags.Events(bus)
+	flags := feature.New(memoryfeature.New(), {
+		Events: bus,
 	})
 
 	value, err := flags.Value(t.Context(), feature.NewFlag("missing", "fallback"), feature.Subject{Key: "user-1"})
@@ -61,8 +61,8 @@ func TestValuePublishesNothingOnSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags := feature.New(driver, func(flags *feature.Builder) {
-		flags.Events(bus)
+	flags := feature.New(driver, {
+		Events: bus,
 	})
 
 	if value, err := flags.Value(t.Context(), definition, feature.Subject{}); err != nil || !value {
@@ -80,8 +80,8 @@ func TestValuePublishesNothingForInvalidSubject(t *testing.T) {
 
 	bus := event.New()
 	got := listenEvaluationFailed(t, bus)
-	flags := feature.New(memoryfeature.New(), func(flags *feature.Builder) {
-		flags.Events(bus)
+	flags := feature.New(memoryfeature.New(), {
+		Events: bus,
 	})
 
 	subject := feature.Subject{Attributes: map[string]any{"bad": struct{}{}}}
@@ -118,8 +118,8 @@ func TestInvalidFlagPublishesNothing(t *testing.T) {
 
 	bus := event.New()
 	got := listenEvaluationFailed(t, bus)
-	flags := feature.New(memoryfeature.New(), func(flags *feature.Builder) {
-		flags.Events(bus)
+	flags := feature.New(memoryfeature.New(), {
+		Events: bus,
 	})
 
 	if _, err := flags.Value(t.Context(), feature.NewFlag("", false), feature.Subject{}); !errors.Is(err, feature.ErrInvalidFlag) {

@@ -8,30 +8,26 @@ import (
 	"arkoren.dev/core/service/search/internal/scalar"
 )
 
-// Operator is a comparison in a [Condition]. The empty value is invalid for a
+// Operator is a comparison in a [ConditionSpec]. The empty value is invalid for a
 // comparison and appears only on group nodes. Where accepts the first six
 // constants or their string spellings; membership uses WhereIn or WhereNotIn.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.Where("price", search.OpLessOrEqual, 100)
-//	})
+//	query := search.NewQuery(Products, "").Where("price", search.OpLessOrEqual, 100)
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
 type Operator string
 
-// The operators of [Condition]. The first six are the ones [QueryBuilder.Where]
+// The operators of [ConditionSpec]. The first six are the ones [Condition.Where]
 // accepts as its optional second argument.
 const (
 	// OpEqual is "=": the field equals the value.
 	//
 	// Example:
 	//
-	//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-	//		query.Where("category", search.OpEqual, "shoes")
-	//	})
+	//	query := search.NewQuery(Products, "").Where("category", search.OpEqual, "shoes")
 	//	if err := query.Err(); err != nil {
 	//		return err
 	//	}
@@ -42,9 +38,7 @@ const (
 	//
 	// Example:
 	//
-	//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-	//		query.Where("category", search.OpNotEqual, "shoes")
-	//	})
+	//	query := search.NewQuery(Products, "").Where("category", search.OpNotEqual, "shoes")
 	//	if err := query.Err(); err != nil {
 	//		return err
 	//	}
@@ -55,9 +49,7 @@ const (
 	//
 	// Example:
 	//
-	//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-	//		query.Where("price", search.OpLess, 50)
-	//	})
+	//	query := search.NewQuery(Products, "").Where("price", search.OpLess, 50)
 	//	if err := query.Err(); err != nil {
 	//		return err
 	//	}
@@ -68,9 +60,7 @@ const (
 	//
 	// Example:
 	//
-	//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-	//		query.Where("price", search.OpLessOrEqual, 50)
-	//	})
+	//	query := search.NewQuery(Products, "").Where("price", search.OpLessOrEqual, 50)
 	//	if err := query.Err(); err != nil {
 	//		return err
 	//	}
@@ -81,9 +71,7 @@ const (
 	//
 	// Example:
 	//
-	//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-	//		query.Where("price", search.OpGreater, 10)
-	//	})
+	//	query := search.NewQuery(Products, "").Where("price", search.OpGreater, 10)
 	//	if err := query.Err(); err != nil {
 	//		return err
 	//	}
@@ -94,41 +82,39 @@ const (
 	//
 	// Example:
 	//
-	//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-	//		query.Where("price", search.OpGreaterOrEqual, 10)
-	//	})
+	//	query := search.NewQuery(Products, "").Where("price", search.OpGreaterOrEqual, 10)
 	//	if err := query.Err(); err != nil {
 	//		return err
 	//	}
 	OpGreaterOrEqual Operator = ">="
 
-	// OpIn means the field equals one of [Condition.Values].
+	// OpIn means the field equals one of [ConditionSpec.Values].
 	// Use WhereIn to normalize and capture a nonempty operand list.
 	//
 	// Example:
 	//
-	//	filter := search.Condition{Field: "category", Operator: search.OpIn, Values: []any{"shoes"}}
+	//	filter := search.ConditionSpec{Field: "category", Operator: search.OpIn, Values: []any{"shoes"}}
 	//	fmt.Println(filter.Operator)
 	OpIn Operator = "in"
 
 	// OpNotIn means the field has a value that equals none of
-	// [Condition.Values].
+	// [ConditionSpec.Values].
 	// Use WhereNotIn rather than supplying this constant to Where.
 	//
 	// Example:
 	//
-	//	filter := search.Condition{Field: "category", Operator: search.OpNotIn, Values: []any{"shoes"}}
+	//	filter := search.ConditionSpec{Field: "category", Operator: search.OpNotIn, Values: []any{"shoes"}}
 	//	fmt.Println(filter.Operator)
 	OpNotIn Operator = "not in"
 )
 
-// whereOperators maps the operator text accepted by [QueryBuilder.Where] to its
+// whereOperators maps the operator text accepted by [Condition.Where] to its
 // operator.
 var whereOperators = map[string]Operator{
 	"=": OpEqual, "!=": OpNotEqual, "<": OpLess, "<=": OpLessOrEqual, ">": OpGreater, ">=": OpGreaterOrEqual,
 }
 
-// Condition is one node of a query's filter tree, as drivers see it. A
+// ConditionSpec is one node of a query's filter tree, as drivers see it. A
 // condition is either a comparison of Field or, when Group is not empty, a
 // parenthesized group of conditions.
 //
@@ -142,40 +128,40 @@ var whereOperators = map[string]Operator{
 //
 // Example:
 //
-//	filter := search.Condition{Field: "category", Operator: search.OpEqual, Value: "shoes"}
-//	spec := search.Spec{Where: []search.Condition{filter}}
+//	filter := search.ConditionSpec{Field: "category", Operator: search.OpEqual, Value: "shoes"}
+//	spec := search.Spec{Where: []search.ConditionSpec{filter}}
 //	_ = spec.Where
-type Condition struct {
+type ConditionSpec struct {
 	// Or joins the condition to the previous one with OR instead of AND. It
 	// has no meaning on the first condition of a sequence.
 	//
-	// Example: filter := search.Condition{Or: true, Field: "price", Operator: search.OpLess, Value: float64(10)}
+	// Example: filter := search.ConditionSpec{Or: true, Field: "price", Operator: search.OpLess, Value: float64(10)}
 	Or bool
 
 	// Field is the filtered field. Empty for a group.
 	// The field must appear in the corresponding Schema.Filterable list.
 	//
-	// Example: filter := search.Condition{Field: "category", Operator: search.OpEqual, Value: "shoes"}
+	// Example: filter := search.ConditionSpec{Field: "category", Operator: search.OpEqual, Value: "shoes"}
 	Field string
 
 	// Operator is the comparison. Empty for a group.
 	// Membership reads Values; ordinary comparisons read Value instead.
 	//
-	// Example: filter := search.Condition{Field: "price", Operator: search.OpGreater, Value: float64(10)}
+	// Example: filter := search.ConditionSpec{Field: "price", Operator: search.OpGreater, Value: float64(10)}
 	Operator Operator
 
 	// Value is the operand of every operator except [OpIn] and [OpNotIn]:
 	// a string, a float64, or a bool. Time values arrive as RFC 3339 UTC
 	// strings. String comparison is case-insensitive.
 	//
-	// Example: filter := search.Condition{Field: "price", Operator: search.OpLess, Value: float64(50)}
+	// Example: filter := search.ConditionSpec{Field: "price", Operator: search.OpLess, Value: float64(50)}
 	Value any
 
 	// Values holds the operands of [OpIn] and [OpNotIn], each a string, a
 	// float64, or a bool.
 	// Published queries normalize operands and copy this outer list.
 	//
-	// Example: filter := search.Condition{Field: "category", Operator: search.OpIn, Values: []any{"shoes", "boots"}}
+	// Example: filter := search.ConditionSpec{Field: "category", Operator: search.OpIn, Values: []any{"shoes", "boots"}}
 	Values []any
 
 	// Group holds the nested sequence of a group. A group is never empty.
@@ -183,11 +169,11 @@ type Condition struct {
 	//
 	// Example:
 	//
-	//	filter := search.Condition{Group: []search.Condition{
+	//	filter := search.ConditionSpec{Group: []search.ConditionSpec{
 	//		{Field: "category", Operator: search.OpEqual, Value: "shoes"},
 	//	}}
 	//	_ = filter.Group
-	Group []Condition
+	Group []ConditionSpec
 }
 
 // Order is one sort key of a query. Keys are applied in slice order before
@@ -232,11 +218,11 @@ type Spec struct {
 	//
 	// Example:
 	//
-	//	spec := search.Spec{Where: []search.Condition{
+	//	spec := search.Spec{Where: []search.ConditionSpec{
 	//		{Field: "category", Operator: search.OpEqual, Value: "shoes"},
 	//	}}
 	//	_ = spec.Where
-	Where []Condition
+	Where []ConditionSpec
 
 	// Orders lists the sort keys in priority order. See [Driver.Search] for
 	// how results with equal keys are ordered.
@@ -245,381 +231,380 @@ type Spec struct {
 	Orders []Order
 }
 
-// Query is an immutable search over one [Index]: text, filters, and orders.
-// Create it with [NewQuery], derive local variants with [Query.Derive], and run
-// it with [Engine.Search]. Conditions require filterable fields and orders
-// require sortable fields. The first domain error is kept by [Query.Err], and
-// Search returns it before calling the driver. Owned containers are detached
-// at publication; arbitrary caller values and closure state are not deep-cloned.
-// Its zero value is invalid; Err and Derive preserve the missing-index cause.
+// Condition is an immutable sequence of filter conditions. Start one with a
+// package function such as [Where], extend it with the same Where and OrWhere
+// methods a [Query] has, and give it to [Query.WhereGroup] or [Query.When].
+// Every method returns a new Condition and leaves its receiver unchanged, so a
+// filter can be stored and shared, for example as an application scope. A
+// filter cannot order and is not tied to an index: its fields are checked
+// against the index's filterable list when a query uses it. The first invalid
+// input is kept and reported when the filter is used in a query. The zero
+// Condition is empty: as a group or an enabled When it is an error.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.Where("category", "shoes")
-//		query.OrderBy("price")
-//	})
+//	visible := search.Where("category", "shoes").OrWhere("price", "<", 10)
+//	query := search.NewQuery(Products, "red").WhereGroup(visible).Where("price", ">", 5)
 //	if err := query.Err(); err != nil {
+//		return err
+//	}
+type Condition struct {
+	// conditions are the filters in order, already normalized. Nothing writes
+	// them after construction and extending appends to a clipped copy, so
+	// filters derived from one another never share writable memory.
+	conditions []ConditionSpec
+
+	// err is the first error recorded; later calls leave it in place.
+	err error
+}
+
+// Where starts a filter with an AND comparison. It follows
+// [Condition.Where].
+//
+// Example:
+//
+//	cheap := search.Where("price", "<", 50)
+//	_ = cheap
+func Where(field string, args ...any) Condition {
+	return Condition{}.Where(field, args...)
+}
+
+// WhereIn starts a filter with an AND membership comparison. It follows
+// [Condition.WhereIn].
+//
+// Example:
+//
+//	footwear := search.WhereIn("category", "boots", "shoes")
+//	_ = footwear
+func WhereIn[V any](field string, values ...V) Condition {
+	return Condition{}.WhereIn(field, values...)
+}
+
+// WhereNotIn starts a filter with an AND negative membership comparison. It
+// follows [Condition.WhereNotIn].
+//
+// Example:
+//
+//	other := search.WhereNotIn("category", "boots")
+//	_ = other
+func WhereNotIn[V any](field string, values ...V) Condition {
+	return Condition{}.WhereNotIn(field, values...)
+}
+
+// add appends a condition to a copy of the filter, or keeps the first error.
+func (filter Condition) add(condition ConditionSpec, err error) Condition {
+	if filter.err != nil {
+		return filter
+	}
+
+	if err != nil {
+		filter.err = err
+
+		return filter
+	}
+
+	filter.conditions = append(slices.Clip(filter.conditions), condition)
+
+	return filter
+}
+
+// Where returns a copy of the filter with an AND comparison. Use
+// Where(field, value) for equality or Where(field, operator, value) with
+// "=", "!=", "<", "<=", ">", or ">=", supplied as a string or [Operator].
+// Values accept named or unnamed strings, booleans, integers, floats, and exact
+// [time.Time]. Booleans support only "=" and "!=". Unsupported or nonfinite
+// values and unknown operators record a sticky error wrapping [ErrInvalidQuery]
+// once the filter is used; undeclared fields are rejected there too.
+//
+// Example:
+//
+//	shoes := search.Where("category", "shoes").Where("price", "<=", 100)
+//	_ = shoes
+func (filter Condition) Where(field string, args ...any) Condition {
+	return filter.add(comparison(false, field, args))
+}
+
+// OrWhere returns a copy of the filter with a comparison joined by OR. It
+// follows [Condition.Where] validation. AND binds tighter than OR:
+// Where(a).Where(b).OrWhere(c) means (a AND b) OR c.
+//
+// Example:
+//
+//	either := search.Where("category", "shoes").OrWhere("price", "<", 10)
+//	_ = either
+func (filter Condition) OrWhere(field string, args ...any) Condition {
+	return filter.add(comparison(true, field, args))
+}
+
+// WhereIn returns a copy of the filter with an AND condition requiring the
+// field to equal one of values. Typed values follow [Condition.Where]
+// normalization and are copied into an owned list. Empty input, including an
+// expanded nil/empty slice, records a sticky error. Use an explicit type
+// argument when no values infer V.
+//
+// Example:
+//
+//	footwear := search.Where("price", ">", 5).WhereIn("category", "boots", "socks")
+//	_ = footwear
+func (filter Condition) WhereIn[V any](field string, values ...V) Condition {
+	return filter.add(membership(field, OpIn, anyValues(values)))
+}
+
+// WhereNotIn returns a copy of the filter with an AND condition requiring the
+// field to equal none of values. Input copying, normalization, empty list
+// validation, and sticky errors follow [Condition.WhereIn].
+//
+// Example:
+//
+//	other := search.Where("price", ">", 5).WhereNotIn("category", "boots")
+//	_ = other
+func (filter Condition) WhereNotIn[V any](field string, values ...V) Condition {
+	return filter.add(membership(field, OpNotIn, anyValues(values)))
+}
+
+// WhereGroup returns a copy of the filter with nested as its own parenthesized
+// AND group. The group must contain conditions: an empty filter, or one that
+// recorded an error, is kept as a sticky error.
+//
+// Example:
+//
+//	visible := search.Where("price", ">", 5).WhereGroup(search.Where("category", "shoes").OrWhere("price", "<", 10))
+//	_ = visible
+func (filter Condition) WhereGroup(nested Condition) Condition {
+	return filter.add(group(nested))
+}
+
+// When returns a copy of the filter with nested as its own parenthesized AND
+// group when ok is true, and the filter unchanged when it is false. With ok
+// false nothing is recorded, not even an error carried by nested.
+//
+// Example:
+//
+//	admin := true
+//	visible := search.Where("price", ">", 5).When(admin, search.Where("category", "shoes"))
+//	_ = visible
+func (filter Condition) When(ok bool, nested Condition) Condition {
+	if !ok {
+		return filter
+	}
+
+	return filter.WhereGroup(nested)
+}
+
+// Query is an immutable search over one [Index]: text, filters, and orders.
+// Create it with [NewQuery], refine it with the chained methods, and run it
+// with [Engine.Search]. Every method returns a new Query and leaves its
+// receiver unchanged, so a stored Query is a safe base for any number of
+// variants, including from several goroutines; variants never share writable
+// memory. Conditions require filterable fields and orders require sortable
+// fields. The first domain error is kept by [Query.Err], later calls cannot
+// repair it, and Search returns it before calling the driver. Argument values
+// are normalized and owned lists are copied; arbitrary caller objects are not
+// deep-cloned. The zero value is invalid: Err reports the missing index.
+//
+// Example:
+//
+//	query := search.NewQuery(Products, "").Where("category", "shoes").OrderBy("price")
+//	cheap := query.Where("price", "<", 50) // query is unchanged
+//	if err := cheap.Err(); err != nil {
 //		return err
 //	}
 type Query[T any] struct {
 	// index is the index the query runs against.
 	index Index[T]
 
-	// spec is the accumulated query.
+	// schema is the index's schema, computed once for field validation.
+	schema Schema
+
+	// spec is the accumulated query. Nothing writes it after construction:
+	// extending appends to a clipped copy.
 	spec Spec
 
 	// err is the first error found while building the query.
 	err error
 }
 
-// NewQuery publishes a query against index for text. Words are all required;
+// NewQuery starts a query against index for text. Words are all required;
 // "double quotes" make a phrase; a leading minus excludes a word or phrase;
 // the last plain word matches as a prefix. Other text is an ordinary word,
 // so parsing never fails and empty text matches every document. An invalid
 // index stores [ErrInvalidQuery] wrapping the index error.
 //
-// Callbacks run directly once, synchronously in order on one fresh draft,
-// including when index is invalid. Nil entries panic; expanded nil/empty
-// slices omit edits. Publication detaches owned conditions, groups, value
-// lists, text, and orders. Arbitrary caller objects are not recursively cloned.
-//
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.Where("category", "shoes")
-//	})
+//	query := search.NewQuery(Products, "red shoes").Where("category", "shoes")
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
-func NewQuery[T any](index Index[T], text string, configure ...QueryBuilderFunc) Query[T] {
+func NewQuery[T any](index Index[T], text string) Query[T] {
 	query := Query[T]{
-		index: index,
-		spec:  Spec{Text: parseText(text)},
+		index:  index,
+		schema: index.Schema(),
+		spec:   Spec{Text: parseText(text)},
 	}
 
 	if err := index.Err(); err != nil {
 		query.err = fmt.Errorf("search query: %w: %w", ErrInvalidQuery, err)
 	}
 
-	return query.Derive(configure...)
+	return query
 }
 
-// Derive publishes an independent query after callbacks edit a copy of the
-// base. Text, conditions, orders, and the first error are preserved without
-// reapplying defaults. Callbacks run directly once, synchronously in order on
-// one detached draft, including for invalid bases. Nil entries panic; expanded
-// nil/empty slices omit edits. With no callbacks the result has the same meaning
-// as the base. Retained drafts cannot change either published value.
-//
-// Example:
-//
-//	cheap := search.NewQuery(Products, "red").Derive(func(query *search.QueryBuilder) {
-//		query.Where("price", "<", 50)
-//	})
-//	if err := cheap.Err(); err != nil {
-//		return err
-//	}
-func (query Query[T]) Derive(configure ...QueryBuilderFunc) Query[T] {
-	draft := &QueryBuilder{
-		index: query.index.Schema(),
-		spec:  query.Inspect(),
-		err:   query.Err(),
+// add appends conditions after the existing ones, or keeps the first error. An
+// error from building the conditions or a field that is not filterable
+// becomes the query's error.
+func (query Query[T]) add(conditions []ConditionSpec, err error) Query[T] {
+	if query.Err() != nil {
+		return query
 	}
 
-	for _, configure := range configure {
-		configure(draft)
+	if err != nil {
+		return query.fail(invalidQuery(query.schema.Name, "%v", err))
 	}
 
-	query.spec = cloneSpec(draft.spec)
+	if field, found := unfilterable(query.schema.Filterable, conditions); found {
+		return query.fail(invalidQuery(query.schema.Name, "field %q is not filterable", field))
+	}
 
-	query.err = draft.err
+	query.spec.Where = append(slices.Clip(query.spec.Where), conditions...)
 
 	return query
 }
 
-// QueryBuilder is the mutable draft used by [NewQuery] and [Query.Derive].
-// Conditions and orders append; settings return this same draft. The first
-// domain error is preserved. Only published queries can be inspected or run.
-//
-// Example:
-//
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.Where("category", "shoes")
-//		query.OrderBy("price")
-//	})
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-type QueryBuilder struct {
-	// index is the detached schema used to validate fields.
-	index Schema
-
-	// spec holds normalized text, conditions, and orders until publication.
-	spec Spec
-
-	// err is the first domain error, including inherited query errors.
-	err error
-}
-
-// PredicateBuilder restricts groups to predicates, without ordering or
-// execution methods. Group callbacks share one draft; only the final combined
-// expression must be nonempty. Retained drafts cannot change published groups.
-//
-// Example:
-//
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereGroup(func(predicate *search.PredicateBuilder) {
-//			predicate.Where("category", "shoes")
-//		})
-//	})
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-type PredicateBuilder struct {
-	// query owns conditions and validation without exposing root-only methods.
-	query QueryBuilder
-}
-
-// Where appends an AND comparison and returns this same draft. Use
+// Where returns a copy of the query with an AND comparison. Use
 // Where(field, value) for equality or Where(field, operator, value) with
 // "=", "!=", "<", "<=", ">", or ">=", supplied as a string or [Operator].
-// Values accept named or unnamed strings,
-// booleans, integers, floats, and exact [time.Time]. Booleans support only
-// "=" and "!=". Undeclared fields, unsupported or nonfinite values, and unknown
-// operators store [ErrInvalidQuery], without replacing an earlier error.
+// Values accept named or unnamed strings, booleans, integers, floats, and exact
+// [time.Time]. Booleans support only "=" and "!=". Undeclared fields,
+// unsupported or nonfinite values, and unknown operators store
+// [ErrInvalidQuery], without replacing an earlier error.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.Where("category", "shoes")
-//	})
+//	query := search.NewQuery(Products, "").Where("category", "shoes")
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
-func (query *QueryBuilder) Where(field string, args ...any) *QueryBuilder {
-	return query.compare(false, field, args)
+func (query Query[T]) Where(field string, args ...any) Query[T] {
+	filter := Where(field, args...)
+
+	return query.add(filter.conditions, filter.err)
 }
 
-// OrWhere appends a comparison joined by OR and returns this same draft.
-// It follows [QueryBuilder.Where] validation. AND binds tighter than OR:
+// OrWhere returns a copy of the query with a comparison joined by OR. It
+// follows [Query.Where] validation. AND binds tighter than OR:
 // Where(a).Where(b).OrWhere(c) means (a AND b) OR c.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.Where("category", "shoes").OrWhere("price", "<", 10)
-//	})
+//	query := search.NewQuery(Products, "").Where("category", "shoes").OrWhere("price", "<", 10)
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
-func (query *QueryBuilder) OrWhere(field string, args ...any) *QueryBuilder {
-	return query.compare(true, field, args)
+func (query Query[T]) OrWhere(field string, args ...any) Query[T] {
+	filter := Condition{}.OrWhere(field, args...)
+
+	return query.add(filter.conditions, filter.err)
 }
 
-// WhereIn appends an AND condition requiring the field to equal one of
-// values and returns this same draft. Typed values follow [QueryBuilder.Where]
+// WhereIn returns a copy of the query with an AND condition requiring the
+// field to equal one of values. Typed values follow [Query.Where]
 // normalization and are copied into an owned list. Empty input, including an
 // expanded nil/empty slice, stores [ErrInvalidQuery]; the first error is kept.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereIn("category", "boots", "socks")
-//	})
+//	query := search.NewQuery(Products, "").WhereIn("category", "boots", "socks")
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
-func (query *QueryBuilder) WhereIn[V any](field string, values ...V) *QueryBuilder {
-	return query.membership(field, OpIn, anyValues(values))
+func (query Query[T]) WhereIn[V any](field string, values ...V) Query[T] {
+	filter := WhereIn(field, values...)
+
+	return query.add(filter.conditions, filter.err)
 }
 
-// WhereNotIn appends an AND condition requiring the field to equal none
-// of values and returns this same draft. Input copying, normalization, empty
-// list validation, and sticky errors follow [QueryBuilder.WhereIn].
+// WhereNotIn returns a copy of the query with an AND condition requiring the
+// field to equal none of values. Input copying, normalization, empty list
+// validation, and sticky errors follow [Query.WhereIn].
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereNotIn("category", "boots")
-//	})
+//	query := search.NewQuery(Products, "").WhereNotIn("category", "boots")
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
-func (query *QueryBuilder) WhereNotIn[V any](field string, values ...V) *QueryBuilder {
-	return query.membership(field, OpNotIn, anyValues(values))
+func (query Query[T]) WhereNotIn[V any](field string, values ...V) Query[T] {
+	filter := WhereNotIn(field, values...)
+
+	return query.add(filter.conditions, filter.err)
 }
 
-// WhereGroup appends a parenthesized AND expression and returns this draft.
-// Callbacks run directly once, synchronously in order on one restricted draft,
-// even after a parent error. Nil entries panic; zero callbacks or a final
-// empty expression store [ErrInvalidQuery]. Expanded nil/empty slices omit
-// callbacks. Nested groups and value lists are copied before retaining them;
-// a retained predicate cannot change this group. The first query error is kept.
+// WhereGroup returns a copy of the query with filter as its own parenthesized
+// AND group, so an OrWhere inside it cannot widen the rest of the query. The
+// group must contain conditions over filterable fields: an empty filter, or
+// one that recorded an error, stores [ErrInvalidQuery]. The first query error
+// is kept.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereGroup(func(predicate *search.PredicateBuilder) {
-//			predicate.Where("category", "shoes")
-//			predicate.OrWhere("price", "<", 10)
-//		})
-//	})
+//	query := search.NewQuery(Products, "").WhereGroup(search.Where("category", "shoes").OrWhere("price", "<", 10))
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
-func (query *QueryBuilder) WhereGroup(configure ...PredicateBuilderFunc) *QueryBuilder {
-	predicate := &PredicateBuilder{query: QueryBuilder{index: query.index}}
+func (query Query[T]) WhereGroup(filter Condition) Query[T] {
+	nested, err := group(filter)
 
-	for _, configure := range configure {
-		configure(predicate)
-	}
+	return query.add([]ConditionSpec{nested}, err)
+}
 
-	if query.err != nil {
+// When returns a copy of the query with filter as its own parenthesized AND
+// group when ok is true, and the query unchanged when it is false. With ok
+// false nothing is recorded, not even an error carried by filter; with ok true
+// it follows [Query.WhereGroup]. Use it to apply optional filters without
+// breaking the chain.
+//
+// Example:
+//
+//	cheapOnly := true
+//	query := search.NewQuery(Products, "").When(cheapOnly, search.Where("price", "<", 50))
+//	if err := query.Err(); err != nil {
+//		return err
+//	}
+func (query Query[T]) When(ok bool, filter Condition) Query[T] {
+	if !ok {
 		return query
 	}
 
-	if predicate.query.err != nil {
-		return query.fail(predicate.query.err)
-	}
-
-	if len(predicate.query.spec.Where) == 0 {
-		return query.fail(invalidQuery(query.index.Name, "empty group"))
-	}
-
-	query.spec.Where = append(query.spec.Where, Condition{Group: cloneConditions(predicate.query.spec.Where)})
-
-	return query
+	return query.WhereGroup(filter)
 }
 
-// OrderBy appends an ascending sort key after existing orders and returns
-// this same draft. The field must be declared sortable on the index; otherwise
+// OrderBy returns a copy of the query with an ascending sort key after the
+// existing orders. The field must be declared sortable on the index; otherwise
 // it stores [ErrInvalidQuery] without replacing an earlier error.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.OrderBy("price")
-//	})
+//	query := search.NewQuery(Products, "").OrderBy("price")
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
-func (query *QueryBuilder) OrderBy(field string) *QueryBuilder {
+func (query Query[T]) OrderBy(field string) Query[T] {
 	return query.order(field, false)
 }
 
-// OrderByDesc appends a descending sort key after existing orders and
-// returns this same draft. Validation and sticky errors follow
-// [QueryBuilder.OrderBy]; missing values sort last in either direction.
+// OrderByDesc returns a copy of the query with a descending sort key after the
+// existing orders. Validation and sticky errors follow [Query.OrderBy];
+// missing values sort last in either direction.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.OrderByDesc("price")
-//	})
+//	query := search.NewQuery(Products, "").OrderByDesc("price")
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
-func (query *QueryBuilder) OrderByDesc(field string) *QueryBuilder {
+func (query Query[T]) OrderByDesc(field string) Query[T] {
 	return query.order(field, true)
-}
-
-// Where appends a predicate and returns this same restricted draft.
-// It follows [QueryBuilder.Where] validation and preserves the first error.
-//
-// Example:
-//
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereGroup(func(predicate *search.PredicateBuilder) {
-//			predicate.Where("category", "shoes")
-//		})
-//	})
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-func (predicate *PredicateBuilder) Where(field string, args ...any) *PredicateBuilder {
-	predicate.query.Where(field, args...)
-
-	return predicate
-}
-
-// OrWhere appends a predicate and returns this same restricted draft.
-// It follows [QueryBuilder.OrWhere] validation and preserves the first error.
-//
-// Example:
-//
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereGroup(func(predicate *search.PredicateBuilder) {
-//			predicate.Where("category", "shoes").OrWhere("price", "<", 10)
-//		})
-//	})
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-func (predicate *PredicateBuilder) OrWhere(field string, args ...any) *PredicateBuilder {
-	predicate.query.OrWhere(field, args...)
-
-	return predicate
-}
-
-// WhereIn appends a predicate and returns this same restricted draft.
-// It follows [QueryBuilder.WhereIn] validation and preserves the first error.
-//
-// Example:
-//
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereGroup(func(predicate *search.PredicateBuilder) {
-//			predicate.WhereIn("category", "boots", "socks")
-//		})
-//	})
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-func (predicate *PredicateBuilder) WhereIn[V any](field string, values ...V) *PredicateBuilder {
-	predicate.query.WhereIn(field, values...)
-
-	return predicate
-}
-
-// WhereNotIn appends a predicate and returns this same restricted draft.
-// It follows [QueryBuilder.WhereNotIn] validation and preserves the first error.
-//
-// Example:
-//
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereGroup(func(predicate *search.PredicateBuilder) {
-//			predicate.WhereNotIn("category", "boots")
-//		})
-//	})
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-func (predicate *PredicateBuilder) WhereNotIn[V any](field string, values ...V) *PredicateBuilder {
-	predicate.query.WhereNotIn(field, values...)
-
-	return predicate
-}
-
-// WhereGroup appends a predicate and returns this same restricted draft.
-// It follows [QueryBuilder.WhereGroup] validation and preserves the first error.
-//
-// Example:
-//
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereGroup(func(predicate *search.PredicateBuilder) {
-//			predicate.WhereGroup(func(predicate *search.PredicateBuilder) {
-//				predicate.Where("category", "shoes")
-//				predicate.OrWhere("price", "<", 10)
-//			})
-//		})
-//	})
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-func (predicate *PredicateBuilder) WhereGroup(configure ...PredicateBuilderFunc) *PredicateBuilder {
-	predicate.query.WhereGroup(configure...)
-
-	return predicate
 }
 
 // Err returns the first problem found while building the query, or nil. A
@@ -646,13 +631,11 @@ func (query Query[T]) Err() error {
 
 // Inspect returns the query as a [Spec] for drivers. The result owns independent
 // text, condition, nested group, membership-list, and order containers. Changing
-// the returned spec cannot change the published query or any derived query.
+// the returned spec cannot change the query or any query derived from it.
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "red", func(query *search.QueryBuilder) {
-//		query.OrderBy("price")
-//	})
+//	query := search.NewQuery(Products, "red").OrderBy("price")
 //	if err := query.Err(); err != nil {
 //		return err
 //	}
@@ -672,43 +655,100 @@ func cloneSpec(spec Spec) Spec {
 	}
 }
 
-// compare appends a comparison condition built from the arguments of Where.
-func (query *QueryBuilder) compare(or bool, field string, args []any) *QueryBuilder {
-	if query.err != nil {
+// order returns a copy of the query with a sort key appended.
+func (query Query[T]) order(field string, desc bool) Query[T] {
+	if query.Err() != nil {
 		return query
 	}
 
+	if !slices.Contains(query.schema.Sortable, field) {
+		return query.fail(invalidQuery(query.schema.Name, "field %q is not sortable", field))
+	}
+
+	query.spec.Orders = append(slices.Clip(query.spec.Orders), Order{Field: field, Desc: desc})
+
+	return query
+}
+
+// fail records err as the first error of the query.
+func (query Query[T]) fail(err error) Query[T] {
+	query.err = err
+
+	return query
+}
+
+// unfilterable returns the first field of conditions, searching nested groups
+// in order, that filterable does not list.
+func unfilterable(filterable []string, conditions []ConditionSpec) (string, bool) {
+	for _, condition := range conditions {
+		if field, found := unfilterable(filterable, condition.Group); found {
+			return field, true
+		}
+
+		if condition.Field != "" && !slices.Contains(filterable, condition.Field) {
+			return condition.Field, true
+		}
+	}
+
+	return "", false
+}
+
+// comparison builds a comparison condition from the arguments of Where. The
+// error text names the field and omits the index, which the query adds.
+func comparison(or bool, field string, args []any) (ConditionSpec, error) {
 	operator, operand, err := comparisonArguments(args)
 
 	if err != nil {
-		return query.fail(invalidQuery(query.index.Name, "where %q: %v", field, err))
-	}
-
-	if !slices.Contains(query.index.Filterable, field) {
-		return query.fail(invalidQuery(query.index.Name, "field %q is not filterable", field))
+		return ConditionSpec{}, fmt.Errorf("where %q: %v", field, err)
 	}
 
 	value, err := scalar.Value(operand)
 
 	if err != nil {
-		return query.fail(invalidQuery(query.index.Name, "field %q: %v", field, err))
+		return ConditionSpec{}, fmt.Errorf("field %q: %v", field, err)
 	}
 
 	_, boolean := value.(bool)
 	ordered := operator != OpEqual && operator != OpNotEqual
 
 	if boolean && ordered {
-		return query.fail(invalidQuery(query.index.Name, "field %q: booleans support only = and !=", field))
+		return ConditionSpec{}, fmt.Errorf("field %q: booleans support only = and !=", field)
 	}
 
-	query.spec.Where = append(query.spec.Where, Condition{
-		Or:       or,
-		Field:    field,
-		Operator: operator,
-		Value:    value,
-	})
+	return ConditionSpec{Or: or, Field: field, Operator: operator, Value: value}, nil
+}
 
-	return query
+// membership builds an AND in or not-in condition over values.
+func membership(field string, operator Operator, values []any) (ConditionSpec, error) {
+	if len(values) == 0 {
+		return ConditionSpec{}, fmt.Errorf("field %q: empty value list", field)
+	}
+
+	normalized := make([]any, len(values))
+
+	for i, value := range values {
+		var err error
+
+		if normalized[i], err = scalar.Value(value); err != nil {
+			return ConditionSpec{}, fmt.Errorf("field %q: %v", field, err)
+		}
+	}
+
+	return ConditionSpec{Field: field, Operator: operator, Values: normalized}, nil
+}
+
+// group builds a parenthesized AND group of nested. The group shares the
+// filter's conditions, which nothing writes.
+func group(nested Condition) (ConditionSpec, error) {
+	if nested.err != nil {
+		return ConditionSpec{}, nested.err
+	}
+
+	if len(nested.conditions) == 0 {
+		return ConditionSpec{}, errors.New("empty group")
+	}
+
+	return ConditionSpec{Group: nested.conditions}, nil
 }
 
 // comparisonArguments interprets the equality shorthand or explicit comparison
@@ -739,61 +779,6 @@ func comparisonArguments(args []any) (Operator, any, error) {
 	return operator, args[1], nil
 }
 
-// membership appends an AND in or not-in condition over values.
-func (query *QueryBuilder) membership(field string, operator Operator, values []any) *QueryBuilder {
-	if query.err != nil {
-		return query
-	}
-
-	if !slices.Contains(query.index.Filterable, field) {
-		return query.fail(invalidQuery(query.index.Name, "field %q is not filterable", field))
-	}
-
-	if len(values) == 0 {
-		return query.fail(invalidQuery(query.index.Name, "field %q: empty value list", field))
-	}
-
-	normalized := make([]any, len(values))
-
-	for i, value := range values {
-		var err error
-
-		if normalized[i], err = scalar.Value(value); err != nil {
-			return query.fail(invalidQuery(query.index.Name, "field %q: %v", field, err))
-		}
-	}
-
-	query.spec.Where = append(query.spec.Where, Condition{
-		Field:    field,
-		Operator: operator,
-		Values:   normalized,
-	})
-
-	return query
-}
-
-// order appends a sort key.
-func (query *QueryBuilder) order(field string, desc bool) *QueryBuilder {
-	if query.err != nil {
-		return query
-	}
-
-	if !slices.Contains(query.index.Sortable, field) {
-		return query.fail(invalidQuery(query.index.Name, "field %q is not sortable", field))
-	}
-
-	query.spec.Orders = append(query.spec.Orders, Order{Field: field, Desc: desc})
-
-	return query
-}
-
-// fail records err as the first error of the query.
-func (query *QueryBuilder) fail(err error) *QueryBuilder {
-	query.err = err
-
-	return query
-}
-
 // invalidQuery returns an error that wraps [ErrInvalidQuery] and names the
 // index. It is a function rather than a method because go vet's printf
 // analysis mixes up the facts of methods on generic types, and would then
@@ -815,7 +800,7 @@ func anyValues[V any](values []V) []any {
 
 // cloneConditions copies a condition sequence, including nested groups and
 // value lists.
-func cloneConditions(conditions []Condition) []Condition {
+func cloneConditions(conditions []ConditionSpec) []ConditionSpec {
 	cloned := slices.Clone(conditions)
 
 	for i := range cloned {
@@ -825,35 +810,3 @@ func cloneConditions(conditions []Condition) []Condition {
 
 	return cloned
 }
-
-// QueryBuilderFunc edits one detached query draft synchronously. NewQuery and
-// Derive preserve the first error while still invoking each callback in order.
-// Nil entries panic; expanding a nil or empty callback slice adds no edits.
-//
-// Example:
-//
-//	var cheap search.QueryBuilderFunc = func(query *search.QueryBuilder) {
-//		query.Where("price", search.OpLess, 50)
-//	}
-//	query := search.NewQuery(Products, "red", cheap)
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-type QueryBuilderFunc = func(*QueryBuilder)
-
-// PredicateBuilderFunc appends conditions to a restricted group draft. All
-// callbacks in one WhereGroup share that draft; their final expression must be
-// nonempty. Nil entries panic, and retained drafts cannot change publication.
-//
-// Example:
-//
-//	var shoes search.PredicateBuilderFunc = func(predicate *search.PredicateBuilder) {
-//		predicate.Where("category", "shoes")
-//	}
-//	query := search.NewQuery(Products, "", func(query *search.QueryBuilder) {
-//		query.WhereGroup(shoes)
-//	})
-//	if err := query.Err(); err != nil {
-//		return err
-//	}
-type PredicateBuilderFunc = func(*PredicateBuilder)

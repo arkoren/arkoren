@@ -17,8 +17,8 @@
 //
 // Example:
 //
-//	sources, err := secretmux.New(func(sources *secretmux.Builder) {
-//		sources.Source("file", filesecret.New())
+//	sources, err := secretmux.New({
+//		Sources: map[string]secret.Driver{"file": filesecret.New()},
 //	})
 //	if err != nil {
 //		return err

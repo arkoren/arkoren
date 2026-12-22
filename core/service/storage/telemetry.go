@@ -53,10 +53,22 @@ var operationNames = clientop.Names{
 
 // errorSentinels name the package errors reported as error.type.
 var errorSentinels = []errtype.Sentinel{
-	{Err: ErrInvalidKey, Name: "storage.ErrInvalidKey"},
-	{Err: ErrUnsupported, Name: "storage.ErrUnsupported"},
-	{Err: ErrInvalidTTL, Name: "storage.ErrInvalidTTL"},
-	{Err: ErrInvalidSignOptions, Name: "storage.ErrInvalidSignOptions"},
+	{
+		Err:  ErrInvalidKey,
+		Name: "storage.ErrInvalidKey",
+	},
+	{
+		Err:  ErrUnsupported,
+		Name: "storage.ErrUnsupported",
+	},
+	{
+		Err:  ErrInvalidTTL,
+		Name: "storage.ErrInvalidTTL",
+	},
+	{
+		Err:  ErrInvalidSignOptions,
+		Name: "storage.ErrInvalidSignOptions",
+	},
 }
 
 // begin starts the span of an operation. It returns a nil operation, without

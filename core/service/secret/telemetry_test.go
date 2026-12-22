@@ -23,8 +23,9 @@ func observedStore(t *testing.T) (*secret.Store, *telemetrytest.Fake, *event.Bus
 	fake := telemetrytest.New()
 	service := fake.Telemetry(t)
 	bus := event.New()
-	store := secret.New(memorysecret.New(), func(secrets *secret.Builder) {
-		secrets.Telemetry(service).Events(bus)
+	store := secret.New(memorysecret.New(), {
+		Telemetry: service,
+		Events:    bus,
 	})
 
 	return store, fake, bus
@@ -119,8 +120,9 @@ func TestMutationRedactsNativeFailure(t *testing.T) {
 	})
 
 	cause := errors.New("native-credential native-version native-payload")
-	store := secret.New(leakingDriver{Driver: memorysecret.New(), err: cause}, func(secrets *secret.Builder) {
-		secrets.Telemetry(service).Events(bus)
+	store := secret.New(leakingDriver{Driver: memorysecret.New(), err: cause}, {
+		Telemetry: service,
+		Events:    bus,
 	})
 
 	_, err := store.Put(t.Context(), "native-name", []byte("native-payload"))

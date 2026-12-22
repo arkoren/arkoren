@@ -14,7 +14,7 @@ import (
 // tests where persistence across restarts is not required. It is safe for
 // concurrent use. Expiry is checked on access, so correctness never depends
 // on sweeping. Writes sweep expired entries inline at most once per
-// [Builder.Cleanup], so memory stays bounded without calling [Driver.Start].
+// [Options.Cleanup], so memory stays bounded without calling [Driver.Start].
 //
 // Example:
 //

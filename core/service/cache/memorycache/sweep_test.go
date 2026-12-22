@@ -50,8 +50,8 @@ func TestNegativeCleanupDisablesSweeping(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
-		driver := New(func(store *Builder) {
-			store.Cleanup(-1)
+		driver := New({
+			Cleanup: -1,
 		})
 
 		if err := driver.Put(ctx, "a", []byte("v"), time.Second); err != nil {

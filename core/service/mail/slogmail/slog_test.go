@@ -17,8 +17,8 @@ import (
 // TestConformance verifies the driver passes the mail conformance suite.
 func TestConformance(t *testing.T) {
 	mailtest.Run(t, func(*testing.T) mail.Driver {
-		return slogmail.New(func(mailer *slogmail.Builder) {
-			mailer.Logger(slog.New(slog.DiscardHandler))
+		return slogmail.New({
+			Logger: slog.New(slog.DiscardHandler),
 		})
 	})
 }
@@ -27,26 +27,26 @@ func TestConformance(t *testing.T) {
 func TestSendLogsMessageWithoutAttachmentData(t *testing.T) {
 	var output bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&output, nil))
-	var retained *slogmail.Builder
-	driver := slogmail.New(func(mailer *slogmail.Builder) {
-		retained = mailer
-		mailer.Logger(logger)
-	}, func(mailer *slogmail.Builder) {
-		mailer.Detail(slogmail.DetailBody)
+	driver := slogmail.New({
+		Logger: logger,
+	}, {
+		Detail: slogmail.DetailBody,
 	})
-	retained.Logger(slog.New(slog.DiscardHandler))
-	retained.Detail(slogmail.DetailSummary)
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "b@example.com"}},
-	}, mail.Body{Text: "body-text"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "a@example.com"})
-		letter.Subject("Welcome")
-		letter.Attachments(mail.Attachment{
-			Filename:    "f.txt",
-			ContentType: "text/plain",
-			Data:        []byte("secret-bytes"),
-		})
+		To: []mail.Address{{
+			Email: "b@example.com",
+		}},
+	}, mail.Body{Text: "body-text"}, {
+		From:    mail.Address{Email: "a@example.com"},
+		Subject: "Welcome",
+		Attachments: {
+			mail.Attachment{
+				Filename:    "f.txt",
+				ContentType: "text/plain",
+				Data:        []byte("secret-bytes"),
+			},
+		},
 	})
 
 	receipt, err := driver.Send(t.Context(), message)
@@ -71,14 +71,16 @@ func TestSendLogsMessageWithoutAttachmentData(t *testing.T) {
 // TestSendOmitsBodyByDefault verifies summary detail hides bodies.
 func TestSendOmitsBodyByDefault(t *testing.T) {
 	var output bytes.Buffer
-	driver := slogmail.New(func(mailer *slogmail.Builder) {
-		mailer.Logger(slog.New(slog.NewTextHandler(&output, nil)))
+	driver := slogmail.New({
+		Logger: slog.New(slog.NewTextHandler(&output, nil)),
 	})
 
 	_, err := driver.Send(t.Context(), mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "b@example.com"}},
-	}, mail.Body{Text: "body-text"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "a@example.com"})
+		To: []mail.Address{{
+			Email: "b@example.com",
+		}},
+	}, mail.Body{Text: "body-text"}, {
+		From: mail.Address{Email: "a@example.com"},
 	}))
 
 	if err != nil {
@@ -87,126 +89,6 @@ func TestSendOmitsBodyByDefault(t *testing.T) {
 
 	if strings.Contains(output.String(), "body-text") {
 		t.Errorf("log contains body: %q", output.String())
-	}
-}
-
-// TestSlogMailPoliciesRunOnceInOrder verifies synchronous callback identity and
-// ordering without running a driver, publishing a message, or doing lifecycle I/O.
-func TestSlogMailPoliciesRunOnceInOrder(t *testing.T) {
-	t.Parallel()
-
-	var retained *slogmail.Builder
-	calls := 0
-	component := slogmail.New(func(mailer *slogmail.Builder) {
-		calls++
-		retained = mailer
-	}, func(mailer *slogmail.Builder) {
-		if calls != 1 || retained != mailer {
-			t.Fatal("construction policies did not share the ordered draft")
-		}
-
-		calls++
-	})
-
-	if calls != 2 || component == nil {
-		t.Fatalf("callback count = %d, component = %v", calls, component)
-	}
-
-	slogmail.New(func(mailer *slogmail.Builder) {
-		if retained == mailer {
-			t.Fatal("independent constructors reused a draft")
-		}
-	})
-}
-
-// TestSlogMailNilExpansionOmitsPolicies preserves ordinary defaults for both nil
-// and allocated empty callback slices. Neither supplies a nil callback entry.
-func TestSlogMailNilExpansionOmitsPolicies(t *testing.T) {
-	t.Parallel()
-
-	var absent []func(*slogmail.Builder)
-	empty := []func(*slogmail.Builder){}
-
-	if slogmail.New(absent...) == nil || slogmail.New(empty...) == nil {
-		t.Fatal("empty construction did not publish a component")
-	}
-}
-
-// TestSlogMailNilPolicyPanics verifies that programmer misuse is not filtered and
-// that later policies do not run after a supplied nil construction callback.
-func TestSlogMailNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	called := false
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		slogmail.New(nil, func(mailer *slogmail.Builder) {
-			called = true
-		})
-	}()
-
-	if recovered == nil || called {
-		t.Fatalf("panic = %v, later callback ran = %v", recovered, called)
-	}
-}
-
-// TestSlogMailPolicyPanicPropagates preserves application panic identity and stops
-// construction rather than recovering or converting the panic into a domain error.
-func TestSlogMailPolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		slogmail.New(func(mailer *slogmail.Builder) {
-			panic(marker)
-		})
-	}()
-
-	if recovered != marker {
-		t.Fatalf("panic = %v, want application marker", recovered)
-	}
-}
-
-// TestSlogMailLoggerReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestSlogMailLoggerReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	mailer := &slogmail.Builder{}
-
-	if mailer.Logger(nil) != mailer {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestSlogMailLevelReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestSlogMailLevelReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	mailer := &slogmail.Builder{}
-
-	if mailer.Level(0) != mailer {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestSlogMailDetailReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestSlogMailDetailReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	mailer := &slogmail.Builder{}
-
-	if mailer.Detail("") != mailer {
-		t.Fatal("setting returned a different draft")
 	}
 }
 
@@ -222,15 +104,17 @@ func Example() {
 		},
 	})
 
-	driver := slogmail.New(func(mailer *slogmail.Builder) {
-		mailer.Logger(slog.New(handler))
+	driver := slogmail.New({
+		Logger: slog.New(handler),
 	})
 
 	_, err := driver.Send(context.Background(), mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "noreply@example.com"})
-		letter.Subject("Welcome")
+		To: []mail.Address{{
+			Email: "person@example.com",
+		}},
+	}, mail.Body{Text: "Hello."}, {
+		From:    mail.Address{Email: "noreply@example.com"},
+		Subject: "Welcome",
 	}))
 	fmt.Println(err)
 	// Output:

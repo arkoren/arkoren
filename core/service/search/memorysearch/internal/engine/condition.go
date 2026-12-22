@@ -8,7 +8,7 @@ import (
 
 // matchesConditions evaluates a condition sequence: conditions are joined
 // with AND, or OR when marked, and AND binds tighter than OR.
-func matchesConditions(fields map[string]any, conditions []search.Condition) bool {
+func matchesConditions(fields map[string]any, conditions []search.ConditionSpec) bool {
 	matched, run := false, true
 
 	for i, condition := range conditions {
@@ -25,7 +25,7 @@ func matchesConditions(fields map[string]any, conditions []search.Condition) boo
 // matchesCondition evaluates one comparison or group against fields. IN
 // requires any typed equality; NOT IN requires every typed inequality, so
 // an incompatible operand prevents NOT IN from matching a stored scalar.
-func matchesCondition(fields map[string]any, condition search.Condition) bool {
+func matchesCondition(fields map[string]any, condition search.ConditionSpec) bool {
 	if len(condition.Group) > 0 {
 		return matchesConditions(fields, condition.Group)
 	}

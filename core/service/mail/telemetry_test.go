@@ -12,13 +12,10 @@ import (
 	"arkoren.dev/core/service/telemetry/telemetrytest"
 )
 
-// TestNilBuilderTelemetryResolvesDefaultPerSend verifies explicit nil policies
-// restore dynamic default lookup and do not capture telemetry during construction.
-func TestNilBuilderTelemetryResolvesDefaultPerSend(t *testing.T) {
-	mailer := mail.New(mailtest.New(), func(mailer *mail.Builder) {
-		mailer.Telemetry(telemetry.New(nil))
-		mailer.Telemetry(nil)
-	})
+// TestNilTelemetryResolvesDefaultPerSend verifies omitted telemetry follows the
+// default per send and does not capture it during construction.
+func TestNilTelemetryResolvesDefaultPerSend(t *testing.T) {
+	mailer := mail.New(mailtest.New())
 
 	fake := telemetrytest.New()
 	telemetry.SetDefault(fake.Telemetry(t))
@@ -27,9 +24,11 @@ func TestNilBuilderTelemetryResolvesDefaultPerSend(t *testing.T) {
 	})
 
 	_, err := mailer.Send(t.Context(), mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "recipient@example.com"}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		To: []mail.Address{{
+			Email: "recipient@example.com",
+		}},
+	}, mail.Body{Text: "Hello."}, {
+		From: mail.Address{Email: "sender@example.com"},
 	}))
 
 	if err != nil {
@@ -59,10 +58,10 @@ func newTraced(t *testing.T, driver mail.Driver) (*mail.Mailer, *telemetrytest.F
 
 	fake := telemetrytest.New()
 
-	return mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Telemetry(fake.Telemetry(t))
-	}, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: "noreply@example.com"})
+	return mail.New(driver, {
+		Telemetry: fake.Telemetry(t),
+	}, {
+		From: mail.Address{Email: "noreply@example.com"},
 	}), fake
 }
 
@@ -74,15 +73,23 @@ func TestSendEmitsSpanAndMetrics(t *testing.T) {
 	mailer, fake := newTraced(t, mailtest.New())
 
 	_, err := mailer.Send(t.Context(), mail.NewMessage(mail.Recipients{
-		To:  []mail.Address{{Email: secretAddress}, {Email: "bob@example.com"}},
-		BCC: []mail.Address{{Email: "carol@example.com"}},
-	}, mail.Body{Text: "https://example.com/reset?token=secret"}, func(letter *mail.MessageBuilder) {
-		letter.Subject("Reset your password")
-		letter.Attachments(mail.Attachment{
-			Filename:    "alice.pdf",
-			ContentType: "application/pdf",
-			Data:        []byte("x"),
-		})
+		To: []mail.Address{{
+			Email: secretAddress,
+		}, {
+			Email: "bob@example.com",
+		}},
+		BCC: []mail.Address{{
+			Email: "carol@example.com",
+		}},
+	}, mail.Body{Text: "https://example.com/reset?token=secret"}, {
+		Subject: "Reset your password",
+		Attachments: {
+			mail.Attachment{
+				Filename:    "alice.pdf",
+				ContentType: "application/pdf",
+				Data:        []byte("x"),
+			},
+		},
 	}))
 
 	if err != nil {
@@ -119,7 +126,9 @@ func TestSendClassifiesErrors(t *testing.T) {
 	mailer, fake := newTraced(t, failingDriver{err: relay})
 
 	valid := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: secretAddress}},
+		To: []mail.Address{{
+			Email: secretAddress,
+		}},
 	}, mail.Body{Text: "hi"})
 
 	if _, err := mailer.Send(t.Context(), valid); !errors.Is(err, relay) {

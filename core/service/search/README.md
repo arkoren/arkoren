@@ -12,23 +12,22 @@ tests and rebuildable single-process indexes.
 
 ## Validate before using definitions
 
-Declare fields in `NewIndex` callbacks and use `NewQuery` or `Query.Derive` for
-filters and ordering. Published getters return detached field and condition
-containers. Comparison operators accept either strings or the corresponding
-typed constants inside a query callback. This fragment imports
+Declare fields in a `NewIndex` literal and chain `Where`, `OrWhere`, `WhereIn`,
+`WhereNotIn`, `WhereGroup`, `When` and `OrderBy` on a `NewQuery` for filters and
+ordering. Every method returns a new query and leaves its receiver unchanged,
+so a stored query is a safe base for variants. Published getters return
+detached field and condition containers. Comparison operators accept either
+strings or the corresponding typed constants. This fragment imports
 `arkoren.dev/core/service/search` and uses the overview's `Products` definition:
 
 ```go
-query := search.NewQuery(Products, "red", func(query *search.QueryBuilder) {
-	query.Where("price", search.OpLessOrEqual, 100)
-	query.OrderBy("price")
-})
+query := search.NewQuery(Products, "red").Where("price", search.OpLessOrEqual, 100).OrderBy("price")
 err := query.Err()
 ```
 
 The query retains only normalized scalar operands and owned containers.
-A zero query is invalid, including after derivation; the
-first declaration error survives later callbacks.
+A zero query is invalid, even when chained; the first
+error survives later calls.
 
 ## Custom index declarations
 

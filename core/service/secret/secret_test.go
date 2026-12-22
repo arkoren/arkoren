@@ -154,14 +154,14 @@ func TestRawKeepsPayloadUntouched(t *testing.T) {
 func TestBindingReadsResolvedReference(t *testing.T) {
 	t.Parallel()
 
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"aws:prod/db": []byte("old"), "vault:app/db": []byte("new")})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"aws:prod/db": []byte("old"), "vault:app/db": []byte("new")},
 	})
 	target := "aws:prod/db"
-	store := secret.New(driver, func(secrets *secret.Builder) {
-		secrets.Bindings(func(key string) (string, bool) {
+	store := secret.New(driver, {
+		Bindings: func(key string) (string, bool) {
 			return target, key == "DATABASE_PASSWORD"
-		})
+		},
 	})
 	password := secret.NewBinding[string]("DATABASE_PASSWORD")
 
@@ -193,8 +193,8 @@ func TestBindingMustBeBound(t *testing.T) {
 	}
 
 	for name, lookup := range lookups {
-		store := secret.New(nil, func(secrets *secret.Builder) {
-			secrets.Bindings(lookup)
+		store := secret.New(nil, {
+			Bindings: lookup,
 		})
 
 		if _, err := store.Get(t.Context(), password); !errors.Is(err, secret.ErrUnbound) {

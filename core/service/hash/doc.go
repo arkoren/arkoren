@@ -5,7 +5,7 @@
 // or explicitly convert named values when raw-byte behavior is required.
 //
 // Optional aggregate metrics count and time complete facade calls, including
-// encoding failures. No spans or events are created. Nil Builder.Telemetry
+// encoding failures. No spans or events are created. Nil Options.Telemetry
 // follows telemetry.Default per call; telemetry.New(nil) disables reporting.
 // Disabled calls do not read time or construct metric instruments. Labels use
 // bounded operation, outcome and error classes, never values, hashes or native
@@ -16,8 +16,8 @@
 //
 // Example:
 //
-//	hasher := hash.New(driver, func(hasher *hash.Builder) {
-//		hasher.Telemetry(metrics)
+//	hasher := hash.New(driver, {
+//		Telemetry: metrics,
 //	})
 //	stored, err := hasher.Hash("password")
 //	if err != nil {

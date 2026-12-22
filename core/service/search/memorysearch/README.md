@@ -21,8 +21,8 @@ import (
 	"arkoren.dev/core/service/search/memorysearch"
 )
 
-engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-	engine.Indexes(Products)
+engine := search.New(memorysearch.New(), {
+	Indexes: []search.Indexer{Products},
 })
 ```
 

@@ -10,17 +10,18 @@ import (
 	"arkoren.dev/core/service/payment"
 )
 
-// TestPrepareBuilderPublishesDetachedValues checks both Money ownership
-// boundaries and retained draft edits across all optional preparation settings.
-func TestPrepareBuilderPublishesDetachedValues(t *testing.T) {
+// TestPrepareOptionsPublishDetachedValues checks the Money ownership boundaries
+// and that every optional preparation setting is captured.
+func TestPrepareOptionsPublishDetachedValues(t *testing.T) {
 	t.Parallel()
 
 	amount := payment.Money{Amount: 1200, Currency: "USD"}
-	var retained *payment.PreparePaymentRequestBuilder
-	request := payment.NewPreparePaymentRequest(amount, "prepare-1", func(details *payment.PreparePaymentRequestBuilder) {
-		retained = details
-		details.Description("Book").Reference("order-1").Channel(payment.ClientChannelIOS)
-		details.ReturnURL("com.example.shop:/payment").DeviceReference("device-1")
+	request := payment.NewPreparePaymentRequest(amount, "prepare-1", {
+		Description:     "Book",
+		Reference:       "order-1",
+		Channel:         payment.ClientChannelIOS,
+		ReturnURL:       "com.example.shop:/payment",
+		DeviceReference: "device-1",
 	})
 
 	amount.Amount = 1
@@ -31,19 +32,16 @@ func TestPrepareBuilderPublishesDetachedValues(t *testing.T) {
 		t.Fatal("Money getter did not detach")
 	}
 
-	retained.Description("changed").Reference("changed").Channel(payment.ClientChannelAndroid)
-	retained.ReturnURL("https://other.example/paid").DeviceReference("changed")
-
 	if request.Amount().Amount != 1200 || request.Description() != "Book" {
 		t.Fatal("owned values changed")
 	}
 
 	if request.Reference() != "order-1" || request.Channel() != payment.ClientChannelIOS {
-		t.Fatal("draft changed publication")
+		t.Fatal("options changed publication")
 	}
 
 	if request.ReturnURL() != "com.example.shop:/payment" || request.DeviceReference() != "device-1" {
-		t.Fatal("retained draft changed callback or device reference")
+		t.Fatal("callback or device reference changed")
 	}
 
 	if request.IdempotencyKey() != "prepare-1" || request.Err() != nil {
@@ -51,29 +49,19 @@ func TestPrepareBuilderPublishesDetachedValues(t *testing.T) {
 	}
 }
 
-// TestPrepareCallbacksRunOnceInOrderOnInvalidInput checks direct ordered execution
-// and required-input error precedence, including after valid optional edits.
-func TestPrepareCallbacksRunOnceInOrderOnInvalidInput(t *testing.T) {
+// TestPrepareOptionsApplyOnInvalidInput checks that later literals win and that
+// required-input errors keep precedence, including after valid optional input.
+func TestPrepareOptionsApplyOnInvalidInput(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	var retained *payment.PreparePaymentRequestBuilder
-	request := payment.NewPreparePaymentRequest(payment.Money{}, "", func(details *payment.PreparePaymentRequestBuilder) {
-		calls++
-		retained = details
-		details.Description("first")
-	}, func(details *payment.PreparePaymentRequestBuilder) {
-		calls++
-
-		if retained != details || calls != 2 {
-			t.Fatal("callbacks did not share one ordered draft")
-		}
-
-		details.Description("second")
+	request := payment.NewPreparePaymentRequest(payment.Money{}, "", {
+		Description: "first",
+	}, {
+		Description: "second",
 	})
 
-	if calls != 2 || request.Description() != "second" {
-		t.Fatal("callback execution changed")
+	if request.Description() != "second" {
+		t.Fatal("later literal did not replace the description")
 	}
 
 	if !strings.Contains(request.Err().Error(), "positive") {
@@ -81,20 +69,19 @@ func TestPrepareCallbacksRunOnceInOrderOnInvalidInput(t *testing.T) {
 	}
 }
 
-// TestPrepareFirstInvalidSettingIsSticky checks that later invalid/valid setters
-// never replace the first diagnostic or turn a declaration into valid input.
-func TestPrepareFirstInvalidSettingIsSticky(t *testing.T) {
+// TestPrepareFirstInvalidSettingIsReported checks that several invalid optional
+// settings report the first one in declaration order.
+func TestPrepareFirstInvalidSettingIsReported(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Reference("bad\n").Reference("valid")
-			details.Channel("unknown").Channel(payment.ClientChannelWeb)
-			details.ReturnURL("javascript:alert(1)").ReturnURL("https://shop.example/paid")
-		})
+	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1", {
+		Reference: "bad\n",
+		Channel:   "unknown",
+		ReturnURL: "javascript:alert(1)",
+	})
 
 	if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
-		t.Fatal("invalid settings repaired")
+		t.Fatal("invalid settings accepted")
 	}
 
 	if !strings.Contains(request.Err().Error(), "reference") {
@@ -110,8 +97,8 @@ func TestPrepareAcceptsOptionalCallbackURIs(t *testing.T) {
 	for _, location := range []string{"", "https://shop.example/paid", "http://localhost:8080/paid",
 		"http://127.0.0.1/paid", "http://[::1]/paid", "com.example.shop:/payment", "myapp://payment/return", "myapp:payment"} {
 		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-			func(details *payment.PreparePaymentRequestBuilder) {
-				details.ReturnURL(location)
+			{
+				ReturnURL: location,
 			})
 
 		if err := request.Err(); err != nil {
@@ -135,8 +122,8 @@ func TestPrepareRejectsUnsafeCallbackURIs(t *testing.T) {
 		"myapp://host/paid#", "myapp://host/paid#fragment",
 		"myapp:", "myapp://host/with space", "myapp://host/%zz", "https://user:password@shop.example/paid"} {
 		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-			func(details *payment.PreparePaymentRequestBuilder) {
-				details.ReturnURL(location)
+			{
+				ReturnURL: location,
 			})
 
 		if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
@@ -152,8 +139,8 @@ func TestPrepareRejectsUnsafeDeviceReferences(t *testing.T) {
 
 	for _, reference := range []string{"two words", "device\n", "device\x00", "device\u2003", "\xff", strings.Repeat("a", 256)} {
 		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-			func(details *payment.PreparePaymentRequestBuilder) {
-				details.DeviceReference(reference)
+			{
+				DeviceReference: reference,
 			})
 
 		if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
@@ -169,8 +156,9 @@ func TestPrepareDeviceReferenceAndChannelLimits(t *testing.T) {
 
 	for _, channel := range []payment.ClientChannel{"", payment.ClientChannelWeb, payment.ClientChannelIOS, payment.ClientChannelAndroid} {
 		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-			func(details *payment.PreparePaymentRequestBuilder) {
-				details.Channel(channel).DeviceReference(strings.Repeat("a", 255))
+			{
+				Channel:         channel,
+				DeviceReference: strings.Repeat("a", 255),
 			})
 
 		if err := request.Err(); err != nil {
@@ -179,8 +167,8 @@ func TestPrepareDeviceReferenceAndChannelLimits(t *testing.T) {
 	}
 
 	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Channel("windows")
+		{
+			Channel: "windows",
 		})
 
 	if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
@@ -219,106 +207,18 @@ func TestPreparationContextPrecedesInvalidRequest(t *testing.T) {
 	}
 }
 
-// TestRequestConstructorsPropagateNilCallbacks documents misuse consistently for
-// each request draft family; nil slices still mean no optional edits.
-func TestRequestConstructorsPropagateNilCallbacks(t *testing.T) {
-	t.Parallel()
-
-	for _, construct := range []func(){
-		func() {
-			payment.NewCheckoutRequest(payment.Money{}, "", "", nil)
-		},
-		func() {
-			payment.NewSubscriptionCheckoutRequest("", "", "", nil)
-		},
-		func() {
-			payment.NewCancelSubscriptionRequest("", nil)
-		},
-		func() {
-			payment.NewPreparePaymentRequest(payment.Money{}, "", nil)
-		},
-	} {
-		requireConstructionPanic(t, construct)
-	}
-}
-
-// requireConstructionPanic observes direct application/misuse panic propagation.
-// It does not recover panics in production constructors or turn them into errors.
-func requireConstructionPanic(t *testing.T, construct func()) {
-	t.Helper()
-
-	defer func() {
-		if recover() == nil {
-			t.Error("constructor swallowed callback panic")
-		}
-	}()
-	construct()
-}
-
-// TestRequestConstructorsAcceptExpandedNilCallbacks treats an expanded nil slice
-// as omission, unlike a supplied nil function entry, for all draft families.
-func TestRequestConstructorsAcceptExpandedNilCallbacks(t *testing.T) {
-	t.Parallel()
-
-	amount := payment.Money{Amount: 100, Currency: "USD"}
-	var checkout []payment.CheckoutRequestBuilderFunc
-	var subscription []payment.SubscriptionCheckoutRequestBuilderFunc
-	var cancellation []payment.CancelSubscriptionRequestBuilderFunc
-	var preparation []payment.PreparePaymentRequestBuilderFunc
-	requests := []interface{ Err() error }{
-		payment.NewCheckoutRequest(amount, "https://shop.example/paid", "order-1", checkout...),
-		payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-1", subscription...),
-		payment.NewCancelSubscriptionRequest("sub_1", cancellation...),
-		payment.NewPreparePaymentRequest(amount, "prepare-1", preparation...),
-	}
-
-	for _, request := range requests {
-		if err := request.Err(); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-// TestRequestConstructorsPropagateApplicationPanic checks that user callback
-// failures are never recovered, translated, or hidden as domain validation.
-func TestRequestConstructorsPropagateApplicationPanic(t *testing.T) {
-	t.Parallel()
-
-	for _, construct := range []func(){
-		func() {
-			payment.NewCheckoutRequest(payment.Money{}, "", "", func(details *payment.CheckoutRequestBuilder) {
-				panic("application failure")
-			})
-		},
-		func() {
-			payment.NewSubscriptionCheckoutRequest("", "", "", func(details *payment.SubscriptionCheckoutRequestBuilder) {
-				panic("application failure")
-			})
-		},
-		func() {
-			payment.NewCancelSubscriptionRequest("", func(details *payment.CancelSubscriptionRequestBuilder) {
-				panic("application failure")
-			})
-		},
-		func() {
-			payment.NewPreparePaymentRequest(payment.Money{}, "", func(details *payment.PreparePaymentRequestBuilder) {
-				panic("application failure")
-			})
-		},
-	} {
-		requireConstructionPanic(t, construct)
-	}
-}
-
 // TestPreparePaymentRequestCodec checks every portable handoff field. Optional
 // native callbacks belong here, not in the stricter hosted checkout payload.
 func TestPreparePaymentRequestCodec(t *testing.T) {
 	t.Parallel()
 
 	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-1",
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Description("Book").Reference("order-1").Channel(payment.ClientChannelIOS)
-			details.ReturnURL("com.example.shop:/payment").DeviceReference("device-1")
+		{
+			Description:     "Book",
+			Reference:       "order-1",
+			Channel:         payment.ClientChannelIOS,
+			ReturnURL:       "com.example.shop:/payment",
+			DeviceReference: "device-1",
 		})
 
 	checkRequestCodec(t, request, `{"amount":{"amount":1200,"currency":"USD"},"idempotency_key":"prepare-1","description":"Book","reference":"order-1","channel":"ios","return_url":"com.example.shop:/payment","device_reference":"device-1"}`)

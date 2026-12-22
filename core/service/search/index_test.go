@@ -55,11 +55,10 @@ func docID(document doc) string {
 func TestIndexSchemaIsSortedAndUnique(t *testing.T) {
 	t.Parallel()
 
-	index := search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("title", "body")
-		index.Filterable("price", "group", "price")
-		index.Sortable("price")
-		index.Searchable("body")
+	index := search.NewIndex("docs", docID, {
+		Searchable: []string{"title", "body", "body"},
+		Filterable: []string{"price", "group", "price"},
+		Sortable:   []string{"price"},
 	})
 
 	want := search.Schema{
@@ -87,21 +86,25 @@ func TestIndexSchemaIsSortedAndUnique(t *testing.T) {
 func TestSchemaIgnoresSetterOrder(t *testing.T) {
 	t.Parallel()
 
-	firstSchema := search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("b", "a")
+	firstSchema := search.NewIndex("docs", docID, {
+		Searchable: {
+			"b",
+			"a",
+		},
 	}).Schema()
 
-	secondSchema := search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("a")
-		index.Searchable("b")
+	secondSchema := search.NewIndex("docs", docID, {
+		Searchable: []string{"a", "b"},
 	}).Schema()
 
 	if !firstSchema.Equal(secondSchema) {
 		t.Fatalf("schemas differ: %+v vs %+v", firstSchema, secondSchema)
 	}
 
-	if firstSchema.Equal(search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("a")
+	if firstSchema.Equal(search.NewIndex("docs", docID, {
+		Searchable: {
+			"a",
+		},
 	}).Schema()) {
 		t.Fatal("schemas with different searchable fields are equal")
 	}
@@ -111,8 +114,10 @@ func TestSchemaIgnoresSetterOrder(t *testing.T) {
 func TestIndexInvalidNames(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "empty index name", search.NewIndex("", docID, func(index *search.IndexBuilder) {
-		index.Searchable("title")
+	wantInvalidIndex(t, "empty index name", search.NewIndex("", docID, {
+		Searchable: {
+			"title",
+		},
 	}))
 }
 
@@ -130,8 +135,10 @@ func wantInvalidIndex(t *testing.T, name string, index search.Index[doc]) {
 func TestIndexRejectsUppercaseName(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "uppercase index name", search.NewIndex("Docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("title")
+	wantInvalidIndex(t, "uppercase index name", search.NewIndex("Docs", docID, {
+		Searchable: {
+			"title",
+		},
 	}))
 }
 
@@ -139,8 +146,10 @@ func TestIndexRejectsUppercaseName(t *testing.T) {
 func TestIndexRejectsHyphenatedName(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "hyphen in index name", search.NewIndex("my-docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("title")
+	wantInvalidIndex(t, "hyphen in index name", search.NewIndex("my-docs", docID, {
+		Searchable: {
+			"title",
+		},
 	}))
 }
 
@@ -148,8 +157,10 @@ func TestIndexRejectsHyphenatedName(t *testing.T) {
 func TestIndexRejectsLongName(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "long index name", search.NewIndex(strings.Repeat("a", 65), docID, func(index *search.IndexBuilder) {
-		index.Searchable("title")
+	wantInvalidIndex(t, "long index name", search.NewIndex(strings.Repeat("a", 65), docID, {
+		Searchable: {
+			"title",
+		},
 	}))
 }
 
@@ -157,8 +168,10 @@ func TestIndexRejectsLongName(t *testing.T) {
 func TestIndexRejectsInvalidSearchableField(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "bad searchable", search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("Title")
+	wantInvalidIndex(t, "bad searchable", search.NewIndex("docs", docID, {
+		Searchable: {
+			"Title",
+		},
 	}))
 }
 
@@ -166,9 +179,13 @@ func TestIndexRejectsInvalidSearchableField(t *testing.T) {
 func TestIndexRejectsInvalidFilterableField(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "bad filterable", search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("title")
-		index.Filterable("a.b")
+	wantInvalidIndex(t, "bad filterable", search.NewIndex("docs", docID, {
+		Searchable: {
+			"title",
+		},
+		Filterable: {
+			"a.b",
+		},
 	}))
 }
 
@@ -176,9 +193,13 @@ func TestIndexRejectsInvalidFilterableField(t *testing.T) {
 func TestIndexRejectsEmptySortableField(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "bad sortable", search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("title")
-		index.Sortable("")
+	wantInvalidIndex(t, "bad sortable", search.NewIndex("docs", docID, {
+		Searchable: {
+			"title",
+		},
+		Sortable: {
+			"",
+		},
 	}))
 }
 
@@ -186,8 +207,10 @@ func TestIndexRejectsEmptySortableField(t *testing.T) {
 func TestIndexRequiresSearchableField(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "no searchable field", search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Filterable("price")
+	wantInvalidIndex(t, "no searchable field", search.NewIndex("docs", docID, {
+		Filterable: {
+			"price",
+		},
 	}))
 }
 
@@ -195,8 +218,10 @@ func TestIndexRequiresSearchableField(t *testing.T) {
 func TestIndexRequiresKeyFunction(t *testing.T) {
 	t.Parallel()
 
-	wantInvalidIndex(t, "nil key function", search.NewIndex[doc]("docs", nil, func(index *search.IndexBuilder) {
-		index.Searchable("title")
+	wantInvalidIndex(t, "nil key function", search.NewIndex[doc]("docs", nil, {
+		Searchable: {
+			"title",
+		},
 	}))
 }
 
@@ -204,8 +229,12 @@ func TestIndexRequiresKeyFunction(t *testing.T) {
 func TestIndexValidNames(t *testing.T) {
 	t.Parallel()
 
-	index := search.NewIndex(strings.Repeat("a", 64), docID, func(index *search.IndexBuilder) {
-		index.Searchable("title_2", "0", "_")
+	index := search.NewIndex(strings.Repeat("a", 64), docID, {
+		Searchable: {
+			"title_2",
+			"0",
+			"_",
+		},
 	})
 
 	if err := index.Err(); err != nil {
@@ -213,53 +242,26 @@ func TestIndexValidNames(t *testing.T) {
 	}
 }
 
-// TestIndexCallbacksShareOneDraft verifies ordered edits and identity, including
-// an initially incomplete declaration completed by the last callback.
-func TestIndexCallbacksShareOneDraft(t *testing.T) {
-	t.Parallel()
-
-	var retained *search.IndexBuilder
-	var calls []int
-	index := search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		retained = index
-		calls = append(calls, 1)
-
-		if index.Filterable("group") != index {
-			t.Fatal("Filterable returned another draft")
-		}
-	}, func(index *search.IndexBuilder) {
-		calls = append(calls, 2)
-
-		if index != retained || index.Searchable("title") != index || index.Sortable("price") != index {
-			t.Fatal("callbacks or setters received another draft")
-		}
-	})
-
-	if index.Err() != nil || !slices.Equal(calls, []int{1, 2}) {
-		t.Fatalf("callbacks = %v, Err = %v", calls, index.Err())
-	}
-}
-
-// TestIndexPublicationDetachesFields verifies input, retained draft, getter,
-// and schema ownership independently of the index's published definition.
+// TestIndexPublicationDetachesFields verifies input, getter, and schema
+// ownership independently of the index's published definition.
 func TestIndexPublicationDetachesFields(t *testing.T) {
 	t.Parallel()
 
 	fields := []string{"title", "body"}
-	var retained *search.IndexBuilder
-	index := search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		retained = index
-		index.Searchable(fields...)
-		index.Filterable(fields...)
-		index.Sortable(fields...)
-
-		fields[0] = "changed"
+	index := search.NewIndex("docs", docID, {
+		Searchable: fields,
+		Filterable: fields,
+		Sortable:   fields,
 	})
 
-	want := index.Schema()
-	retained.Searchable("later")
-	retained.Filterable("later")
-	retained.Sortable("later")
+	fields[0] = "changed"
+
+	want := search.Schema{
+		Name:       "docs",
+		Searchable: []string{"body", "title"},
+		Filterable: []string{"body", "title"},
+		Sortable:   []string{"body", "title"},
+	}
 
 	index.SearchableValue()[0] = "changed"
 	index.FilterableValue()[0] = "changed"
@@ -269,35 +271,41 @@ func TestIndexPublicationDetachesFields(t *testing.T) {
 	schema.Filterable[0] = "changed"
 	schema.Sortable[0] = "changed"
 
-	if !index.Schema().Equal(want) || !slices.Equal(want.Searchable, []string{"body", "title"}) {
-		t.Fatalf("publication changed: %+v; initial %+v", index.Schema(), want)
+	if !index.Schema().Equal(want) {
+		t.Fatalf("publication changed: %+v, want %+v", index.Schema(), want)
 	}
 }
 
-// TestIndexOmittedCallbacksRemainIncomplete preserves normal domain validation
-// for omission and expanded nil/empty callback slices, rather than panicking.
-func TestIndexOmittedCallbacksRemainIncomplete(t *testing.T) {
+// TestIndexLaterListReplacesEarlier checks layered literals replace each list
+// as a whole and keep lists that a later literal leaves empty.
+func TestIndexLaterListReplacesEarlier(t *testing.T) {
 	t.Parallel()
 
-	var omitted []func(*search.IndexBuilder)
+	index := search.NewIndex("docs", docID, {
+		Searchable: []string{"title"},
+		Filterable: []string{"group"},
+	}, {
+		Searchable: []string{"body"},
+	})
+
+	want := search.Schema{Name: "docs", Searchable: []string{"body"}, Filterable: []string{"group"}}
+
+	if !index.Schema().Equal(want) {
+		t.Fatalf("Schema() = %+v, want %+v", index.Schema(), want)
+	}
+}
+
+// TestIndexWithoutSearchableFieldIsInvalid checks omitted options and an empty
+// literal keep the normal domain error instead of panicking.
+func TestIndexWithoutSearchableFieldIsInvalid(t *testing.T) {
+	t.Parallel()
 
 	for _, index := range []search.Index[doc]{
 		search.NewIndex("docs", docID),
-		search.NewIndex("docs", docID, omitted...),
-		search.NewIndex("docs", docID, []func(*search.IndexBuilder){}...),
+		search.NewIndex("docs", docID, {}),
 	} {
 		if !errors.Is(index.Err(), search.ErrInvalidName) {
 			t.Fatalf("Err = %v, want missing searchable field", index.Err())
 		}
 	}
-}
-
-// TestIndexNilCallbackPanicsEvenWhenInvalid distinguishes callback misuse
-// from invalid domain input, which remains an Index.Err result.
-func TestIndexNilCallbackPanicsEvenWhenInvalid(t *testing.T) {
-	t.Parallel()
-
-	requirePanic(t, nil, func() {
-		search.NewIndex[doc]("Bad", nil, nil)
-	})
 }

@@ -11,50 +11,42 @@ import (
 	"arkoren.dev/core/service/telemetry/telemetrytest"
 )
 
-// TestBuilderPublicationDetachesDraft verifies ordered once-only policies,
-// shared services, and isolation from later edits of a retained draft.
-func TestBuilderPublicationDetachesDraft(t *testing.T) {
+// TestLaterLiteralReplacesServices verifies that the last non-zero Telemetry
+// and Events fields select the shared services that observe an operation.
+func TestLaterLiteralReplacesServices(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	service := fake.Telemetry(t)
+	other := telemetrytest.New()
 	bus := event.New()
-	var retained *secret.Builder
-	calls := 0
+	unused := event.New()
 	notifications := 0
+	unusedNotifications := 0
 	bus.Listen(secret.MutationSucceeded, func(context.Context, secret.MutationEvent) error {
 		notifications++
 
 		return errors.New("listener failure cannot replace result")
 	})
+	unused.Listen(secret.MutationSucceeded, func(context.Context, secret.MutationEvent) error {
+		unusedNotifications++
 
-	store := secret.New(memorysecret.New(), func(secrets *secret.Builder) {
-		calls++
-		retained = secrets
-		secrets.Telemetry(service).Events(bus)
-	}, func(secrets *secret.Builder) {
-		calls++
+		return nil
 	})
-	retained.Telemetry(nil).Events(nil)
+
+	store := secret.New(memorysecret.New(), {
+		Telemetry: other.Telemetry(t),
+		Events:    unused,
+	}, {
+		Telemetry: fake.Telemetry(t),
+		Events:    bus,
+	})
 
 	if _, err := store.Put(t.Context(), "private", nil); err != nil {
 		t.Fatal(err)
 	}
 
-	if calls != 2 || notifications != 1 || len(fake.Spans()) != 1 {
-		t.Fatalf("calls=%d notifications=%d spans=%d", calls, notifications, len(fake.Spans()))
+	if notifications != 1 || unusedNotifications != 0 || len(fake.Spans()) != 1 || len(other.Spans()) != 0 {
+		t.Fatalf("notifications=%d unused=%d spans=%d other=%d",
+			notifications, unusedNotifications, len(fake.Spans()), len(other.Spans()))
 	}
-}
-
-// TestNilConstructionCallbackPanics preserves direct callback misuse semantics
-// instead of silently discarding a supplied nil policy.
-func TestNilConstructionCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback must panic")
-		}
-	}()
-	secret.New(memorysecret.New(), nil)
 }

@@ -10,7 +10,7 @@
 // without escaping or normalization; a child separator override applies only
 // to future joins. Namespaces are immutable and also support Derive.
 // Applications retaining keys created with the former dot default must set
-// NamespaceBuilder.Separator(".") explicitly. There is no fallback lookup or
+// [NamespaceOptions].Separator set to "." explicitly. There is no fallback lookup or
 // automatic migration: choosing the new default addresses different entries.
 // Literal prefix bytes and standalone NewKey identities are unchanged.
 // Typed-key operations validate cancellation before definition errors, encoding,
@@ -43,16 +43,14 @@
 // that application-owned result. Best-effort Remember lease release has an
 // independent ten-second context budget and falls back to lease expiry on error.
 //
-// New takes Builder policies for Telemetry and Name, invoked directly once in
-// order on a fresh draft. Nil entries panic; expanded nil/empty slices supply
-// no edits. Publication detaches settings, not the driver or telemetry service;
-// retaining a draft does not permit reconfiguration. Nil telemetry resolves the
-// process default per operation, including changes after construction.
+// New takes optional [Options] literals for Telemetry and Name; a later literal
+// replaces the fields it sets. Nil telemetry resolves the process default per
+// operation, including changes after construction.
 //
 // Each facade cache operation emits one client span and the
 // arkoren.cache.operations and arkoren.cache.operation.duration metrics when
 // the selected telemetry (default: [telemetry.Default]) is started. Telemetry
-// records the operation, store name ([Builder.Name]), and hit or miss, never keys,
+// records the operation, store name ([Options.Name]), and hit or miss, never keys,
 // values, or error text.
 // Driver and DriverAs are untraced accessors; Lease.Unlock and Lease.Extend
 // are also untraced. Direct driver calls bypass facade instrumentation. A single
@@ -61,12 +59,12 @@
 //
 // Example:
 //
-//	store := cache.New(driver, func(store *cache.Builder) {
-//		store.Name("sessions")
+//	store := cache.New(driver, {
+//		Name: "sessions",
 //	})
 //	_ = store.Driver()
-//	version := cache.NewKey[string]("application.version", func(entry *cache.KeyBuilder) {
-//		entry.TTL(time.Minute)
+//	version := cache.NewKey[string]("application.version", {
+//		TTL: time.Minute,
 //	})
 //	if err := store.Put(ctx, version, "v1"); err != nil {
 //		return err

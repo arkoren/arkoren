@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"arkoren.dev/core/options"
 )
 
 // ClientChannel describes the intended client platform, not a payment method.
@@ -66,135 +68,73 @@ type preparePaymentPayload struct {
 	DeviceReference string `json:"device_reference,omitzero"`
 }
 
-// PreparePaymentRequestBuilder edits one fresh preparation draft. Invalid input
-// is sticky; publication detaches the resulting scalar values from this draft.
+// PreparePaymentRequestOptions configures the optional parts of
+// [NewPreparePaymentRequest]. When several literals are given, each non-zero
+// field of a later one replaces the earlier value (see [options.Merge]).
 //
 // Example:
 //
-//	request := payment.NewPreparePaymentRequest(amount, "order-1", func(details *payment.PreparePaymentRequestBuilder) {
-//		details.Channel(payment.ClientChannelIOS).ReturnURL("com.example.shop:/payment")
+//	request := payment.NewPreparePaymentRequest(amount, "order-1", {
+//		Channel:   payment.ClientChannelIOS,
+//		ReturnURL: "com.example.shop:/payment",
 //	})
 //	_ = request.Channel()
-type PreparePaymentRequestBuilder struct {
-	// request holds the draft's private values and construction error.
-	request PreparePaymentRequest
+type PreparePaymentRequestOptions struct {
+	// Description is optional provider-visible text, limited to 127 runes.
+	// Controls and malformed UTF-8 are errors; do not put secrets here.
+	Description string
+
+	// Reference is optional application correlation text, at most 127 runes. It
+	// is not authorization or idempotency and must contain no controls or secrets.
+	Reference string
+
+	// Channel is the optional client platform. Empty means unspecified; unknown
+	// values are errors rather than provider-specific escape hatches.
+	Channel ClientChannel
+
+	// ReturnURL is an optional HTTPS, loopback HTTP, or syntactically valid
+	// custom native callback URI. Dangerous schemes, controls, and credentials
+	// are rejected. The application MUST authorize its own scheme/host allowlist
+	// before construction; syntax validation cannot establish scheme registration
+	// or application ownership. Hosted checkout's stricter redirect policy is
+	// unchanged.
+	ReturnURL string
+
+	// DeviceReference is optional opaque provider risk correlation, at most 255
+	// bytes without whitespace, controls, or malformed UTF-8. Empty omits it.
+	// This value is not a general metadata bag, authorization, or payment
+	// instrument.
+	DeviceReference string
 }
 
-// PreparePaymentRequestBuilderFunc supplies a synchronous preparation edit.
-// Callbacks run once in order even on invalid input; nil entries panic.
-//
-// Example:
-//
-//	var configure payment.PreparePaymentRequestBuilderFunc = func(details *payment.PreparePaymentRequestBuilder) {
-//		details.Reference("order-1")
-//	}
-//	_ = configure
-type PreparePaymentRequestBuilderFunc = func(*PreparePaymentRequestBuilder)
-
-// NewPreparePaymentRequest copies a positive amount and required key, then runs
-// callbacks directly once in order, including invalid declarations. Nil entries
-// panic; expanded nil/empty slices omit edits. No I/O or confirmation occurs.
+// NewPreparePaymentRequest copies a positive amount and required key, then the
+// optional fields. Required input is validated first, then Description,
+// Reference, Channel, ReturnURL and DeviceReference; the first error is kept and
+// reported by [PreparePaymentRequest.Err]. No I/O or confirmation occurs.
 //
 // Example:
 //
 //	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "order-1")
 //	if err := request.Err(); err != nil { return err }
-func NewPreparePaymentRequest(amount Money, key string, configure ...PreparePaymentRequestBuilderFunc) PreparePaymentRequest {
-	details := &PreparePaymentRequestBuilder{request: PreparePaymentRequest{payload: preparePaymentPayload{
+func NewPreparePaymentRequest(amount Money, key string, layers ...PreparePaymentRequestOptions) PreparePaymentRequest {
+	settings := options.Merge(layers)
+	request := PreparePaymentRequest{payload: preparePaymentPayload{
 		Amount: amount, IdempotencyKey: key,
-	}}}
+	}}
+	request.err = request.Err()
+	request.err = firstError(request.err,
+		checkText(settings.Description, "description", 127),
+		checkText(settings.Reference, "reference", 127),
+		checkChannel(settings.Channel),
+		checkCallbackURL(settings.ReturnURL),
+		checkOptionalIdentity(settings.DeviceReference, "device_reference"))
+	request.payload.Description = settings.Description
+	request.payload.Reference = settings.Reference
+	request.payload.Channel = settings.Channel
+	request.payload.ReturnURL = settings.ReturnURL
+	request.payload.DeviceReference = settings.DeviceReference
 
-	details.request.err = details.request.Err()
-
-	for _, configure := range configure {
-		configure(details)
-	}
-
-	return details.request
-}
-
-// Description replaces optional provider-visible text, limited to 127 runes.
-// Controls and malformed UTF-8 produce a sticky error; do not put secrets here.
-//
-// Example:
-//
-//	var configure payment.PreparePaymentRequestBuilderFunc = func(details *payment.PreparePaymentRequestBuilder) {
-//		details.Description("Book order")
-//	}
-//	_ = configure
-func (details *PreparePaymentRequestBuilder) Description(value string) *PreparePaymentRequestBuilder {
-	details.request.err = firstError(details.request.err, checkText(value, "description", 127))
-	details.request.payload.Description = value
-
-	return details
-}
-
-// Reference replaces optional application correlation text, at most 127 runes.
-// It is not authorization or idempotency and must contain no controls or secrets.
-//
-// Example:
-//
-//	var configure payment.PreparePaymentRequestBuilderFunc = func(details *payment.PreparePaymentRequestBuilder) {
-//		details.Reference("order-1")
-//	}
-//	_ = configure
-func (details *PreparePaymentRequestBuilder) Reference(value string) *PreparePaymentRequestBuilder {
-	details.request.err = firstError(details.request.err, checkText(value, "reference", 127))
-	details.request.payload.Reference = value
-
-	return details
-}
-
-// Channel replaces the optional client platform. Empty means unspecified;
-// unknown values are sticky errors rather than provider-specific escape hatches.
-//
-// Example:
-//
-//	var configure payment.PreparePaymentRequestBuilderFunc = func(details *payment.PreparePaymentRequestBuilder) {
-//		details.Channel(payment.ClientChannelAndroid)
-//	}
-//	_ = configure
-func (details *PreparePaymentRequestBuilder) Channel(value ClientChannel) *PreparePaymentRequestBuilder {
-	details.request.err = firstError(details.request.err, checkChannel(value))
-	details.request.payload.Channel = value
-
-	return details
-}
-
-// ReturnURL sets an optional HTTPS, loopback HTTP, or syntactically valid custom
-// native callback URI. Dangerous schemes, controls, and credentials are rejected.
-// The application MUST authorize its own scheme/host allowlist before construction;
-// syntax validation cannot establish scheme registration or application ownership.
-// Hosted checkout's stricter redirect policy is unchanged.
-//
-// Example:
-//
-//	var configure payment.PreparePaymentRequestBuilderFunc = func(details *payment.PreparePaymentRequestBuilder) {
-//		details.ReturnURL("com.example.shop:/payment")
-//	}
-//	_ = configure
-func (details *PreparePaymentRequestBuilder) ReturnURL(value string) *PreparePaymentRequestBuilder {
-	details.request.err = firstError(details.request.err, checkCallbackURL(value))
-	details.request.payload.ReturnURL = value
-
-	return details
-}
-
-// DeviceReference sets optional opaque provider risk correlation, at most 255
-// bytes without whitespace, controls, or malformed UTF-8. Empty omits it. This
-// value is not a general metadata bag, authorization, or payment instrument.
-//
-// Example:
-//
-//	var configure payment.PreparePaymentRequestBuilderFunc = func(details *payment.PreparePaymentRequestBuilder) {
-//		details.DeviceReference("device-session-123")
-//	}
-//	_ = configure
-func (details *PreparePaymentRequestBuilder) DeviceReference(value string) *PreparePaymentRequestBuilder {
-	details.request.err = firstError(details.request.err, checkOptionalIdentity(value, "device_reference"))
-	details.request.payload.DeviceReference = value
-
-	return details
+	return request
 }
 
 // Amount returns a detached Money copy. Mutating it does not change this request

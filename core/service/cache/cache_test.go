@@ -72,8 +72,8 @@ func TestCacheGetPutAndPull(t *testing.T) {
 
 	ctx := context.Background()
 	value := map[string]string{"hello": "world"}
-	key := cache.NewKey[map[string]string]("key", func(entry *cache.KeyBuilder) {
-		entry.TTL(time.Minute)
+	key := cache.NewKey[map[string]string]("key", {
+		TTL: time.Minute,
 	})
 
 	wrapped := cache.New(memorycache.New())
@@ -185,7 +185,9 @@ func TestStateCacheCodecDetachesBorrowedValues(t *testing.T) {
 
 	store := cache.New(memorycache.New())
 	key := cache.NewKey[map[string][]int]("profile")
-	input := map[string][]int{"counts": {1}}
+	input := map[string][]int{"counts": {
+		1,
+	}}
 
 	if err := store.Put(t.Context(), key, input); err != nil {
 		t.Fatal(err)
@@ -327,14 +329,15 @@ func TestCanceledContextPrecedesKeyAndCodec(t *testing.T) {
 }
 
 // TestTypedWriteLifetimeAndStandaloneKey verifies typed writes preserve the
-// empty identity, use key policy, and allow Derive to remove expiry on overwrite.
+// empty identity, use key policy, and allow a key without TTL to overwrite the
+// same identity without expiry.
 func TestTypedWriteLifetimeAndStandaloneKey(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		store := cache.New(memorycache.New())
-		key := cache.NewKey[string]("", func(entry *cache.KeyBuilder) {
-			entry.TTL(time.Minute)
+		key := cache.NewKey[string]("", {
+			TTL: time.Minute,
 		})
 
 		if err := store.Put(t.Context(), key, "first"); err != nil {
@@ -347,9 +350,7 @@ func TestTypedWriteLifetimeAndStandaloneKey(t *testing.T) {
 			t.Fatalf("TTL = %v, %v", remaining, err)
 		}
 
-		permanent := key.Derive(func(entry *cache.KeyBuilder) {
-			entry.TTL(0)
-		})
+		permanent := cache.NewKey[string]("")
 
 		if err := store.Put(t.Context(), permanent, "second"); err != nil {
 			t.Fatal(err)
@@ -435,8 +436,8 @@ func TestCountersKeepDistinctExpiryRules(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		store := cache.New(memorycache.New())
-		key := cache.NewKey[int64]("counter", func(entry *cache.KeyBuilder) {
-			entry.TTL(time.Hour)
+		key := cache.NewKey[int64]("counter", {
+			TTL: time.Hour,
 		})
 
 		if _, err := store.Increment(t.Context(), key, 1); err != nil {

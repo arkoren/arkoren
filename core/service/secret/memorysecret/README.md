@@ -8,10 +8,10 @@ It is included in `go get arkoren.dev/core`. Import the package directly:
 ```go
 import "arkoren.dev/core/service/secret/memorysecret"
 
-driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-	secrets.Values(map[string][]byte{
+driver := memorysecret.New({
+	Values: map[string][]byte{
 		"application-config": []byte(`{"http":{"port":8080}}`),
-	})
+	},
 })
 ```
 

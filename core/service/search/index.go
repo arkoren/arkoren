@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/search/internal/scalar"
 )
 
@@ -87,7 +88,16 @@ func (schema Schema) validate() error {
 		kind string
 		// fields contains the index fields validated under the matching kind label.
 		fields []string
-	}{{"searchable", schema.Searchable}, {"filterable", schema.Filterable}, {"sortable", schema.Sortable}}
+	}{{
+		"searchable",
+		schema.Searchable,
+	}, {
+		"filterable",
+		schema.Filterable,
+	}, {
+		"sortable",
+		schema.Sortable,
+	}}
 
 	for _, list := range lists {
 		for _, field := range list.fields {
@@ -162,16 +172,16 @@ type Indexer interface {
 
 // Index defines one search index over documents of type T: its name, how a
 // document names itself, and which fields are searched, filtered, and sorted.
-// Create it with [NewIndex] and configure its draft in callbacks, usually in
-// a package-level variable.
+// Create it with [NewIndex] and an [IndexOptions] literal, usually in a
+// package-level variable.
 //
 // An Index is an immutable published value. [Index.Err] reports invalid names
 // and keys. [New] records registration failures; operational [Engine] methods
 // return them wrapped with [ErrInvalidName] before calling the driver.
 // Always create indexes with [NewIndex]; the zero value has no name or key.
 //
-// Publication detaches field lists from input and retained drafts, but does
-// not clone the key function or its captured state.
+// NewIndex copies the field lists from its input but does not clone the key
+// function or its captured state.
 //
 // Fields are top-level keys of the JSON object T encodes to with
 // encoding/json/v2, so a document type needs json tags for the names the
@@ -190,10 +200,10 @@ type Indexer interface {
 //
 //	var Products = search.NewIndex("products", func(product Product) string {
 //		return product.ID
-//	}, func(index *search.IndexBuilder) {
-//		index.Searchable("title")
-//		index.Filterable("category", "price")
-//		index.Sortable("price")
+//	}, {
+//		Searchable: []string{"title"},
+//		Filterable: []string{"category", "price"},
+//		Sortable:   []string{"price"},
 //	})
 //	_ = Products.Schema()
 type Index[T any] struct {
@@ -208,129 +218,64 @@ type Index[T any] struct {
 	searchable, filterable, sortable []string
 }
 
+// IndexOptions declares the fields of an [Index]. Each list is complete: when
+// several literals are given, each non-empty list of a later one replaces the
+// earlier list (see [options.Merge]), so join lists with slices.Concat. Lists
+// are copied; names are checked by [Index.Err]. Getters and Schema return
+// sorted, deduplicated copies, and a field may appear in several lists.
+//
+// Example:
+//
+//	index := search.NewIndex("products", func(product Product) string {
+//		return product.ID
+//	}, {
+//		Searchable: []string{"title"},
+//		Sortable:   []string{"price"},
+//	})
+//	if err := index.Err(); err != nil {
+//		return err
+//	}
+type IndexOptions struct {
+	// Searchable lists the string fields text queries match. A valid index
+	// declares at least one.
+	Searchable []string
+
+	// Filterable lists the fields predicates may use. Empty permits no filters.
+	Filterable []string
+
+	// Sortable lists the fields orders may use. Empty permits no explicit
+	// orders.
+	Sortable []string
+}
+
 // NewIndex publishes the index called name whose documents are identified by
 // key. The name must be 1 to 64 bytes of [a-z0-9_]. The key function returns
 // the document ID, which must be 1 to 255 bytes of [A-Za-z0-9_-]; [Engine.Put]
 // rejects other IDs with [ErrInvalidID]. Declare at least one searchable field.
-// [Index.Err] validates the completed definition, not intermediate drafts.
-//
-// Callbacks run directly once, synchronously in order on one fresh draft,
-// including for invalid names or keys. Nil entries panic; expanded nil/empty
-// slices omit edits. Field lists are copied at input and publication; key
-// functions and their captures are retained, not cloned.
+// [Index.Err] validates the completed definition, including for invalid names
+// or keys. Field lists are copied; key functions and their captures are
+// retained, not cloned.
 //
 // Example:
 //
 //	index := search.NewIndex("products", func(product Product) string {
 //		return product.ID
-//	}, func(index *search.IndexBuilder) {
-//		index.Searchable("title")
+//	}, {
+//		Searchable: []string{"title"},
 //	})
 //	if err := index.Err(); err != nil {
 //		return err
 //	}
-func NewIndex[T any](name string, key func(T) string, configure ...IndexBuilderFunc) Index[T] {
-	index := &IndexBuilder{}
-
-	for _, configure := range configure {
-		configure(index)
-	}
+func NewIndex[T any](name string, key func(T) string, layers ...IndexOptions) Index[T] {
+	settings := options.Merge(layers)
 
 	return Index[T]{
 		name:       name,
 		key:        key,
-		searchable: slices.Clone(index.searchable),
-		filterable: slices.Clone(index.filterable),
-		sortable:   slices.Clone(index.sortable),
+		searchable: settings.Searchable,
+		filterable: settings.Filterable,
+		sortable:   settings.Sortable,
 	}
-}
-
-// IndexBuilder collects field declarations for [NewIndex]. Methods return
-// this same draft and accumulate fields, including duplicates. Publication
-// detaches field lists, so retaining a draft cannot change a published index.
-//
-// Example:
-//
-//	index := search.NewIndex("products", func(product Product) string {
-//		return product.ID
-//	}, func(index *search.IndexBuilder) {
-//		index.Searchable("title")
-//		index.Sortable("price")
-//	})
-//	if err := index.Err(); err != nil {
-//		return err
-//	}
-type IndexBuilder struct {
-	// searchable lists fields matched by query text.
-	searchable []string
-
-	// filterable lists fields accepted by predicates.
-	filterable []string
-
-	// sortable lists fields accepted by orders.
-	sortable []string
-}
-
-// Searchable appends string fields text queries match and returns the same draft.
-// Input is copied; empty input adds nothing. [Index.Err] checks names after
-// publication. Getters and Schema return sorted, deduplicated copies.
-//
-// Example:
-//
-//	index := search.NewIndex("products", func(product Product) string {
-//		return product.ID
-//	}, func(index *search.IndexBuilder) {
-//		index.Searchable("title", "description")
-//	})
-//	if err := index.Err(); err != nil {
-//		return err
-//	}
-func (index *IndexBuilder) Searchable(fields ...string) *IndexBuilder {
-	index.searchable = append(index.searchable, fields...)
-
-	return index
-}
-
-// Filterable appends fields predicates may use and returns the same draft.
-// Input is copied; empty input adds nothing. [Index.Err] checks names after
-// publication. Getters and Schema return sorted, deduplicated copies.
-//
-// Example:
-//
-//	index := search.NewIndex("products", func(product Product) string {
-//		return product.ID
-//	}, func(index *search.IndexBuilder) {
-//		index.Searchable("title")
-//		index.Filterable("category", "price")
-//	})
-//	if err := index.Err(); err != nil {
-//		return err
-//	}
-func (index *IndexBuilder) Filterable(fields ...string) *IndexBuilder {
-	index.filterable = append(index.filterable, fields...)
-
-	return index
-}
-
-// Sortable appends fields orders may use and returns the same draft.
-// Input is copied; empty input adds nothing. [Index.Err] checks names after
-// publication. Getters and Schema return sorted, deduplicated copies.
-//
-// Example:
-//
-//	index := search.NewIndex("products", func(product Product) string {
-//		return product.ID
-//	}, func(index *search.IndexBuilder) {
-//		index.Searchable("title")
-//		index.Sortable("price")
-//	})
-//	if err := index.Err(); err != nil {
-//		return err
-//	}
-func (index *IndexBuilder) Sortable(fields ...string) *IndexBuilder {
-	index.sortable = append(index.sortable, fields...)
-
-	return index
 }
 
 // Name returns the exact declared index name without validating it. A zero
@@ -421,17 +366,3 @@ func cloneSchema(schema Schema) Schema {
 
 	return schema
 }
-
-// IndexBuilderFunc declares fields on one fresh index draft. Callbacks run once
-// in order even for invalid required inputs; field lists detach at publication.
-//
-// Example:
-//
-//	var fields search.IndexBuilderFunc = func(index *search.IndexBuilder) {
-//		index.Searchable("title")
-//	}
-//	index := search.NewIndex("products", func(product Product) string {
-//		return product.ID
-//	}, fields)
-//	_ = index.Schema()
-type IndexBuilderFunc = func(*IndexBuilder)

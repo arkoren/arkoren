@@ -13,10 +13,8 @@ import (
 func newSettings(configure ...BuilderFunc) settings {
 	session := &Builder{
 		settings: settings{
-			Namespace: cache.NewNamespace[jsontext.Value]("arkoren:session", func(space *cache.NamespaceBuilder) {
-				space.Separator(":")
-			}),
-			Path: "/", SameSite: "lax", TTL: DefaultTTL,
+			Namespace: cache.NewNamespace[jsontext.Value]("arkoren:session"),
+			Path:      "/", SameSite: "lax", TTL: DefaultTTL,
 			MaxLifetime: DefaultMaxLifetime, ExpirationDelta: DefaultExpirationDelta,
 			PersistenceTimeout: defaultPersistenceTimeout,
 		},

@@ -18,8 +18,8 @@
 // remain unchanged in JSON and String; typed zero definitions still fail with
 // ErrInvalidFlag before driver access.
 //
-//		flags := feature.New(driver, func(flags *feature.Builder) {
-//		flags.Telemetry(app.Telemetry())
+//	flags := feature.New(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
 //
 //	subject := feature.Subject{Key: user.ID, Attributes: map[string]any{"plan": "pro"}}
@@ -52,7 +52,7 @@
 //
 // # Events
 //
-// With [Builder.Events], [Flags] publishes [EvaluationFailed]
+// With [Options.Events], [Flags] publishes [EvaluationFailed]
 // ("feature.evaluation.failed") with the flag key and the error when the
 // driver fails an evaluation and the caller gets its default value. Normal
 // evaluations publish nothing, and the payload never carries the subject or
@@ -64,7 +64,7 @@
 // "feature evaluate" and two metrics, and costs nothing when telemetry is
 // off. The span is internal rather than a client span because the facade
 // cannot know whether the driver calls a remote service. It carries
-// feature_flag.key, feature_flag.provider.name (the [Builder.Name] value),
+// feature_flag.key, feature_flag.provider.name (the [Options.Name] value),
 // feature_flag.result.reason, feature_flag.result.variant when the driver
 // gave one, and error.type with an error status on failure. The counter
 // arkoren.feature.evaluations ({evaluation}) is labeled with the key,
@@ -77,9 +77,7 @@
 // bounded, unlike cache keys. Subject keys, subject attributes, flag values,
 // and error text are never recorded, because they can identify people.
 //
-// New takes Builder policies for Telemetry, Name and Events. They run directly
-// once in order on a fresh draft; nil entries panic and expanded nil/empty slices
-// supply no edits. Publication detaches settings, not the live driver or shared
-// services. Retained drafts cannot reconfigure Flags. Nil telemetry resolves the
-// process default on each evaluation.
+// New takes an Options literal for Telemetry, Name and Events. Later literals
+// replace earlier fields. The live driver and shared services are not copied.
+// Nil telemetry resolves the process default on each evaluation.
 package feature

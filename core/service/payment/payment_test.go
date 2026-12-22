@@ -60,95 +60,31 @@ func (driver *wrappingDriver) Unwrap() payment.Driver {
 	return driver.Driver
 }
 
-func TestNewCallbacksShareOneDraftAndRunInOrder(t *testing.T) {
-	t.Parallel()
-
-	var seen []*payment.Builder
-	var order []int
-	client := payment.New(nil, func(checkout *payment.Builder) {
-		seen = append(seen, checkout)
-		order = append(order, 1)
-	}, func(checkout *payment.Builder) {
-		seen = append(seen, checkout)
-		order = append(order, 2)
-	})
-
-	if seen[0] != seen[1] {
-		t.Fatal("construction callbacks received different drafts")
-	}
-
-	if fmt.Sprint(order) != "[1 2]" {
-		t.Fatalf("callback order = %v", order)
-	}
-
-	if client.Driver() != nil {
-		t.Fatal("construction changed driver")
-	}
-}
-
-func TestNewPublishesDetachedDraft(t *testing.T) {
+func TestNewUsesTelemetryOption(t *testing.T) {
 	t.Parallel()
 
 	first := telemetrytest.New()
 	second := telemetrytest.New()
-	firstTelemetry := first.Telemetry(t)
-	secondTelemetry := second.Telemetry(t)
-	var retained *payment.Builder
 	driver := &paymentDriver{get: func(_ context.Context, id payment.ID) (payment.Payment, error) {
 		return payment.Payment{ID: id}, nil
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		retained = checkout
-		checkout.Telemetry(firstTelemetry)
+	client := payment.New(driver, {
+		Telemetry: second.Telemetry(t),
+	}, {
+		Telemetry: first.Telemetry(t),
 	})
-	retained.Telemetry(secondTelemetry)
 
 	if _, err := client.GetPayment(t.Context(), "pi_example"); err != nil {
 		t.Fatal(err)
 	}
 
 	if len(first.Spans()) != 1 {
-		t.Fatalf("original telemetry spans = %d, want 1", len(first.Spans()))
+		t.Fatalf("selected telemetry spans = %d, want 1", len(first.Spans()))
 	}
 
 	if len(second.Spans()) != 0 {
-		t.Fatal("retained draft reconfigured published client")
-	}
-}
-
-func TestNewNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-	payment.New(nil, nil)
-}
-
-func TestNewPropagatesCallbackPanic(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "caller panic" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-	payment.New(nil, func(checkout *payment.Builder) {
-		panic("caller panic")
-	})
-}
-
-func TestNewAcceptsExpandedNilCallbacks(t *testing.T) {
-	t.Parallel()
-
-	var callbacks []payment.BuilderFunc
-	client := payment.New(nil, callbacks...)
-
-	if client == nil {
-		t.Fatal("nil callback slice failed to construct client")
+		t.Fatal("replaced telemetry still recorded")
 	}
 }
 
@@ -180,8 +116,8 @@ func TestClientRejectsInvalidRequestBeforeEffectsAndTelemetry(t *testing.T) {
 		return payment.Checkout{}, nil
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Telemetry(fake.Telemetry(t))
+	client := payment.New(driver, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if _, err := client.CreateCheckout(t.Context(), payment.CheckoutRequest{}); !errors.Is(err, payment.ErrInvalidRequest) {
@@ -203,8 +139,8 @@ func TestClientRejectsNilContextBeforeEffectsAndTelemetry(t *testing.T) {
 		return payment.Payment{}, nil
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Telemetry(fake.Telemetry(t))
+	client := payment.New(driver, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	var ctx context.Context
@@ -228,8 +164,8 @@ func TestClientPreservesCanceledContextBeforeEffectsAndTelemetry(t *testing.T) {
 		return payment.Payment{}, nil
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Telemetry(fake.Telemetry(t))
+	client := payment.New(driver, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -248,8 +184,8 @@ func TestClientRejectsNilDriverBeforeTelemetry(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	client := payment.New(nil, func(checkout *payment.Builder) {
-		checkout.Telemetry(fake.Telemetry(t))
+	client := payment.New(nil, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if _, err := client.GetPayment(t.Context(), "pi_example"); !errors.Is(err, payment.ErrInvalidRequest) {
@@ -265,8 +201,10 @@ func TestClientForwardsCheckoutVerbatimAndWithoutHydration(t *testing.T) {
 	t.Parallel()
 
 	want := payment.NewCheckoutRequest(payment.Money{Amount: 2500, Currency: "USD"},
-		"https://shop.example/paid?checkout={CHECKOUT_SESSION_ID}", "order-123", func(details *payment.CheckoutRequestBuilder) {
-			details.CancelURL("https://shop.example/cart").Description("Books").Reference("order-123")
+		"https://shop.example/paid?checkout={CHECKOUT_SESSION_ID}", "order-123", {
+			CancelURL:   "https://shop.example/cart",
+			Description: "Books",
+			Reference:   "order-123",
 		})
 
 	calls := 0
@@ -377,8 +315,8 @@ func TestClientTelemetryRecordsOnlyOperationAndErrorClass(t *testing.T) {
 		return payment.Payment{}, fmt.Errorf("provider-secret: %w", payment.ErrOutcomeUnknown)
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Telemetry(fake.Telemetry(t))
+	client := payment.New(driver, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if _, err := client.GetPayment(t.Context(), "private-payment-id"); !errors.Is(err, payment.ErrOutcomeUnknown) {
@@ -428,8 +366,8 @@ func TestUnknownOutcomeTelemetryPrecedesJoinedCauses(t *testing.T) {
 			ctx.Err(), context.Cause(ctx))
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Telemetry(fake.Telemetry(t))
+	client := payment.New(driver, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	_, err := client.CreateCheckout(ctx, payment.NewCheckoutRequest(
@@ -465,14 +403,16 @@ func TestCheckoutTelemetryOmitsRequestAndResponseSecrets(t *testing.T) {
 		}, nil
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Telemetry(fake.Telemetry(t))
+	client := payment.New(driver, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	_, err := client.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
 		payment.Money{Amount: 987654321, Currency: "USD"}, "https://shop.example/private-return", "private-key",
-		func(details *payment.CheckoutRequestBuilder) {
-			details.Description("private-description").Reference("private-reference").CancelURL("https://shop.example/private-cancel")
+		{
+			Description: "private-description",
+			Reference:   "private-reference",
+			CancelURL:   "https://shop.example/private-cancel",
 		}))
 
 	if err != nil {
@@ -500,8 +440,8 @@ func TestClientTelemetryRecordsOperationMetrics(t *testing.T) {
 		return payment.Payment{ID: id}, nil
 	}}
 
-	client := payment.New(driver, func(checkout *payment.Builder) {
-		checkout.Telemetry(fake.Telemetry(t))
+	client := payment.New(driver, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if _, err := client.GetPayment(t.Context(), "pi_example"); err != nil {
@@ -530,8 +470,8 @@ func TestClientPreparationPreflightHasNoEffectsOrTelemetry(t *testing.T) {
 
 	backend := paymenttest.New()
 	instrumentation := telemetrytest.New()
-	client := payment.New(backend, func(checkout *payment.Builder) {
-		checkout.Telemetry(instrumentation.Telemetry(t))
+	client := payment.New(backend, {
+		Telemetry: instrumentation.Telemetry(t),
 	})
 
 	_, err := client.PreparePayment(t.Context(), payment.PreparePaymentRequest{})
@@ -564,8 +504,8 @@ func TestClientPreparationNilDriverFailsBeforeTelemetry(t *testing.T) {
 	t.Parallel()
 
 	instrumentation := telemetrytest.New()
-	client := payment.New(nil, func(checkout *payment.Builder) {
-		checkout.Telemetry(instrumentation.Telemetry(t))
+	client := payment.New(nil, {
+		Telemetry: instrumentation.Telemetry(t),
 	})
 
 	_, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1"))
@@ -586,8 +526,10 @@ func TestClientPreparationForwardsSessionOnlyResultWithoutHydration(t *testing.T
 
 	backend := paymenttest.New()
 	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Reference("order-1").Channel(payment.ClientChannelAndroid).DeviceReference("device-1")
+		{
+			Reference:       "order-1",
+			Channel:         payment.ClientChannelAndroid,
+			DeviceReference: "device-1",
 		})
 
 	want := payment.Preparation{Action: payment.NewClientSession("vendor.session", "session-1", "sdk-data")}
@@ -622,14 +564,17 @@ func TestClientPreparationTelemetryRedactsBothSides(t *testing.T) {
 		Action: payment.NewClientAuthorization("vendor.authorization", "private-secret")}, nil)
 
 	instrumentation := telemetrytest.New()
-	client := payment.New(backend, func(checkout *payment.Builder) {
-		checkout.Telemetry(instrumentation.Telemetry(t))
+	client := payment.New(backend, {
+		Telemetry: instrumentation.Telemetry(t),
 	})
 
 	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 987654321, Currency: "USD"}, "private-key",
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Description("private-description").Reference("private-reference").DeviceReference("private-device")
-			details.ReturnURL("com.example.private:/payment").Channel(payment.ClientChannelIOS)
+		{
+			Description:     "private-description",
+			Reference:       "private-reference",
+			DeviceReference: "private-device",
+			ReturnURL:       "com.example.private:/payment",
+			Channel:         payment.ClientChannelIOS,
 		})
 
 	if _, err := client.PreparePayment(t.Context(), request); err != nil {
@@ -666,8 +611,8 @@ func TestClientPreparationPreservesUncertainAcceptance(t *testing.T) {
 	backend.ReplyPreparePayment(want, errors.Join(payment.ErrOutcomeUnknown, payment.ErrUnavailable, context.Canceled))
 
 	instrumentation := telemetrytest.New()
-	client := payment.New(backend, func(checkout *payment.Builder) {
-		checkout.Telemetry(instrumentation.Telemetry(t))
+	client := payment.New(backend, {
+		Telemetry: instrumentation.Telemetry(t),
 	})
 
 	prepared, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(

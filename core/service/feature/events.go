@@ -24,7 +24,7 @@ type EvaluationFailedEvent struct {
 	Err error
 }
 
-// EvaluationFailed is published by [Flags] built with [Builder.Events] when the
+// EvaluationFailed is published by [Flags] built with [Options.Events] when the
 // driver's Evaluate fails and the caller therefore gets its default value
 // together with the error. Successful evaluations, flags that are off, and
 // failures the facade detects itself (an invalid subject, or a driver value

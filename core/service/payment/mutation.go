@@ -3,6 +3,8 @@ package payment
 import (
 	"context"
 	"encoding/json/v2"
+
+	"arkoren.dev/core/options"
 )
 
 // CompleteCheckoutRequest immutably identifies an explicit completion attempt.
@@ -266,67 +268,40 @@ type cancelSubscriptionPayload struct {
 	Reason string `json:"reason,omitzero"`
 }
 
-// CancelSubscriptionRequestBuilder edits a fresh cancellation draft. Publication
-// copies it, so later edits through a retained draft cannot change requests.
+// CancelSubscriptionRequestOptions configures the optional parts of
+// [NewCancelSubscriptionRequest]. When several literals are given, each non-zero
+// field of a later one replaces the earlier value (see [options.Merge]).
 //
 // Example:
 //
-//	request := payment.NewCancelSubscriptionRequest("sub_example", func(details *payment.CancelSubscriptionRequestBuilder) {
-//		details.Reason("Customer request")
+//	request := payment.NewCancelSubscriptionRequest("sub_example", {
+//		Reason: "Customer request",
 //	})
 //	_ = request.Reason()
-type CancelSubscriptionRequestBuilder struct {
-	// request owns draft values and sticky validation state.
-	request CancelSubscriptionRequest
+type CancelSubscriptionRequestOptions struct {
+	// Reason is optional provider-visible text, at most 128 runes with no
+	// controls. Empty means no reason.
+	Reason string
 }
 
-// CancelSubscriptionRequestBuilderFunc edits cancellation synchronously. All
-// callbacks run once in order even on invalid input; nil entries panic.
-//
-// Example:
-//
-//	var configure payment.CancelSubscriptionRequestBuilderFunc = func(details *payment.CancelSubscriptionRequestBuilder) {
-//		details.Reason("Customer request")
-//	}
-//	_ = configure
-type CancelSubscriptionRequestBuilderFunc = func(*CancelSubscriptionRequestBuilder)
-
 // NewCancelSubscriptionRequest snapshots an immediate-cancellation request.
-// Callbacks run directly once in order even on invalid identity; nil entries
-// panic and expanded nil/empty slices omit optional edits. No I/O occurs.
+// The identity is validated first, then Reason; the first error is kept and
+// reported by [CancelSubscriptionRequest.Err]. No I/O occurs.
 //
 // Example:
 //
 //	request := payment.NewCancelSubscriptionRequest("sub_example")
 //	if err := request.Err(); err != nil { return err }
-func NewCancelSubscriptionRequest(id SubscriptionID, configure ...CancelSubscriptionRequestBuilderFunc) CancelSubscriptionRequest {
-	details := &CancelSubscriptionRequestBuilder{request: CancelSubscriptionRequest{
+func NewCancelSubscriptionRequest(id SubscriptionID, layers ...CancelSubscriptionRequestOptions) CancelSubscriptionRequest {
+	settings := options.Merge(layers)
+	request := CancelSubscriptionRequest{
 		payload: cancelSubscriptionPayload{SubscriptionID: id},
-	}}
-
-	details.request.err = details.request.Err()
-
-	for _, configure := range configure {
-		configure(details)
 	}
+	request.err = request.Err()
+	request.err = firstError(request.err, checkText(settings.Reason, "reason", 128))
+	request.payload.Reason = settings.Reason
 
-	return details.request
-}
-
-// Reason replaces optional provider-visible text, at most 128 runes with no
-// controls. Invalid settings remain errors even after a valid replacement.
-//
-// Example:
-//
-//	var configure payment.CancelSubscriptionRequestBuilderFunc = func(details *payment.CancelSubscriptionRequestBuilder) {
-//		details.Reason("Customer request")
-//	}
-//	_ = configure
-func (details *CancelSubscriptionRequestBuilder) Reason(value string) *CancelSubscriptionRequestBuilder {
-	details.request.err = firstError(details.request.err, checkText(value, "reason", 128))
-	details.request.payload.Reason = value
-
-	return details
+	return request
 }
 
 // SubscriptionID returns the opaque subscription identity without a lookup.

@@ -44,12 +44,30 @@ var durationBuckets = []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 30}
 
 // errorSentinels name the package errors reported as error.type.
 var errorSentinels = []errtype.Sentinel{
-	{Err: ErrNotFound, Name: "search.ErrNotFound"},
-	{Err: ErrInvalidName, Name: "search.ErrInvalidName"},
-	{Err: ErrInvalidQuery, Name: "search.ErrInvalidQuery"},
-	{Err: ErrInvalidID, Name: "search.ErrInvalidID"},
-	{Err: ErrSchemaChanged, Name: "search.ErrSchemaChanged"},
-	{Err: ErrUnsupported, Name: "search.ErrUnsupported"},
+	{
+		Err:  ErrNotFound,
+		Name: "search.ErrNotFound",
+	},
+	{
+		Err:  ErrInvalidName,
+		Name: "search.ErrInvalidName",
+	},
+	{
+		Err:  ErrInvalidQuery,
+		Name: "search.ErrInvalidQuery",
+	},
+	{
+		Err:  ErrInvalidID,
+		Name: "search.ErrInvalidID",
+	},
+	{
+		Err:  ErrSchemaChanged,
+		Name: "search.ErrSchemaChanged",
+	},
+	{
+		Err:  ErrUnsupported,
+		Name: "search.ErrUnsupported",
+	},
 }
 
 // instruments are the tracer and metrics of one [telemetry.Telemetry].

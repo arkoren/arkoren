@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -301,31 +302,29 @@ type Cache struct {
 	// driver stores the raw values.
 	driver Driver
 
-	// config holds the telemetry settings.
-	config settings
+	// config holds the merged construction options.
+	config Options
 
 	// instruments caches the telemetry instruments.
 	instruments *telemetry.Instruments[instruments]
 }
 
-// New creates a Cache that delegates storage to driver. Construction policies
-// configure its telemetry. Each cache operation emits one client span and the
-// arkoren.cache.operations and arkoren.cache.operation.duration metrics when
-// telemetry is enabled. Disabled telemetry adds no allocations; JSON encoding
-// and driver operations may still allocate. Keys and values are never recorded.
+// New creates a Cache that delegates storage to driver. The optional literals
+// configure its telemetry and name; later literals replace earlier fields as
+// [options.Merge] describes, once, at construction. Each cache operation emits
+// one client span and the arkoren.cache.operations and
+// arkoren.cache.operation.duration metrics when telemetry is enabled. Disabled
+// telemetry adds no allocations; JSON encoding and driver operations may still
+// allocate. Keys and values are never recorded.
 //
-//	store := cache.New(driver, func(store *cache.Builder) {
-//		store.Telemetry(app.Telemetry())
-//		store.Name("sessions")
+//	store := cache.New(driver, {
+//		Telemetry: app.Telemetry(),
+//		Name:      "sessions",
 //	})
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
-func New(driver Driver, configure ...BuilderFunc) *Cache {
+func New(driver Driver, layers ...Options) *Cache {
 	return &Cache{
 		driver:      driver,
-		config:      newSettings(configure...),
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(newInstruments),
 	}
 }

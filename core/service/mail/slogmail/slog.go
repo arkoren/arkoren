@@ -1,11 +1,13 @@
 package slogmail
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"strings"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/mail"
 )
 
@@ -13,8 +15,8 @@ import (
 // Empty input selects DetailSummary. Other unknown values also omit bodies;
 // only DetailBody enables logging potentially sensitive message text.
 //
-//	Example: _ = slogmail.New(func(mailer *slogmail.Builder) {
-//		mailer.Detail(slogmail.DetailSummary)
+//	Example: _ = slogmail.New({
+//		Detail: slogmail.DetailSummary,
 //	})
 type Detail string
 
@@ -22,29 +24,44 @@ const (
 	// DetailSummary logs addresses, subject, body sizes, and attachment
 	// metadata.
 	//
-	// Example: _ = slogmail.New(func(mailer *slogmail.Builder) {
-	//	mailer.Detail(slogmail.DetailSummary)
+	// Example: _ = slogmail.New({
+	//	Detail: slogmail.DetailSummary,
 	// })
 	DetailSummary Detail = "summary"
 
 	// DetailBody additionally logs the text and HTML bodies.
 	// Use it only when logging message contents is acceptable.
 	//
-	// Example: _ = slogmail.New(func(mailer *slogmail.Builder) {
-	//	mailer.Detail(slogmail.DetailBody)
+	// Example: _ = slogmail.New({
+	//	Detail: slogmail.DetailBody,
 	// })
 	DetailBody Detail = "body"
 )
 
-// settings configures a slog [Driver].
-type settings struct {
-	// Logger receives one record per message. Nil uses [slog.Default].
+// Options configures [New]. Every field is optional and its zero value is the
+// default. When [New] receives several literals, each non-zero field of a later
+// one replaces the earlier value (see [options.Merge]).
+//
+// Example:
+//
+//	driver := slogmail.New({
+//		Detail: slogmail.DetailBody,
+//	})
+//	_ = driver
+type Options struct {
+	// Logger selects the shared destination for one record per accepted
+	// message. Nil resolves [slog.Default] when Send runs, including later
+	// default changes.
 	Logger *slog.Logger
 
-	// Level is the level of each record. The zero value is [slog.LevelInfo].
+	// Level is the severity of each message record. Zero is [slog.LevelInfo];
+	// logger filtering still controls whether the record is written.
 	Level slog.Level
 
-	// Detail selects how much of each message is logged.
+	// Detail selects summary-only logging or [DetailBody], which additionally
+	// logs text and HTML bodies. Empty selects [DetailSummary]. Attachment
+	// contents are never logged; enable body logging only when its disclosure is
+	// acceptable.
 	Detail Detail
 }
 
@@ -55,31 +72,33 @@ type settings struct {
 //
 // Example:
 //
-//	driver := slogmail.New(func(mailer *slogmail.Builder) {
-//		mailer.Logger(slog.New(slog.NewTextHandler(io.Discard, nil)))
+//	driver := slogmail.New({
+//		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 //	})
 //	mailer := mail.New(driver)
 //	_ = mailer.Driver()
 type Driver struct {
-	// config holds the effective configuration.
-	config settings
+	// config holds the merged options with defaults applied.
+	config Options
 }
 
 var _ mail.Driver = (*Driver)(nil)
 
-// New creates a logging [Driver] from construction policies.
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
+// New creates a logging [Driver] from optional literals; later literals
+// replace earlier fields as [options.Merge] describes. The logger remains shared.
 //
 // Example:
 //
-//	slogmail.New(func(mailer *slogmail.Builder) {
-//		mailer.Detail(slogmail.DetailBody)
+//	driver := slogmail.New({
+//		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+//		Detail: slogmail.DetailBody,
 //	})
-func New(configure ...BuilderFunc) *Driver {
-	return &Driver{config: newSettings(configure...)}
+//	_ = driver
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers)
+	settings.Detail = cmp.Or(settings.Detail, DetailSummary)
+
+	return &Driver{config: settings}
 }
 
 // Send checks message with [mail.CheckSend], logs it, and returns a receipt with a generated
@@ -92,8 +111,8 @@ func New(configure ...BuilderFunc) *Driver {
 //
 // Example:
 //
-//	driver := slogmail.New(func(mailer *slogmail.Builder) {
-//		mailer.Logger(slog.New(slog.NewTextHandler(io.Discard, nil)))
+//	driver := slogmail.New({
+//		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 //	})
 //	receipt, err := driver.Send(ctx, message) // message includes From.
 //	if err != nil {

@@ -9,20 +9,19 @@
 //
 //	import "arkoren.dev/core/service/mail"
 //
-//	driver := slogmail.New(func(mailer *slogmail.Builder) {
-//		mailer.Logger(logger)
-//		mailer.Detail(slogmail.DetailBody)
+//	driver := slogmail.New({
+//		Logger: logger,
+//		Detail: slogmail.DetailBody,
 //	})
-//	mailer := mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.From(mail.Address{Email: "noreply@example.com"})
+//	mailer := mail.New(driver, {
+//		From: mail.Address{Email: "noreply@example.com"},
 //	})
 //	_, err := mailer.Send(ctx, message)
 //	if err != nil {
 //		return err
 //	}
 //
-// New takes Builder policies for Logger, Level and Detail. They run directly
-// once in order on a fresh draft; nil entries panic and expanded nil/empty slices
-// supply no edits. Publication detaches settings, not the logger. Nil Logger
-// resolves slog.Default when sending. Construction logs and sends nothing.
+// New takes optional [Options] literals for Logger, Level and Detail; later
+// literals replace earlier fields. Nil Logger resolves slog.Default when
+// sending. Construction logs and sends nothing.
 package slogmail

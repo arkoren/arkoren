@@ -40,8 +40,9 @@
 //	_ = checkout.ApprovalURL
 //
 // Requests are immutable values published by New*Request constructors. Optional
-// builders run once, in order, even for invalid required inputs; nil callback
-// entries panic. Err reports sticky first input errors without a context, while
+// settings are an Options literal on the constructor (for example
+// CheckoutRequestOptions); invalid required inputs are reported before optional
+// ones. Err reports the first input error without a context, while
 // Validate checks context first. Money inputs/getters are copied. JSON validates
 // before encoding and decodes temporary state, replacing only on success.
 // NewMoney validates integer minor units without changing Money's record fields.
@@ -60,7 +61,7 @@
 // ErrUnsupported rather than using optional capability interfaces.
 // Preparation uses "payment prepare_payment" and the same payload-free metrics.
 //
-// Builder.Events optionally selects an in-process event bus. OperationCompleted
+// Options.Events optionally selects an in-process event bus. OperationCompleted
 // and OperationFailed report one driver-returned API-call result after telemetry
 // ends, including reads, unsupported operations, and idempotent replays. Rejected
 // preflight calls emit nothing. Payloads contain only fixed operation/error
@@ -74,8 +75,8 @@
 // Example:
 //
 //	bus := event.New()
-//	client := payment.New(driver, func(checkout *payment.Builder) {
-//		checkout.Events(bus)
+//	client := payment.New(driver, {
+//		Events: bus,
 //	})
 //	result, err := client.GetPayment(ctx, payment.ID("pi_example"))
 //	if err != nil {

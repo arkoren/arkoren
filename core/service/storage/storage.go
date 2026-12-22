@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"arkoren.dev/core/internal/clientop"
 	"arkoren.dev/core/internal/semconv"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -47,7 +49,7 @@ var ErrInvalidKey = errors.New("storage invalid key")
 //
 // Example:
 //
-//	_, err := files.SignURL(ctx, "report.pdf", storage.SignOptions{TTL: time.Minute})
+//	_, err := files.SignURL(ctx, "report.pdf", time.Minute)
 //	if errors.Is(err, storage.ErrUnsupported) {
 //		http.Redirect(writer, request, "/reports/download", http.StatusSeeOther)
 //		return nil // The application route streams the authorized object.
@@ -60,17 +62,17 @@ var ErrUnsupported = errors.New("storage unsupported operation")
 //
 // Example:
 //
-//	_, err := files.SignURL(ctx, "report.pdf", storage.SignOptions{})
+//	_, err := files.SignURL(ctx, "report.pdf", 0)
 //	fmt.Println(errors.Is(err, storage.ErrInvalidTTL)) // true
 var ErrInvalidTTL = errors.New("storage invalid ttl")
 
-// ErrInvalidSignOptions indicates [SignOptions] fields that cannot be honored, such as a
+// ErrInvalidSignOptions indicates [SignOptions] or [SignSpec] fields that cannot be honored, such as a
 // ContentType or ContentLength on a GET URL or a negative ContentLength.
 // Binding validation is available without contacting a backend.
 //
 // Example:
 //
-//	err := (storage.SignOptions{ContentLength: -1}).ValidateBinding()
+//	err := (storage.SignSpec{ContentLength: -1}).ValidateBinding()
 //	fmt.Println(errors.Is(err, storage.ErrInvalidSignOptions)) // true
 var ErrInvalidSignOptions = errors.New("storage invalid sign options")
 
@@ -146,6 +148,10 @@ type Object struct {
 
 // ListOptions selects a lexical prefix and one driver-defined page. Cursors are
 // opaque continuations for the same driver and prefix, not snapshot tokens.
+// [Storage.List] and [Storage.Walk] take it as trailing literals: a later
+// literal's non-zero field replaces an earlier one (see [options.Merge]) and
+// every zero field keeps its default, so no field can be reset to zero. The
+// facade passes the merged result to the driver as a [ListSpec].
 //
 // Example:
 //
@@ -188,6 +194,30 @@ type ListOptions struct {
 	Limit int
 }
 
+// ListSpec is the completed listing request a [Driver] receives: the facade
+// merges the [ListOptions] literals it was given and passes the result, so a
+// driver never sees layers. A zero Limit asks for the driver's default.
+// Cursors are opaque continuations for the same driver and prefix.
+//
+// Example:
+//
+//	page, err := driver.List(ctx, storage.ListSpec{Prefix: "reports/", Limit: 20})
+//	if err != nil {
+//		return err
+//	}
+//	fmt.Println(len(page.Objects))
+type ListSpec struct {
+	// Prefix limits the listing to matching keys; it is already validated.
+	Prefix string
+
+	// Cursor continues a prior page from the same driver and prefix.
+	Cursor string
+
+	// Limit caps the page's returned objects. Values at or below zero select
+	// the driver's default.
+	Limit int
+}
+
 // Page is an owned page of metadata. Mutating its outer Objects slice does not
 // change storage. A continuation exists only when NextCursor is nonempty.
 //
@@ -221,38 +251,33 @@ type Page struct {
 	NextCursor string
 }
 
-// SignOptions grants one GET or PUT for a positive TTL, subject to backend
-// limits. Signed URLs are bearer credentials: share them only with authorized
-// recipients, never through ordinary logs or telemetry.
+// SignOptions refines the single GET or PUT that [Storage.SignURL] and
+// [Storage.Sign] grant. The lifetime is not an option: it has no default and a
+// non-positive or too-long value is [ErrInvalidTTL], so it is a required
+// argument of both methods. Literals are merged like [ListOptions]: a later
+// literal's non-zero field replaces an earlier one. Signed URLs are bearer
+// credentials: share them only with authorized recipients, never through
+// ordinary logs or telemetry. The facade passes the merged result and the TTL
+// to the driver as a [SignSpec].
 //
 // Example:
 //
-//	options := storage.SignOptions{
-//		Method: http.MethodPut, TTL: 10 * time.Minute,
-//		ContentType: "image/png", ContentLength: 1024,
-//	}
-//	signed, err := files.SignURL(ctx, "avatars/42.png", options)
+//	signed, err := files.SignURL(ctx, "avatars/42.png", 10*time.Minute, storage.SignOptions{
+//		Method:        http.MethodPut,
+//		ContentType:   "image/png",
+//		ContentLength: 1024,
+//	})
 //	_ = signed // Return only to the authorized uploader.
 //	return err
 type SignOptions struct {
-	// Method is the HTTP method the URL grants. Empty selects http.MethodGet;
-	// http.MethodPut is the only other supported value.
+	// Method is the HTTP method the URL grants. Empty, the default, selects
+	// http.MethodGet; http.MethodPut is the only other supported value.
 	//
 	// Example:
 	//
-	//	options := storage.SignOptions{Method: http.MethodPut, TTL: time.Minute}
-	//	_, err := files.SignURL(ctx, "upload.png", options)
+	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, storage.SignOptions{Method: http.MethodPut})
 	//	return err
 	Method string
-
-	// TTL is how long the URL stays valid. It must be positive.
-	//
-	// Example:
-	//
-	//	options := storage.SignOptions{TTL: 15 * time.Minute}
-	//	_, err := files.SignURL(ctx, "report.pdf", options)
-	//	return err
-	TTL time.Duration
 
 	// ContentType binds the Content-Type of a PUT: a driver that supports it signs the
 	// value into the URL, so an upload with any other Content-Type is rejected by the
@@ -260,8 +285,11 @@ type SignOptions struct {
 	//
 	// Example:
 	//
-	//	options := storage.SignOptions{Method: http.MethodPut, ContentType: "image/png"}
-	//	return options.ValidateBinding()
+	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, storage.SignOptions{
+	//		Method:      http.MethodPut,
+	//		ContentType: "image/png",
+	//	})
+	//	return err
 	ContentType string
 
 	// ContentLength binds the exact body size in bytes of a PUT. Zero leaves the size
@@ -274,8 +302,47 @@ type SignOptions struct {
 	//
 	// Example:
 	//
-	//	options := storage.SignOptions{Method: http.MethodPut, ContentLength: 1024}
-	//	return options.ValidateBinding()
+	//	_, err := files.SignURL(ctx, "upload.png", time.Minute, storage.SignOptions{
+	//		Method:        http.MethodPut,
+	//		ContentLength: 1024,
+	//	})
+	//	return err
+	ContentLength int64
+}
+
+// SignSpec is the completed signing request a [Driver] receives: the facade
+// has defaulted Method to GET, merged the [SignOptions] literals and checked
+// that TTL is positive. A driver still enforces its own maximum TTL. Signed URLs
+// are bearer credentials: share them only with authorized recipients, never
+// through ordinary logs or telemetry.
+//
+// Example:
+//
+//	spec := storage.SignSpec{
+//		Method:        http.MethodPut,
+//		TTL:           10 * time.Minute,
+//		ContentType:   "image/png",
+//		ContentLength: 1024,
+//	}
+//	signed, err := driver.SignURL(ctx, "avatars/42.png", spec)
+//	_ = signed // Return only to the authorized uploader.
+//	return err
+type SignSpec struct {
+	// Method is the HTTP method the URL grants: http.MethodGet or
+	// http.MethodPut. The facade never passes it empty; a driver treats an
+	// empty value as GET.
+	Method string
+
+	// TTL is how long the URL stays valid. The facade guarantees it is positive.
+	TTL time.Duration
+
+	// ContentType binds the Content-Type of a PUT. Empty leaves it unbound; it
+	// is valid only with http.MethodPut.
+	ContentType string
+
+	// ContentLength binds the exact body size in bytes of a PUT. Zero leaves
+	// the size unbound; negative values are invalid; it is valid only with
+	// http.MethodPut.
 	ContentLength int64
 }
 
@@ -287,16 +354,16 @@ type SignOptions struct {
 //
 // Example:
 //
-//	options := storage.SignOptions{Method: http.MethodPut, ContentLength: 1024}
-//	if err := options.ValidateBinding(); err != nil {
+//	spec := storage.SignSpec{Method: http.MethodPut, ContentLength: 1024}
+//	if err := spec.ValidateBinding(); err != nil {
 //		return err
 //	}
-func (options SignOptions) ValidateBinding() error {
-	if options.ContentLength < 0 {
-		return fmt.Errorf("content length %d must not be negative: %w", options.ContentLength, ErrInvalidSignOptions)
+func (spec SignSpec) ValidateBinding() error {
+	if spec.ContentLength < 0 {
+		return fmt.Errorf("content length %d must not be negative: %w", spec.ContentLength, ErrInvalidSignOptions)
 	}
 
-	if options.Method != http.MethodPut && (options.ContentType != "" || options.ContentLength != 0) {
+	if spec.Method != http.MethodPut && (spec.ContentType != "" || spec.ContentLength != 0) {
 		return fmt.Errorf("content type and length apply only to PUT: %w", ErrInvalidSignOptions)
 	}
 
@@ -379,10 +446,10 @@ type Driver interface {
 	//
 	// Example:
 	//
-	//	page, err := driver.List(ctx, storage.ListOptions{Prefix: "reports/", Limit: 20})
+	//	page, err := driver.List(ctx, storage.ListSpec{Prefix: "reports/", Limit: 20})
 	//	_ = page
 	//	return err
-	List(context.Context, ListOptions) (Page, error)
+	List(context.Context, ListSpec) (Page, error)
 
 	// SignURL returns a URL that grants options.Method on key without further credentials until
 	// options.TTL elapses. GET returns the object body; PUT replaces the object with the same
@@ -394,7 +461,7 @@ type Driver interface {
 	// TTL at or below zero, or above the driver's maximum, returns ErrInvalidTTL; a method
 	// other than GET or PUT (empty means GET) returns ErrUnsupported; a ContentType or
 	// ContentLength on a GET, or a negative ContentLength, returns ErrInvalidSignOptions (see
-	// [SignOptions.ValidateBinding]); a driver without signing support returns ErrUnsupported.
+	// [SignSpec.ValidateBinding]); a driver without signing support returns ErrUnsupported.
 	//
 	// A driver that can bind ContentType and ContentLength into the signature does so, so the
 	// backend rejects uploads that differ. Callers should set both for user uploads.
@@ -404,10 +471,10 @@ type Driver interface {
 	//
 	// Example:
 	//
-	//	signed, err := driver.SignURL(ctx, "report.pdf", storage.SignOptions{TTL: time.Minute})
+	//	signed, err := driver.SignURL(ctx, "report.pdf", storage.SignSpec{TTL: time.Minute})
 	//	_ = signed // A bearer credential, not a diagnostic value.
 	//	return err
-	SignURL(context.Context, string, SignOptions) (*url.URL, error)
+	SignURL(context.Context, string, SignSpec) (*url.URL, error)
 }
 
 // Storage validates portable requests before delegating to a driver. It preserves driver
@@ -427,35 +494,33 @@ type Storage struct {
 	driver Driver
 
 	// config holds the telemetry settings.
-	config settings
+	config Options
 
 	// instruments caches the telemetry instruments.
 	instruments *telemetry.Instruments[clientop.Instruments]
 }
 
-// New creates a Storage that delegates to driver. Construction policies configure its
+// New creates a Storage that delegates to driver. Its [Options] configure
 // telemetry: every operation (open, put, stat, delete, list, sign) emits one
 // client span and the arkoren.storage.operations and
 // arkoren.storage.operation.duration metrics when the telemetry is enabled,
 // and costs nothing otherwise. Keys, prefixes, cursors and signed URLs are
 // never recorded. The duration of open is the time to the response, and of put
 // the time to consume the reader; neither includes reading an opened body.
+// Later literals replace earlier fields as [options.Merge] describes. The
+// driver, telemetry service and event bus stay shared.
 //
 // Example:
 //
-//	files := storage.New(driver, func(store *storage.Builder) {
-//		store.Telemetry(app.Telemetry())
-//		store.Name("uploads")
+//	files := storage.New(driver, {
+//		Telemetry: app.Telemetry(),
+//		Name:      "uploads",
 //	})
 //	_ = files.Driver()
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
-func New(driver Driver, configure ...BuilderFunc) *Storage {
+func New(driver Driver, layers ...Options) *Storage {
 	return &Storage{
 		driver:      driver,
-		config:      newSettings(configure...),
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(clientop.Build(operationNames)),
 	}
 }
@@ -515,7 +580,7 @@ func (storage *Storage) Open(ctx context.Context, key string) (object Object, er
 }
 
 // Put consumes contents once and replaces key only when the complete object is current.
-// On success it publishes [ObjectWritten] when [Builder.Events] is set.
+// On success it publishes [ObjectWritten] when [Options.Events] is set.
 // It does not close contents; the caller retains the reader's lifetime.
 //
 // Example:
@@ -582,7 +647,7 @@ func (storage *Storage) Stat(ctx context.Context, key string) (info ObjectInfo, 
 }
 
 // Delete removes key and succeeds when key is absent. On success it publishes
-// [ObjectDeleted] when [Builder.Events] is set, also for an absent key.
+// [ObjectDeleted] when [Options.Events] is set, also for an absent key.
 // Cancellation and validation failures publish nothing.
 //
 // Example:
@@ -607,9 +672,11 @@ func (storage *Storage) Delete(ctx context.Context, key string) (err error) {
 	return storage.driver.Delete(ctx, key)
 }
 
-// List returns a page for options. Cursors are opaque and valid only for the same driver and prefix.
-// Objects remain lexically ordered within a page, but concurrent mutations do
-// not provide a multi-page snapshot. Cancellation precedes prefix validation.
+// List returns a page for the merged ListOptions layers; with none it lists
+// everything from the start with the driver's default page size. Cursors are
+// opaque and valid only for the same driver and prefix. Objects remain
+// lexically ordered within a page, but concurrent mutations do not provide a
+// multi-page snapshot. Cancellation precedes prefix validation.
 //
 // Example:
 //
@@ -620,7 +687,7 @@ func (storage *Storage) Delete(ctx context.Context, key string) (err error) {
 //	for _, info := range page.Objects {
 //		fmt.Println(info.Key)
 //	}
-func (storage *Storage) List(ctx context.Context, options ListOptions) (page Page, err error) {
+func (storage *Storage) List(ctx context.Context, layers ...ListOptions) (page Page, err error) {
 	ctx, op := storage.begin(ctx, operationList)
 	defer func() {
 		end(ctx, op, err)
@@ -630,60 +697,69 @@ func (storage *Storage) List(ctx context.Context, options ListOptions) (page Pag
 		return Page{}, err
 	}
 
-	if err := ValidatePrefix(options.Prefix); err != nil {
+	spec := ListSpec(options.Merge(layers))
+
+	if err := ValidatePrefix(spec.Prefix); err != nil {
 		return Page{}, err
 	}
 
-	return storage.driver.List(ctx, options)
+	return storage.driver.List(ctx, spec)
 }
 
-// SignURL returns the driver's signed URL. An empty options.Method selects GET.
-// The facade checks cancellation, key syntax, and a positive TTL before calling
-// the driver. The driver checks its maximum TTL before method and binding rules,
-// preserving the complete validation order documented on [Driver.SignURL].
-// Drivers without signing support return an error wrapping [ErrUnsupported]
-// only after validating the request. Signing neither opens nor writes the object.
-// Authorize the caller before granting or returning this bearer credential.
+// SignURL returns the driver's signed URL, valid for ttl, which has no default
+// and must be positive. The merged SignOptions layers refine the grant; an
+// empty Method selects GET. The facade checks cancellation, key syntax, and a
+// positive ttl before calling the driver. The driver checks its maximum TTL
+// before method and binding rules, preserving the complete validation order
+// documented on [Driver.SignURL]. A ttl at or below zero wraps [ErrInvalidTTL];
+// it is never read as "no expiry". Drivers without signing support return an
+// error wrapping [ErrUnsupported] only after validating the request. Signing
+// neither opens nor writes the object. Authorize the caller before granting or
+// returning this bearer credential.
 //
 // Example:
 //
-//	signed, err := files.SignURL(ctx, "reports/a.pdf", storage.SignOptions{TTL: 15 * time.Minute})
+//	signed, err := files.SignURL(ctx, "reports/a.pdf", 15*time.Minute)
 //	if err != nil {
 //		return err
 //	}
 //	http.Redirect(writer, request, signed.String(), http.StatusSeeOther)
-func (storage *Storage) SignURL(ctx context.Context, key string, options SignOptions) (signed *url.URL, err error) {
+func (storage *Storage) SignURL(ctx context.Context, key string, ttl time.Duration, layers ...SignOptions) (signed *url.URL, err error) {
 	ctx, op := storage.begin(ctx, operationSign)
 	defer func() {
 		end(ctx, op, err)
 	}()
 
-	if options.Method == "" {
-		options.Method = http.MethodGet
+	settings := options.Merge(layers)
+	spec := SignSpec{
+		Method:        cmp.Or(settings.Method, http.MethodGet),
+		TTL:           ttl,
+		ContentType:   settings.ContentType,
+		ContentLength: settings.ContentLength,
 	}
 
 	if err := validateObjectKey(ctx, key); err != nil {
 		return nil, err
 	}
 
-	if options.TTL <= 0 {
-		return nil, fmt.Errorf("sign %q: ttl %s must be positive: %w", key, options.TTL, ErrInvalidTTL)
+	if ttl <= 0 {
+		return nil, fmt.Errorf("sign %q: ttl %s must be positive: %w", key, ttl, ErrInvalidTTL)
 	}
 
-	return storage.driver.SignURL(ctx, key, options)
+	return storage.driver.SignURL(ctx, key, spec)
 }
 
 // Sign is [Storage.SignURL] returning the URL as a string.
 //
 // Example:
 //
-//	link, err := files.Sign(ctx, "reports/a.pdf", storage.SignOptions{TTL: time.Hour})
+//	link, err := files.Sign(ctx, "reports/a.pdf", time.Hour)
 //	if err != nil {
 //		return err
 //	}
 //	http.Redirect(writer, request, link, http.StatusSeeOther)
-func (storage *Storage) Sign(ctx context.Context, key string, options SignOptions) (string, error) {
-	signed, err := storage.SignURL(ctx, key, options)
+func (storage *Storage) Sign(ctx context.Context, key string, ttl time.Duration, layers ...SignOptions) (string, error) {
+	signed, err := storage.SignURL(ctx, key, ttl, layers...)
 
 	if err != nil {
 		return "", err

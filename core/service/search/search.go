@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/pagination"
 	"arkoren.dev/core/service/telemetry"
 )
@@ -240,8 +241,8 @@ type Hit[T any] struct {
 // Example:
 //
 //	var driver search.Driver = memorysearch.New()
-//	engine := search.New(driver, func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(driver, {
+//		Indexes: []search.Indexer{Products},
 //	})
 //	if err := engine.Sync(ctx); err != nil {
 //		return err
@@ -347,8 +348,8 @@ type Driver interface {
 //
 // Example:
 //
-//	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(memorysearch.New(), {
+//		Indexes: []search.Indexer{Products},
 //	})
 //	if err := engine.Sync(ctx); err != nil {
 //		return err
@@ -358,7 +359,7 @@ type Engine struct {
 	driver Driver
 
 	// config holds the registered indexes and telemetry settings.
-	config settings
+	config Options
 
 	// instruments caches the telemetry instruments.
 	instruments *telemetry.Instruments[instruments]
@@ -372,7 +373,7 @@ type Engine struct {
 }
 
 // New creates an Engine that stores documents in driver and knows the indexes
-// of [Builder.Indexes]. It does no I/O and never fails: an invalid index or a
+// of [Options.Indexes]. It does no I/O and never fails: an invalid index or a
 // duplicate index name is kept and returned, wrapping [ErrInvalidName], by
 // every operational call. Custom Indexer implementations must expose Err;
 // registration validates the complete definition before capturing its schema.
@@ -382,27 +383,19 @@ type Engine struct {
 // the telemetry is enabled, and costs nothing otherwise. Query text and
 // documents are never recorded.
 //
-// Callbacks run directly once in order on one fresh draft. Nil entries panic;
-// expanded nil/empty slices omit edits. Registration storage is detached from
-// inputs and retained drafts; index implementations and services remain shared.
+// Later literals replace earlier fields as [options.Merge] describes. The
+// registration list is copied; index implementations and services remain
+// shared.
 //
-//	engine := search.New(driver, func(engine *search.Builder) {
-//		engine.Indexes(Products, Users)
-//		engine.Telemetry(app.Telemetry())
-//		engine.Name("catalog")
+//	engine := search.New(driver, {
+//		Indexes:   []search.Indexer{Products, Users},
+//		Telemetry: app.Telemetry(),
+//		Name:      "catalog",
 //	})
-func New(driver Driver, configure ...BuilderFunc) *Engine {
-	draft := &Builder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	config := draft.config
-	config.Indexes = slices.Clone(config.Indexes)
+func New(driver Driver, layers ...Options) *Engine {
 	engine := &Engine{
 		driver:      driver,
-		config:      config,
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(newInstruments),
 		schemas:     map[string]Schema{},
 	}
@@ -470,7 +463,7 @@ func (engine *Engine) DriverAs[T any]() (T, bool) {
 // keeping documents. It is the deploy step that makes the backend match the
 // code, safe to repeat, and may reindex, which is slow on large indexes. It
 // never removes an index that is no longer registered; use [Engine.Drop].
-// With Builder.Events configured, Synced or Failed observes the driver call.
+// With Options.Events configured, Synced or Failed observes the driver call.
 // Success may be a no-op and failure may follow partial changes; events do not
 // establish an atomic commit. Invalid registrations emit no notification.
 // Driver panics propagate without an outcome event. Nil Events skips event
@@ -694,7 +687,7 @@ func (engine *Engine) Delete(ctx context.Context, index Indexer, ids ...string) 
 // Drop removes index and every document in it. It is explicit and never part
 // of [Engine.Sync]. Dropping an index that does not exist succeeds; the index
 // must still be registered. [Engine.Sync] creates it again, empty.
-// With Builder.Events configured, Dropped or Failed observes the driver call;
+// With Options.Events configured, Dropped or Failed observes the driver call;
 // success includes an already absent index. Invalid registrations emit none.
 // Driver panics propagate without an outcome event; nil Events skips event timing.
 //
@@ -765,9 +758,7 @@ func (engine *Engine) Drop(ctx context.Context, index Indexer) (err error) {
 //
 // Example:
 //
-//	query := search.NewQuery(Products, "red shoes", func(query *search.QueryBuilder) {
-//		query.Where("price", "<=", 100)
-//	})
+//	query := search.NewQuery(Products, "red shoes").Where("price", "<=", 100)
 //	page, err := engine.Search(ctx, query,
 //		pagination.PageParams{Page: 1, PerPage: 20})
 //	if err != nil {
@@ -857,7 +848,7 @@ func (engine *Engine) use(schema Schema, err error) error {
 	}
 
 	if known, ok := engine.schemas[schema.Name]; !ok || !known.Equal(schema) {
-		return fmt.Errorf("search index %q: %w: not registered with this definition (see Builder.Indexes)",
+		return fmt.Errorf("search index %q: %w: not registered with this definition (see Options.Indexes)",
 			schema.Name, ErrNotFound)
 	}
 

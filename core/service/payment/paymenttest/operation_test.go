@@ -160,7 +160,9 @@ func TestSuitePreparationRunsWithoutHostedApproval(t *testing.T) {
 		})
 
 		return paymenttest.Harness{Driver: fake}
-	}, paymenttest.WithoutApproval())
+	}, {
+		DisableApproval: true,
+	})
 
 	if accepted != 1 {
 		t.Fatal("hosted limitation suppressed client preparation")

@@ -20,9 +20,9 @@ func TestCounterNamespaceUsesSeparatorAndRuntimeTTL(t *testing.T) {
 
 	store := cache.New(memorycache.New())
 	config := newSettings(func(limiter *Builder) {
-		limiter.Namespace(cache.NewNamespace[int64]("tenant.rate", func(space *cache.NamespaceBuilder) {
-			space.Separator("/")
-			space.TTL(time.Second)
+		limiter.Namespace(cache.NewNamespace[int64]("tenant.rate", {
+			Separator: "/",
+			TTL:       time.Second,
 		}))
 		limiter.KeyFunc(func(*http.Request) string {
 			return "client:part"
@@ -73,9 +73,10 @@ func TestDeniedMarkersHonorDotAndEmptySeparators(t *testing.T) {
 	for _, separator := range []string{".", ""} {
 		store := cache.New(memorycache.New())
 		config := newSettings(func(limiter *Builder) {
-			limiter.Namespace(cache.NewNamespace[int64]("tenant", func(space *cache.NamespaceBuilder) {
-				space.Separator(separator)
-				space.TTL(time.Second)
+			limiter.Namespace(cache.NewNamespace[int64]("tenant", {
+				Separator:        separator,
+				DisableSeparator: separator == "",
+				TTL:              time.Second,
 			}))
 			limiter.KeyFunc(func(*http.Request) string {
 				return "client"

@@ -216,8 +216,8 @@
 // The application composes them with its own policy:
 //
 //	handler, err := webhook.Handler(source, shipping.Webhooks(store), func(receiver *webhook.Builder[acmewebhook.Envelope]) {
-//		receiver.Deduplicate(store, cache.NewNamespace[bool]("shipping", func(space *cache.NamespaceBuilder) {
-//			space.TTL(72 * time.Hour)
+//		receiver.Deduplicate(store, cache.NewNamespace[bool]("shipping", {
+//			TTL: 72 * time.Hour,
 //		}))
 //	})
 //	if err != nil {

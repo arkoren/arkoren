@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"maps"
 	"unicode/utf8"
+
+	"arkoren.dev/core/options"
 )
 
 // Message is an immutable notification declaration with a required recipient
@@ -13,8 +15,8 @@ import (
 // Example:
 //
 //	message := push.NewMessage(push.Token("device-registration"), "Ready",
-//		func(notification *push.MessageBuilder) {
-//			notification.Body("Collect your order.")
+//		{
+//			Body: "Collect your order.",
 //		})
 //	if err := message.Validate(); err != nil { return err }
 type Message struct {
@@ -34,108 +36,59 @@ type Message struct {
 	err error
 }
 
-// MessageBuilder is a mutable construction-only draft for optional content.
-// NewMessage detaches its map at publication. Retained drafts cannot modify a
-// published Message, and drafts are not safe for concurrent mutation.
+// MessageOptions configures the optional content of [NewMessage]. When several
+// literals are given, each non-zero field of a later one replaces the earlier
+// value; Data replaces the whole map and is never merged by key.
 //
 // Example:
 //
-//	message := push.NewMessage(push.Token("device-registration"), "Ready",
-//		func(notification *push.MessageBuilder) {
-//			notification.Body("Collect your order.").Data(map[string]string{"order": "42"})
-//		})
+//	message := push.NewMessage(push.Token("device-registration"), "Ready", {
+//		Body: "Collect your order.",
+//		Data: map[string]string{"order": "42"},
+//	})
 //	if err := message.Err(); err != nil { return err }
-type MessageBuilder struct {
-	// message accumulates settings and the first error on one shared draft.
-	message Message
+type MessageOptions struct {
+	// Body is optional UTF-8 body text. Empty omits it; invalid UTF-8 is an
+	// error.
+	Body string
+
+	// Data is optional metadata, copied at construction. Keys and values must be
+	// valid UTF-8; driver-specific reserved keys and encoded size limits are
+	// checked by the configured driver.
+	Data map[string]string
 }
 
-// MessageBuilderFunc is an ordinary function alias for declaration callbacks.
-// Callbacks run once, synchronously, in order, even after invalid input; nil
-// entries panic. An expanded nil or empty slice means no optional settings.
-//
-// Example:
-//
-//	policies := []push.MessageBuilderFunc{
-//		func(notification *push.MessageBuilder) {
-//			notification.Body("Ready now.")
-//		},
-//	}
-//	message := push.NewMessage(push.Token("device-registration"), "Ready", policies...)
-//	if err := message.Err(); err != nil { return err }
-type MessageBuilderFunc = func(*MessageBuilder)
-
 // NewMessage publishes an immutable notification without I/O. Recipient and
-// title are mandatory and cannot be replaced by callbacks. Only Subscription
-// and Token values are accepted; pointer forms are rejected without retention.
-// Callbacks run directly once in order on one draft, even for invalid required
-// inputs. Callback panics and nil-entry misuse propagate. Maps are copied at
-// capture and publication, while strings and canonical recipients are values.
+// title are mandatory. Only Subscription and Token values are accepted; pointer
+// forms are rejected without retention. The first invalid input is kept, in the
+// order recipient, title, body, data, and reported by [Message.Err]. Data is
+// copied at construction, while strings and canonical recipients are values.
 //
 // Example:
 //
 //	message := push.NewMessage(push.Token("device-registration"), "Order ready")
 //	if err := message.Err(); err != nil { return err }
-func NewMessage(to Recipient, title string, configure ...MessageBuilderFunc) Message {
-	notification := &MessageBuilder{message: Message{title: title}}
+func NewMessage(to Recipient, title string, layers ...MessageOptions) Message {
+	settings := options.Merge(layers)
+	message := Message{title: title, body: settings.Body, data: settings.Data}
 
-	notification.message.err = checkRecipient(to)
+	message.err = checkRecipient(to)
 
-	if notification.message.err == nil {
-		notification.message.to = to
+	if message.err == nil {
+		message.to = to
 
-		notification.message.err = checkTitle(title)
+		message.err = checkTitle(title)
 	}
 
-	for _, configure := range configure {
-		configure(notification)
+	if message.err == nil && !utf8.ValidString(settings.Body) {
+		message.err = fmt.Errorf("%w: body must be valid UTF-8", ErrInvalidMessage)
 	}
 
-	message := notification.message
-	message.data = maps.Clone(message.data)
+	if message.err == nil {
+		message.err = checkData(settings.Data)
+	}
 
 	return message
-}
-
-// Body replaces optional UTF-8 body text and returns the same draft.
-// Empty text is valid. Invalid input remains an error even after replacement.
-//
-// Example:
-//
-//	message := push.NewMessage(push.Token("device-registration"), "Ready",
-//		func(notification *push.MessageBuilder) {
-//			notification.Body("Collect your order.")
-//		})
-//	if err := message.Err(); err != nil { return err }
-func (notification *MessageBuilder) Body(body string) *MessageBuilder {
-	notification.message.body = body
-
-	if notification.message.err == nil && !utf8.ValidString(body) {
-		notification.message.err = fmt.Errorf("%w: body must be valid UTF-8", ErrInvalidMessage)
-	}
-
-	return notification
-}
-
-// Data replaces metadata with a copy, never merging with earlier settings.
-// Nil clears metadata. Keys and values must be valid UTF-8; driver-specific
-// reserved keys and encoded size limits are checked by the configured driver.
-//
-// Example:
-//
-//	message := push.NewMessage(push.Token("device-registration"), "Ready",
-//		func(notification *push.MessageBuilder) {
-//			notification.Data(map[string]string{"order": "42"})
-//		})
-//	if err := message.Err(); err != nil { return err }
-func (notification *MessageBuilder) Data(data map[string]string) *MessageBuilder {
-	notification.message.data = maps.Clone(data)
-
-	if notification.message.err == nil {
-		notification.message.err = checkData(notification.message.data)
-	}
-
-	return notification
 }
 
 // To returns a value recipient without mutable references. Invalid messages

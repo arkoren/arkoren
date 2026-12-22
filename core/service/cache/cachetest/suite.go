@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 )
 
@@ -18,28 +19,21 @@ const ttl = 2 * time.Second
 // backend has certainly expired entries by the time the suite looks.
 const realTimeMargin = 250 * time.Millisecond
 
-// config holds the settings produced by [Option] values.
-type config struct {
-	// externalClock selects real-time sleeps instead of synctest bubbles.
-	externalClock bool
-}
-
-// Option declares a capability or environment of the driver under test.
-// Options never relax the contract's semantics.
+// Options declares a capability or environment of the driver under test. It
+// never relaxes the contract's semantics. When [Run] receives several literals,
+// each non-zero field of a later one replaces the earlier value.
 //
-// Example: options := []cachetest.Option{cachetest.WithExternalClock()}
-type Option func(*config)
-
-// WithExternalClock declares that the driver's expiry is driven by a clock
-// the program cannot control, for example a Redis server. Time-dependent
-// subtests then run in real time (a few seconds each, in parallel) rather
-// than inside a testing/synctest bubble.
+// Example:
 //
-// Example: cachetest.Run(t, newDriver, cachetest.WithExternalClock())
-func WithExternalClock() Option {
-	return func(config *config) {
-		config.externalClock = true
-	}
+//	cachetest.Run(t, newDriver, {
+//		ExternalClock: true,
+//	})
+type Options struct {
+	// ExternalClock declares that the driver's expiry is driven by a clock
+	// the program cannot control, for example a Redis server. Time-dependent
+	// subtests then run in real time (a few seconds each, in parallel) rather
+	// than inside a testing/synctest bubble. The default is the synctest bubble.
+	ExternalClock bool
 }
 
 // suite carries the state shared by the subtests of one [Run] call.
@@ -47,8 +41,8 @@ type suite struct {
 	// newDriver creates the driver under test.
 	newDriver func(t *testing.T) cache.Driver
 
-	// config holds the declared options.
-	config config
+	// config holds the merged options.
+	config Options
 }
 
 // Run executes the cache conformance suite against drivers produced by
@@ -65,16 +59,10 @@ type suite struct {
 //	cachetest.Run(t, func(*testing.T) cache.Driver {
 //		return memorycache.New()
 //	})
-func Run(t *testing.T, newDriver func(t *testing.T) cache.Driver, opts ...Option) {
+func Run(t *testing.T, newDriver func(t *testing.T) cache.Driver, layers ...Options) {
 	t.Helper()
 
-	var settings config
-
-	for _, opt := range opts {
-		opt(&settings)
-	}
-
-	s := suite{newDriver: newDriver, config: settings}
+	s := suite{newDriver: newDriver, config: options.Merge(layers)}
 
 	for _, group := range []struct {
 		// name labels the conformance group in test output.
@@ -82,24 +70,78 @@ func Run(t *testing.T, newDriver func(t *testing.T) cache.Driver, opts ...Option
 		// fn runs the conformance group with its shared suite configuration.
 		fn func(*testing.T, suite)
 	}{
-		{"Basics", basics},
-		{"Expiry", expiry},
-		{"Add", addCases},
-		{"AddConcurrency", addConcurrency},
-		{"CompareAndPut", compareAndPutCases},
-		{"CompareAndPutExpiry", compareAndPutExpiry},
-		{"CompareAndPutFailures", compareAndPutFailures},
-		{"CompareAndPutConcurrency", compareAndPutConcurrency},
-		{"Counters", counters},
-		{"CounterBounds", counterBounds},
-		{"CounterOverflow", counterOverflow},
-		{"CounterOverflowConcurrency", counterOverflowConcurrency},
-		{"IncrementWithTTL", incrementWithTTL},
-		{"Pull", pullCases},
-		{"Locks", locks},
-		{"LeaseFacade", leaseFacade},
-		{"Cancellation", cancellation},
-		{"Concurrency", concurrency},
+		{
+			"Basics",
+			basics,
+		},
+		{
+			"Expiry",
+			expiry,
+		},
+		{
+			"Add",
+			addCases,
+		},
+		{
+			"AddConcurrency",
+			addConcurrency,
+		},
+		{
+			"CompareAndPut",
+			compareAndPutCases,
+		},
+		{
+			"CompareAndPutExpiry",
+			compareAndPutExpiry,
+		},
+		{
+			"CompareAndPutFailures",
+			compareAndPutFailures,
+		},
+		{
+			"CompareAndPutConcurrency",
+			compareAndPutConcurrency,
+		},
+		{
+			"Counters",
+			counters,
+		},
+		{
+			"CounterBounds",
+			counterBounds,
+		},
+		{
+			"CounterOverflow",
+			counterOverflow,
+		},
+		{
+			"CounterOverflowConcurrency",
+			counterOverflowConcurrency,
+		},
+		{
+			"IncrementWithTTL",
+			incrementWithTTL,
+		},
+		{
+			"Pull",
+			pullCases,
+		},
+		{
+			"Locks",
+			locks,
+		},
+		{
+			"LeaseFacade",
+			leaseFacade,
+		},
+		{
+			"Cancellation",
+			cancellation,
+		},
+		{
+			"Concurrency",
+			concurrency,
+		},
 	} {
 		t.Run(group.name, func(t *testing.T) {
 			group.fn(t, s)
@@ -132,7 +174,7 @@ func (suite suite) sub(t *testing.T, name string, timed bool, fn func(t *testing
 			fn(t, d, key)
 		}
 
-		if timed && !suite.config.externalClock {
+		if timed && !suite.config.ExternalClock {
 			synctest.Test(t, body)
 
 			return
@@ -144,7 +186,7 @@ func (suite suite) sub(t *testing.T, name string, timed bool, fn func(t *testing
 
 // sleep waits for d on the driver's clock.
 func (suite suite) sleep(d time.Duration) {
-	if suite.config.externalClock {
+	if suite.config.ExternalClock {
 		d += realTimeMargin
 	}
 

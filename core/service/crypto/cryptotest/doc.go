@@ -2,10 +2,10 @@
 // [crypto.Driver] implementation must pass.
 //
 // Drivers take a key.Ring: the current key encrypts and previous keys only
-// decrypt. [WithRing] gives the suite a factory from a ring to a driver so it
+// decrypt. [Options.Ring] gives the suite a factory from a ring to a driver so it
 // can check rotation: ciphertext written under an old key decrypts through a
 // driver whose ring lists that key as previous, and Decrypt returns previous
-// as true so the caller knows to re-encrypt. [WithForeignDriver] adds the
+// as true so the caller knows to re-encrypt. [Options.ForeignDriver] adds the
 // wrong-key check.
 //
 // # Example
@@ -20,6 +20,8 @@
 //		}
 //		cryptotest.Run(t, func(t *testing.T) crypto.Driver {
 //			return newDriver(t, ring)
-//		}, cryptotest.WithRing(newDriver))
+//		}, {
+//			Ring: newDriver,
+//		})
 //	}
 package cryptotest

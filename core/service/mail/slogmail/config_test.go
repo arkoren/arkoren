@@ -26,11 +26,11 @@ func TestDetailsJSONUsesStrings(t *testing.T) {
 func TestEmptyDetailDefaultsToSummary(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(func(mailer *Builder) {
-		mailer.Detail("")
-	})
+	config := New({
+		Detail: "",
+	}).config
 
-	if config.Detail != DetailSummary || newSettings().Detail != DetailSummary {
+	if config.Detail != DetailSummary || New().config.Detail != DetailSummary {
 		t.Fatalf("default detail = %q", config.Detail)
 	}
 }
@@ -40,9 +40,9 @@ func TestEmptyDetailDefaultsToSummary(t *testing.T) {
 func TestUnknownDetailPreserved(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(func(mailer *Builder) {
-		mailer.Detail("unknown")
-	})
+	config := New({
+		Detail: "unknown",
+	}).config
 
 	if config.Detail != "unknown" {
 		t.Fatalf("unknown detail = %q", config.Detail)

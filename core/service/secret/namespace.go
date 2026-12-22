@@ -3,6 +3,8 @@ package secret
 import (
 	"fmt"
 	"log/slog"
+
+	"arkoren.dev/core/options"
 )
 
 // Namespace composes literal references for related Secret definitions. The
@@ -34,38 +36,36 @@ type Namespace struct {
 	err error
 }
 
-// NamespaceBuilder is the mutable construction draft for namespace settings.
-// Callbacks may retain it, but later edits cannot change published namespaces.
-// It contains no decoding type or provider state; use Namespace for reads.
+// NamespaceOptions changes how a derived namespace joins future names. It
+// applies to [Namespace.Derive] and [Namespace.Subnamespace]; [NewNamespace]
+// takes its separator positionally. When several literals are given, each
+// non-zero field of a later one replaces the earlier value.
 //
 // Example:
 //
-//	credentials := secret.NewNamespace("production", "/", func(names *secret.NamespaceBuilder) {
-//		names.Separator("-")
+//	credentials := secret.NewNamespace("production", "/")
+//	flat := credentials.Derive({
+//		Separator: "-",
 //	})
-//	_ = credentials.Secret[string]("token")
-type NamespaceBuilder struct {
-	// separator is the exact delimiter to publish, including an empty string.
-	separator string
-}
+//	_ = flat.Secret[string]("token").Name() // "production-token"
+type NamespaceOptions struct {
+	// Separator replaces the delimiter inherited from the parent for future
+	// joins. Empty keeps the inherited delimiter; use DisableSeparator to join
+	// by direct concatenation. Any other string is valid, including multibyte
+	// strings, and is neither trimmed nor escaped.
+	Separator string
 
-// NamespaceBuilderFunc configures a namespace draft synchronously. Callbacks
-// run once in order, even for invalid declarations; nil entries panic and an
-// expanded nil or empty slice supplies no edits. Callback panics propagate.
-//
-// Example:
-//
-//	var policies []secret.NamespaceBuilderFunc
-//	credentials := secret.NewNamespace("production", "/", policies...)
-//	_ = credentials.Secret[string]("token")
-type NamespaceBuilderFunc = func(*NamespaceBuilder)
+	// DisableSeparator joins future names by direct concatenation, with no
+	// delimiter. It takes precedence over Separator. Without it the parent's
+	// delimiter is inherited, unlike an empty positional separator in
+	// [NewNamespace], which already means concatenation.
+	DisableSeparator bool
+}
 
 // NewNamespace declares a literal prefix and its required separator without
 // I/O. There is intentionally no default delimiter because providers accept
 // different naming syntax. Empty separator means direct concatenation; empty
 // prefix is ErrInvalidSecret. Neither names nor separators are normalized.
-// Callbacks run once synchronously in order even for invalid prefixes; nil
-// entries and callback panics propagate. Publication detaches retained drafts.
 //
 // Example:
 //
@@ -74,41 +74,27 @@ type NamespaceBuilderFunc = func(*NamespaceBuilder)
 //		return err
 //	}
 //	_ = credentials.Secret[string]("token")
-func NewNamespace(prefix string, separator string, configure ...NamespaceBuilderFunc) Namespace {
-	return publishNamespace(prefix, separator, nil, configure)
+func NewNamespace(prefix string, separator string) Namespace {
+	return publishNamespace(prefix, separator, nil, nil)
 }
 
-// publishNamespace validates the prefix before running policies and copies
-// completed settings out of the draft. An inherited error takes precedence;
-// callbacks cannot repair a missing prefix or a failed ancestor.
-func publishNamespace(name, separator string, err error, configure []NamespaceBuilderFunc) Namespace {
+// publishNamespace validates the prefix and applies the separator overrides of
+// layers to the inherited separator. An inherited error takes precedence; a
+// missing prefix or a failed ancestor cannot be repaired by options.
+func publishNamespace(name, separator string, err error, layers []NamespaceOptions) Namespace {
 	if err == nil && name == "" {
 		err = ErrInvalidSecret
 	}
 
-	names := &NamespaceBuilder{separator: separator}
+	settings := options.Merge(layers)
 
-	for _, apply := range configure {
-		apply(names)
+	if settings.DisableSeparator {
+		separator = ""
+	} else if settings.Separator != "" {
+		separator = settings.Separator
 	}
 
-	return Namespace{name: name, separator: names.separator, err: err}
-}
-
-// Separator replaces the draft's future join delimiter and returns the same
-// draft for chaining. Every string is valid, including empty and multibyte
-// strings. It cannot rewrite a prefix already composed by Subnamespace.
-//
-// Example:
-//
-//	credentials := secret.NewNamespace("production", "/", func(names *secret.NamespaceBuilder) {
-//		names.Separator("")
-//	})
-//	_ = credentials.Secret[string]("Token").Name() // "productionToken"
-func (names *NamespaceBuilder) Separator(separator string) *NamespaceBuilder {
-	names.separator = separator
-
-	return names
+	return Namespace{name: name, separator: separator, err: err}
 }
 
 // Name returns the literal composed prefix, even for invalid declarations.
@@ -156,40 +142,39 @@ func (namespace Namespace) Err() error {
 }
 
 // Derive publishes an independent namespace with the same prefix, delimiter,
-// and first error before applying callbacks. It never reapplies defaults or
-// mutates its source. Callbacks follow NewNamespace's ordering and panic rules.
+// and first error, then applies layers to the delimiter. It never mutates its
+// source.
 //
 // Example:
 //
 //	credentials := secret.NewNamespace("production", "/")
-//	flat := credentials.Derive(func(names *secret.NamespaceBuilder) {
-//		names.Separator("-")
+//	flat := credentials.Derive({
+//		Separator: "-",
 //	})
 //	_ = flat.Secret[string]("token").Name() // "production-token"
-func (namespace Namespace) Derive(configure ...NamespaceBuilderFunc) Namespace {
-	return publishNamespace(namespace.name, namespace.separator, namespace.Err(), configure)
+func (namespace Namespace) Derive(layers ...NamespaceOptions) Namespace {
+	return publishNamespace(namespace.name, namespace.separator, namespace.Err(), layers)
 }
 
-// Subnamespace joins name with the parent's delimiter before applying child
-// callbacks, which affect only future joins. Empty child names are invalid;
-// the parent's error wins over a child error. All callbacks still run once in
-// order with the same panic rules as NewNamespace, and drafts are detached.
+// Subnamespace joins name with the parent's delimiter before applying layers,
+// which affect only future joins. Empty child names are invalid; the parent's
+// error wins over a child error.
 //
 // Example:
 //
 //	credentials := secret.NewNamespace("production", "/")
-//	database := credentials.Subnamespace("database", func(names *secret.NamespaceBuilder) {
-//		names.Separator("-")
+//	database := credentials.Subnamespace("database", {
+//		Separator: "-",
 //	})
 //	_ = database.Secret[string]("password").Name() // "production/database-password"
-func (namespace Namespace) Subnamespace(name string, configure ...NamespaceBuilderFunc) Namespace {
+func (namespace Namespace) Subnamespace(name string, layers ...NamespaceOptions) Namespace {
 	err := namespace.Err()
 
 	if err == nil && name == "" {
 		err = ErrInvalidSecret
 	}
 
-	return publishNamespace(namespace.name+namespace.separator+name, namespace.separator, err, configure)
+	return publishNamespace(namespace.name+namespace.separator+name, namespace.separator, err, layers)
 }
 
 // Secret declares a static definition of type T for the literal joined

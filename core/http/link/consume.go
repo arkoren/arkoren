@@ -161,8 +161,8 @@ func (signer *Signer) consume(ctx context.Context, method string, value *url.URL
 	}
 
 	ttl := time.Until(link.expiresAt) + consumeMargin
-	entry := cache.NewKey[bool](consumedKey(link), func(entry *cache.KeyBuilder) {
-		entry.TTL(ttl)
+	entry := cache.NewKey[bool](consumedKey(link), {
+		TTL: ttl,
 	})
 
 	added, err := signer.cache.Add(ctx, entry, true)

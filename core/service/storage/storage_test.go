@@ -27,9 +27,9 @@ type driver struct {
 	// contents records the bytes consumed by the last write.
 	contents []byte
 	// options records the listing options passed to the driver.
-	options storage.ListOptions
-	// sign records the signing options passed to the driver.
-	sign storage.SignOptions
+	options storage.ListSpec
+	// sign records the signing request passed to the driver.
+	sign storage.SignSpec
 	// signed is the URL returned by the signing stub.
 	signed *url.URL
 	// object is the object returned by reads and metadata lookups.
@@ -83,7 +83,7 @@ func (driver *driver) Delete(ctx context.Context, key string) error {
 }
 
 // List records an object-list request.
-func (driver *driver) List(ctx context.Context, options storage.ListOptions) (storage.Page, error) {
+func (driver *driver) List(ctx context.Context, options storage.ListSpec) (storage.Page, error) {
 	driver.calls++
 	driver.ctx = ctx
 	driver.options = options
@@ -92,7 +92,7 @@ func (driver *driver) List(ctx context.Context, options storage.ListOptions) (st
 }
 
 // SignURL records a signing request and returns the configured URL.
-func (driver *driver) SignURL(ctx context.Context, key string, options storage.SignOptions) (*url.URL, error) {
+func (driver *driver) SignURL(ctx context.Context, key string, options storage.SignSpec) (*url.URL, error) {
 	driver.calls++
 	driver.ctx = ctx
 	driver.key = key
@@ -156,13 +156,17 @@ func TestFacadeDelegatesOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	options := storage.ListOptions{Prefix: "reports/", Cursor: "opaque", Limit: 2}
+	options := storage.ListOptions{
+		Prefix: "reports/",
+		Cursor: "opaque",
+		Limit:  2,
+	}
 
 	if _, err := store.List(ctx, options); err != nil {
 		t.Fatal(err)
 	}
 
-	if driver.options != options {
+	if driver.options != storage.ListSpec(options) {
 		t.Fatalf("List options = %#v, want %#v", driver.options, options)
 	}
 }
@@ -206,7 +210,9 @@ func TestFacadeRejectsInvalidPrefixes(t *testing.T) {
 	for _, prefix := range []string{"/root", "a//", "a/./", "a/../", "a\\", "a\x00", string([]byte{0xff})} {
 		driver := &driver{}
 
-		_, err := storage.New(driver).List(context.Background(), storage.ListOptions{Prefix: prefix})
+		_, err := storage.New(driver).List(context.Background(), storage.ListOptions{
+			Prefix: prefix,
+		})
 
 		if !errors.Is(err, storage.ErrInvalidKey) || driver.calls != 0 {
 			t.Fatalf("List(%q) err = %v, calls = %d", prefix, err, driver.calls)
@@ -280,14 +286,14 @@ func TestValidateKeyRejectsNonPortableKeys(t *testing.T) {
 	}
 }
 
-// checkFacadeSignRejects fails the test unless signing key with options is
-// rejected with want before the driver is called.
-func checkFacadeSignRejects(t *testing.T, key string, options storage.SignOptions, want error) {
+// checkFacadeSignRejects fails the test unless signing key for ttl with options
+// is rejected with want before the driver is called.
+func checkFacadeSignRejects(t *testing.T, key string, ttl time.Duration, options storage.SignOptions, want error) {
 	t.Helper()
 
 	driver := &driver{}
 
-	_, err := storage.New(driver).SignURL(context.Background(), key, options)
+	_, err := storage.New(driver).SignURL(context.Background(), key, ttl, options)
 
 	if !errors.Is(err, want) || driver.calls != 0 {
 		t.Fatalf("SignURL err = %v, calls = %d, want %v without calls", err, driver.calls, want)
@@ -299,7 +305,7 @@ func checkFacadeSignRejects(t *testing.T, key string, options storage.SignOption
 func TestFacadeSignRejectsKey(t *testing.T) {
 	t.Parallel()
 
-	checkFacadeSignRejects(t, "a//b", storage.SignOptions{TTL: time.Minute}, storage.ErrInvalidKey)
+	checkFacadeSignRejects(t, "a//b", time.Minute, storage.SignOptions{}, storage.ErrInvalidKey)
 }
 
 // TestFacadeSignRejectsKeyBeforeTtl verifies signing validates the key, TTL and method
@@ -307,7 +313,7 @@ func TestFacadeSignRejectsKey(t *testing.T) {
 func TestFacadeSignRejectsKeyBeforeTtl(t *testing.T) {
 	t.Parallel()
 
-	checkFacadeSignRejects(t, "", storage.SignOptions{}, storage.ErrInvalidKey)
+	checkFacadeSignRejects(t, "", 0, storage.SignOptions{}, storage.ErrInvalidKey)
 }
 
 // TestFacadeSignRejectsZeroTtl verifies signing validates the key, TTL and method
@@ -315,7 +321,7 @@ func TestFacadeSignRejectsKeyBeforeTtl(t *testing.T) {
 func TestFacadeSignRejectsZeroTtl(t *testing.T) {
 	t.Parallel()
 
-	checkFacadeSignRejects(t, "a", storage.SignOptions{}, storage.ErrInvalidTTL)
+	checkFacadeSignRejects(t, "a", 0, storage.SignOptions{}, storage.ErrInvalidTTL)
 }
 
 // TestFacadeSignRejectsNegativeTtl verifies signing validates the key, TTL and method
@@ -323,7 +329,7 @@ func TestFacadeSignRejectsZeroTtl(t *testing.T) {
 func TestFacadeSignRejectsNegativeTtl(t *testing.T) {
 	t.Parallel()
 
-	checkFacadeSignRejects(t, "a", storage.SignOptions{TTL: -1}, storage.ErrInvalidTTL)
+	checkFacadeSignRejects(t, "a", -1, storage.SignOptions{}, storage.ErrInvalidTTL)
 }
 
 // TestFacadeSignRejectsTtlBeforeMethod verifies signing validates the key, TTL and method
@@ -331,7 +337,9 @@ func TestFacadeSignRejectsNegativeTtl(t *testing.T) {
 func TestFacadeSignRejectsTtlBeforeMethod(t *testing.T) {
 	t.Parallel()
 
-	checkFacadeSignRejects(t, "a", storage.SignOptions{Method: http.MethodDelete}, storage.ErrInvalidTTL)
+	checkFacadeSignRejects(t, "a", 0, storage.SignOptions{
+		Method: http.MethodDelete,
+	}, storage.ErrInvalidTTL)
 }
 
 // TestFacadeSignRejectsMethod verifies the facade preserves the driver's method
@@ -339,8 +347,8 @@ func TestFacadeSignRejectsTtlBeforeMethod(t *testing.T) {
 func TestFacadeSignRejectsMethod(t *testing.T) {
 	t.Parallel()
 
-	_, err := storage.New(&driver{}).SignURL(t.Context(), "a", storage.SignOptions{
-		Method: http.MethodDelete, TTL: time.Minute,
+	_, err := storage.New(&driver{}).SignURL(t.Context(), "a", time.Minute, storage.SignOptions{
+		Method: http.MethodDelete,
 	})
 
 	if !errors.Is(err, storage.ErrUnsupported) {
@@ -353,8 +361,8 @@ func TestFacadeSignRejectsMethod(t *testing.T) {
 func TestFacadeSignRejectsBindingOnGet(t *testing.T) {
 	t.Parallel()
 
-	_, err := storage.New(&driver{}).SignURL(t.Context(), "a", storage.SignOptions{
-		TTL: time.Minute, ContentType: "image/png",
+	_, err := storage.New(&driver{}).SignURL(t.Context(), "a", time.Minute, storage.SignOptions{
+		ContentType: "image/png",
 	})
 
 	if !errors.Is(err, storage.ErrInvalidSignOptions) {
@@ -372,33 +380,42 @@ func TestFacadeSignDelegates(t *testing.T) {
 	driver := &driver{signed: signed}
 	store := storage.New(driver)
 
-	got, err := store.SignURL(ctx, "reports/a.pdf", storage.SignOptions{TTL: time.Minute})
+	got, err := store.SignURL(ctx, "reports/a.pdf", time.Minute)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := storage.SignOptions{Method: http.MethodGet, TTL: time.Minute}
+	want := storage.SignSpec{
+		Method: http.MethodGet,
+		TTL:    time.Minute,
+	}
 
 	if got != signed || driver.ctx != ctx || driver.key != "reports/a.pdf" || driver.sign != want {
 		t.Fatalf("SignURL delegation = %#v, url %v", driver, got)
 	}
 
-	put := storage.SignOptions{Method: http.MethodPut, TTL: time.Hour}
+	put := storage.SignOptions{
+		Method: http.MethodPut,
+	}
+	putSpec := storage.SignSpec{
+		Method: http.MethodPut,
+		TTL:    time.Hour,
+	}
 
-	text, err := store.Sign(ctx, "reports/a.pdf", put)
+	text, err := store.Sign(ctx, "reports/a.pdf", time.Hour, put)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if text != signed.String() || driver.sign != put {
+	if text != signed.String() || driver.sign != putSpec {
 		t.Fatalf("Sign = %q with options %#v", text, driver.sign)
 	}
 
 	driver.err = storage.ErrUnsupported
 
-	if _, err := store.Sign(ctx, "reports/a.pdf", put); !errors.Is(err, storage.ErrUnsupported) {
+	if _, err := store.Sign(ctx, "reports/a.pdf", time.Hour, put); !errors.Is(err, storage.ErrUnsupported) {
 		t.Fatalf("Sign driver error = %v", err)
 	}
 }
@@ -432,12 +449,14 @@ func TestFacadeCancellationPrecedesInvalidInput(t *testing.T) {
 			return store.Delete(ctx, "../invalid")
 		},
 		func() error {
-			_, err := store.List(ctx, storage.ListOptions{Prefix: "../invalid"})
+			_, err := store.List(ctx, storage.ListOptions{
+				Prefix: "../invalid",
+			})
 
 			return err
 		},
 		func() error {
-			_, err := store.SignURL(ctx, "../invalid", storage.SignOptions{})
+			_, err := store.SignURL(ctx, "../invalid", time.Minute)
 
 			return err
 		},
@@ -459,7 +478,7 @@ type limitedSigner struct {
 
 // SignURL checks the backend maximum before method and binding restrictions,
 // after honoring the contract's context and key precedence.
-func (signer limitedSigner) SignURL(ctx context.Context, key string, options storage.SignOptions) (*url.URL, error) {
+func (signer limitedSigner) SignURL(ctx context.Context, key string, options storage.SignSpec) (*url.URL, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -482,8 +501,7 @@ func TestFacadeBackendTTLPrecedesMethod(t *testing.T) {
 
 	store := storage.New(limitedSigner{Driver: memorystorage.New()})
 
-	_, err := store.SignURL(t.Context(), "report.pdf", storage.SignOptions{
-		TTL:    2 * time.Hour,
+	_, err := store.SignURL(t.Context(), "report.pdf", 2*time.Hour, storage.SignOptions{
 		Method: http.MethodDelete,
 	})
 
@@ -515,8 +533,7 @@ func TestFacadeBackendTTLPrecedesBinding(t *testing.T) {
 
 	store := storage.New(limitedSigner{Driver: memorystorage.New()})
 
-	_, err := store.SignURL(t.Context(), "report.pdf", storage.SignOptions{
-		TTL:         2 * time.Hour,
+	_, err := store.SignURL(t.Context(), "report.pdf", 2*time.Hour, storage.SignOptions{
 		ContentType: "image/png",
 	})
 
@@ -564,7 +581,7 @@ func ExampleStorage_Open() {
 func ExampleStorage_SignURL() {
 	files := storage.New(memorystorage.New())
 
-	_, err := files.SignURL(context.Background(), "report.pdf", storage.SignOptions{TTL: time.Minute})
+	_, err := files.SignURL(context.Background(), "report.pdf", time.Minute)
 	fmt.Println(errors.Is(err, storage.ErrUnsupported))
 	// Output: true
 }
@@ -578,10 +595,13 @@ func ExampleValidateKey() {
 	// true
 }
 
-// ExampleSignOptions_ValidateBinding checks bindings independently of backend
+// ExampleSignSpec_ValidateBinding checks bindings independently of backend
 // limits; it does not claim that a successful check validates the whole request.
-func ExampleSignOptions_ValidateBinding() {
-	options := storage.SignOptions{Method: http.MethodPut, ContentLength: 1024}
+func ExampleSignSpec_ValidateBinding() {
+	options := storage.SignSpec{
+		Method:        http.MethodPut,
+		ContentLength: 1024,
+	}
 	fmt.Println(options.ValidateBinding() == nil)
 
 	options.Method = http.MethodGet
@@ -589,4 +609,65 @@ func ExampleSignOptions_ValidateBinding() {
 	// Output:
 	// true
 	// true
+}
+
+// TestFacadeListMergesLayers checks that later ListOptions literals replace
+// non-zero fields of earlier ones, that unset fields keep their value, and that
+// the driver receives the merged ListSpec.
+func TestFacadeListMergesLayers(t *testing.T) {
+	t.Parallel()
+
+	driver := &driver{}
+	store := storage.New(driver)
+
+	_, err := store.List(t.Context(), storage.ListOptions{
+		Prefix: "reports/",
+		Limit:  10,
+	}, storage.ListOptions{
+		Limit: 5,
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := storage.ListSpec{
+		Prefix: "reports/",
+		Limit:  5,
+	}
+
+	if driver.options != want {
+		t.Fatalf("driver ListSpec = %#v, want %#v", driver.options, want)
+	}
+}
+
+// TestFacadeSignMergesLayers checks that SignOptions layers merge, that the
+// positional TTL is passed through untouched and that Method defaults to GET.
+func TestFacadeSignMergesLayers(t *testing.T) {
+	t.Parallel()
+
+	driver := &driver{signed: &url.URL{Scheme: "https", Host: "example.com"}}
+	store := storage.New(driver)
+
+	_, err := store.SignURL(t.Context(), "a.png", time.Minute, storage.SignOptions{
+		Method:      http.MethodPut,
+		ContentType: "image/png",
+	}, storage.SignOptions{
+		ContentLength: 10,
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := storage.SignSpec{
+		Method:        http.MethodPut,
+		TTL:           time.Minute,
+		ContentType:   "image/png",
+		ContentLength: 10,
+	}
+
+	if driver.sign != want {
+		t.Fatalf("driver SignSpec = %#v, want %#v", driver.sign, want)
+	}
 }

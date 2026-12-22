@@ -9,17 +9,15 @@ import (
 	"arkoren.dev/core/service/telemetry/telemetrytest"
 )
 
-func TestSenderRetainedDraftCannotReplaceTelemetry(t *testing.T) {
+func TestSenderLaterLiteralReplacesTelemetry(t *testing.T) {
 	t.Parallel()
 
 	traces := telemetrytest.New()
-	instrumentation := traces.Telemetry(t)
-	var retained *push.Builder
-	sender := push.New(pushtest.New(), func(delivery *push.Builder) {
-		retained = delivery
-		delivery.Telemetry(instrumentation)
+	sender := push.New(pushtest.New(), {
+		Telemetry: telemetry.New(nil),
+	}, {
+		Telemetry: traces.Telemetry(t),
 	})
-	retained.Telemetry(telemetry.New(nil))
 
 	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
 		t.Fatal(err)

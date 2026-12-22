@@ -33,22 +33,22 @@ func (driver getFails) Get(context.Context, string) ([]byte, error) {
 
 // newTraced creates a facade with an isolated telemetry recorder, then applies
 // caller settings so each test can override the initial configuration.
-func newTraced(t *testing.T, driver cache.Driver, opts ...func(*cache.Builder)) (*cache.Cache, *telemetrytest.Fake) {
+func newTraced(t *testing.T, driver cache.Driver, layers ...cache.Options) (*cache.Cache, *telemetrytest.Fake) {
 	t.Helper()
 
 	fake := telemetrytest.New()
 
-	return cache.New(driver, append([]func(*cache.Builder){func(store *cache.Builder) {
-		store.Telemetry(fake.Telemetry(t))
-	}}, opts...)...), fake
+	return cache.New(driver, append([]cache.Options{{
+		Telemetry: fake.Telemetry(t),
+	}}, layers...)...), fake
 }
 
 // TestGetHitAndMiss verifies hits and misses record distinct telemetry outcomes.
 func TestGetHitAndMiss(t *testing.T) {
 	t.Parallel()
 
-	store, fake := newTraced(t, memorycache.New(), func(store *cache.Builder) {
-		store.Name("sessions")
+	store, fake := newTraced(t, memorycache.New(), {
+		Name: "sessions",
 	})
 
 	if _, err := store.Get(t.Context(), cache.NewKey[string](secretKey)); !errors.Is(err, cache.ErrNotFound) {
@@ -221,8 +221,8 @@ func TestSentinelErrorTypes(t *testing.T) {
 
 	store, fake := newTraced(t, memorycache.New())
 
-	key := cache.NewKey[int]("k", func(entry *cache.KeyBuilder) {
-		entry.TTL(-time.Second)
+	key := cache.NewKey[int]("k", {
+		TTL: -time.Second,
 	})
 
 	if err := store.Put(t.Context(), key, 1); !errors.Is(err, cache.ErrInvalidTTL) {
@@ -251,8 +251,8 @@ func TestDefaultResolvedLazily(t *testing.T) {
 func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 	driver := memorycache.New()
 	ctx := context.Background()
-	plain := cache.New(driver, func(store *cache.Builder) {
-		store.Telemetry(telemetry.New(nil))
+	plain := cache.New(driver, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	key := cache.NewKey[string]("k")
@@ -279,8 +279,8 @@ func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 
 // BenchmarkCacheGetNoTelemetry measures typed reads with telemetry disabled.
 func BenchmarkCacheGetNoTelemetry(b *testing.B) {
-	store := cache.New(memorycache.New(), func(store *cache.Builder) {
-		store.Telemetry(telemetry.New(nil))
+	store := cache.New(memorycache.New(), {
+		Telemetry: telemetry.New(nil),
 	})
 
 	ctx := context.Background()

@@ -16,8 +16,8 @@ import (
 // Example:
 //
 //	driver := memorysearch.New()
-//	engine := search.New(driver, func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(driver, {
+//		Indexes: []search.Indexer{Products},
 //	})
 //	if err := engine.Sync(ctx); err != nil {
 //		return err
@@ -31,8 +31,8 @@ var _ search.Driver = (*Driver)(nil)
 
 // New returns an empty driver.
 //
-//	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(memorysearch.New(), {
+//		Indexes: []search.Indexer{Products},
 //	})
 func New() *Driver {
 	return &Driver{store: engine.NewStore()}

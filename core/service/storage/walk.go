@@ -3,12 +3,13 @@ package storage
 import (
 	"context"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/collection"
 )
 
 // Walk traverses object metadata in the driver's lexical source order, starting
-// with options.Cursor and retaining options.Prefix and options.Limit for every
-// page. Limit bounds each page, not the total number of objects; nonpositive
+// with the merged [ListOptions] Cursor and retaining its Prefix and Limit for
+// every page. Limit bounds each page, not the total number of objects; nonpositive
 // values retain the driver default. Use Take to bound the number consumed.
 //
 // Construction performs no listing or validation. Each traversal calls [Storage.List]
@@ -37,11 +38,11 @@ import (
 //	for _, info := range objects {
 //		fmt.Println(info.Key)
 //	}
-func (storage *Storage) Walk(ctx context.Context, options ListOptions) collection.TryLazySlice[ObjectInfo] {
+func (storage *Storage) Walk(ctx context.Context, layers ...ListOptions) collection.TryLazySlice[ObjectInfo] {
 	return collection.NewTryLazySlice(func(yield func(ObjectInfo, error) bool) {
 		// current is private to this traversal; repeated traversal restarts at
 		// the caller's cursor rather than the previous traversal's last page.
-		current := options
+		current := options.Merge(layers)
 
 		for {
 			page, err := storage.List(ctx, current)

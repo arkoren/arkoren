@@ -12,7 +12,7 @@ import (
 // processing (lowercase, split on anything that is not a letter or digit).
 // A word term that splits into several words, such as red-shoes, requires
 // every one of them, in any position.
-// Construction callbacks configure filters and orders, not parsed text.
+// Query methods configure filters and orders, not parsed text.
 //
 // Example:
 //

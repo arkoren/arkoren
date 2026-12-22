@@ -295,8 +295,8 @@ func (receiver *Builder[E]) Reject(status int, errs ...error) *Builder[E] {
 //
 // Example:
 //
-//	space := cache.NewNamespace[bool]("webhook.billing", func(space *cache.NamespaceBuilder) {
-//		space.TTL(24 * time.Hour)
+//	space := cache.NewNamespace[bool]("webhook.billing", {
+//		TTL: 24 * time.Hour,
 //	})
 //	receiver.Deduplicate(store, space)
 func (receiver *Builder[E]) Deduplicate(store *cache.Cache, space cache.Namespace[bool]) *Builder[E] {

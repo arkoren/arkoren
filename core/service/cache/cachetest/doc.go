@@ -13,8 +13,8 @@
 //
 // Time-dependent subtests run inside a testing/synctest bubble, so drivers
 // that read the clock with the time package pass in zero real time. Drivers
-// whose expiry is measured by an external process, such as Redis, pass
-// [WithExternalClock] and the suite sleeps in real time instead.
+// whose expiry is measured by an external process, such as Redis,
+// set [Options.ExternalClock] and the suite sleeps in real time instead.
 //
 //	func TestDriver(t *testing.T) {
 //		cachetest.Run(t, func(t *testing.T) cache.Driver {

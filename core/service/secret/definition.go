@@ -91,7 +91,7 @@ func NewSecret[T any](reference string) Secret[T] {
 }
 
 // NewBinding declares a secret whose reference is chosen by deployment rather
-// than code. At each Get the store looks key up through [Builder.Bindings]
+// than code. At each Get the store looks key up through [Options.Bindings]
 // (typically os.LookupEnv) and reads the reference it returns, so
 // DATABASE_PASSWORD=aws:prod/db moves the secret between backends without a
 // rebuild. A binding must be bound: a missing lookup, an unset key or an empty

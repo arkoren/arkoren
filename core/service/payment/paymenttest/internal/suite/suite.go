@@ -54,8 +54,8 @@ func Run(t *testing.T, factory func(*testing.T) Fixture, config Policy) {
 // keep its deterministic key from colliding with another journey.
 func checkoutRequest() payment.CheckoutRequest {
 	return payment.NewCheckoutRequest(payment.Money{Amount: 1200, Currency: "USD"}, "https://shop.example/paid", "conformance-order",
-		func(details *payment.CheckoutRequestBuilder) {
-			details.CancelURL("https://shop.example/cart")
+		{
+			CancelURL: "https://shop.example/cart",
 		})
 }
 

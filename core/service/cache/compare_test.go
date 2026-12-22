@@ -71,8 +71,8 @@ func TestCompareAndPutFacadeUsesTypedDestination(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	target := cache.NewKey[int]("revision", func(entry *cache.KeyBuilder) {
-		entry.TTL(time.Hour)
+	target := cache.NewKey[int]("revision", {
+		TTL: time.Hour,
 	})
 
 	applied, err := store.CompareAndPut(t.Context(), cache.Match{Key: guard.Name(), Value: raw}, target, 42)

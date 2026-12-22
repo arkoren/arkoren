@@ -766,7 +766,9 @@ func (guard *Guard) reject(ctx context.Context, subject string, failures int64, 
 	duration = min(duration, longest)
 	until := time.Now().Add(duration).UTC()
 
-	added, err := guard.store.Add(ctx, guard.locks.Key(subject, func(entry *cache.KeyBuilder) { entry.TTL(duration) }), until)
+	added, err := guard.store.Add(ctx, guard.locks.Key(subject, {
+		TTL: duration,
+	}), until)
 
 	if err != nil {
 		slog.ErrorContext(ctx, "auth: lock second factor", "error", err)

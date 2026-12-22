@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -117,30 +118,24 @@ type Hasher struct {
 	instruments *telemetry.Instruments[instruments]
 }
 
-// New creates a Hasher that delegates to driver. Construction callbacks run
-// directly once, synchronously in order on one fresh draft; nil entries panic
-// and nil/empty expansions omit edits. Retained drafts cannot change published
-// settings; the driver and telemetry service remain shared. Callbacks are not
-// retained. New makes no driver calls and does not validate driver. An operation
-// that reaches a nil Driver interface panics; the caller retains any
+// New creates a Hasher that delegates to driver. Later literals replace
+// earlier fields as [options.Merge] describes. The driver and telemetry service
+// remain shared. New makes no driver calls and does not validate driver. An
+// operation that reaches a nil Driver interface panics; the caller retains any
 // driver-specific lifecycle.
 //
 // Example:
 //
-//	hasher := hash.New(driver, func(hasher *hash.Builder) {
-//		hasher.Telemetry(telemetry.New(nil))
+//	hasher := hash.New(driver, {
+//		Telemetry: telemetry.New(nil),
 //	})
 //	_ = hasher
-func New(driver Driver, configure ...BuilderFunc) *Hasher {
-	hasher := &Builder{}
-
-	for _, configure := range configure {
-		configure(hasher)
-	}
+func New(driver Driver, layers ...Options) *Hasher {
+	settings := options.Merge(layers)
 
 	return &Hasher{
 		driver:      driver,
-		telemetry:   hasher.telemetry,
+		telemetry:   settings.Telemetry,
 		instruments: telemetry.NewInstruments(newInstruments),
 	}
 }

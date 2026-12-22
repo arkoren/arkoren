@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/payment"
 	"arkoren.dev/core/service/payment/paymenttest/internal/suite"
 )
@@ -11,8 +12,8 @@ import (
 // Harness supplies a fresh driver and deterministic approval/settlement hooks.
 // Hooks belong to the test fixture, not payment.Driver. They may update a local
 // protocol server or call a simulator control, but must not wait for a real user.
-// Run requires payment hooks unless WithoutApproval is selected. Subscription
-// hooks and a plan are unnecessary with WithoutSubscriptions. Hooks execute once
+// Run requires payment hooks unless Options.DisableApproval is set. Subscription
+// hooks and a plan are unnecessary with Options.DisableSubscriptions. Hooks execute once
 // per journey; they must be bounded and deterministic, not arbitrary polling.
 //
 // Example:
@@ -58,138 +59,80 @@ type Harness struct {
 	ActivateSubscription func(context.Context, payment.SubscriptionID) error
 }
 
-// Option declares an explicit suite limitation, never alternate contract
-// semantics. Only package-supplied options can configure the private settings.
+// Options declares explicit suite limitations, never alternate contract
+// semantics. When [Run] receives several literals, each non-zero field of a
+// later one replaces the earlier value, so a limitation set once stays set.
+// Every field is off by default: the driver is expected to support the
+// operation.
 //
 // Example:
 //
-//	paymenttest.Run(t, factory, paymenttest.WithoutApproval())
-type Option func(*settings)
+//	paymenttest.Run(t, factory, {
+//		DisableApproval: true,
+//	})
+type Options struct {
+	// DisableApproval explicitly omits journeys when a fixture cannot approve a
+	// checkout. Context and request validation still run for every operation, as
+	// do standalone unsupported subscription and refund-lookup checks. Completion
+	// and refund-creation checks need the approved payment journey and are
+	// omitted. This option does not declare any provider operation unsupported.
+	DisableApproval bool
 
-// settings records fixture scope and declared unsupported operations.
-type settings struct {
-	// withoutApproval omits journeys, not validation or unsupported assertions.
-	withoutApproval bool
-	// withoutCompletion requires valid completion calls to be unsupported.
-	withoutCompletion bool
-	// withoutRefunds requires valid refund calls to be unsupported.
-	withoutRefunds bool
-	// withoutRefundLookup requires valid refund reads to be unsupported.
-	withoutRefundLookup bool
-	// withoutSubscriptions requires all three subscription operations to be unsupported.
-	withoutSubscriptions bool
-	// withoutPreparation requires valid initialization calls to be unsupported.
-	withoutPreparation bool
-}
+	// DisableCompletion declares that CompleteCheckout returns ErrUnsupported
+	// for valid input. Journeys require the approved checkout not to need
+	// completion. The suite tests that unsupported completion leaves its
+	// checkout unchanged.
+	DisableCompletion bool
 
-// WithoutApproval explicitly omits journeys when a fixture cannot approve a
-// checkout. Context and request validation still run for every operation, as do
-// standalone unsupported subscription and refund-lookup checks. Completion and
-// refund-creation checks need the approved payment journey and are omitted.
-// This option does not declare any provider operation unsupported.
-//
-// Example:
-//
-//	paymenttest.Run(t, factory, paymenttest.WithoutApproval())
-func WithoutApproval() Option {
-	return func(config *settings) {
-		config.withoutApproval = true
-	}
-}
+	// DisableRefunds declares that RefundPayment returns ErrUnsupported. The
+	// suite verifies that a valid refund attempt does not change the original
+	// payment.
+	DisableRefunds bool
 
-// WithoutCompletion declares that CompleteCheckout returns ErrUnsupported for
-// valid input. Journeys require the approved checkout not to need completion.
-// The suite tests that unsupported completion leaves its checkout unchanged.
-//
-// Example:
-//
-//	paymenttest.Run(t, factory, paymenttest.WithoutCompletion())
-func WithoutCompletion() Option {
-	return func(config *settings) {
-		config.withoutCompletion = true
-	}
-}
+	// DisableRefundLookup declares that GetRefund returns ErrUnsupported for
+	// valid identities. Refund creation is still tested unless DisableRefunds is
+	// also set; the suite never infers refund success from the original payment.
+	DisableRefundLookup bool
 
-// WithoutRefunds declares that RefundPayment returns ErrUnsupported. The suite
-// verifies that a valid refund attempt does not change the original payment.
-//
-// Example:
-//
-//	paymenttest.Run(t, factory, paymenttest.WithoutRefunds())
-func WithoutRefunds() Option {
-	return func(config *settings) {
-		config.withoutRefunds = true
-	}
-}
+	// DisableSubscriptions declares that subscription checkout creation, lookup,
+	// and cancellation return ErrUnsupported for valid input without producing a
+	// resource. One-off payment journeys still run. No plan or activation hook is
+	// required, even when the fixture cannot perform hosted approval.
+	DisableSubscriptions bool
 
-// WithoutRefundLookup declares that GetRefund returns ErrUnsupported for valid
-// identities. Refund creation is still tested unless WithoutRefunds is also
-// selected; the suite never infers refund success from the original payment.
-//
-// Example:
-//
-//	paymenttest.Run(t, factory, paymenttest.WithoutRefundLookup())
-func WithoutRefundLookup() Option {
-	return func(config *settings) {
-		config.withoutRefundLookup = true
-	}
-}
-
-// WithoutSubscriptions declares that subscription checkout creation, lookup,
-// and cancellation return ErrUnsupported for valid input without producing a
-// resource. One-off payment journeys still run. No plan or activation hook is
-// required, even when the fixture cannot perform hosted approval.
-//
-// Example:
-//
-//	paymenttest.Run(t, factory, paymenttest.WithoutSubscriptions())
-func WithoutSubscriptions() Option {
-	return func(config *settings) {
-		config.withoutSubscriptions = true
-	}
-}
-
-// WithoutPreparation declares that PreparePayment returns ErrUnsupported for
-// valid input without effects. Its context and request validation still run.
-// Preparation checks are independent of hosted approval, refunds, and plans.
-//
-// Example:
-//
-//	paymenttest.Run(t, factory, paymenttest.WithoutPreparation())
-func WithoutPreparation() Option {
-	return func(config *settings) {
-		config.withoutPreparation = true
-	}
+	// DisablePreparation declares that PreparePayment returns ErrUnsupported for
+	// valid input without effects. Its context and request validation still run.
+	// Preparation checks are independent of hosted approval, refunds, and plans.
+	DisablePreparation bool
 }
 
 // Run checks each operation's validation boundary, then payment and subscription
 // journeys using fresh drivers. The factory owns resource cleanup through t.
-// It must not return a shared mutable fixture. WithoutApproval explicitly limits
-// coverage for transport fixtures that cannot perform hosted customer approval.
+// It must not return a shared mutable fixture. [Options.DisableApproval]
+// explicitly limits coverage for transport fixtures that cannot perform hosted
+// customer approval.
 //
 // Example:
 //
 //	paymenttest.Run(t, func(t *testing.T) paymenttest.Harness {
 //		return paymenttest.Harness{Driver: configuredDriver(t)}
-//	}, paymenttest.WithoutApproval())
-func Run(t *testing.T, factory func(*testing.T) Harness, options ...Option) {
+//	}, {
+//		DisableApproval: true,
+//	})
+func Run(t *testing.T, factory func(*testing.T) Harness, layers ...Options) {
 	t.Helper()
 
-	config := settings{}
-
-	for _, option := range options {
-		option(&config)
-	}
+	settings := options.Merge(layers)
 
 	suite.Run(t, func(child *testing.T) suite.Fixture {
 		return projectFixture(factory(child))
 	}, suite.Policy{
-		WithoutApproval:      config.withoutApproval,
-		WithoutCompletion:    config.withoutCompletion,
-		WithoutRefunds:       config.withoutRefunds,
-		WithoutRefundLookup:  config.withoutRefundLookup,
-		WithoutSubscriptions: config.withoutSubscriptions,
-		WithoutPreparation:   config.withoutPreparation,
+		WithoutApproval:      settings.DisableApproval,
+		WithoutCompletion:    settings.DisableCompletion,
+		WithoutRefunds:       settings.DisableRefunds,
+		WithoutRefundLookup:  settings.DisableRefundLookup,
+		WithoutSubscriptions: settings.DisableSubscriptions,
+		WithoutPreparation:   settings.DisablePreparation,
 	})
 }
 

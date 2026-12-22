@@ -144,8 +144,8 @@ func (store Store) Save(ctx context.Context, value Record, loaded bool, ttl time
 		return false, fmt.Errorf("encode session: %w", err)
 	}
 
-	key := store.Space.Key(value.ID, func(entry *cache.KeyBuilder) {
-		entry.TTL(ttl)
+	key := store.Space.Key(value.ID, {
+		TTL: ttl,
 	})
 
 	if loaded {
@@ -208,8 +208,8 @@ func (store Store) Tombstone(ctx context.Context, id string, ttl time.Duration) 
 
 	defer store.Unlock(ctx, lease)
 
-	key := store.Space.Key(id, func(entry *cache.KeyBuilder) {
-		entry.TTL(ttl)
+	key := store.Space.Key(id, {
+		TTL: ttl,
 	})
 
 	return store.Driver.Put(ctx, key.Name(), raw, key.TTL())

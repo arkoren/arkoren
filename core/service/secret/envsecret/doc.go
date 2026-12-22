@@ -15,8 +15,8 @@
 //
 // Example:
 //
-//	sources, err := secretmux.New(func(sources *secretmux.Builder) {
-//		sources.Source("env", envsecret.New(os.LookupEnv))
+//	sources, err := secretmux.New({
+//		Sources: map[string]secret.Driver{"env": envsecret.New(os.LookupEnv)},
 //	})
 //	if err != nil {
 //		return err

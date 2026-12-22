@@ -108,7 +108,10 @@ func TestRun(t *testing.T) {
 
 	cryptotest.Run(t, func(t *testing.T) crypto.Driver {
 		return build(t, ringOf(t, shared))
-	}, cryptotest.WithRing(build), cryptotest.WithForeignDriver(func(t *testing.T) crypto.Driver {
-		return build(t, ringOf(t, foreign))
-	}))
+	}, {
+		Ring: build,
+		ForeignDriver: func(t *testing.T) crypto.Driver {
+			return build(t, ringOf(t, foreign))
+		},
+	})
 }

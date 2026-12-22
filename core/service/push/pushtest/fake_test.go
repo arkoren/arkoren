@@ -15,7 +15,9 @@ func ExampleFake() {
 	fake := pushtest.New()
 	sender := push.New(fake)
 
-	_, err := sender.Send(context.Background(), push.NewMessage(push.Token("native"), "Ready"), push.TTL(time.Hour))
+	_, err := sender.Send(context.Background(), push.NewMessage(push.Token("native"), "Ready"), {
+		TTL: time.Hour,
+	})
 
 	if err != nil {
 		fmt.Println("submission failed")
@@ -42,8 +44,8 @@ func TestFakeRecordsExactRawPolicyAndIndependentSnapshots(t *testing.T) {
 
 	fake := pushtest.New()
 	data := map[string]string{"order": "42"}
-	message := push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-		notification.Data(data)
+	message := push.NewMessage(push.Token("native"), "Ready", {
+		Data: data,
 	})
 
 	config := push.SendConfig{}

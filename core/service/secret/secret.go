@@ -7,6 +7,7 @@ import (
 
 	"arkoren.dev/core/internal/clientop"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -40,7 +41,7 @@ var ErrNotFound = errors.New("secret not found")
 var ErrUnsupported = errors.New("secret operation unsupported")
 
 // ErrUnbound identifies a binding definition (see [NewBinding]) whose key the
-// store cannot resolve: no [Builder.Bindings] lookup was configured, the key is
+// store cannot resolve: no [Options.Bindings] lookup was configured, the key is
 // unset, or its value is empty. Bindings have no defaults, so an unbound
 // definition fails before any provider I/O. The error names the binding key,
 // never a reference or a secret value.
@@ -263,35 +264,28 @@ type Store struct {
 
 	// config is the detached construction snapshot of shared services and the
 	// bindings lookup.
-	config settings
+	config Options
 
 	// instruments reuses instruments for the currently resolved telemetry service.
 	instruments *telemetry.Instruments[clientop.Instruments]
 }
 
-// New creates a Store that delegates to driver. Callbacks run directly once
-// in order; nil entries panic. Nil telemetry follows telemetry.Default per
-// operation; nil events disables notifications. Construction performs no I/O.
-// Expanded nil or empty callback slices omit edits. Publication copies the
-// settings, not the driver or service objects. Callbacks are not retained.
-// New does not validate or start driver; operations that reach a nil Driver
-// interface panic. The caller retains any driver-specific lifecycle ownership.
+// New creates a Store that delegates to driver. Later literals replace earlier
+// fields as [options.Merge] describes. Nil telemetry follows telemetry.Default
+// per operation; nil events disables notifications. Construction performs no
+// I/O. The driver and service objects are shared, not copied. New does not
+// validate or start driver; operations that reach a nil Driver interface panic.
+// The caller retains any driver-specific lifecycle ownership.
 //
 // Example:
 //
-//	secrets := secret.New(driver, func(secrets *secret.Builder) {
-//		secrets.Events(bus)
+//	secrets := secret.New(driver, {
+//		Events: bus,
 //	})
-func New(driver Driver, configure ...BuilderFunc) *Store {
-	secrets := &Builder{}
-
-	for _, configure := range configure {
-		configure(secrets)
-	}
-
+func New(driver Driver, layers ...Options) *Store {
 	return &Store{
 		driver:      driver,
-		config:      secrets.settings,
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(clientop.Build(operationNames)),
 	}
 }
@@ -437,7 +431,7 @@ func (store *Store) Delete(ctx context.Context, reference string) error {
 // them into T by the rules of [Secret]: a string loses one trailing newline and
 // must be valid UTF-8, []byte is copied, an [encoding.TextUnmarshaler] receives
 // the text without that newline, and anything else is decoded as JSON. A
-// binding definition looks its key up through [Builder.Bindings] first and
+// binding definition looks its key up through [Options.Bindings] first and
 // fails with [ErrUnbound] when it cannot. An already-canceled context takes
 // precedence over an invalid definition; both are rejected before provider I/O.
 //
@@ -464,7 +458,7 @@ func (store *Store) Get[T any](ctx context.Context, definition Secret[T]) (res T
 		return res, err
 	}
 
-	reference, err := definition.resolve(store.config.bindings)
+	reference, err := definition.resolve(store.config.Bindings)
 
 	if err != nil {
 		return res, err

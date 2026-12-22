@@ -20,8 +20,10 @@ func TestConformance(t *testing.T) {
 	t.Parallel()
 
 	secrettest.Run(t, func(*testing.T) secret.Driver {
-		driver, err := secretmux.New(func(sources *secretmux.Builder) {
-			sources.Source("memory", memorysecret.New())
+		driver, err := secretmux.New({
+			Sources: map[string]secret.Driver{
+				"memory": memorysecret.New(),
+			},
 		})
 
 		if err != nil {
@@ -29,9 +31,11 @@ func TestConformance(t *testing.T) {
 		}
 
 		return driver
-	}, secrettest.WithReference(func(name string) string {
-		return "memory:" + name
-	}))
+	}, {
+		Reference: func(name string) string {
+			return "memory:" + name
+		},
+	})
 }
 
 // TestNewRejectsInvalidSources verifies each construction failure wraps
@@ -40,19 +44,22 @@ func TestNewRejectsInvalidSources(t *testing.T) {
 	t.Parallel()
 
 	memory := memorysecret.New()
-	failures := map[string]secretmux.BuilderFunc{
-		"no sources": func(*secretmux.Builder) {},
-		"empty scheme": func(sources *secretmux.Builder) {
-			sources.Source("", memory)
+	failures := map[string]secretmux.Options{
+		"no sources": {},
+		"empty scheme": {
+			Sources: map[string]secret.Driver{
+				"": memory,
+			},
 		},
-		"colon in scheme": func(sources *secretmux.Builder) {
-			sources.Source("a:b", memory)
+		"colon in scheme": {
+			Sources: map[string]secret.Driver{
+				"a:b": memory,
+			},
 		},
-		"nil driver": func(sources *secretmux.Builder) {
-			sources.Source("memory", nil)
-		},
-		"duplicate scheme": func(sources *secretmux.Builder) {
-			sources.Source("memory", memory).Source("memory", memorysecret.New())
+		"nil driver": {
+			Sources: map[string]secret.Driver{
+				"memory": nil,
+			},
 		},
 	}
 
@@ -69,8 +76,11 @@ func TestNewRejectsInvalidSources(t *testing.T) {
 func TestUnknownSchemeListsSortedSchemes(t *testing.T) {
 	t.Parallel()
 
-	driver, err := secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("zeta", memorysecret.New()).Source("alpha", memorysecret.New())
+	driver, err := secretmux.New({
+		Sources: map[string]secret.Driver{
+			"zeta":  memorysecret.New(),
+			"alpha": memorysecret.New(),
+		},
 	})
 
 	if err != nil {
@@ -99,8 +109,11 @@ func TestWritesRouteByScheme(t *testing.T) {
 
 	first := memorysecret.New()
 	second := memorysecret.New()
-	driver, err := secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("one", first).Source("two", second)
+	driver, err := secretmux.New({
+		Sources: map[string]secret.Driver{
+			"one": first,
+			"two": second,
+		},
 	})
 
 	if err != nil {
@@ -134,11 +147,13 @@ func TestWritesRouteByScheme(t *testing.T) {
 func TestNameKeepsLaterColons(t *testing.T) {
 	t.Parallel()
 
-	memory := memorysecret.New(func(sources *memorysecret.Builder) {
-		sources.Values(map[string][]byte{"app:db": []byte("value")})
+	memory := memorysecret.New({
+		Values: map[string][]byte{"app:db": []byte("value")},
 	})
-	driver, err := secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("vault", memory)
+	driver, err := secretmux.New({
+		Sources: map[string]secret.Driver{
+			"vault": memory,
+		},
 	})
 
 	if err != nil {
@@ -157,8 +172,10 @@ func TestVersionPassesThrough(t *testing.T) {
 	t.Parallel()
 
 	memory := memorysecret.New()
-	driver, err := secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("memory", memory)
+	driver, err := secretmux.New({
+		Sources: map[string]secret.Driver{
+			"memory": memory,
+		},
 	})
 
 	if err != nil {
@@ -187,8 +204,10 @@ func TestVersionPassesThrough(t *testing.T) {
 func TestReadOnlySourceWriteIsUnsupported(t *testing.T) {
 	t.Parallel()
 
-	driver, err := secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("env", envsecret.New(func(string) (string, bool) { return "value", true }))
+	driver, err := secretmux.New({
+		Sources: map[string]secret.Driver{
+			"env": envsecret.New(func(string) (string, bool) { return "value", true }),
+		},
 	})
 
 	if err != nil {
@@ -214,8 +233,10 @@ func ExampleNew() {
 		return value, found
 	}
 
-	sources, err := secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("env", envsecret.New(lookup))
+	sources, err := secretmux.New({
+		Sources: map[string]secret.Driver{
+			"env": envsecret.New(lookup),
+		},
 	})
 
 	if err != nil {
@@ -224,8 +245,8 @@ func ExampleNew() {
 		return
 	}
 
-	secrets := secret.New(sources, func(secrets *secret.Builder) {
-		secrets.Bindings(lookup)
+	secrets := secret.New(sources, {
+		Bindings: lookup,
 	})
 
 	password, err := secrets.Get(context.Background(), secret.NewBinding[string]("DATABASE_PASSWORD"))

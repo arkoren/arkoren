@@ -19,21 +19,17 @@ func TestConformance(t *testing.T) {
 	})
 }
 
-// TestValuesCopiesMapAndEachByteSlice verifies capture precedes subsequent
-// callbacks and the seeded driver detaches the completed retained draft.
+// TestValuesCopiesMapAndEachByteSlice verifies the seeded driver detaches the
+// input map and every byte slice at construction.
 func TestValuesCopiesMapAndEachByteSlice(t *testing.T) {
 	t.Parallel()
 
 	input := map[string][]byte{"database": []byte("original")}
-	var retained *memorysecret.Builder
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		retained = secrets
-		secrets.Values(input)
-
-		input["database"][0] = 'X'
-		input["later"] = []byte("not-seeded")
+	driver := memorysecret.New({
+		Values: input,
 	})
-	retained.Values(map[string][]byte{"database": []byte("draft-change")})
+	input["database"][0] = 'X'
+	input["later"] = []byte("not-seeded")
 
 	value, err := driver.Get(t.Context(), secret.Reference{Name: "database"})
 
@@ -65,8 +61,8 @@ func TestValuesCopiesMapAndEachByteSlice(t *testing.T) {
 // TestNewCopiesInitialSecretValues verifies that New copies supplied data.
 func TestNewCopiesInitialSecretValues(t *testing.T) {
 	initial := []byte("original")
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"database": initial})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"database": initial},
 	})
 
 	initial[0] = 'x'
@@ -84,8 +80,8 @@ func TestNewCopiesInitialSecretValues(t *testing.T) {
 
 // TestGetReturnsSecretValueCopy verifies that Get does not expose stored data.
 func TestGetReturnsSecretValueCopy(t *testing.T) {
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"database": []byte("original")})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"database": []byte("original")},
 	})
 
 	value, err := driver.Get(context.Background(), secret.Reference{Name: "database"})
@@ -109,8 +105,8 @@ func TestGetReturnsSecretValueCopy(t *testing.T) {
 
 // TestGetReadsSpecificVersion verifies that Get selects a requested version.
 func TestGetReadsSpecificVersion(t *testing.T) {
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"database": []byte("first")})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"database": []byte("first")},
 	})
 
 	second, err := driver.Put(context.Background(), "database", []byte("second"))
@@ -150,8 +146,8 @@ func TestUpdateRequiresExistingSecret(t *testing.T) {
 
 // TestDeleteRemovesAllVersions verifies that Delete removes each secret version.
 func TestDeleteRemovesAllVersions(t *testing.T) {
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"database": []byte("first")})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"database": []byte("first")},
 	})
 
 	_, err := driver.Put(context.Background(), "database", []byte("second"))
@@ -218,8 +214,8 @@ func TestGetCanceledContextReturnsContextError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"database": []byte("value")})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"database": []byte("value")},
 	})
 
 	_, err := driver.Get(ctx, secret.Reference{Name: "database"})
@@ -254,8 +250,8 @@ func TestUpdateCanceledContextDoesNotMutate(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"database": []byte("first")})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"database": []byte("first")},
 	})
 
 	_, err := driver.Update(ctx, "database", []byte("second"))
@@ -280,8 +276,8 @@ func TestDeleteCanceledContextDoesNotMutate(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"database": []byte("value")})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"database": []byte("value")},
 	})
 
 	err := driver.Delete(ctx, "database")
@@ -301,13 +297,13 @@ func TestDeleteCanceledContextDoesNotMutate(t *testing.T) {
 	}
 }
 
-// TestBuilderSeedsValues verifies that a construction policy seeds version one
+// TestOptionsSeedValues verifies that the Values option seeds version one
 // without changing the driver's reference or version semantics.
-func TestBuilderSeedsValues(t *testing.T) {
+func TestOptionsSeedValues(t *testing.T) {
 	t.Parallel()
 
-	driver := memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{"database": []byte("value")})
+	driver := memorysecret.New({
+		Values: map[string][]byte{"database": []byte("value")},
 	})
 
 	value, err := driver.Get(context.Background(), secret.Reference{Name: "database"})
@@ -318,101 +314,5 @@ func TestBuilderSeedsValues(t *testing.T) {
 
 	if string(value.Data) != "value" || value.Version != "1" {
 		t.Fatalf("value = %#v", value)
-	}
-}
-
-// TestMemorySecretPoliciesRunOnceInOrder verifies synchronous callback identity and
-// ordering without running a driver, publishing a message, or doing lifecycle I/O.
-func TestMemorySecretPoliciesRunOnceInOrder(t *testing.T) {
-	t.Parallel()
-
-	var retained *memorysecret.Builder
-	calls := 0
-	component := memorysecret.New(func(secrets *memorysecret.Builder) {
-		calls++
-		retained = secrets
-	}, func(secrets *memorysecret.Builder) {
-		if calls != 1 || retained != secrets {
-			t.Fatal("construction policies did not share the ordered draft")
-		}
-
-		calls++
-	})
-
-	if calls != 2 || component == nil {
-		t.Fatalf("callback count = %d, component = %v", calls, component)
-	}
-
-	memorysecret.New(func(secrets *memorysecret.Builder) {
-		if retained == secrets {
-			t.Fatal("independent constructors reused a draft")
-		}
-	})
-}
-
-// TestMemorySecretNilExpansionOmitsPolicies preserves ordinary defaults for both nil
-// and allocated empty callback slices. Neither supplies a nil callback entry.
-func TestMemorySecretNilExpansionOmitsPolicies(t *testing.T) {
-	t.Parallel()
-
-	var absent []func(*memorysecret.Builder)
-	empty := []func(*memorysecret.Builder){}
-
-	if memorysecret.New(absent...) == nil || memorysecret.New(empty...) == nil {
-		t.Fatal("empty construction did not publish a component")
-	}
-}
-
-// TestMemorySecretNilPolicyPanics verifies that programmer misuse is not filtered and
-// that later policies do not run after a supplied nil construction callback.
-func TestMemorySecretNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	called := false
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		memorysecret.New(nil, func(secrets *memorysecret.Builder) {
-			called = true
-		})
-	}()
-
-	if recovered == nil || called {
-		t.Fatalf("panic = %v, later callback ran = %v", recovered, called)
-	}
-}
-
-// TestMemorySecretPolicyPanicPropagates preserves application panic identity and stops
-// construction rather than recovering or converting the panic into a domain error.
-func TestMemorySecretPolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		memorysecret.New(func(secrets *memorysecret.Builder) {
-			panic(marker)
-		})
-	}()
-
-	if recovered != marker {
-		t.Fatalf("panic = %v, want application marker", recovered)
-	}
-}
-
-// TestMemorySecretValuesReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMemorySecretValuesReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	secrets := &memorysecret.Builder{}
-
-	if secrets.Values(nil) != secrets {
-		t.Fatal("setting returned a different draft")
 	}
 }

@@ -32,17 +32,11 @@ func TestSubmissionEventsSnapshotConstruction(t *testing.T) {
 	}
 
 	fake := pushtest.New()
-	var retained *push.Builder
-	calls := 0
-	sender := push.New(fake, func(delivery *push.Builder) {
-		calls++
-		retained = delivery
-		delivery.Events(nil)
-	}, func(delivery *push.Builder) {
-		calls++
-		delivery.Events(events)
+	sender := push.New(fake, {
+		Events: event.New(),
+	}, {
+		Events: events,
 	})
-	retained.Events(nil)
 
 	_, err = sender.Send(t.Context(), push.NewMessage(push.Token("private-token"), "private-title"))
 
@@ -52,8 +46,8 @@ func TestSubmissionEventsSnapshotConstruction(t *testing.T) {
 
 	fake.AssertSentCount(t, 1)
 
-	if calls != 2 || len(observed) != 1 {
-		t.Fatalf("callbacks = %d, events = %v", calls, observed)
+	if len(observed) != 1 {
+		t.Fatalf("events = %v", observed)
 	}
 
 	if observed[0].ErrorClass != "" || observed[0].Duration < 0 {
@@ -82,12 +76,13 @@ func TestSubmissionUnknownRedactsNativeData(t *testing.T) {
 	fake := pushtest.New()
 	fake.FailNext(errors.Join(push.ErrOutcomeUnknown, cause, context.Canceled))
 
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.Events(events)
+	sender := push.New(fake, {
+		Events: events,
 	})
 
-	message := push.NewMessage(push.Token("private-token"), "private-title", func(notification *push.MessageBuilder) {
-		notification.Body("private-body").Data(map[string]string{"secret": "private-data"})
+	message := push.NewMessage(push.Token("private-token"), "private-title", {
+		Body: "private-body",
+		Data: map[string]string{"secret": "private-data"},
 	})
 
 	receipt, err := sender.Send(t.Context(), message)
@@ -129,8 +124,8 @@ func TestSubmissionNativeFailureUsesClosedClass(t *testing.T) {
 	cause := errors.New("private provider response")
 	fake.FailNext(cause)
 
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.Events(events)
+	sender := push.New(fake, {
+		Events: events,
 	})
 
 	_, err = sender.Send(t.Context(), push.NewMessage(push.Token("token"), "Ready"))
@@ -159,16 +154,14 @@ func TestSubmissionNilDisablesAndInvalidInputEmitsNothing(t *testing.T) {
 	}
 
 	fake := pushtest.New()
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.Events(events).Events(nil)
-	})
+	sender := push.New(fake)
 
 	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("token"), "Ready")); err != nil {
 		t.Fatal(err)
 	}
 
-	sender = push.New(fake, func(delivery *push.Builder) {
-		delivery.Events(events)
+	sender = push.New(fake, {
+		Events: events,
 	})
 
 	if _, err := sender.Send(t.Context(), push.Message{}); !errors.Is(err, push.ErrInvalidMessage) {
@@ -209,8 +202,8 @@ func TestSubmissionDriverPanicEmitsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sender := push.New(panickingSender{}, func(delivery *push.Builder) {
-		delivery.Events(events)
+	sender := push.New(panickingSender{}, {
+		Events: events,
 	})
 	defer func() {
 		if recovered := recover(); recovered != "push driver panic" {

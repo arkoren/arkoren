@@ -14,13 +14,13 @@ import (
 	"arkoren.dev/core/service/storage/storagetest"
 )
 
-// TestBuilderZeroListLimitUsesDefault preserves the driver page size after an
+// TestZeroListLimitUsesDefault preserves the driver page size after an
 // explicit zero setting; an omitted request limit must not mean unlimited.
-func TestBuilderZeroListLimitUsesDefault(t *testing.T) {
+func TestZeroListLimitUsesDefault(t *testing.T) {
 	t.Parallel()
 
-	driver := memorystorage.New(func(store *memorystorage.Builder) {
-		store.ListLimit(0)
+	driver := memorystorage.New({
+		ListLimit: 0,
 	})
 
 	for index := range 101 {
@@ -29,7 +29,7 @@ func TestBuilderZeroListLimitUsesDefault(t *testing.T) {
 		}
 	}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{})
+	page, err := driver.List(t.Context(), storage.ListSpec{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -40,13 +40,13 @@ func TestBuilderZeroListLimitUsesDefault(t *testing.T) {
 	}
 }
 
-// TestBuilderNegativeListLimitUsesDefault preserves nonpositive normalization
-// after the final policy rather than changing request pagination semantics.
-func TestBuilderNegativeListLimitUsesDefault(t *testing.T) {
+// TestNegativeListLimitUsesDefault preserves nonpositive normalization
+// rather than changing request pagination semantics.
+func TestNegativeListLimitUsesDefault(t *testing.T) {
 	t.Parallel()
 
-	driver := memorystorage.New(func(store *memorystorage.Builder) {
-		store.ListLimit(-1)
+	driver := memorystorage.New({
+		ListLimit: -1,
 	})
 
 	for index := range 101 {
@@ -55,7 +55,7 @@ func TestBuilderNegativeListLimitUsesDefault(t *testing.T) {
 		}
 	}
 
-	page, err := driver.List(t.Context(), storage.ListOptions{})
+	page, err := driver.List(t.Context(), storage.ListSpec{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -150,12 +150,16 @@ func TestDriverListPagesAndDefaultLimit(t *testing.T) {
 	driver := memorystorage.New()
 	putMemoryStorageListObjects(t, driver)
 
-	first := memoryStorageListPage(t, driver, storage.ListOptions{Prefix: "reports/", Limit: 1}, "first")
+	first := memoryStorageListPage(t, driver, storage.ListSpec{
+		Prefix: "reports/",
+		Limit:  1,
+	}, "first")
 
 	assertMemoryStoragePage(t, first, "reports/a", "reports/a", "first")
 
-	second := memoryStorageListPage(t, driver, storage.ListOptions{
-		Prefix: "reports/", Cursor: first.NextCursor,
+	second := memoryStorageListPage(t, driver, storage.ListSpec{
+		Prefix: "reports/",
+		Cursor: first.NextCursor,
 	}, "second")
 
 	assertMemoryStoragePage(t, second, "reports/b", "", "second")
@@ -169,12 +173,15 @@ func TestDriverRejectsInvalidDirectInput(t *testing.T) {
 		t.Fatalf("Put error = %v", err)
 	}
 
-	if _, err := driver.List(context.Background(), storage.ListOptions{Prefix: "../"}); !errors.Is(err, storage.ErrInvalidKey) {
+	if _, err := driver.List(context.Background(), storage.ListSpec{
+		Prefix: "../",
+	}); !errors.Is(err, storage.ErrInvalidKey) {
 		t.Fatalf("List error = %v", err)
 	}
 
-	if _, err := driver.List(context.Background(), storage.ListOptions{
-		Prefix: "reports/", Cursor: "other/key",
+	if _, err := driver.List(context.Background(), storage.ListSpec{
+		Prefix: "reports/",
+		Cursor: "other/key",
 	}); !errors.Is(err, storage.ErrInvalidKey) {
 		t.Fatalf("List error = %v", err)
 	}
@@ -204,7 +211,9 @@ func TestDriverConcurrentAccess(t *testing.T) {
 			key := "objects/value"
 			_, _ = driver.Put(context.Background(), key, bytes.NewReader([]byte("data")))
 			_, _ = driver.Stat(context.Background(), key)
-			_, _ = driver.List(context.Background(), storage.ListOptions{Prefix: "objects/"})
+			_, _ = driver.List(context.Background(), storage.ListSpec{
+				Prefix: "objects/",
+			})
 		})
 	}
 
@@ -267,7 +276,7 @@ func putMemoryStorageListObjects(t *testing.T, driver *memorystorage.Driver) {
 }
 
 // memoryStorageListPage returns one expected storage list page.
-func memoryStorageListPage(t *testing.T, driver *memorystorage.Driver, options storage.ListOptions, name string) storage.Page {
+func memoryStorageListPage(t *testing.T, driver *memorystorage.Driver, options storage.ListSpec, name string) storage.Page {
 	t.Helper()
 
 	page, err := driver.List(context.Background(), options)
@@ -307,17 +316,16 @@ func assertMemoryStorageObjectText(t *testing.T, contents io.Reader, want string
 	}
 }
 
-// TestBuilderListLimitSetsDetachedDefaultPageSize verifies request defaults and
-// retained-root publication without changing explicit per-list options.
-func TestBuilderListLimitSetsDetachedDefaultPageSize(t *testing.T) {
+// TestListLimitSetsDefaultPageSize verifies the construction default applies
+// when the request sets no limit, and that a later literal replaces it.
+func TestListLimitSetsDefaultPageSize(t *testing.T) {
 	t.Parallel()
 
-	var retained *memorystorage.Builder
-	driver := memorystorage.New(func(store *memorystorage.Builder) {
-		retained = store
-		store.ListLimit(1)
+	driver := memorystorage.New({
+		ListLimit: 2,
+	}, {
+		ListLimit: 1,
 	})
-	retained.ListLimit(2)
 
 	for _, key := range []string{"a", "b"} {
 		if _, err := driver.Put(context.Background(), key, bytes.NewReader(nil)); err != nil {
@@ -325,7 +333,7 @@ func TestBuilderListLimitSetsDetachedDefaultPageSize(t *testing.T) {
 		}
 	}
 
-	page, err := driver.List(context.Background(), storage.ListOptions{})
+	page, err := driver.List(context.Background(), storage.ListSpec{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -333,102 +341,6 @@ func TestBuilderListLimitSetsDetachedDefaultPageSize(t *testing.T) {
 
 	if len(page.Objects) != 1 || page.NextCursor != "a" {
 		t.Fatalf("page = %#v", page)
-	}
-}
-
-// TestMemoryStoragePoliciesRunOnceInOrder verifies synchronous callback identity and
-// ordering without running a driver, publishing a message, or doing lifecycle I/O.
-func TestMemoryStoragePoliciesRunOnceInOrder(t *testing.T) {
-	t.Parallel()
-
-	var retained *memorystorage.Builder
-	calls := 0
-	component := memorystorage.New(func(store *memorystorage.Builder) {
-		calls++
-		retained = store
-	}, func(store *memorystorage.Builder) {
-		if calls != 1 || retained != store {
-			t.Fatal("construction policies did not share the ordered draft")
-		}
-
-		calls++
-	})
-
-	if calls != 2 || component == nil {
-		t.Fatalf("callback count = %d, component = %v", calls, component)
-	}
-
-	memorystorage.New(func(store *memorystorage.Builder) {
-		if retained == store {
-			t.Fatal("independent constructors reused a draft")
-		}
-	})
-}
-
-// TestMemoryStorageNilExpansionOmitsPolicies preserves ordinary defaults for both nil
-// and allocated empty callback slices. Neither supplies a nil callback entry.
-func TestMemoryStorageNilExpansionOmitsPolicies(t *testing.T) {
-	t.Parallel()
-
-	var absent []func(*memorystorage.Builder)
-	empty := []func(*memorystorage.Builder){}
-
-	if memorystorage.New(absent...) == nil || memorystorage.New(empty...) == nil {
-		t.Fatal("empty construction did not publish a component")
-	}
-}
-
-// TestMemoryStorageNilPolicyPanics verifies that programmer misuse is not filtered and
-// that later policies do not run after a supplied nil construction callback.
-func TestMemoryStorageNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	called := false
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		memorystorage.New(nil, func(store *memorystorage.Builder) {
-			called = true
-		})
-	}()
-
-	if recovered == nil || called {
-		t.Fatalf("panic = %v, later callback ran = %v", recovered, called)
-	}
-}
-
-// TestMemoryStoragePolicyPanicPropagates preserves application panic identity and stops
-// construction rather than recovering or converting the panic into a domain error.
-func TestMemoryStoragePolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		memorystorage.New(func(store *memorystorage.Builder) {
-			panic(marker)
-		})
-	}()
-
-	if recovered != marker {
-		t.Fatalf("panic = %v, want application marker", recovered)
-	}
-}
-
-// TestMemoryStorageListLimitReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMemoryStorageListLimitReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	store := &memorystorage.Builder{}
-
-	if store.ListLimit(4) != store {
-		t.Fatal("setting returned a different draft")
 	}
 }
 
@@ -466,7 +378,9 @@ func TestDriverListCancellationAfterAdmission(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	page, err := driver.List(endingContext{Context: ctx, cancel: cancel}, storage.ListOptions{Prefix: "reports/"})
+	page, err := driver.List(endingContext{Context: ctx, cancel: cancel}, storage.ListSpec{
+		Prefix: "reports/",
+	})
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("List = %#v, %v; want context.Canceled", page, err)
@@ -546,5 +460,7 @@ func TestConformance(t *testing.T) {
 
 	storagetest.Run(t, func(*testing.T) storage.Driver {
 		return memorystorage.New()
-	}, storagetest.WithoutSignURL())
+	}, {
+		DisableSignURL: true,
+	})
 }

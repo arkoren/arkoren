@@ -104,8 +104,8 @@ func TestCheckoutAcceptsLocalDevelopmentRedirects(t *testing.T) {
 
 	for _, location := range []string{"http://localhost:8080/paid", "http://127.0.0.1/paid", "http://[::1]/paid"} {
 		request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"}, location, "order-123",
-			func(details *payment.CheckoutRequestBuilder) {
-				details.CancelURL(location)
+			{
+				CancelURL: location,
 			})
 
 		if err := request.Validate(t.Context()); err != nil {
@@ -133,8 +133,8 @@ func TestCheckoutRejectsUnsafeCancelRedirect(t *testing.T) {
 	t.Parallel()
 
 	request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"}, "https://shop.example/paid", "order-123",
-		func(details *payment.CheckoutRequestBuilder) {
-			details.CancelURL("http://shop.example/cart")
+		{
+			CancelURL: "http://shop.example/cart",
 		})
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
@@ -182,27 +182,19 @@ func TestCheckoutRejectsInvalidIdempotencyKeys(t *testing.T) {
 func TestCheckoutTextLimitsCountRunes(t *testing.T) {
 	t.Parallel()
 
-	var retained *payment.CheckoutRequestBuilder
 	request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"},
-		"https://shop.example/paid", strings.Repeat("a", 38), func(details *payment.CheckoutRequestBuilder) {
-			retained = details
-			details.Description(strings.Repeat("é", 127)).Reference(strings.Repeat("é", 127))
+		"https://shop.example/paid", strings.Repeat("a", 38), {
+			Description: strings.Repeat("é", 127),
+			Reference:   strings.Repeat("é", 127),
 		})
 
 	if err := request.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Description(strings.Repeat("é", 128))
-
-	if err := request.Err(); err != nil {
-		t.Fatalf("retained draft changed publication: %v", err)
-	}
-
-	request = payment.NewCheckoutRequest(request.Amount(), request.ReturnURL(), request.IdempotencyKey(),
-		func(details *payment.CheckoutRequestBuilder) {
-			details.Description(strings.Repeat("é", 128)).Description("valid replacement")
-		})
+	request = payment.NewCheckoutRequest(request.Amount(), request.ReturnURL(), request.IdempotencyKey(), {
+		Description: strings.Repeat("é", 128),
+	})
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("Validate = %v", err)
@@ -213,8 +205,8 @@ func TestCheckoutRejectsOverlongReference(t *testing.T) {
 	t.Parallel()
 
 	request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"}, "https://shop.example/paid", "order-123",
-		func(details *payment.CheckoutRequestBuilder) {
-			details.Reference(strings.Repeat("é", 128))
+		{
+			Reference: strings.Repeat("é", 128),
 		})
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
@@ -244,8 +236,10 @@ func TestCheckoutRequestCodec(t *testing.T) {
 	t.Parallel()
 
 	request := payment.NewCheckoutRequest(payment.Money{Amount: 1200, Currency: "USD"}, "https://shop.example/paid", "order-1",
-		func(details *payment.CheckoutRequestBuilder) {
-			details.Description("Book").CancelURL("https://shop.example/cart").Reference("order-1")
+		{
+			Description: "Book",
+			CancelURL:   "https://shop.example/cart",
+			Reference:   "order-1",
 		})
 
 	checkRequestCodec(t, request, `{"amount":{"amount":1200,"currency":"USD"},"description":"Book","return_url":"https://shop.example/paid","cancel_url":"https://shop.example/cart","reference":"order-1","idempotency_key":"order-1"}`)
@@ -257,8 +251,9 @@ func TestSubscriptionCheckoutRequestCodec(t *testing.T) {
 	t.Parallel()
 
 	request := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-1",
-		func(details *payment.SubscriptionCheckoutRequestBuilder) {
-			details.CancelURL("https://shop.example/plans").Reference("signup-1")
+		{
+			CancelURL: "https://shop.example/plans",
+			Reference: "signup-1",
 		})
 
 	checkRequestCodec(t, request, `{"plan_reference":"plan-1","return_url":"https://shop.example/account","cancel_url":"https://shop.example/plans","reference":"signup-1","idempotency_key":"signup-1"}`)
@@ -326,14 +321,14 @@ func TestRequestZeroValuesCannotEncode(t *testing.T) {
 	}
 }
 
-// TestStickyRequestErrorPreventsEncoding checks that replacing invalid text
-// cannot hide construction errors through the private JSON payload.
+// TestStickyRequestErrorPreventsEncoding checks that an invalid request
+// cannot be encoded through the private JSON payload.
 func TestStickyRequestErrorPreventsEncoding(t *testing.T) {
 	t.Parallel()
 
 	request := payment.NewCheckoutRequest(payment.Money{Amount: 100, Currency: "USD"}, "https://shop.example/paid", "order-1",
-		func(details *payment.CheckoutRequestBuilder) {
-			details.Description("invalid\n").Description("valid")
+		{
+			Description: "invalid\n",
 		})
 
 	if _, err := json.Marshal(request); !errors.Is(err, payment.ErrInvalidRequest) {
@@ -361,44 +356,32 @@ func TestHostedCheckoutStillRejectsNativeCallbacks(t *testing.T) {
 	}
 }
 
-// TestSubscriptionDraftDetachesAndKeepsFirstError checks optional subscription
-// edits without introducing a mutable published request or a repair escape hatch.
-func TestSubscriptionDraftDetachesAndKeepsFirstError(t *testing.T) {
+// TestSubscriptionOptionsApplyAndReportInvalidInput checks optional subscription
+// settings, later literals winning, and invalid input being reported.
+func TestSubscriptionOptionsApplyAndReportInvalidInput(t *testing.T) {
 	t.Parallel()
 
-	var retained *payment.SubscriptionCheckoutRequestBuilder
-	calls := 0
-	request := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-1",
-		func(details *payment.SubscriptionCheckoutRequestBuilder) {
-			calls++
-			retained = details
-			details.Reference("first")
-		}, func(details *payment.SubscriptionCheckoutRequestBuilder) {
-			calls++
+	request := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-1", {
+		Reference: "first",
+	}, {
+		Reference: "second",
+		CancelURL: "https://shop.example/plans",
+	})
 
-			if retained != details {
-				t.Fatal("subscription callbacks used different drafts")
-			}
-
-			details.Reference("second").CancelURL("https://shop.example/plans")
-		})
-	retained.Reference("changed").CancelURL("javascript:alert(1)")
-
-	if calls != 2 || request.Reference() != "second" {
-		t.Fatal("subscription callback order or ownership changed")
+	if request.Reference() != "second" {
+		t.Fatal("later literal did not replace the reference")
 	}
 
 	if request.CancelURL() != "https://shop.example/plans" || request.Err() != nil {
-		t.Fatal("draft changed published subscription")
+		t.Fatal("options changed published subscription")
 	}
 
-	invalid := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-2",
-		func(details *payment.SubscriptionCheckoutRequestBuilder) {
-			details.CancelURL("javascript:alert(1)").CancelURL("")
-			details.Reference("bad\n").Reference("valid")
-		})
+	invalid := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-2", {
+		CancelURL: "javascript:alert(1)",
+		Reference: "bad\n",
+	})
 
 	if !errors.Is(invalid.Err(), payment.ErrInvalidRequest) {
-		t.Fatal("subscription errors repaired")
+		t.Fatal("invalid subscription options accepted")
 	}
 }

@@ -1,32 +1,42 @@
 package mailtest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"reflect"
 	"sync"
 	"testing"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/mail"
 )
 
-// Option changes one conformance suite setting.
-type Option func(*suite)
-
-// WithConcurrency sets how many goroutines send in parallel during the
-// concurrency check. Values below one disable the check. The default is 4.
-func WithConcurrency(n int) Option {
-	return func(s *suite) {
-		s.concurrency = n
-	}
+// Options declares how [Run] drives the driver under test. When [Run] receives
+// several literals, each non-zero field of a later one replaces the earlier
+// value.
+//
+// Example:
+//
+//	mailtest.Run(t, newDriver, {
+//		Concurrency: 8,
+//	})
+type Options struct {
+	// Concurrency is how many goroutines send in parallel during the concurrency
+	// check. Zero uses the default of 4; a negative value disables the check.
+	Concurrency int
 }
+
+// defaultConcurrency is the number of parallel senders when Options.Concurrency
+// is zero.
+const defaultConcurrency = 4
 
 // suite holds the settings and driver factory of one [Run].
 type suite struct {
 	// newDriver creates the driver under test.
 	newDriver func(t *testing.T) mail.Driver
 
-	// concurrency is the number of parallel senders.
+	// concurrency is the number of parallel senders; below one skips the check.
 	concurrency int
 }
 
@@ -46,14 +56,11 @@ type suite struct {
 //			return mailtest.New()
 //		})
 //	}
-func Run(t *testing.T, newDriver func(t *testing.T) mail.Driver, opts ...Option) {
+func Run(t *testing.T, newDriver func(t *testing.T) mail.Driver, layers ...Options) {
+	settings := options.Merge(layers)
 	s := &suite{
 		newDriver:   newDriver,
-		concurrency: 4,
-	}
-
-	for _, opt := range opts {
-		opt(s)
+		concurrency: cmp.Or(settings.Concurrency, defaultConcurrency),
 	}
 
 	t.Run("AcceptsMinimalMessage", s.testAcceptsMinimalMessage)
@@ -69,9 +76,11 @@ func Run(t *testing.T, newDriver func(t *testing.T) mail.Driver, opts ...Option)
 // minimalMessage returns the smallest valid message.
 func minimalMessage() mail.Message {
 	return mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		To: []mail.Address{{
+			Email: "person@example.com",
+		}},
+	}, mail.Body{Text: "Hello."}, {
+		From: mail.Address{Email: "sender@example.com"},
 	})
 }
 
@@ -82,13 +91,19 @@ func fullMessage() mail.Message {
 			Name:  "Person",
 			Email: "person@example.com",
 		}},
-		CC:  []mail.Address{{Email: "copy@example.com"}},
-		BCC: []mail.Address{{Email: "hidden@example.com"}},
-	}, mail.Body{Text: "Hello.", HTML: `<p>Hello.</p><img src="cid:logo">`}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Name: "Sender, Inc.", Email: "sender@example.com"})
-		letter.ReplyTo(mail.Address{Email: "reply@example.com"})
-		letter.Subject("Greetings é")
-		letter.Attachments(
+		CC: []mail.Address{{
+			Email: "copy@example.com",
+		}},
+		BCC: []mail.Address{{
+			Email: "hidden@example.com",
+		}},
+	}, mail.Body{Text: "Hello.", HTML: `<p>Hello.</p><img src="cid:logo">`}, {
+		From: mail.Address{Name: "Sender, Inc.", Email: "sender@example.com"},
+		ReplyTo: {
+			mail.Address{Email: "reply@example.com"},
+		},
+		Subject: "Greetings é",
+		Attachments: {
 			mail.Attachment{
 				Filename:    "report.txt",
 				ContentType: "text/plain",
@@ -101,7 +116,7 @@ func fullMessage() mail.Message {
 				Disposition: mail.AttachmentDispositionInline,
 				ContentID:   "logo",
 			},
-		)
+		},
 	})
 }
 
@@ -129,9 +144,11 @@ func (suite *suite) testAcceptsFullMessage(t *testing.T) {
 // testAcceptsBCCOnly verifies a message may have only hidden recipients.
 func (suite *suite) testAcceptsBCCOnly(t *testing.T) {
 	message := mail.NewMessage(mail.Recipients{
-		BCC: []mail.Address{{Email: "hidden@example.com"}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		BCC: []mail.Address{{
+			Email: "hidden@example.com",
+		}},
+	}, mail.Body{Text: "Hello."}, {
+		From: mail.Address{Email: "sender@example.com"},
 	})
 
 	if _, err := suite.send(t, message); err != nil {
@@ -142,9 +159,11 @@ func (suite *suite) testAcceptsBCCOnly(t *testing.T) {
 // testAcceptsHTMLOnly verifies text is not required when HTML is provided.
 func (suite *suite) testAcceptsHTMLOnly(t *testing.T) {
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{HTML: "<p>Hello.</p>"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		To: []mail.Address{{
+			Email: "person@example.com",
+		}},
+	}, mail.Body{HTML: "<p>Hello.</p>"}, {
+		From: mail.Address{Email: "sender@example.com"},
 	})
 
 	if _, err := suite.send(t, message); err != nil {
@@ -195,58 +214,80 @@ func (suite *suite) testRejectsInvalidMessages(t *testing.T) {
 // invalidMessages exercises required declarations and every optional validation
 // class. All values must fail with the same portable error and empty receipt.
 func invalidMessages() []mail.Message {
-	recipients := mail.Recipients{To: []mail.Address{{Email: "person@example.com"}}}
+	recipients := mail.Recipients{To: []mail.Address{{
+		Email: "person@example.com",
+	}}}
 	body := mail.Body{Text: "Hello."}
 	// sender completes fixtures whose optional setting alone must reject them.
-	sender := func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+	sender := mail.MessageOptions{
+		From: mail.Address{Email: "sender@example.com"},
 	}
 
 	return []mail.Message{
 		{},
 		mail.NewMessage(recipients, body), // Valid declaration, missing completed sender.
 		mail.NewMessage(mail.Recipients{}, body, sender),
-		mail.NewMessage(mail.Recipients{To: []mail.Address{{Email: "nope"}}}, body, sender),
-		mail.NewMessage(mail.Recipients{CC: []mail.Address{{Email: "nope"}}}, body, sender),
-		mail.NewMessage(mail.Recipients{BCC: []mail.Address{{Email: "nope"}}}, body, sender),
+		mail.NewMessage(mail.Recipients{To: []mail.Address{{
+			Email: "nope",
+		}}}, body, sender),
+		mail.NewMessage(mail.Recipients{CC: []mail.Address{{
+			Email: "nope",
+		}}}, body, sender),
+		mail.NewMessage(mail.Recipients{BCC: []mail.Address{{
+			Email: "nope",
+		}}}, body, sender),
 		mail.NewMessage(mail.Recipients{To: []mail.Address{{}}}, body, sender),
 		mail.NewMessage(recipients, mail.Body{}, sender),
-		mail.NewMessage(recipients, body, func(letter *mail.MessageBuilder) {
-			letter.From(mail.Address{Email: "not-an-address"})
+		mail.NewMessage(recipients, body, {
+			From: mail.Address{Email: "not-an-address"},
 		}),
-		mail.NewMessage(recipients, body, func(letter *mail.MessageBuilder) {
-			letter.From(mail.Address{Name: "a\r\nBcc: x@example.com", Email: "sender@example.com"})
+		mail.NewMessage(recipients, body, {
+			From: mail.Address{Name: "a\r\nBcc: x@example.com", Email: "sender@example.com"},
 		}),
-		mail.NewMessage(recipients, body, sender, func(letter *mail.MessageBuilder) {
-			letter.ReplyTo(mail.Address{Email: "nope"})
+		mail.NewMessage(recipients, body, sender, {
+			ReplyTo: {
+				mail.Address{Email: "nope"},
+			},
 		}),
-		mail.NewMessage(recipients, body, sender, func(letter *mail.MessageBuilder) {
-			letter.Subject("a\r\nBcc: x@example.com")
+		mail.NewMessage(recipients, body, sender, {
+			Subject: "a\r\nBcc: x@example.com",
 		}),
-		mail.NewMessage(recipients, body, sender, func(letter *mail.MessageBuilder) {
-			letter.Attachments(mail.Attachment{Filename: "report", ContentType: "text/plain"})
+		mail.NewMessage(recipients, body, sender, {
+			Attachments: {
+				mail.Attachment{Filename: "report", ContentType: "text/plain"},
+			},
 		}),
-		mail.NewMessage(recipients, body, sender, func(letter *mail.MessageBuilder) {
-			letter.Attachments(mail.Attachment{ContentType: "text/plain", Data: []byte("report")})
+		mail.NewMessage(recipients, body, sender, {
+			Attachments: {
+				mail.Attachment{ContentType: "text/plain", Data: []byte("report")},
+			},
 		}),
-		mail.NewMessage(recipients, body, sender, func(letter *mail.MessageBuilder) {
-			letter.Attachments(mail.Attachment{Filename: "report", ContentType: "text/", Data: []byte("report")})
+		mail.NewMessage(recipients, body, sender, {
+			Attachments: {
+				mail.Attachment{Filename: "report", ContentType: "text/", Data: []byte("report")},
+			},
 		}),
-		mail.NewMessage(recipients, body, sender, func(letter *mail.MessageBuilder) {
-			letter.Attachments(mail.Attachment{
-				Filename: "logo", ContentType: "image/png", Data: []byte("image"),
-				Disposition: mail.AttachmentDispositionInline,
-			})
+		mail.NewMessage(recipients, body, sender, {
+			Attachments: {
+				mail.Attachment{
+					Filename: "logo", ContentType: "image/png", Data: []byte("image"),
+					Disposition: mail.AttachmentDispositionInline,
+				},
+			},
 		}),
-		mail.NewMessage(recipients, body, sender, func(letter *mail.MessageBuilder) {
-			letter.Attachments(mail.Attachment{
-				Filename: "report", ContentType: "text/plain", Data: []byte("report"), ContentID: "x",
-			})
+		mail.NewMessage(recipients, body, sender, {
+			Attachments: {
+				mail.Attachment{
+					Filename: "report", ContentType: "text/plain", Data: []byte("report"), ContentID: "x",
+				},
+			},
 		}),
-		mail.NewMessage(recipients, body, sender, func(letter *mail.MessageBuilder) {
-			letter.Attachments(mail.Attachment{
-				Filename: "report", ContentType: "text/plain", Data: []byte("report"), Disposition: "invalid",
-			})
+		mail.NewMessage(recipients, body, sender, {
+			Attachments: {
+				mail.Attachment{
+					Filename: "report", ContentType: "text/plain", Data: []byte("report"), Disposition: "invalid",
+				},
+			},
 		}),
 	}
 }

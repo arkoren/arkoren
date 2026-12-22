@@ -9,14 +9,14 @@
 // scan every document of the index, so the driver suits thousands of documents,
 // not millions.
 //
-// Filters follow the typed comparisons of [search.Condition]. IN needs an
+// Filters follow the typed comparisons of [search.ConditionSpec]. IN needs an
 // equal operand of the stored scalar's kind. NOT IN needs a different value
 // of the same kind for every operand, so a list mixing kinds matches nothing.
 // Missing, null, array, and object fields match neither membership operator.
 //
 //	driver := memorysearch.New()
-//	engine := search.New(driver, func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(driver, {
+//		Indexes: []search.Indexer{Products},
 //	})
 //	if err := engine.Sync(ctx); err != nil {
 //		return err

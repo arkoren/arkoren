@@ -299,8 +299,8 @@ func TestDeduplicateRejectsNegativeTTL(t *testing.T) {
 	store := cache.New(memorycache.New())
 
 	err := invalid(noopSource(), bindNoop, func(receiver *Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("billing", func(space *cache.NamespaceBuilder) {
-			space.TTL(-time.Second)
+		receiver.Deduplicate(store, cache.NewNamespace[bool]("billing", {
+			TTL: -time.Second,
 		}))
 	})
 

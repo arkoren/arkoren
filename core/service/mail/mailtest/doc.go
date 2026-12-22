@@ -9,8 +9,8 @@
 //	import "arkoren.dev/core/service/mail"
 //
 //	fake := mailtest.New()
-//	mailer := mail.New(fake, func(mailer *mail.Builder) {
-//		mailer.From(mail.Address{Email: "noreply@example.com"})
+//	mailer := mail.New(fake, {
+//		From: mail.Address{Email: "noreply@example.com"},
 //	})
 //
 //	// ... exercise code that sends mail through mailer ...

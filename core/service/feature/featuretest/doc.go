@@ -31,10 +31,10 @@
 //	}
 //
 // Backends that pick up changes asynchronously, such as ones that poll a file
-// or an HTTP endpoint, pass [WithPropagation]; fixture-state reads are retried
+// or an HTTP endpoint, set [Options.Propagation]; fixture-state reads are retried
 // until it shows the expected state or the timeout passes. Backends where a
 // change after the first evaluation cannot be observed pass
-// [WithoutUpdates].
+// [Options.DisableUpdates].
 //
 // The suite checks the reason only where the contract fixes it: a subject
 // override must report [feature.ReasonTargetingMatch] and a disabled flag

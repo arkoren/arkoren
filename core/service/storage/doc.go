@@ -63,36 +63,34 @@
 //
 // # Telemetry
 //
-// With [Builder.Telemetry], or [telemetry.Default] when it is not set, each
+// With [Options.Telemetry], or [telemetry.Default] when it is not set, each
 // [Storage] operation emits a client span "storage {operation}" and the
 // arkoren.storage.operations and arkoren.storage.operation.duration metrics,
-// identically for every driver. [Builder.Name] tells apart several stores. Keys,
+// identically for every driver. [Options.Name] tells apart several stores. Keys,
 // prefixes, cursors and signed URLs are never recorded, and a missing object
 // is not an error. Disabled telemetry costs nothing.
 // Walk reuses List instrumentation once per requested page, with no separate
 // traversal span or metric.
 //
-//	files := storage.New(driver, func(store *storage.Builder) {
-//		store.Telemetry(app.Telemetry())
+//	files := storage.New(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
 //	_ = files.Driver()
 //
 // # Events
 //
-// With [Builder.Events], [Storage.Put] and the helpers built on it publish
+// With [Options.Events], [Storage.Put] and the helpers built on it publish
 // [ObjectWritten] ("storage.object.written") and [Storage.Delete] publishes
 // [ObjectDeleted] ("storage.object.deleted") after success, for every
 // driver, with the store name and key. Reads, lists, and signed URLs
 // publish nothing.
 //
-//	files := storage.New(driver, func(store *storage.Builder) {
-//		store.Events(app.Events())
+//	files := storage.New(driver, {
+//		Events: app.Events(),
 //	})
 //	_ = files.Driver()
 //
-// New takes Builder policies for Telemetry, Name and Events. They run directly
-// once in order on a fresh draft; nil entries panic and expanded nil/empty slices
-// supply no edits. Publication detaches settings, not the live driver or shared
-// services. Retained drafts cannot reconfigure Storage. Nil telemetry resolves
-// the process default on each operation.
+// New takes an Options literal for Telemetry, Name and Events. Later literals
+// replace earlier fields. The live driver and shared services are not copied.
+// Nil telemetry resolves the process default on each operation.
 package storage

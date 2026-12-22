@@ -13,22 +13,22 @@
 // behaviors, not identical provider retention, name availability, or resource
 // identities.
 //
-// Backends differ in what they can do, which options express without relaxing
+// Backends differ in what they can do, which the Options fields express without relaxing
 // the contract's semantics:
 //
-//   - [WithTextOnly] declares a backend that stores UTF-8 text only; the suite
+//   - [Options.TextOnly] declares a backend that stores UTF-8 text only; the suite
 //     expects a binary write to fail with [secret.ErrUnsupported] and store
 //     nothing.
-//   - [WithJSONObjectValues] declares a backend that stores JSON objects and
+//   - [Options.JSONObjectValues] declares a backend that stores JSON objects and
 //     returns them compact with sorted keys, as HashiCorp Vault does. It implies
-//     [WithTextOnly].
-//   - [WithReadOnly] with [WithSeed] declares a source that cannot be written
+//     [Options.TextOnly].
+//   - [Options.ReadOnly] with [Options.Seed] declares a source that cannot be written
 //     (files, environment variables). The suite seeds secrets through the hook,
 //     checks reads, and expects every write to fail with [secret.ErrUnsupported].
-//   - [WithReference] maps the suite's plain names to the driver's reference
+//   - [Options.Reference] maps the suite's plain names to the driver's reference
 //     syntax, for example by adding the "scheme:" prefix a secretmux driver
 //     routes on.
-//   - [WithMissingVersion] supplies a well-formed version identifier that was
+//   - [Options.MissingVersion] supplies a well-formed version identifier that was
 //     never issued.
 //
 // Every subtest uses a unique secret name. The suite does not recreate a name
@@ -49,9 +49,12 @@
 // A read-only source supplies its seeding hook:
 //
 //	func TestEnvDriver(t *testing.T) {
-//		secrettest.Run(t, newEnvDriver, secrettest.WithReadOnly(), secrettest.WithTextOnly(),
-//			secrettest.WithSeed(func(t testing.TB, data []byte) string {
+//		secrettest.Run(t, newEnvDriver, {
+//			ReadOnly: true,
+//			TextOnly: true,
+//			Seed: func(t testing.TB, data []byte) string {
 //				return setVariable(t, data)
-//			}))
+//			},
+//		})
 //	}
 package secrettest

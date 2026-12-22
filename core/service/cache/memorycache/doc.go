@@ -13,16 +13,14 @@
 // or creating a missing entry. Decrement checks subtraction directly, so a
 // MinInt64 delta works whenever the mathematical result is representable.
 //
-// New takes Builder policies for Cleanup. They run directly once in order on a
-// fresh draft; nil entries panic and expanded nil/empty slices supply no edits.
-// Zero cleanup resolves to one minute; negative disables sweeping. Publication
-// detaches settings and retained drafts cannot change the driver's lifecycle.
-// Construction starts no janitor; Start owns any background work.
+// New takes optional [Options] literals; later literals replace earlier fields.
+// Zero Cleanup resolves to one minute; negative disables sweeping. Construction
+// starts no janitor; Start owns any background work.
 //
 // Example:
 //
-//	driver := memorycache.New(func(store *memorycache.Builder) {
-//		store.Cleanup(-time.Second)
+//	driver := memorycache.New({
+//		Cleanup: -1,
 //	})
 //	store := cache.New(driver)
 //	_ = store.Driver()

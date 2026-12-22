@@ -39,11 +39,26 @@ var durationBuckets = []float64{0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0
 
 // errorSentinels name the package errors reported as error.type.
 var errorSentinels = []errtype.Sentinel{
-	{Err: ErrInvalidKey, Name: "cache.ErrInvalidKey"},
-	{Err: ErrUnsupported, Name: "cache.ErrUnsupported"},
-	{Err: ErrInvalidTTL, Name: "cache.ErrInvalidTTL"},
-	{Err: ErrEmptyLockName, Name: "cache.ErrEmptyLockName"},
-	{Err: ErrLockLost, Name: "cache.ErrLockLost"},
+	{
+		Err:  ErrInvalidKey,
+		Name: "cache.ErrInvalidKey",
+	},
+	{
+		Err:  ErrUnsupported,
+		Name: "cache.ErrUnsupported",
+	},
+	{
+		Err:  ErrInvalidTTL,
+		Name: "cache.ErrInvalidTTL",
+	},
+	{
+		Err:  ErrEmptyLockName,
+		Name: "cache.ErrEmptyLockName",
+	},
+	{
+		Err:  ErrLockLost,
+		Name: "cache.ErrLockLost",
+	},
 }
 
 // hitState records whether a read found its key.

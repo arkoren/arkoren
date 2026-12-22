@@ -2,12 +2,12 @@
 // tests. Neither the fake nor the suite contacts a provider automatically.
 //
 // Run always checks context and request validation. Journey tests additionally
-// require deterministic provider fixtures through Harness hooks; WithoutApproval
+// require deterministic provider fixtures through Harness hooks; Options.DisableApproval
 // explicitly omits journeys instead of silently skipping approval. Standalone
 // unsupported subscription and refund-lookup checks still use valid input.
-// WithoutSubscriptions keeps one-off journeys without plans or activation hooks.
+// Options.DisableSubscriptions keeps one-off journeys without plans or activation hooks.
 // Preparation checks run independently of hosted approval and require no plan
-// or settlement hooks. WithoutPreparation requires a valid unsupported result,
+// or settlement hooks. Options.DisablePreparation requires a valid unsupported result,
 // not an introspected capability or a skipped validation boundary. Session-only
 // and reference-free handoffs are valid; no universal lookup is assumed.
 // Harness amount and delayed-identity controls adapt fixtures, not contract

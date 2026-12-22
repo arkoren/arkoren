@@ -9,6 +9,7 @@ import (
 	"arkoren.dev/core/internal/clientop"
 	"arkoren.dev/core/internal/semconv"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -40,29 +41,24 @@ type Client struct {
 	instruments *telemetry.Instruments[clientop.Instruments]
 }
 
-// New creates a Client without I/O. Callbacks run directly once, synchronously
-// in order on one fresh draft. Nil entries panic; expanded nil/empty slices omit
-// edits. Completed settings are copied; driver, telemetry, and event bus stay shared.
+// New creates a Client without I/O. Later literals replace earlier fields as
+// [options.Merge] describes; the driver, telemetry, and event bus stay shared.
 // A nil driver is rejected on use with ErrInvalidRequest before telemetry.
 // Optional events report API-call results, not settlement; see [OperationEvent].
 //
 // Example:
 //
-//	client := payment.New(driver, func(checkout *payment.Builder) {
-//		checkout.Telemetry(nil)
+//	client := payment.New(driver, {
+//		Telemetry: nil,
 //	})
 //	_ = client.Driver()
-func New(driver Driver, configure ...BuilderFunc) *Client {
-	checkout := &Builder{}
-
-	for _, configure := range configure {
-		configure(checkout)
-	}
+func New(driver Driver, layers ...Options) *Client {
+	settings := options.Merge(layers)
 
 	return &Client{
 		driver:      driver,
-		telemetry:   checkout.telemetry,
-		events:      checkout.events,
+		telemetry:   settings.Telemetry,
+		events:      settings.Events,
 		instruments: telemetry.NewInstruments(clientop.Build(operationNames)),
 	}
 }

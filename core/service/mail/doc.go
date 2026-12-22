@@ -3,18 +3,18 @@
 // # Messages
 //
 // NewMessage takes required Recipients and Body records, followed by optional
-// MessageBuilder callbacks for From, Subject, ReplyTo and Attachments. At least
-// one recipient across To, CC and BCC and one text or HTML representation are
-// required. Callbacks run directly once, synchronously in order, even for invalid
-// inputs; nil entries panic. Err preserves the first domain error. Omitted From
+// MessageOptions literals for From, Subject, ReplyTo and Attachments; later
+// literals replace earlier fields. At least one recipient across To, CC and BCC
+// and one text or HTML representation are required. Err preserves the first
+// domain error, checking recipients and body before the options. Omitted From
 // is valid during construction because Mailer.Send can supply its default;
 // Validate, CheckSend and EncodeMIME require the completed sender. The zero
 // Message is invalid.
 //
 //	message := mail.NewMessage(mail.Recipients{
 //		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-//		letter.Subject("Welcome")
+//	}, mail.Body{Text: "Hello."}, {
+//		Subject: "Welcome",
 //	})
 //	if err := message.Err(); err != nil {
 //		return err
@@ -24,9 +24,8 @@
 //	}
 //
 // Message owns its address lists, attachment records and attachment bytes.
-// Construction detaches inputs and the completed draft; slice getters detach
-// their results. Retained drafts and getter output cannot change a publication.
-// Send completes defaults in a copy without replaying callbacks or mutating the
+// Construction detaches the inputs; slice getters detach their results.
+// Send completes defaults in a copy without mutating the
 // caller's message. Drivers keep BCC destinations out of visible headers.
 //
 // # MIME encoding
@@ -53,7 +52,7 @@
 //
 // # Telemetry
 //
-// With [Builder.Telemetry], or [telemetry.Default] when it is not set, each
+// With [Options.Telemetry], or [telemetry.Default] when it is not set, each
 // [Mailer.Send] with a nonnil context emits a client span "mail send" with
 // recipient and attachment counts, and the arkoren.mail.operations and
 // arkoren.mail.operation.duration metrics, for every driver. These count
@@ -63,13 +62,13 @@
 // status. Addresses, subject, body, attachments, headers and receipts are never
 // recorded. Disabled telemetry costs nothing.
 //
-//	mailer := mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.Telemetry(app.Telemetry())
+//	mailer := mail.New(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
 //
 // # Events
 //
-// With [Builder.Events], [Mailer.Send] publishes [Sent] ("mail.sent") with the
+// With [Options.Events], [Mailer.Send] publishes [Sent] ("mail.sent") with the
 // receipt after driver acceptance, or [Failed] ("mail.failed") with a bounded
 // class for a returned validation or driver error. A nil context fails before
 // telemetry or events. Send's returned error preserves the original causes.
@@ -78,13 +77,12 @@
 // [FailedEvent.ErrorClass], never diagnostic text, addresses, or message content.
 // Classification does not establish whether a provider accepted a submission.
 //
-//	mailer := mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.Events(app.Events())
+//	mailer := mail.New(driver, {
+//		Events: app.Events(),
 //	})
 //
-// New takes Builder policies for From, ReplyTo, Telemetry and Events. Policies
-// run directly once in order on a fresh draft; nil entries panic and expanded
-// nil/empty slices supply no edits. ReplyTo replaces and copies the input list;
-// publication copies it again. Mailer.Config reports copied defaults, not a
+// New takes optional Options literals for From, ReplyTo, Telemetry and Events;
+// later literals replace earlier fields, ReplyTo as a whole list that is
+// copied at construction. Mailer.Config reports copied defaults, not a
 // construction input. Drivers and reporting services remain shared dependencies.
 package mail

@@ -36,14 +36,14 @@ func secretSubjectValue() feature.Subject {
 }
 
 // newTraced returns Flags over driver recording into the returned fake.
-func newTraced(t *testing.T, driver feature.Driver, opts ...func(*feature.Builder)) (*feature.Flags, *telemetrytest.Fake) {
+func newTraced(t *testing.T, driver feature.Driver, layers ...feature.Options) (*feature.Flags, *telemetrytest.Fake) {
 	t.Helper()
 
 	fake := telemetrytest.New()
 
-	return feature.New(driver, append([]func(*feature.Builder){func(flags *feature.Builder) {
-		flags.Telemetry(fake.Telemetry(t))
-	}}, opts...)...), fake
+	return feature.New(driver, append([]feature.Options{{
+		Telemetry: fake.Telemetry(t),
+	}}, layers...)...), fake
 }
 
 // TestEvaluationSpanAndMetrics checks provider, flag, and result attributes on client telemetry.
@@ -57,8 +57,8 @@ func TestEvaluationSpanAndMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flags, fake := newTraced(t, driver, func(flags *feature.Builder) {
-		flags.Name("memory")
+	flags, fake := newTraced(t, driver, {
+		Name: "memory",
 	})
 
 	if _, err := flags.Value(t.Context(), checkout, feature.Subject{}); err != nil {
@@ -318,8 +318,8 @@ func TestDefaultTelemetryResolvedLazily(t *testing.T) {
 func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 	driver := &stub{result: feature.Result{Value: true, Reason: feature.ReasonStatic}}
 	ctx := context.Background()
-	flags := feature.New(driver, func(flags *feature.Builder) {
-		flags.Telemetry(telemetry.New(nil))
+	flags := feature.New(driver, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	request := feature.Request{Key: "checkout", Kind: feature.KindBool}

@@ -8,145 +8,93 @@ import (
 	"arkoren.dev/core/service/crypto"
 )
 
-// TestBuilderPreviousDetachesInputAndPublication verifies append ordering,
-// input capture, and retained-root isolation without cloning live drivers.
-func TestBuilderPreviousDetachesInputAndPublication(t *testing.T) {
+// TestPreviousIsCopiedAtConstruction verifies that the fallback list is
+// captured at construction without cloning the live drivers, so changing the
+// caller's slice afterwards changes nothing.
+func TestPreviousIsCopiedAtConstruction(t *testing.T) {
 	t.Parallel()
 
 	first := &successfulDriver{plaintext: []byte("first")}
 	input := []crypto.Driver{first}
-	var retained *crypto.Builder
-	calls := 0
 
-	encrypter, err := crypto.New(keyedDriver{key: "current"}, func(encrypter *crypto.Builder) {
-		retained = encrypter
-		calls++
-
-		if encrypter.Previous(input...) != encrypter {
-			t.Fatal("Previous returned a different draft")
-		}
-
-		input[0] = nil
-	}, func(encrypter *crypto.Builder) {
-		if retained != encrypter || calls != 1 {
-			t.Fatal("policies did not share one ordered draft")
-		}
-
-		calls++
-		encrypter.Previous(successfulDriver{plaintext: []byte("second")})
+	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
+		Previous: input,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Previous(nil)
-
+	input[0] = nil
 	first.plaintext = []byte("shared-driver")
 
 	value, previous, err := encrypter.DecryptRawWithRotation([]byte("legacy"))
 
-	if err != nil || !previous {
+	if err != nil || !previous || string(value) != "shared-driver" {
 		t.Fatalf("rotation = %q, %v, %v", value, previous, err)
 	}
-
-	if calls != 2 || string(value) != "shared-driver" {
-		t.Fatalf("callbacks = %d, value = %q", calls, value)
-	}
 }
 
-// TestBuilderRejectsPrimaryBeforePolicies preserves the required-driver check
-// before policy invocation, including when a supplied callback is nil.
-func TestBuilderRejectsPrimaryBeforePolicies(t *testing.T) {
+// TestLaterPreviousReplacesEarlierList verifies that fallback lists are
+// complete lists: a later literal's list replaces the earlier one.
+func TestLaterPreviousReplacesEarlierList(t *testing.T) {
 	t.Parallel()
 
-	called := false
-
-	_, err := crypto.New(nil, func(encrypter *crypto.Builder) {
-		called = true
-	}, nil)
-
-	if !errors.Is(err, crypto.ErrInvalidDriver) || called {
-		t.Fatalf("error = %v, callback ran = %v", err, called)
-	}
-}
-
-// TestBuilderValidatesFallbacksAfterPolicies preserves completed-list validation
-// rather than rejecting an incomplete draft or skipping later policies.
-func TestBuilderValidatesFallbacksAfterPolicies(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-
-	_, err := crypto.New(driver{}, func(encrypter *crypto.Builder) {
-		encrypter.Previous(nil)
-		calls++
-	}, func(encrypter *crypto.Builder) {
-		encrypter.Previous(driver{})
-		calls++
+	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
+		Previous: {
+			successfulDriver{plaintext: []byte("first")},
+		},
+	}, {
+		Previous: {
+			successfulDriver{plaintext: []byte("second")},
+		},
 	})
 
-	if !errors.Is(err, crypto.ErrInvalidDriver) || calls != 2 {
-		t.Fatalf("error = %v, callbacks = %d", err, calls)
-	}
-}
-
-// TestBuilderNilExpansionOmitsPolicies verifies empty policy lists still create
-// a valid primary-only encrypter without invoking driver operations.
-func TestBuilderNilExpansionOmitsPolicies(t *testing.T) {
-	t.Parallel()
-
-	var callbacks []func(*crypto.Builder)
-
-	_, err := crypto.New(driver{}, callbacks...)
-
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = crypto.New(driver{}, []func(*crypto.Builder){}...)
+	value, previous, err := encrypter.DecryptRawWithRotation([]byte("legacy"))
 
-	if err != nil {
+	if err != nil || !previous || string(value) != "second" {
+		t.Fatalf("rotation = %q, %v, %v", value, previous, err)
+	}
+}
+
+// TestNewRejectsNilPrimary verifies that a nil primary driver is rejected.
+func TestNewRejectsNilPrimary(t *testing.T) {
+	t.Parallel()
+
+	_, err := crypto.New(nil)
+
+	if !errors.Is(err, crypto.ErrInvalidDriver) {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+// TestNewRejectsNilFallback verifies that a nil fallback driver is an
+// ErrInvalidDriver domain error.
+func TestNewRejectsNilFallback(t *testing.T) {
+	t.Parallel()
+
+	_, err := crypto.New(driver{}, {
+		Previous: {
+			driver{},
+			nil,
+		},
+	})
+
+	if !errors.Is(err, crypto.ErrInvalidDriver) {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+// TestNewWithoutOptions verifies that a primary-only encrypter needs no literal.
+func TestNewWithoutOptions(t *testing.T) {
+	t.Parallel()
+
+	if _, err := crypto.New(driver{}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// TestBuilderNilPolicyPanics distinguishes programmer misuse from a nil
-// fallback driver, which remains an ordinary ErrInvalidDriver domain error.
-func TestBuilderNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		_, _ = crypto.New(driver{}, nil)
-	}()
-
-	if recovered == nil {
-		t.Fatal("nil construction callback did not panic")
-	}
-}
-
-// TestBuilderPolicyPanicPropagates preserves application panic identity rather
-// than mapping it to an encryption error or recovering it during construction.
-func TestBuilderPolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		_, _ = crypto.New(driver{}, func(encrypter *crypto.Builder) {
-			panic(marker)
-		})
-	}()
-
-	if recovered != marker {
-		t.Fatalf("panic = %v, want application marker", recovered)
 	}
 }
 
@@ -223,7 +171,7 @@ func (ringDriver ringDriver) Decrypt([]byte) ([]byte, bool, error) {
 }
 
 // TestDriverPreviousKeySignalsRotation verifies a driver's own previous-key
-// result reaches the rotation methods even with no Builder.Previous driver.
+// result reaches the rotation methods even with no Options.Previous driver.
 func TestDriverPreviousKeySignalsRotation(t *testing.T) {
 	t.Parallel()
 
@@ -407,8 +355,10 @@ func TestEncrypterCurrentKeyEncryptionWithRotation(t *testing.T) {
 	current := keyedDriver{key: "current"}
 	previous := keyedDriver{key: "previous"}
 
-	encrypter, err := crypto.New(current, func(encrypter *crypto.Builder) {
-		encrypter.Previous(previous)
+	encrypter, err := crypto.New(current, {
+		Previous: {
+			previous,
+		},
 	})
 
 	if err != nil {
@@ -442,8 +392,10 @@ func TestEncrypterDecryptsAndMigratesPreviousKey(t *testing.T) {
 
 	previousDriver, legacyCiphertext := legacyEncryptedString(t)
 
-	encrypter, err := crypto.New(keyedDriver{key: "current"}, func(encrypter *crypto.Builder) {
-		encrypter.Previous(previousDriver)
+	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
+		Previous: {
+			previousDriver,
+		},
 	})
 
 	if err != nil {
@@ -507,8 +459,10 @@ func TestEncrypterWithoutRotationReportsCurrentKey(t *testing.T) {
 func TestEncrypterRotationReturnsCurrentErrorForMalformedCiphertext(t *testing.T) {
 	t.Parallel()
 
-	encrypter, err := crypto.New(keyedDriver{key: "current"}, func(encrypter *crypto.Builder) {
-		encrypter.Previous(keyedDriver{key: "previous"})
+	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
+		Previous: {
+			keyedDriver{key: "previous"},
+		},
 	})
 
 	if err != nil {
@@ -541,8 +495,10 @@ func TestNewRejectsNilCurrentDriver(t *testing.T) {
 func TestNewRejectsNilPreviousDriver(t *testing.T) {
 	t.Parallel()
 
-	_, err := crypto.New(keyedDriver{key: "current"}, func(encrypter *crypto.Builder) {
-		encrypter.Previous(nil)
+	_, err := crypto.New(keyedDriver{key: "current"}, {
+		Previous: {
+			nil,
+		},
 	})
 
 	if !errors.Is(err, crypto.ErrInvalidDriver) {
@@ -567,8 +523,10 @@ func TestEncrypterDecryptsPreviousKey(t *testing.T) {
 		t.Fatal("DecryptWithRotation() reported a previous key")
 	}
 
-	encrypter, err := crypto.New(keyedDriver{key: "current"}, func(encrypter *crypto.Builder) {
-		encrypter.Previous(previousDriver)
+	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
+		Previous: {
+			previousDriver,
+		},
 	})
 
 	if err != nil {
@@ -592,8 +550,10 @@ func TestEncrypterConcurrentRotationDecryption(t *testing.T) {
 
 	previousDriver, legacyCiphertext := legacyEncryptedBytes(t)
 
-	encrypter, err := crypto.New(keyedDriver{key: "current"}, func(encrypter *crypto.Builder) {
-		encrypter.Previous(previousDriver)
+	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
+		Previous: {
+			previousDriver,
+		},
 	})
 
 	if err != nil {
@@ -619,21 +579,16 @@ func TestEncrypterConcurrentRotationDecryption(t *testing.T) {
 	}
 }
 
-// TestEncrypterWithPreviousPreservesOrderAcrossOptions verifies fallback order.
-func TestEncrypterWithPreviousPreservesOrderAcrossOptions(t *testing.T) {
+// TestPreviousKeepsListOrder verifies that fallbacks are tried in list order.
+func TestPreviousKeepsListOrder(t *testing.T) {
 	t.Parallel()
 
-	encrypter, err := crypto.New(keyedDriver{key: "current"},
-		func(encrypter *crypto.Builder) {
-			encrypter.Previous(successfulDriver{plaintext: []byte("first")})
+	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
+		Previous: {
+			successfulDriver{plaintext: []byte("first")},
+			successfulDriver{plaintext: []byte("second")},
 		},
-		func(encrypter *crypto.Builder) {
-			encrypter.Previous()
-		},
-		func(encrypter *crypto.Builder) {
-			encrypter.Previous(successfulDriver{plaintext: []byte("second")})
-		},
-	)
+	})
 
 	if err != nil {
 		t.Fatal(err)

@@ -55,8 +55,9 @@ func assertCryptoPanicUnobserved(t *testing.T, want string, drivers []crypto.Dri
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
 
-	encrypter, err := crypto.New(drivers[0], func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(metrics).Previous(drivers[1:]...)
+	encrypter, err := crypto.New(drivers[0], {
+		Telemetry: metrics,
+		Previous:  drivers[1:],
 	})
 
 	if err != nil {
@@ -250,8 +251,8 @@ func TestCryptoMetricsCountTypedAndRawOnce(t *testing.T) {
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
 
-	encrypter, err := crypto.New(driver{}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(metrics)
+	encrypter, err := crypto.New(driver{}, {
+		Telemetry: metrics,
 	})
 
 	if err != nil {
@@ -304,8 +305,12 @@ func TestCryptoMetricsFallbackIsOneSuccess(t *testing.T) {
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
 
-	encrypter, err := crypto.New(keyedDriver{key: "primary"}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(metrics).Previous(keyedDriver{key: "wrong"}, keyedDriver{key: "old"})
+	encrypter, err := crypto.New(keyedDriver{key: "primary"}, {
+		Telemetry: metrics,
+		Previous: {
+			keyedDriver{key: "wrong"},
+			keyedDriver{key: "old"},
+		},
 	})
 
 	if err != nil {
@@ -359,8 +364,11 @@ func TestCryptoMetricsAllKeysFailPreservesPrimary(t *testing.T) {
 	metrics := fake.Telemetry(t)
 	primary := fmt.Errorf("private-native-error: %w", crypto.ErrInvalidCiphertext)
 
-	encrypter, err := crypto.New(failedCrypto{err: primary}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(metrics).Previous(failedCrypto{err: crypto.ErrEncrypterClosed})
+	encrypter, err := crypto.New(failedCrypto{err: primary}, {
+		Telemetry: metrics,
+		Previous: {
+			failedCrypto{err: crypto.ErrEncrypterClosed},
+		},
 	})
 
 	if err != nil {
@@ -388,8 +396,11 @@ func TestCryptoMetricsIncludeCodecFailures(t *testing.T) {
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
 
-	encrypter, err := crypto.New(keyedDriver{key: "primary"}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(metrics).Previous(successfulDriver{plaintext: []byte("not-json")})
+	encrypter, err := crypto.New(keyedDriver{key: "primary"}, {
+		Telemetry: metrics,
+		Previous: {
+			successfulDriver{plaintext: []byte("not-json")},
+		},
 	})
 
 	if err != nil {
@@ -420,8 +431,8 @@ func TestCryptoMetricsEncryptionFailure(t *testing.T) {
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
 
-	encrypter, err := crypto.New(failedCrypto{err: crypto.ErrEncrypterClosed}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(metrics)
+	encrypter, err := crypto.New(failedCrypto{err: crypto.ErrEncrypterClosed}, {
+		Telemetry: metrics,
 	})
 
 	if err != nil {
@@ -444,8 +455,8 @@ func TestCryptoMetricsUnknownFailureHasFixedClass(t *testing.T) {
 	metrics := fake.Telemetry(t)
 	want := errors.New("private-driver-detail")
 
-	encrypter, err := crypto.New(failedCrypto{err: want}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(metrics)
+	encrypter, err := crypto.New(failedCrypto{err: want}, {
+		Telemetry: metrics,
 	})
 
 	if err != nil {
@@ -463,28 +474,22 @@ func TestCryptoMetricsUnknownFailureHasFixedClass(t *testing.T) {
 	}
 }
 
-// TestCryptoMetricsSnapshotAndConcurrentResolution checks published settings
-// detach from retained drafts and cold instrument lookup remains race-free.
-func TestCryptoMetricsSnapshotAndConcurrentResolution(t *testing.T) {
+// TestCryptoMetricsConcurrentResolution checks that cold instrument lookup
+// remains race-free.
+func TestCryptoMetricsConcurrentResolution(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
-	var retained *crypto.Builder
 
-	encrypter, err := crypto.New(driver{}, func(encrypter *crypto.Builder) {
-		retained = encrypter
-
-		if encrypter.Telemetry(metrics) != encrypter {
-			t.Fatal("Telemetry returned another draft")
-		}
+	encrypter, err := crypto.New(driver{}, {
+		Telemetry: metrics,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Telemetry(telemetry.New(nil))
 	var workers sync.WaitGroup
 
 	for range 20 {
@@ -511,16 +516,14 @@ func TestCryptoMetricsFollowDefault(t *testing.T) {
 	first, second := telemetrytest.New(), telemetrytest.New()
 	one, two := first.Telemetry(t), second.Telemetry(t)
 
-	encrypter, err := crypto.New(driver{}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(one).Telemetry(nil)
-	})
+	encrypter, err := crypto.New(driver{})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	disabled, err := crypto.New(driver{}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(telemetry.New(nil))
+	disabled, err := crypto.New(driver{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	if err != nil {
@@ -551,8 +554,8 @@ func TestCryptoMetricsFollowDefault(t *testing.T) {
 // isolate instrumentation cost from cipher buffers. It runs serially because
 // testing.AllocsPerRun cannot execute alongside parallel tests.
 func TestCryptoDisabledMetricsAllocateNothing(t *testing.T) {
-	encrypter, err := crypto.New(failedCrypto{err: crypto.ErrEncrypterClosed}, func(encrypter *crypto.Builder) {
-		encrypter.Telemetry(telemetry.New(nil))
+	encrypter, err := crypto.New(failedCrypto{err: crypto.ErrEncrypterClosed}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	if err != nil {

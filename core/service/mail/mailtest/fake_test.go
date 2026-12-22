@@ -21,14 +21,18 @@ func TestFakeConformance(t *testing.T) {
 func TestFakeRecordsDeepCopy(t *testing.T) {
 	fake := mailtest.New()
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "b@example.com"}},
-	}, mail.Body{Text: "hi"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "a@example.com"})
-		letter.Attachments(mail.Attachment{
-			Filename:    "f",
-			ContentType: "text/plain",
-			Data:        []byte("data"),
-		})
+		To: []mail.Address{{
+			Email: "b@example.com",
+		}},
+	}, mail.Body{Text: "hi"}, {
+		From: mail.Address{Email: "a@example.com"},
+		Attachments: {
+			mail.Attachment{
+				Filename:    "f",
+				ContentType: "text/plain",
+				Data:        []byte("data"),
+			},
+		},
 	})
 
 	if _, err := fake.Send(t.Context(), message); err != nil {
@@ -50,9 +54,11 @@ func TestFakeRecordsDeepCopy(t *testing.T) {
 func TestFakeFailureInjection(t *testing.T) {
 	fake := mailtest.New()
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "b@example.com"}},
-	}, mail.Body{Text: "hi"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "a@example.com"})
+		To: []mail.Address{{
+			Email: "b@example.com",
+		}},
+	}, mail.Body{Text: "hi"}, {
+		From: mail.Address{Email: "a@example.com"},
 	})
 
 	boom := errors.New("boom")
@@ -92,10 +98,12 @@ func TestFakeFailureInjection(t *testing.T) {
 func TestFakeAssertionsRequireEveryPredicate(t *testing.T) {
 	fake := mailtest.New()
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "b@example.com"}},
-	}, mail.Body{Text: "hi"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "a@example.com"})
-		letter.Subject("hello")
+		To: []mail.Address{{
+			Email: "b@example.com",
+		}},
+	}, mail.Body{Text: "hi"}, {
+		From:    mail.Address{Email: "a@example.com"},
+		Subject: "hello",
 	})
 
 	fake.AssertNotSent(t)
@@ -120,14 +128,16 @@ func TestFakeAssertionsRequireEveryPredicate(t *testing.T) {
 // ExampleFake records a message and inspects it.
 func ExampleFake() {
 	fake := mailtest.New()
-	mailer := mail.New(fake, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: "noreply@example.com"})
+	mailer := mail.New(fake, {
+		From: mail.Address{Email: "noreply@example.com"},
 	})
 
 	_, err := mailer.Send(context.Background(), mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.Subject("Welcome")
+		To: []mail.Address{{
+			Email: "person@example.com",
+		}},
+	}, mail.Body{Text: "Hello."}, {
+		Subject: "Welcome",
 	}))
 
 	if err != nil {

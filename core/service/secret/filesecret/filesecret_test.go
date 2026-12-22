@@ -33,9 +33,12 @@ func TestConformance(t *testing.T) {
 
 	secrettest.Run(t, func(*testing.T) secret.Driver {
 		return filesecret.New()
-	}, secrettest.WithReadOnly(), secrettest.WithSeed(func(t testing.TB, data []byte) string {
-		return writeFile(t, "secret", data)
-	}))
+	}, {
+		ReadOnly: true,
+		Seed: func(t testing.TB, data []byte) string {
+			return writeFile(t, "secret", data)
+		},
+	})
 }
 
 // TestGetMissingFileIsNotFound verifies a missing path wraps secret.ErrNotFound.

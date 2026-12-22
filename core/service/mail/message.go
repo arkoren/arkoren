@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"arkoren.dev/core/options"
 )
 
 // Recipients supplies the required delivery destinations to [NewMessage]. At
@@ -94,38 +96,46 @@ type Message struct {
 	err error
 }
 
-// MessageBuilder edits optional message settings during [NewMessage]. Required
-// recipients and content are positional and cannot be replaced by a callback.
-// Retaining this draft cannot change a published Message.
+// MessageOptions configures the optional parts of [NewMessage]. Required
+// recipients and content are positional and cannot be replaced by a literal.
+// When [NewMessage] receives several literals, each non-zero field of a later
+// one replaces the earlier value, a list whole (see [options.Merge]).
 //
 // Example:
 //
-//	message := mail.NewMessage(recipients, body, func(letter *mail.MessageBuilder) {
-//		letter.Subject("Welcome").From(mail.Address{Email: "sender@example.com"})
+//	message := mail.NewMessage(recipients, body, {
+//		Subject: "Welcome",
+//		From:    mail.Address{Email: "sender@example.com"},
 //	})
 //	_ = message.Err()
-type MessageBuilder struct {
-	// message is unpublished state, detached again when construction finishes.
-	message Message
+type MessageOptions struct {
+	// From is the explicit sender, validated at construction. Empty omits it,
+	// leaving the sender to the mailer defaults that [Mailer.Send] applies.
+	From Address
+
+	// Subject is the optional single-line subject. Empty is valid; CR or LF
+	// records a sticky domain error to prevent injection into message headers.
+	// Construction imposes no provider length limit. EncodeMIME rejects a
+	// physical header line over 998 bytes if the existing encoded-word folding
+	// cannot fit it; it does not truncate or rewrite plain subject text to
+	// force acceptance.
+	Subject string
+
+	// ReplyTo lists the reply destinations, copied at construction. Empty
+	// allows the mailer defaults. Invalid addresses record a domain error.
+	ReplyTo []Address
+
+	// Attachments lists the attachments. Records and payload bytes are deeply
+	// copied at construction. Invalid MIME metadata or empty data records a
+	// domain error. Empty means no attachments.
+	Attachments []Attachment
 }
 
-// MessageBuilderFunc configures optional settings on one construction draft.
-// Callbacks run directly once in order, including for invalid declarations.
-//
-// Example:
-//
-//	var policy mail.MessageBuilderFunc = func(letter *mail.MessageBuilder) {
-//		letter.Subject("Welcome")
-//	}
-//	message := mail.NewMessage(recipients, body, policy)
-//	_ = message.Err()
-type MessageBuilderFunc = func(*MessageBuilder)
-
-// NewMessage snapshots recipients and body, then invokes configure directly once,
-// synchronously in order on one fresh draft. Nil entries and application panics
-// propagate; expanded nil or empty slices omit edits. Positional validation runs
-// first, recipients before body. The first domain error stays sticky even when a
-// later optional setting replaces its value. Publication detaches draft storage.
+// NewMessage snapshots recipients, body and the merged options. Later literals
+// replace earlier fields as [options.Merge] describes. Positional validation
+// runs first, recipients before body, then the options in the order From,
+// Subject, ReplyTo, Attachments; the first domain error is kept and reported by
+// [Message.Err]. Publication detaches all storage from the inputs.
 // Omitted From is valid here because [Mailer.Send] may supply it; [Message.Validate]
 // requires a completed sender before submission. Construction performs no I/O.
 //
@@ -133,112 +143,54 @@ type MessageBuilderFunc = func(*MessageBuilder)
 //
 //	message := mail.NewMessage(mail.Recipients{
 //		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-//		letter.Subject("Welcome")
+//	}, mail.Body{Text: "Hello."}, {
+//		Subject: "Welcome",
 //	})
 //	if err := message.Err(); err != nil {
 //		return err
 //	}
-func NewMessage(recipients Recipients, body Body, configure ...MessageBuilderFunc) Message {
-	letter := &MessageBuilder{message: Message{
-		to: slices.Clone(recipients.To), cc: slices.Clone(recipients.CC), bcc: slices.Clone(recipients.BCC),
-		textBody: body.Text, htmlBody: body.HTML,
-	}}
-	letter.record(validateRecipients(recipients))
+func NewMessage(recipients Recipients, body Body, layers ...MessageOptions) Message {
+	settings := options.Merge(layers)
+	message := Message{
+		from:        settings.From,
+		to:          slices.Clone(recipients.To),
+		cc:          slices.Clone(recipients.CC),
+		bcc:         slices.Clone(recipients.BCC),
+		replyTo:     settings.ReplyTo,
+		subject:     settings.Subject,
+		textBody:    body.Text,
+		htmlBody:    body.HTML,
+		attachments: cloneAttachments(settings.Attachments),
+	}
+	message.record(validateRecipients(recipients))
 
 	if body.Text == "" && body.HTML == "" {
-		letter.record(fmt.Errorf("%w: a text or HTML body is required", ErrInvalidMessage))
+		message.record(fmt.Errorf("%w: a text or HTML body is required", ErrInvalidMessage))
 	}
 
-	for _, configure := range configure {
-		configure(letter)
+	if settings.From != (Address{}) {
+		message.record(validateAddresses([]Address{settings.From}, "from address"))
 	}
 
-	return cloneMessage(letter.message)
-}
-
-// From replaces the explicit sender and validates it immediately. Omit this
-// setting to use mailer defaults; an explicitly empty address is invalid.
-//
-// Example:
-//
-//	message := mail.NewMessage(recipients, body, func(letter *mail.MessageBuilder) {
-//		letter.From(mail.Address{Email: "sender@example.com"})
-//	})
-//	_ = message.Err()
-func (letter *MessageBuilder) From(from Address) *MessageBuilder {
-	letter.message.from = from
-	letter.record(validateAddresses([]Address{from}, "from address"))
-
-	return letter
-}
-
-// Subject replaces the optional subject. Empty is valid; CR or LF records a
-// sticky domain error to prevent injection into message headers.
-// Construction imposes no provider length limit. EncodeMIME rejects a physical
-// header line over 998 bytes if the existing encoded-word folding cannot fit it;
-// it does not truncate or rewrite plain subject text to force acceptance.
-//
-// Example:
-//
-//	message := mail.NewMessage(recipients, body, func(letter *mail.MessageBuilder) {
-//		letter.Subject("Welcome")
-//	})
-//	_ = message.Subject()
-func (letter *MessageBuilder) Subject(subject string) *MessageBuilder {
-	letter.message.subject = subject
-
-	if strings.ContainsAny(subject, "\r\n") {
-		letter.record(fmt.Errorf("%w: subject contains a line break", ErrInvalidMessage))
+	if strings.ContainsAny(settings.Subject, "\r\n") {
+		message.record(fmt.Errorf("%w: subject contains a line break", ErrInvalidMessage))
 	}
 
-	return letter
-}
+	message.record(validateAddresses(settings.ReplyTo, "reply-to address"))
 
-// ReplyTo replaces and snapshots reply destinations. Empty clears the setting,
-// allowing mailer defaults. Invalid addresses remain errors after replacement.
-//
-// Example:
-//
-//	message := mail.NewMessage(recipients, body, func(letter *mail.MessageBuilder) {
-//		letter.ReplyTo(mail.Address{Email: "support@example.com"})
-//	})
-//	_ = message.ReplyTo()
-func (letter *MessageBuilder) ReplyTo(addresses ...Address) *MessageBuilder {
-	letter.message.replyTo = slices.Clone(addresses)
-	letter.record(validateAddresses(addresses, "reply-to address"))
-
-	return letter
-}
-
-// Attachments replaces and deeply snapshots the attachment records and payloads.
-// Empty clears the list. Invalid MIME metadata or empty data records an error.
-//
-// Example:
-//
-//	message := mail.NewMessage(recipients, body, func(letter *mail.MessageBuilder) {
-//		letter.Attachments(mail.Attachment{
-//			Filename: "report.txt", ContentType: "text/plain", Data: []byte("report"),
-//		})
-//	})
-//	_ = message.Attachments()
-func (letter *MessageBuilder) Attachments(attachments ...Attachment) *MessageBuilder {
-	letter.message.attachments = cloneAttachments(attachments)
-
-	for _, attachment := range letter.message.attachments {
+	for _, attachment := range message.attachments {
 		if err := validateAttachment(attachment); err != nil {
-			letter.record(fmt.Errorf("%w: invalid attachment: %w", ErrInvalidMessage, err))
+			message.record(fmt.Errorf("%w: invalid attachment: %w", ErrInvalidMessage, err))
 		}
 	}
 
-	return letter
+	return message
 }
 
-// record keeps the first domain error, including errors from replaced settings.
-// Callback execution is never skipped because an earlier input was invalid.
-func (letter *MessageBuilder) record(err error) {
-	if letter.message.err == nil {
-		letter.message.err = err
+// record keeps the first domain error so a later problem never replaces it.
+func (message *Message) record(err error) {
+	if message.err == nil {
+		message.err = err
 	}
 }
 

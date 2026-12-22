@@ -9,21 +9,18 @@ import (
 	"arkoren.dev/core/service/mail/mailtest"
 )
 
-// TestMailReplyToCopiesInputAndRetainedDraft verifies replacement, input
-// ownership and publication independently of Config's returned-slice copy.
-func TestMailReplyToCopiesInputAndRetainedDraft(t *testing.T) {
+// TestMailReplyToCopiesInput verifies input ownership and publication
+// independently of Config's returned-slice copy.
+func TestMailReplyToCopiesInput(t *testing.T) {
 	t.Parallel()
 
-	addresses := []mail.Address{{Email: "support@example.com"}}
-	var retained *mail.Builder
-	mailer := mail.New(mailtest.New(), func(mailer *mail.Builder) {
-		retained = mailer
-		mailer.ReplyTo(mail.Address{Email: "replaced@example.com"})
-		mailer.ReplyTo(addresses...)
-
-		addresses[0].Email = "input-edited@example.com"
+	addresses := []mail.Address{{
+		Email: "support@example.com",
+	}}
+	mailer := mail.New(mailtest.New(), {
+		ReplyTo: addresses,
 	})
-	retained.ReplyTo(mail.Address{Email: "draft-edited@example.com"})
+	addresses[0].Email = "input-edited@example.com"
 
 	config := mailer.Config()
 
@@ -38,18 +35,32 @@ func TestMailReplyToCopiesInputAndRetainedDraft(t *testing.T) {
 	}
 }
 
-// TestMailReplyToEmptyReplacesDefaults verifies an empty setting clears the
-// list instead of leaving old addresses or appending an empty policy.
-func TestMailReplyToEmptyReplacesDefaults(t *testing.T) {
+// TestMailReplyToLaterListReplacesEarlier verifies that a later literal's list
+// replaces an earlier one whole and that an empty list does not clear it.
+func TestMailReplyToLaterListReplacesEarlier(t *testing.T) {
 	t.Parallel()
 
-	mailer := mail.New(nil, func(mailer *mail.Builder) {
-		mailer.ReplyTo(mail.Address{Email: "support@example.com"})
-		mailer.ReplyTo()
+	mailer := mail.New(nil, {
+		ReplyTo: {
+			{
+				Email: "first@example.com",
+			},
+			{
+				Email: "second@example.com",
+			},
+		},
+	}, {
+		ReplyTo: {
+			{
+				Email: "support@example.com",
+			},
+		},
+	}, {
+		ReplyTo: {},
 	})
 
-	if len(mailer.Config().ReplyTo) != 0 {
-		t.Fatal("empty ReplyTo did not clear defaults")
+	if replyTo := mailer.Config().ReplyTo; len(replyTo) != 1 || replyTo[0].Email != "support@example.com" {
+		t.Fatalf("ReplyTo = %#v", replyTo)
 	}
 }
 
@@ -73,16 +84,20 @@ func TestMailerSendAppliesDefaults(t *testing.T) {
 
 	driver := mailtest.New()
 	mailer := mail.New(driver,
-		func(mailer *mail.Builder) {
-			mailer.From(mail.Address{Email: "noreply@example.com"})
+		{
+			From: mail.Address{Email: "noreply@example.com"},
 		},
-		func(mailer *mail.Builder) {
-			mailer.ReplyTo(mail.Address{Email: "help@example.com"})
+		{
+			ReplyTo: {
+				mail.Address{Email: "help@example.com"},
+			},
 		},
 	)
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
+		To: []mail.Address{{
+			Email: "person@example.com",
+		}},
 	}, mail.Body{Text: "Hello."})
 
 	receipt, err := mailer.Send(context.Background(), message)
@@ -115,8 +130,10 @@ func TestMailerConfigReturnsCopy(t *testing.T) {
 	t.Parallel()
 
 	replyTo := mail.Address{Email: "help@example.com"}
-	mailer := mail.New(mailtest.New(), func(mailer *mail.Builder) {
-		mailer.ReplyTo(replyTo)
+	mailer := mail.New(mailtest.New(), {
+		ReplyTo: {
+			replyTo,
+		},
 	})
 
 	config := mailer.Config()
@@ -135,10 +152,12 @@ func TestMailerSendRejectsInvalidMessageBeforeDriver(t *testing.T) {
 	mailer := mail.New(driver)
 
 	_, err := mailer.Send(context.Background(), mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Subject("bad\r\nBcc: attacker@example.com")
+		To: []mail.Address{{
+			Email: "person@example.com",
+		}},
+	}, mail.Body{Text: "Hello."}, {
+		From:    mail.Address{Email: "sender@example.com"},
+		Subject: "bad\r\nBcc: attacker@example.com",
 	}))
 
 	if !errors.Is(err, mail.ErrInvalidMessage) {
@@ -153,16 +172,20 @@ func TestMessageValidateAcceptsInlineAttachment(t *testing.T) {
 	t.Parallel()
 
 	err := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{HTML: `<img src="cid:logo">`}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Attachments(mail.Attachment{
-			Filename:    "logo.png",
-			ContentType: "image/png",
-			Data:        []byte("image"),
-			Disposition: mail.AttachmentDispositionInline,
-			ContentID:   "logo",
-		})
+		To: []mail.Address{{
+			Email: "person@example.com",
+		}},
+	}, mail.Body{HTML: `<img src="cid:logo">`}, {
+		From: mail.Address{Email: "sender@example.com"},
+		Attachments: {
+			mail.Attachment{
+				Filename:    "logo.png",
+				ContentType: "image/png",
+				Data:        []byte("image"),
+				Disposition: mail.AttachmentDispositionInline,
+				ContentID:   "logo",
+			},
+		},
 	}).Validate()
 
 	if err != nil {
@@ -175,150 +198,22 @@ func TestMessageValidateRejectsRegularAttachmentContentID(t *testing.T) {
 	t.Parallel()
 
 	err := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Attachments(mail.Attachment{
-			Filename:    "report.pdf",
-			ContentType: "application/pdf",
-			Data:        []byte("report"),
-			ContentID:   "report",
-		})
+		To: []mail.Address{{
+			Email: "person@example.com",
+		}},
+	}, mail.Body{Text: "Hello."}, {
+		From: mail.Address{Email: "sender@example.com"},
+		Attachments: {
+			mail.Attachment{
+				Filename:    "report.pdf",
+				ContentType: "application/pdf",
+				Data:        []byte("report"),
+				ContentID:   "report",
+			},
+		},
 	}).Validate()
 
 	if !errors.Is(err, mail.ErrInvalidMessage) {
 		t.Fatalf("error = %v", err)
-	}
-}
-
-// TestMailPoliciesRunOnceInOrder verifies synchronous callback identity and
-// ordering without running a driver, publishing a message, or doing lifecycle I/O.
-func TestMailPoliciesRunOnceInOrder(t *testing.T) {
-	t.Parallel()
-
-	var retained *mail.Builder
-	calls := 0
-	component := mail.New(nil, func(mailer *mail.Builder) {
-		calls++
-		retained = mailer
-	}, func(mailer *mail.Builder) {
-		if calls != 1 || retained != mailer {
-			t.Fatal("construction policies did not share the ordered draft")
-		}
-
-		calls++
-	})
-
-	if calls != 2 || component == nil {
-		t.Fatalf("callback count = %d, component = %v", calls, component)
-	}
-
-	mail.New(nil, func(mailer *mail.Builder) {
-		if retained == mailer {
-			t.Fatal("independent constructors reused a draft")
-		}
-	})
-}
-
-// TestMailNilExpansionOmitsPolicies preserves ordinary defaults for both nil
-// and allocated empty callback slices. Neither supplies a nil callback entry.
-func TestMailNilExpansionOmitsPolicies(t *testing.T) {
-	t.Parallel()
-
-	var absent []func(*mail.Builder)
-	empty := []func(*mail.Builder){}
-
-	if mail.New(nil, absent...) == nil || mail.New(nil, empty...) == nil {
-		t.Fatal("empty construction did not publish a component")
-	}
-}
-
-// TestMailNilPolicyPanics verifies that programmer misuse is not filtered and
-// that later policies do not run after a supplied nil construction callback.
-func TestMailNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	called := false
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		mail.New(nil, nil, func(mailer *mail.Builder) {
-			called = true
-		})
-	}()
-
-	if recovered == nil || called {
-		t.Fatalf("panic = %v, later callback ran = %v", recovered, called)
-	}
-}
-
-// TestMailPolicyPanicPropagates preserves application panic identity and stops
-// construction rather than recovering or converting the panic into a domain error.
-func TestMailPolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		mail.New(nil, func(mailer *mail.Builder) {
-			panic(marker)
-		})
-	}()
-
-	if recovered != marker {
-		t.Fatalf("panic = %v, want application marker", recovered)
-	}
-}
-
-// TestMailFromReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMailFromReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	mailer := &mail.Builder{}
-
-	if mailer.From(mail.Address{Email: "sender@example.com"}) != mailer {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestMailReplyToReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMailReplyToReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	mailer := &mail.Builder{}
-
-	if mailer.ReplyTo(mail.Address{Email: "support@example.com"}) != mailer {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestMailTelemetryReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMailTelemetryReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	mailer := &mail.Builder{}
-
-	if mailer.Telemetry(nil) != mailer {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestMailEventsReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestMailEventsReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	mailer := &mail.Builder{}
-
-	if mailer.Events(nil) != mailer {
-		t.Fatal("setting returned a different draft")
 	}
 }

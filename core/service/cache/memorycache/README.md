@@ -19,8 +19,8 @@ import (
 )
 
 store := cache.New(memorycache.New())
-report := cache.NewKey[string]("reports:v1:daily", func(entry *cache.KeyBuilder) {
-	entry.TTL(time.Minute)
+report := cache.NewKey[string]("reports:v1:daily", {
+	TTL: time.Minute,
 })
 err := store.Put(ctx, report, "ready")
 ```
@@ -31,14 +31,14 @@ driver or process and disappears when this driver is discarded.
 
 Optional `cache.NewNamespace[T]` definitions join names with `":"` by default;
 standalone key names remain exact. Preserve deployed dot joins with
-`NamespaceBuilder.Separator(".")` before upgrading. Namespace composition is
+`NamespaceOptions.Separator: "."` before upgrading. Namespace composition is
 facade behavior, not storage isolation or a driver naming transformation.
 
 Expiry is checked on access, so correctness never depends on sweeping. Writes
 also remove expired entries inline at most once per `Cleanup` (default one
 minute), so abandoned keys, such as rate-limit windows, do not grow memory
 without `Start`. `Start` additionally launches a janitor on the same interval;
-`Stop` ends it. A negative `Builder.Cleanup` disables all sweeping.
+`Stop` ends it. A negative `Options.Cleanup` disables all sweeping.
 
 Every context-aware operation first returns `ctx.Err()` when canceled, before
 reading or changing cache state. `Put` and successful `Add` copy their byte

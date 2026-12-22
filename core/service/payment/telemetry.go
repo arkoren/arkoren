@@ -20,14 +20,44 @@ var operationNames = clientop.Names{
 // errorSentinels classify errors by stable contract identity, never provider
 // messages, which can contain secrets and high-cardinality resource data.
 var errorSentinels = []errtype.Sentinel{
-	{Err: ErrInvalidRequest, Name: "payment.ErrInvalidRequest"},
-	{Err: ErrInvalidState, Name: "payment.ErrInvalidState"},
-	{Err: ErrNotFound, Name: "payment.ErrNotFound"},
-	{Err: ErrUnsupported, Name: "payment.ErrUnsupported"},
-	{Err: ErrUnauthorized, Name: "payment.ErrUnauthorized"},
-	{Err: ErrForbidden, Name: "payment.ErrForbidden"},
-	{Err: ErrDeclined, Name: "payment.ErrDeclined"},
-	{Err: ErrRateLimited, Name: "payment.ErrRateLimited"},
-	{Err: ErrUnavailable, Name: "payment.ErrUnavailable"},
-	{Err: ErrOutcomeUnknown, Name: "payment.ErrOutcomeUnknown"},
+	{
+		Err:  ErrInvalidRequest,
+		Name: "payment.ErrInvalidRequest",
+	},
+	{
+		Err:  ErrInvalidState,
+		Name: "payment.ErrInvalidState",
+	},
+	{
+		Err:  ErrNotFound,
+		Name: "payment.ErrNotFound",
+	},
+	{
+		Err:  ErrUnsupported,
+		Name: "payment.ErrUnsupported",
+	},
+	{
+		Err:  ErrUnauthorized,
+		Name: "payment.ErrUnauthorized",
+	},
+	{
+		Err:  ErrForbidden,
+		Name: "payment.ErrForbidden",
+	},
+	{
+		Err:  ErrDeclined,
+		Name: "payment.ErrDeclined",
+	},
+	{
+		Err:  ErrRateLimited,
+		Name: "payment.ErrRateLimited",
+	},
+	{
+		Err:  ErrUnavailable,
+		Name: "payment.ErrUnavailable",
+	},
+	{
+		Err:  ErrOutcomeUnknown,
+		Name: "payment.ErrOutcomeUnknown",
+	},
 }

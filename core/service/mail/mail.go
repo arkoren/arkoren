@@ -13,6 +13,7 @@ import (
 	"arkoren.dev/core/internal/clientop"
 	"arkoren.dev/core/internal/semconv"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -136,8 +137,10 @@ const (
 // Example:
 //
 //	file := mail.Attachment{Filename: "notes.txt", ContentType: "text/plain", Data: []byte("notes")}
-//	message := mail.NewMessage(recipients, mail.Body{Text: "Notes attached."}, func(letter *mail.MessageBuilder) {
-//		letter.Attachments(file)
+//	message := mail.NewMessage(recipients, mail.Body{Text: "Notes attached."}, {
+//		Attachments: {
+//			file,
+//		},
 //	})
 //	if err := message.Err(); err != nil {
 //		return err
@@ -240,7 +243,7 @@ type Receipt struct {
 
 // Config reports the completed sender defaults and shared reporting services
 // of a [Mailer]. Obtain it from [Mailer.Config], which copies ReplyTo. This
-// record is not accepted by construction; configure [New] through [Builder].
+// record is not accepted by construction; configure [New] through [Options].
 //
 // Example:
 //
@@ -289,81 +292,40 @@ type Config struct {
 	Events *event.Bus
 }
 
-// Builder configures the defaults of a Mailer before publication. Methods
-// return the same draft. New copies owned reply-to addresses, not services.
-// Retaining a draft cannot change the published mailer or its Config snapshots.
+// Options configures [New]. Every field is optional and its zero value is the
+// default. When [New] receives several literals, each non-zero field of a later
+// one replaces the earlier value, a list whole (see [options.Merge]).
 //
 // Example:
 //
-//	mailer := mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.From(mailAddress)
+//	mailer := mail.New(driver, {
+//		From: mail.Address{Email: "sender@example.com"},
 //	})
 //	_ = mailer.Config()
-type Builder struct {
-	// config holds private construction defaults, never a caller input record.
-	config Config
-}
+type Options struct {
+	// From is the sender used when a message omits it. Empty leaves messages
+	// without a sender invalid at Send, which then fails with
+	// [ErrInvalidMessage]. Address validation remains deferred to Send after
+	// message defaults apply.
+	From Address
 
-// From sets the sender used when a message omits it. Later calls replace it;
-// an empty address restores the empty default and Send's normal validation.
-// Address validation remains deferred to Send after message defaults apply.
-//
-// Example:
-//
-//	mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.From(sender)
-//	})
-func (mailer *Builder) From(from Address) *Builder {
-	mailer.config.From = from
+	// ReplyTo lists the reply-to defaults used when a message omits them. The
+	// list is complete: a later literal's list replaces an earlier one. [New]
+	// copies it, so later edits of the caller's slice change nothing. Empty
+	// means no default.
+	ReplyTo []Address
 
-	return mailer
-}
+	// Telemetry selects the shared service that records sends. Nil follows
+	// [telemetry.Default] per operation, including changes after construction.
+	// No addresses, subjects, contents or receipt values are recorded.
+	Telemetry *telemetry.Telemetry
 
-// ReplyTo replaces the reply-to defaults used when a message omits them. Empty
-// input clears them. The input and completed publication each own their slice;
-// later input edits or retained draft changes do not affect the Mailer.
-//
-// Example:
-//
-//	mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.ReplyTo(support)
-//	})
-func (mailer *Builder) ReplyTo(replyTo ...Address) *Builder {
-	mailer.config.ReplyTo = slices.Clone(replyTo)
-
-	return mailer
-}
-
-// Telemetry selects the shared service that records sends. Nil follows
-// telemetry.Default per operation, including changes after construction.
-// No addresses, subjects, contents or receipt values are recorded.
-//
-// Example:
-//
-//	mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.Telemetry(nil)
-//	})
-func (mailer *Builder) Telemetry(instrumentation *telemetry.Telemetry) *Builder {
-	mailer.config.Telemetry = instrumentation
-
-	return mailer
-}
-
-// Events selects the shared bus receiving Sent and Failed after the outcome
-// is known. Nil publishes nothing; listeners cannot change the send outcome.
-// A driver panic propagates without publishing either event.
-// Failure notifications contain only a bounded ErrorClass and counts, not the
-// diagnostic error returned by Send, addresses, or message contents.
-//
-// Example:
-//
-//	mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.Events(nil)
-//	})
-func (mailer *Builder) Events(events *event.Bus) *Builder {
-	mailer.config.Events = events
-
-	return mailer
+	// Events selects the shared bus receiving [Sent] and [Failed] after the
+	// outcome is known. Nil publishes nothing; listeners cannot change the send
+	// outcome. A driver panic propagates without publishing either event.
+	// Failure notifications contain only a bounded ErrorClass and counts, not
+	// the diagnostic error returned by Send, addresses, or message contents.
+	Events *event.Bus
 }
 
 // Mailer completes defaults and validates immutable Message values before
@@ -372,8 +334,8 @@ func (mailer *Builder) Events(events *event.Bus) *Builder {
 //
 // Example:
 //
-//	mailer := mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.From(mail.Address{Email: "sender@example.com"})
+//	mailer := mail.New(driver, {
+//		From: mail.Address{Email: "sender@example.com"},
 //	})
 //	_ = mailer.Config().From
 type Mailer struct {
@@ -387,33 +349,31 @@ type Mailer struct {
 	instruments *telemetry.Instruments[clientop.Instruments]
 }
 
-// New creates a Mailer backed by driver. Construction policies set the sender values
-// applied to messages that omit them and the telemetry. When telemetry is
-// enabled every [Mailer.Send] with a nonnil context emits one "mail send"
-// client span and the arkoren.mail.operations and
+// New creates a Mailer backed by driver. The optional literals set the sender
+// values applied to messages that omit them, the telemetry and the event bus;
+// later literals replace earlier fields as [options.Merge] describes. When
+// telemetry is enabled every [Mailer.Send] with a nonnil context emits one
+// "mail send" client span and the arkoren.mail.operations and
 // arkoren.mail.operation.duration metrics, and costs nothing otherwise.
 // Metrics count attempts, including driver panics, not confirmed acceptance.
 // Addresses, subject, body, attachments, headers and
 // the receipt are never recorded; the span carries the operation, recipient
 // and attachment counts, and the class of a returned error, not a panic value.
 //
-//	mailer := mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.Telemetry(app.Telemetry())
+//	mailer := mail.New(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
-func New(driver Driver, configure ...BuilderFunc) *Mailer {
-	mailer := &Builder{}
-
-	for _, configure := range configure {
-		configure(mailer)
-	}
+func New(driver Driver, layers ...Options) *Mailer {
+	settings := options.Merge(layers)
 
 	return &Mailer{
-		driver:      driver,
-		defaults:    cloneConfig(mailer.config),
+		driver: driver,
+		defaults: Config{
+			From:      settings.From,
+			ReplyTo:   settings.ReplyTo,
+			Telemetry: settings.Telemetry,
+			Events:    settings.Events,
+		},
 		instruments: telemetry.NewInstruments(clientop.Build(operationNames)),
 	}
 }
@@ -449,7 +409,7 @@ func (mailer *Mailer) DriverAs[T any]() (T, bool) {
 
 // Config returns the completed Mailer defaults with an independent ReplyTo
 // slice. Telemetry and event services remain shared. It is a reporting record,
-// not a constructor input; use Builder policies to configure a mailer.
+// not a constructor input; use [Options] to configure a mailer.
 //
 // Example:
 //
@@ -461,8 +421,8 @@ func (mailer *Mailer) Config() Config {
 }
 
 // Send completes unset message defaults in a local copy, validates the resulting
-// Message, and delegates submission to Driver without replaying construction
-// callbacks. The original message remains unchanged. When [Builder.Events] is
+// Message, and delegates submission to Driver without replaying
+// construction. The original message remains unchanged. When [Options.Events] is
 // set, returned validation or driver errors publish [Failed]; driver acceptance
 // publishes [Sent], not confirmation of recipient delivery. A nil ctx fails
 // before telemetry or events.
@@ -476,8 +436,8 @@ func (mailer *Mailer) Config() Config {
 // Example:
 //
 //	events := event.New()
-//	mailer := mail.New(driver, func(mailer *mail.Builder) {
-//		mailer.Events(events)
+//	mailer := mail.New(driver, {
+//		Events: events,
 //	})
 //	receipt, err := mailer.Send(ctx, message)
 //	if err != nil {
@@ -620,16 +580,3 @@ func validateAttachmentDisposition(attachment Attachment) error {
 
 	return nil
 }
-
-// BuilderFunc edits New's fresh construction draft synchronously, once, in
-// callback order. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not the driver or reporting services.
-//
-// Example:
-//
-//	policy := mail.BuilderFunc(func(mailer *mail.Builder) {
-//		mailer.From(mail.Address{Email: "sender@example.com"})
-//	})
-//	mailer := mail.New(driver, policy)
-//	_ = mailer.Config().From
-type BuilderFunc = func(*Builder)

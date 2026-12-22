@@ -21,9 +21,9 @@ func TestStoreNamespacePreservesCodecAndOverridesTTL(t *testing.T) {
 	driver := memorycache.New()
 	store := sessionStore{
 		Store: persistence.Store{Driver: driver, Locks: cache.New(driver),
-			Space: cache.NewNamespace[jsontext.Value]("tenant.sessions/", func(space *cache.NamespaceBuilder) {
-				space.Separator("")
-				space.TTL(time.Second)
+			Space: cache.NewNamespace[jsontext.Value]("tenant.sessions/", {
+				DisableSeparator: true,
+				TTL:              time.Second,
 			})},
 	}
 
@@ -61,9 +61,9 @@ func TestStoreNamespaceTombstoneOverridesTTL(t *testing.T) {
 	driver := memorycache.New()
 	store := sessionStore{
 		Store: persistence.Store{Driver: driver, Locks: cache.New(driver),
-			Space: cache.NewNamespace[jsontext.Value]("tenant.sessions/", func(space *cache.NamespaceBuilder) {
-				space.Separator("")
-				space.TTL(time.Second)
+			Space: cache.NewNamespace[jsontext.Value]("tenant.sessions/", {
+				DisableSeparator: true,
+				TTL:              time.Second,
 			})},
 	}
 

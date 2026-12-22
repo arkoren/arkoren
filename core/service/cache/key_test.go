@@ -32,8 +32,8 @@ func TestNamespaceDefaults(t *testing.T) {
 func TestNamespaceExplicitDotPreservesLegacyNames(t *testing.T) {
 	t.Parallel()
 
-	space := cache.NewNamespace[string]("app.v1", func(namespace *cache.NamespaceBuilder) {
-		namespace.Separator(".")
+	space := cache.NewNamespace[string]("app.v1", {
+		Separator: ".",
 	})
 
 	key := space.Derive().Subnamespace("users").Key("42")
@@ -61,12 +61,14 @@ func TestNamespaceLiteralBytes(t *testing.T) {
 func TestSubnamespaceUsesParentSeparator(t *testing.T) {
 	t.Parallel()
 
-	space := cache.NewNamespace[int]("app", func(namespace *cache.NamespaceBuilder) {
-		namespace.Separator(":").TTL(time.Hour)
+	space := cache.NewNamespace[int]("app", {
+		Separator: ":",
+		TTL:       time.Hour,
 	})
 
-	child := space.Subnamespace("users", func(namespace *cache.NamespaceBuilder) {
-		namespace.Separator("/").TTL(time.Minute)
+	child := space.Subnamespace("users", {
+		Separator: "/",
+		TTL:       time.Minute,
 	})
 
 	key := child.Key("42")
@@ -80,13 +82,13 @@ func TestSubnamespaceUsesParentSeparator(t *testing.T) {
 	}
 }
 
-// TestEmptySeparatorConcatenates verifies an explicit empty separator is not
-// normalized back to the default during construction, derivation, or inheritance.
-func TestEmptySeparatorConcatenates(t *testing.T) {
+// TestDisableSeparatorConcatenates verifies that DisableSeparator joins names
+// by plain concatenation and that derivation and inheritance keep the choice.
+func TestDisableSeparatorConcatenates(t *testing.T) {
 	t.Parallel()
 
-	space := cache.NewNamespace[string]("app", func(namespace *cache.NamespaceBuilder) {
-		namespace.Separator("")
+	space := cache.NewNamespace[string]("app", {
+		DisableSeparator: true,
 	})
 
 	key := space.Derive().Subnamespace("users").Key("42")
@@ -96,53 +98,49 @@ func TestEmptySeparatorConcatenates(t *testing.T) {
 	}
 }
 
-// TestNamespacePublicationDetachesDraft verifies publication copies policy roots
-// and Derive can remove inherited expiry without changing the original space.
-func TestNamespacePublicationDetachesDraft(t *testing.T) {
+// TestNamespaceDeriveKeepsParentAndInheritedValues verifies that Derive leaves
+// the parent unchanged and that unset fields keep the inherited TTL.
+func TestNamespaceDeriveKeepsParentAndInheritedValues(t *testing.T) {
 	t.Parallel()
 
-	var retained *cache.NamespaceBuilder
-	space := cache.NewNamespace[string]("app", func(namespace *cache.NamespaceBuilder) {
-		retained = namespace
-		namespace.TTL(time.Hour)
+	space := cache.NewNamespace[string]("app", {
+		TTL: time.Hour,
 	})
 
-	local := space.Derive(func(namespace *cache.NamespaceBuilder) {
-		namespace.Separator("/").TTL(0)
+	local := space.Derive({
+		Separator: "/",
 	})
-	retained.Separator(".").TTL(-time.Second)
 
 	if space.TTL() != time.Hour || space.Err() != nil || space.Separator() != ":" {
-		t.Fatal("retained draft changed parent")
+		t.Fatal("derivation changed parent")
 	}
 
-	if local.TTL() != 0 || local.Key("42").Name() != "app/42" {
+	if local.TTL() != time.Hour || local.Key("42").Name() != "app/42" {
 		t.Fatal("derived policy or identity changed")
 	}
 }
 
-// TestKeyPublicationDetachesDraft verifies a key snapshots the completed draft
-// and a derived write lifetime does not change identity or parent policy.
-func TestKeyPublicationDetachesDraft(t *testing.T) {
+// TestKeyDeriveKeepsIdentityAndParent verifies that a derived write lifetime
+// does not change identity or the original key, and that a zero TTL keeps the
+// inherited lifetime.
+func TestKeyDeriveKeepsIdentityAndParent(t *testing.T) {
 	t.Parallel()
 
-	var entry *cache.KeyBuilder
-	key := cache.NewKey[string]("app/42", func(draft *cache.KeyBuilder) {
-		entry = draft
-		draft.TTL(time.Minute)
+	key := cache.NewKey[string]("app/42", {
+		TTL: time.Minute,
 	})
 
-	derived := key.Derive(func(draft *cache.KeyBuilder) {
-		draft.TTL(0)
+	same := key.Derive({})
+	longer := key.Derive({
+		TTL: time.Hour,
 	})
-	entry.TTL(-time.Second)
 
 	if key.Name() != "app/42" || key.TTL() != time.Minute || key.Err() != nil {
-		t.Fatal("published child changed")
+		t.Fatal("original key changed")
 	}
 
-	if derived.Name() != key.Name() || derived.TTL() != 0 || derived.Err() != nil {
-		t.Fatal("derived key changed identity or inherited stale policy")
+	if same.TTL() != time.Minute || longer.Name() != key.Name() || longer.TTL() != time.Hour || longer.Err() != nil {
+		t.Fatal("derived key changed identity or lifetime")
 	}
 }
 
@@ -176,8 +174,8 @@ func TestInvalidNamespaceErrorsPropagate(t *testing.T) {
 	t.Parallel()
 
 	var zero cache.Namespace[int]
-	space := zero.Subnamespace("child").Derive(func(namespace *cache.NamespaceBuilder) {
-		namespace.TTL(time.Minute)
+	space := zero.Subnamespace("child").Derive({
+		TTL: time.Minute,
 	})
 
 	if !errors.Is(space.Err(), cache.ErrInvalidKey) || !errors.Is(space.Key("id").Err(), cache.ErrInvalidKey) {
@@ -194,100 +192,49 @@ func TestInvalidNamespaceErrorsPropagate(t *testing.T) {
 }
 
 // TestNegativeTTLIsSticky verifies negative policy fails without leaking names,
-// even when later settings or derivation provide a valid lifetime.
+// even when derivation later provides a valid lifetime.
 func TestNegativeTTLIsSticky(t *testing.T) {
 	t.Parallel()
 
-	space := cache.NewNamespace[int]("secret", func(namespace *cache.NamespaceBuilder) {
-		namespace.TTL(-time.Second).TTL(time.Minute)
+	space := cache.NewNamespace[int]("secret", {
+		TTL: -time.Second,
+	}).Derive({
+		TTL: time.Minute,
 	})
 
-	key := space.Subnamespace("private").Key("identifier", func(entry *cache.KeyBuilder) {
-		entry.TTL(0)
+	key := space.Subnamespace("private").Key("identifier", {
+		TTL: time.Hour,
 	})
 
 	if !errors.Is(key.Err(), cache.ErrInvalidTTL) || strings.Contains(key.Err().Error(), "secret") {
 		t.Fatal("inherited error lost or identity exposed")
 	}
 
-	standalone := cache.NewKey[int]("secret", func(entry *cache.KeyBuilder) {
-		entry.TTL(-time.Second).TTL(0)
-	}).Derive()
+	standalone := cache.NewKey[int]("secret", {
+		TTL: -time.Second,
+	}).Derive({
+		TTL: time.Minute,
+	})
 
 	if !errors.Is(standalone.Err(), cache.ErrInvalidTTL) {
 		t.Fatal("standalone key error lost")
 	}
 }
 
-// TestInvalidCallbacksRunOnceInOrder verifies declarations run every supplied
-// edit directly on a shared draft, including invalid required names.
-func TestInvalidCallbacksRunOnceInOrder(t *testing.T) {
+// TestLaterLiteralReplacesNegativeTTL verifies that literals given to one
+// constructor merge before validation, so a later valid TTL replaces an earlier
+// invalid one.
+func TestLaterLiteralReplacesNegativeTTL(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	var retained *cache.NamespaceBuilder
-	space := cache.NewNamespace[int]("", func(namespace *cache.NamespaceBuilder) {
-		calls++
-		retained = namespace
-		namespace.TTL(-time.Second)
-	}, func(namespace *cache.NamespaceBuilder) {
-		if calls != 1 || retained != namespace {
-			t.Fatal("callbacks not ordered on one draft")
-		}
-
-		calls++
+	key := cache.NewKey[int]("key", {
+		TTL: -time.Second,
+	}, {
+		TTL: time.Minute,
 	})
 
-	key := space.Key("", func(entry *cache.KeyBuilder) {
-		calls++
-		entry.TTL(time.Minute)
-	})
-
-	if calls != 3 || !errors.Is(key.Err(), cache.ErrInvalidKey) {
-		t.Fatal("callbacks skipped or first error lost")
-	}
-}
-
-// TestNilNamespaceCallbackPanics verifies supplied nil is programmer misuse,
-// including when the identity is invalid; later callbacks do not execute.
-func TestNilNamespaceCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Error("nil callback did not panic")
-		}
-	}()
-	cache.NewNamespace[int]("", nil, func(namespace *cache.NamespaceBuilder) {
-		t.Error("callback after nil executed")
-	})
-}
-
-// TestNilKeyCallbackPanics verifies key callbacks obey the same direct-call
-// contract even when inherited declaration errors are already present.
-func TestNilKeyCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Error("nil callback did not panic")
-		}
-	}()
-	cache.NewNamespace[int]("").Key("", nil)
-}
-
-// TestEmptyCallbackExpansionPreservesDefinitions verifies omission is distinct
-// from a supplied nil entry and derivation without edits preserves values.
-func TestEmptyCallbackExpansionPreservesDefinitions(t *testing.T) {
-	t.Parallel()
-
-	var namespaces []cache.NamespaceBuilderFunc
-	var entries []cache.KeyBuilderFunc
-	space := cache.NewNamespace[string]("app", namespaces...)
-	key := cache.NewKey[string]("", entries...)
-
-	if space.Derive(namespaces...).Key("id", entries...).Name() != "app:id" || key.Derive(entries...).Err() != nil {
-		t.Fatal("empty expansion changed a definition")
+	if key.Err() != nil || key.TTL() != time.Minute {
+		t.Fatalf("ttl = %v, err = %v", key.TTL(), key.Err())
 	}
 }
 
@@ -347,65 +294,31 @@ func TestGenericKeyRetypingRejected(t *testing.T) {
 	}
 }
 
-// TestDeriveDraftsCannotMutatePublishedDefinitions verifies retained derivation
-// drafts do not modify either the original definition or its published variant.
-func TestDeriveDraftsCannotMutatePublishedDefinitions(t *testing.T) {
+// TestDeriveDoesNotChangeOriginals verifies that derived namespaces and keys
+// leave the definitions they came from unchanged.
+func TestDeriveDoesNotChangeOriginals(t *testing.T) {
 	t.Parallel()
 
 	base := cache.NewNamespace[string]("app")
-	var namespace *cache.NamespaceBuilder
-	derived := base.Derive(func(draft *cache.NamespaceBuilder) {
-		namespace = draft
-		draft.Separator(".").TTL(time.Minute)
+	derived := base.Derive({
+		Separator: ".",
+		TTL:       time.Minute,
 	})
-	namespace.Separator("/").TTL(-time.Second)
-	var entry *cache.KeyBuilder
-	key := derived.Key("id").Derive(func(draft *cache.KeyBuilder) {
-		entry = draft
-		draft.TTL(time.Hour)
+	key := derived.Key("id").Derive({
+		TTL: time.Hour,
 	})
-	entry.TTL(-time.Second)
 
 	if derived.Separator() != "." || derived.TTL() != time.Minute || derived.Err() != nil {
-		t.Fatal("derived namespace retained mutable draft")
+		t.Fatal("derived namespace changed")
 	}
 
 	if key.Name() != "app.id" || key.TTL() != time.Hour || key.Err() != nil {
-		t.Fatal("derived key retained mutable draft")
+		t.Fatal("derived key changed")
 	}
 
 	if base.Separator() != ":" || base.TTL() != 0 {
 		t.Fatal("derivation changed parent")
 	}
-}
-
-// TestNilNewKeyCallbackPanics verifies exact-name construction does not filter
-// programmer misuse, including when the exact identity is deliberately empty.
-func TestNilNewKeyCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Error("nil standalone key callback did not panic")
-		}
-	}()
-	cache.NewKey[string]("", nil)
-}
-
-// TestDefinitionCallbackPanicPropagates verifies application panic identity is
-// unchanged, rather than converted into a key declaration error.
-func TestDefinitionCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	defer func() {
-		if recovered := recover(); recovered != marker {
-			t.Errorf("panic = %v, want original marker", recovered)
-		}
-	}()
-	cache.NewKey[int]("key", func(entry *cache.KeyBuilder) {
-		panic(marker)
-	})
 }
 
 // TestStateCacheFormattingRejectsReflectiveVerbLeaks covers format mismatches

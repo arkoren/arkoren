@@ -21,10 +21,22 @@ func TestMixedTypesNeverMatchOrPanic(t *testing.T) {
 	}
 
 	docs := []search.Document{
-		{ID: "num", Source: []byte(`{"title":"x","n":1}`)},
-		{ID: "str", Source: []byte(`{"title":"x","n":"1"}`)},
-		{ID: "nil", Source: []byte(`{"title":"x","n":null}`)},
-		{ID: "none", Source: []byte(`{"title":"x"}`)},
+		{
+			ID:     "num",
+			Source: []byte(`{"title":"x","n":1}`),
+		},
+		{
+			ID:     "str",
+			Source: []byte(`{"title":"x","n":"1"}`),
+		},
+		{
+			ID:     "nil",
+			Source: []byte(`{"title":"x","n":null}`),
+		},
+		{
+			ID:     "none",
+			Source: []byte(`{"title":"x"}`),
+		},
 	}
 
 	if err := driver.Put(t.Context(), schema, docs); err != nil {
@@ -33,8 +45,14 @@ func TestMixedTypesNeverMatchOrPanic(t *testing.T) {
 
 	for _, operator := range []search.Operator{search.OpEqual, search.OpNotEqual, search.OpLess, search.OpGreaterOrEqual} {
 		spec := search.Spec{
-			Where:  []search.Condition{{Field: "n", Operator: operator, Value: float64(1)}},
-			Orders: []search.Order{{Field: "n"}},
+			Where: []search.ConditionSpec{{
+				Field:    "n",
+				Operator: operator,
+				Value:    float64(1),
+			}},
+			Orders: []search.Order{{
+				Field: "n",
+			}},
 		}
 
 		matches, err := driver.Search(t.Context(), schema, spec, 10, 0)
@@ -57,8 +75,10 @@ func TestNotInNumbersRequiresCompatibleNonmatch(t *testing.T) {
 	t.Parallel()
 
 	driver := membershipDriver(t)
-	ids := membershipIDs(t, driver, []search.Condition{{
-		Field: "n", Operator: search.OpNotIn, Values: []any{float64(3), float64(1)},
+	ids := membershipIDs(t, driver, []search.ConditionSpec{{
+		Field:    "n",
+		Operator: search.OpNotIn,
+		Values:   []any{float64(3), float64(1)},
 	}})
 
 	if !slices.Equal(ids, []string{"number-other"}) {
@@ -72,8 +92,10 @@ func TestNotInStringsRequiresCompatibleNonmatch(t *testing.T) {
 	t.Parallel()
 
 	driver := membershipDriver(t)
-	ids := membershipIDs(t, driver, []search.Condition{{
-		Field: "n", Operator: search.OpNotIn, Values: []any{"absent", "one"},
+	ids := membershipIDs(t, driver, []search.ConditionSpec{{
+		Field:    "n",
+		Operator: search.OpNotIn,
+		Values:   []any{"absent", "one"},
 	}})
 
 	if !slices.Equal(ids, []string{"string-other"}) {
@@ -87,8 +109,10 @@ func TestNotInBooleansRequiresCompatibleNonmatch(t *testing.T) {
 	t.Parallel()
 
 	driver := membershipDriver(t)
-	ids := membershipIDs(t, driver, []search.Condition{{
-		Field: "n", Operator: search.OpNotIn, Values: []any{true},
+	ids := membershipIDs(t, driver, []search.ConditionSpec{{
+		Field:    "n",
+		Operator: search.OpNotIn,
+		Values:   []any{true},
 	}})
 
 	if !slices.Equal(ids, []string{"boolean-other"}) {
@@ -105,12 +129,26 @@ func TestNotInMixedKindsMatchesNothingInAnyOrder(t *testing.T) {
 	driver := membershipDriver(t)
 
 	for _, values := range [][]any{
-		{float64(3), "absent", true},
-		{"absent", true, float64(3)},
-		{true, float64(3), "absent"},
+		{
+			float64(3),
+			"absent",
+			true,
+		},
+		{
+			"absent",
+			true,
+			float64(3),
+		},
+		{
+			true,
+			float64(3),
+			"absent",
+		},
 	} {
-		ids := membershipIDs(t, driver, []search.Condition{{
-			Field: "n", Operator: search.OpNotIn, Values: values,
+		ids := membershipIDs(t, driver, []search.ConditionSpec{{
+			Field:    "n",
+			Operator: search.OpNotIn,
+			Values:   values,
 		}})
 
 		if len(ids) != 0 {
@@ -128,12 +166,26 @@ func TestInMixedKindsFindsCompatibleMatchesInAnyOrder(t *testing.T) {
 	driver := membershipDriver(t)
 
 	for _, values := range [][]any{
-		{float64(1), "one", true},
-		{"one", true, float64(1)},
-		{true, float64(1), "one"},
+		{
+			float64(1),
+			"one",
+			true,
+		},
+		{
+			"one",
+			true,
+			float64(1),
+		},
+		{
+			true,
+			float64(1),
+			"one",
+		},
 	} {
-		ids := membershipIDs(t, driver, []search.Condition{{
-			Field: "n", Operator: search.OpIn, Values: values,
+		ids := membershipIDs(t, driver, []search.ConditionSpec{{
+			Field:    "n",
+			Operator: search.OpIn,
+			Values:   values,
 		}})
 
 		if !slices.Equal(ids, []string{"boolean-match", "number-match", "string-match"}) {
@@ -148,10 +200,23 @@ func TestNotInPreservesAndBeforeOr(t *testing.T) {
 	t.Parallel()
 
 	driver := membershipDriver(t)
-	ids := membershipIDs(t, driver, []search.Condition{
-		{Field: "n", Operator: search.OpNotIn, Values: []any{float64(1)}},
-		{Or: true, Field: "n", Operator: search.OpEqual, Value: "one"},
-		{Field: "n", Operator: search.OpEqual, Value: false},
+	ids := membershipIDs(t, driver, []search.ConditionSpec{
+		{
+			Field:    "n",
+			Operator: search.OpNotIn,
+			Values:   []any{float64(1)},
+		},
+		{
+			Or:       true,
+			Field:    "n",
+			Operator: search.OpEqual,
+			Value:    "one",
+		},
+		{
+			Field:    "n",
+			Operator: search.OpEqual,
+			Value:    false,
+		},
 	})
 
 	if !slices.Equal(ids, []string{"number-other"}) {
@@ -165,12 +230,27 @@ func TestNotInPreservesGroupBoundaries(t *testing.T) {
 	t.Parallel()
 
 	driver := membershipDriver(t)
-	ids := membershipIDs(t, driver, []search.Condition{
-		{Group: []search.Condition{
-			{Field: "n", Operator: search.OpNotIn, Values: []any{float64(1)}},
-			{Or: true, Field: "n", Operator: search.OpEqual, Value: "one"},
-		}},
-		{Field: "n", Operator: search.OpEqual, Value: "ONE"},
+	ids := membershipIDs(t, driver, []search.ConditionSpec{
+		{
+			Group: []search.ConditionSpec{
+				{
+					Field:    "n",
+					Operator: search.OpNotIn,
+					Values:   []any{float64(1)},
+				},
+				{
+					Or:       true,
+					Field:    "n",
+					Operator: search.OpEqual,
+					Value:    "one",
+				},
+			},
+		},
+		{
+			Field:    "n",
+			Operator: search.OpEqual,
+			Value:    "ONE",
+		},
 	})
 
 	if !slices.Equal(ids, []string{"string-match"}) {
@@ -185,13 +265,20 @@ func TestNotInNormalizesNumbersAndTimestamps(t *testing.T) {
 
 	index := search.NewIndex("docs", func(document map[string]any) string {
 		return document["id"].(string)
-	}, func(index *search.IndexBuilder) {
-		index.Searchable("title")
-		index.Filterable("n", "at")
+	}, {
+		Searchable: {
+			"title",
+		},
+		Filterable: {
+			"n",
+			"at",
+		},
 	})
 
-	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-		engine.Indexes(index)
+	engine := search.New(memorysearch.New(), {
+		Indexes: {
+			index,
+		},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -207,10 +294,7 @@ func TestNotInNormalizesNumbersAndTimestamps(t *testing.T) {
 	}
 
 	moment := time.Date(2026, time.March, 4, 12, 0, 0, 0, time.FixedZone("plus-two", 2*60*60))
-	query := search.NewQuery(index, "", func(query *search.QueryBuilder) {
-		query.WhereNotIn("n", int8(1))
-		query.WhereNotIn("at", moment)
-	})
+	query := search.NewQuery(index, "").WhereNotIn("n", int8(1)).WhereNotIn("at", moment)
 
 	page, err := engine.Search(t.Context(), query, pagination.PageParams{Page: 1, PerPage: 10})
 

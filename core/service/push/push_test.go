@@ -18,16 +18,19 @@ import (
 
 func Example() {
 	fake := pushtest.New()
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.TTL(time.Hour)
+	sender := push.New(fake, {
+		TTL: time.Hour,
 	})
 
 	message := push.NewMessage(push.Token("device-registration"), "Order ready",
-		func(notification *push.MessageBuilder) {
-			notification.Body("Collect your order.").Data(map[string]string{"order": "42"})
+		{
+			Body: "Collect your order.",
+			Data: map[string]string{"order": "42"},
 		})
 
-	receipt, err := sender.Send(context.Background(), message, push.TTL(-1))
+	receipt, err := sender.Send(context.Background(), message, {
+		TTL: -1,
+	})
 
 	if err != nil {
 		fmt.Println("submission failed")
@@ -75,9 +78,9 @@ func TestSenderTelemetryKeepsUnknownAcceptanceAheadOfCancellation(t *testing.T) 
 	fake := pushtest.New()
 	fake.FailNext(errors.Join(context.Canceled, push.ErrUnavailable, cause, push.ErrOutcomeUnknown))
 
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.Telemetry(traces.Telemetry(t))
-		delivery.Events(bus)
+	sender := push.New(fake, {
+		Telemetry: traces.Telemetry(t),
+		Events:    bus,
 	})
 
 	receipt, err := sender.Send(t.Context(), push.NewMessage(push.Token("private-token"), "private-title"))
@@ -110,8 +113,8 @@ func TestSenderTelemetryKeepsUnknownAcceptanceAheadOfDeadline(t *testing.T) {
 	fake := pushtest.New()
 	fake.FailNext(errors.Join(context.DeadlineExceeded, push.ErrOutcomeUnknown))
 
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.Telemetry(traces.Telemetry(t))
+	sender := push.New(fake, {
+		Telemetry: traces.Telemetry(t),
 	})
 
 	_, err := sender.Send(t.Context(), push.NewMessage(push.Token("native-token"), "Ready"))
@@ -131,13 +134,14 @@ func TestSenderTelemetryRecordsOnlyBoundedOperation(t *testing.T) {
 	traces := telemetrytest.New()
 	instrumentation := traces.Telemetry(t)
 	fake := pushtest.New()
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.Telemetry(instrumentation)
+	sender := push.New(fake, {
+		Telemetry: instrumentation,
 	})
 
 	_, err := sender.Send(t.Context(), push.NewMessage(browserSubscription(t), "private-title",
-		func(notification *push.MessageBuilder) {
-			notification.Body("private-body").Data(map[string]string{"private-key": "private-data"})
+		{
+			Body: "private-body",
+			Data: map[string]string{"private-key": "private-data"},
 		}))
 
 	if err != nil {
@@ -177,8 +181,8 @@ func TestSenderTelemetryClassifiesWithoutErrorTextOrToken(t *testing.T) {
 	cause := errors.New("private-provider-error-text")
 	fake.FailNext(errors.Join(push.ErrUnavailable, cause))
 
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.Telemetry(instrumentation)
+	sender := push.New(fake, {
+		Telemetry: instrumentation,
 	})
 
 	_, err := sender.Send(t.Context(), push.NewMessage(push.Token("private-native-token"), "private-title"))
@@ -205,8 +209,8 @@ func TestSenderInvalidInputDoesNotEmitTelemetry(t *testing.T) {
 
 	traces := telemetrytest.New()
 	instrumentation := traces.Telemetry(t)
-	sender := push.New(pushtest.New(), func(delivery *push.Builder) {
-		delivery.Telemetry(instrumentation)
+	sender := push.New(pushtest.New(), {
+		Telemetry: instrumentation,
 	})
 
 	if _, err := sender.Send(t.Context(), push.Message{}); !errors.Is(err, push.ErrInvalidMessage) {
@@ -268,8 +272,8 @@ func TestSenderExplicitOffOverridesEnabledDefault(t *testing.T) {
 	traces := telemetrytest.New()
 	telemetry.SetDefault(traces.Telemetry(t))
 
-	sender := push.New(pushtest.New(), func(delivery *push.Builder) {
-		delivery.Telemetry(telemetry.New(nil))
+	sender := push.New(pushtest.New(), {
+		Telemetry: telemetry.New(nil),
 	})
 
 	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
@@ -297,11 +301,13 @@ func TestSenderZeroTTLInheritsConfiguredDefault(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.TTL(2 * time.Hour)
+	sender := push.New(fake, {
+		TTL: 2 * time.Hour,
 	})
 
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), push.TTL(0)); err != nil {
+	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), {
+		TTL: 0,
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -310,32 +316,36 @@ func TestSenderZeroTTLInheritsConfiguredDefault(t *testing.T) {
 	}
 }
 
-func TestSenderBuilderZeroResetsDefaultTTL(t *testing.T) {
+func TestSenderLaterZeroTTLKeepsEarlierRetention(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.TTL(time.Hour).TTL(0)
+	sender := push.New(fake, {
+		TTL: time.Hour,
+	}, {
+		TTL: 0,
 	})
 
 	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
 		t.Fatal(err)
 	}
 
-	if fake.Sent()[0].Config.TTL != push.DefaultTTL {
-		t.Fatal("construction zero failed to restore default")
+	if fake.Sent()[0].Config.TTL != time.Hour {
+		t.Fatal("zero in a later literal replaced an earlier retention")
 	}
 }
 
-func TestSenderNegativeBuilderTTLDisablesRetention(t *testing.T) {
+func TestSenderNegativeConstructionTTLDisablesRetention(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.TTL(-time.Hour)
+	sender := push.New(fake, {
+		TTL: -time.Hour,
 	})
 
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), push.TTL(0)); err != nil {
+	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), {
+		TTL: 0,
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -348,11 +358,13 @@ func TestSenderPositiveOptionOverridesNoStoreDefault(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
-	sender := push.New(fake, func(delivery *push.Builder) {
-		delivery.TTL(-1)
+	sender := push.New(fake, {
+		TTL: -1,
 	})
 
-	_, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), push.TTL(time.Hour))
+	_, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), {
+		TTL: time.Hour,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -368,7 +380,9 @@ func TestSenderNegativeOptionResolvesNoStore(t *testing.T) {
 
 	fake := pushtest.New()
 
-	_, err := push.New(fake).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), push.TTL(-1))
+	_, err := push.New(fake).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), {
+		TTL: -1,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -386,7 +400,11 @@ func TestSenderLastOptionWinsWithoutGlobalTTLRestrictions(t *testing.T) {
 	ttl := 40*24*time.Hour + time.Nanosecond
 
 	_, err := push.New(fake).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"),
-		push.TTL(-1), push.TTL(ttl))
+		{
+			TTL: -1,
+		}, {
+			TTL: ttl,
+		})
 
 	if err != nil {
 		t.Fatal(err)
@@ -395,67 +413,6 @@ func TestSenderLastOptionWinsWithoutGlobalTTLRestrictions(t *testing.T) {
 	if fake.Sent()[0].Config.TTL != ttl {
 		t.Fatal("portable policy was clamped or rounded")
 	}
-}
-
-func TestSenderPublishesDetachedDraftAndRunsCallbacksOnce(t *testing.T) {
-	t.Parallel()
-
-	fake := pushtest.New()
-	var retained *push.Builder
-	var calls int
-	policies := []func(*push.Builder){
-		func(delivery *push.Builder) {
-			retained = delivery
-			calls++
-			delivery.TTL(time.Hour)
-		},
-		func(delivery *push.Builder) {
-			calls++
-
-			if retained != delivery {
-				t.Fatal("callbacks did not share a draft")
-			}
-
-			delivery.TTL(2 * time.Hour)
-		},
-	}
-
-	sender := push.New(fake, policies...)
-	retained.TTL(-1).Telemetry(telemetry.New(nil))
-
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
-		t.Fatal(err)
-	}
-
-	if calls != 2 || fake.Sent()[0].Config.TTL != 2*time.Hour {
-		t.Fatal("published sender followed retained draft or replayed callbacks")
-	}
-}
-
-func TestSenderConstructorAndMethodsHaveExactAliasTypes(t *testing.T) {
-	t.Parallel()
-
-	constructor := (func(push.Driver, ...func(*push.Builder)) *push.Sender)(push.New)
-	alias := push.BuilderFunc(func(delivery *push.Builder) {
-		retention := (func(time.Duration) *push.Builder)(delivery.TTL)
-		instrumentation := (func(*telemetry.Telemetry) *push.Builder)(delivery.Telemetry)
-
-		if retention(time.Hour) != delivery || instrumentation(nil) != delivery {
-			t.Fatal("setting did not return same draft")
-		}
-	})
-
-	policies := ([]func(*push.Builder))([]push.BuilderFunc{alias})
-
-	sender := constructor(pushtest.New(), policies...)
-	send := (func(context.Context, push.Message, ...push.SendOption) (push.Receipt, error))(sender.Send)
-
-	if _, err := send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
-		t.Fatal(err)
-	}
-
-	var omitted []push.BuilderFunc
-	_ = constructor(pushtest.New(), omitted...)
 }
 
 func TestSenderRejectsNilDriver(t *testing.T) {
@@ -614,7 +571,9 @@ func TestSenderConcurrentSend(t *testing.T) {
 
 	for range 8 {
 		workers.Go(func() {
-			if _, err := sender.Send(t.Context(), message, push.TTL(time.Hour)); err != nil {
+			if _, err := sender.Send(t.Context(), message, {
+				TTL: time.Hour,
+			}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -623,20 +582,4 @@ func TestSenderConcurrentSend(t *testing.T) {
 	workers.Wait()
 
 	fake.AssertSentCount(t, 8)
-}
-
-func TestSenderNilConstructionCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	expectPanic(t, func() {
-		push.New(pushtest.New(), nil)
-	})
-}
-
-func TestSenderNilSendOptionPanics(t *testing.T) {
-	t.Parallel()
-
-	expectPanic(t, func() {
-		_, _ = push.New(pushtest.New()).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), nil)
-	})
 }

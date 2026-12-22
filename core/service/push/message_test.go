@@ -14,8 +14,9 @@ import (
 
 func ExampleNewMessage() {
 	data := map[string]string{"order": "42"}
-	message := push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-		notification.Body("Collect your order.").Data(data)
+	message := push.NewMessage(push.Token("native"), "Ready", {
+		Body: "Collect your order.",
+		Data: data,
 	})
 
 	if err := message.Err(); err != nil {
@@ -69,8 +70,9 @@ func TestMessageAcceptsCanonicalSubscription(t *testing.T) {
 	t.Parallel()
 
 	registration := browserSubscription(t)
-	message := push.NewMessage(registration, "Ready 🌍", func(notification *push.MessageBuilder) {
-		notification.Body("Collect your order.").Data(map[string]string{"order": "42"})
+	message := push.NewMessage(registration, "Ready 🌍", {
+		Body: "Collect your order.",
+		Data: map[string]string{"order": "42"},
 	})
 
 	if err := message.Validate(); err != nil {
@@ -290,31 +292,17 @@ func TestMessageRejectsInvalidAuthenticationSecrets(t *testing.T) {
 	}
 }
 
-func TestMessageCallbacksRunOnceInOrderAfterInvalidInput(t *testing.T) {
+func TestMessageOptionsApplyAfterInvalidInput(t *testing.T) {
 	t.Parallel()
 
-	var retained *push.MessageBuilder
-	var order []int
-	policies := []func(*push.MessageBuilder){
-		func(notification *push.MessageBuilder) {
-			retained = notification
-			order = append(order, 1)
-			notification.Body("first")
-		},
-		func(notification *push.MessageBuilder) {
-			if retained != notification {
-				t.Fatal("callbacks used different drafts")
-			}
+	message := push.NewMessage(nil, "", {
+		Body: "first",
+	}, {
+		Body: "second",
+	})
 
-			order = append(order, 2)
-			notification.Body("second")
-		},
-	}
-
-	message := push.NewMessage(nil, "", policies...)
-
-	if !reflect.DeepEqual(order, []int{1, 2}) || message.Body() != "second" {
-		t.Fatal("callbacks not applied once in order")
+	if message.Body() != "second" {
+		t.Fatal("later literal did not replace the body")
 	}
 
 	if !errors.Is(message.Err(), push.ErrInvalidMessage) || !strings.Contains(message.Err().Error(), "recipient") {
@@ -322,18 +310,14 @@ func TestMessageCallbacksRunOnceInOrderAfterInvalidInput(t *testing.T) {
 	}
 }
 
-func TestMessageCopiesDataAtInputPublicationAndInspection(t *testing.T) {
+func TestMessageCopiesDataAtInputAndInspection(t *testing.T) {
 	t.Parallel()
 
 	data := map[string]string{"order": "42"}
-	var retained *push.MessageBuilder
-	message := push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-		retained = notification
-		notification.Data(data)
-
-		data["order"] = "source mutation"
+	message := push.NewMessage(push.Token("native"), "Ready", {
+		Data: data,
 	})
-	retained.Body("later").Data(map[string]string{"order": "draft mutation"})
+	data["order"] = "source mutation"
 
 	inspected := message.Data()
 	inspected["order"] = "getter mutation"
@@ -346,12 +330,10 @@ func TestMessageCopiesDataAtInputPublicationAndInspection(t *testing.T) {
 func TestMessageDataReplacesInsteadOfMerging(t *testing.T) {
 	t.Parallel()
 
-	message := push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-		if notification.Data(map[string]string{"old": "value"}) != notification {
-			t.Fatal("Data did not return the same draft")
-		}
-
-		notification.Data(map[string]string{"new": "value"})
+	message := push.NewMessage(push.Token("native"), "Ready", {
+		Data: map[string]string{"old": "value"},
+	}, {
+		Data: map[string]string{"new": "value"},
 	})
 
 	if !reflect.DeepEqual(message.Data(), map[string]string{"new": "value"}) {
@@ -359,27 +341,12 @@ func TestMessageDataReplacesInsteadOfMerging(t *testing.T) {
 	}
 }
 
-func TestMessageDataNilClearsMetadata(t *testing.T) {
+func TestMessageReportsFirstInvalidOptionalInput(t *testing.T) {
 	t.Parallel()
 
-	message := push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-		notification.Data(map[string]string{"old": "value"}).Data(nil)
-	})
-
-	if message.Data() != nil || message.Err() != nil {
-		t.Fatal("Data nil did not clear metadata")
-	}
-}
-
-func TestMessageBodyErrorStickyAfterReplacement(t *testing.T) {
-	t.Parallel()
-
-	message := push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-		if notification.Body("\xff") != notification {
-			t.Fatal("Body did not return same draft")
-		}
-
-		notification.Body("valid").Data(map[string]string{"\xff": "also invalid"})
+	message := push.NewMessage(push.Token("native"), "Ready", {
+		Body: "\xff",
+		Data: map[string]string{"\xff": "also invalid"},
 	})
 
 	if !errors.Is(message.Err(), push.ErrInvalidMessage) || !strings.Contains(message.Err().Error(), "body") {
@@ -390,77 +357,36 @@ func TestMessageBodyErrorStickyAfterReplacement(t *testing.T) {
 func TestMessageRejectsInvalidMetadataKeys(t *testing.T) {
 	t.Parallel()
 
-	message := push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-		notification.Data(map[string]string{"\xff": "valid"}).Data(nil)
+	message := push.NewMessage(push.Token("native"), "Ready", {
+		Data: map[string]string{"\xff": "valid"},
 	})
 
 	if !errors.Is(message.Err(), push.ErrInvalidMessage) {
-		t.Fatal("metadata key error not sticky")
+		t.Fatal("metadata key error not reported")
 	}
 }
 
 func TestMessageRejectsInvalidMetadataValues(t *testing.T) {
 	t.Parallel()
 
-	message := push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-		notification.Data(map[string]string{"key": "\xff"}).Data(map[string]string{"key": "valid"})
+	message := push.NewMessage(push.Token("native"), "Ready", {
+		Data: map[string]string{"key": "\xff"},
 	})
 
 	if !errors.Is(message.Err(), push.ErrInvalidMessage) {
-		t.Fatal("metadata value error not sticky")
+		t.Fatal("metadata value error not reported")
 	}
 }
 
 func TestMessageKeepsRequiredTitleErrorBeforeOptionalErrors(t *testing.T) {
 	t.Parallel()
 
-	message := push.NewMessage(push.Token("native"), "", func(notification *push.MessageBuilder) {
-		notification.Body("\xff").Data(map[string]string{"key": "\xff"})
+	message := push.NewMessage(push.Token("native"), "", {
+		Body: "\xff",
+		Data: map[string]string{"key": "\xff"},
 	})
 
 	if !errors.Is(message.Err(), push.ErrInvalidMessage) || !strings.Contains(message.Err().Error(), "title") {
 		t.Fatal("title error precedence lost")
-	}
-}
-
-func TestMessageNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	expectPanic(t, func() {
-		push.NewMessage(nil, "", nil)
-	})
-}
-
-func TestMessageCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	expectPanic(t, func() {
-		push.NewMessage(push.Token("native"), "Ready", func(notification *push.MessageBuilder) {
-			panic("application callback")
-		})
-	})
-}
-
-func TestMessageConstructorAndMethodsHaveExactAliasTypes(t *testing.T) {
-	t.Parallel()
-
-	constructor := (func(push.Recipient, string, ...func(*push.MessageBuilder)) push.Message)(push.NewMessage)
-	alias := push.MessageBuilderFunc(func(notification *push.MessageBuilder) {
-		body := (func(string) *push.MessageBuilder)(notification.Body)
-		data := (func(map[string]string) *push.MessageBuilder)(notification.Data)
-		body("body")
-		data(map[string]string{"order": "42"})
-	})
-
-	policies := ([]func(*push.MessageBuilder))([]push.MessageBuilderFunc{alias})
-
-	if err := constructor(push.Token("native"), "Ready", policies...).Err(); err != nil {
-		t.Fatal(err)
-	}
-
-	var omitted []push.MessageBuilderFunc
-
-	if err := constructor(push.Token("native"), "Ready", omitted...).Err(); err != nil {
-		t.Fatal(err)
 	}
 }

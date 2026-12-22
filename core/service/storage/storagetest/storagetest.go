@@ -15,39 +15,26 @@ import (
 	"testing"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/storage"
 )
 
-// config holds the settings produced by [Option] values.
-type config struct {
-	// withoutSignURL is set by [WithoutSignURL].
-	withoutSignURL bool
-}
-
-// Option declares a capability of the driver under test. Options describe
+// Options declares the capabilities of the driver under test. They describe
 // what the driver supports, never divergent behavior: every storage driver
-// must implement the rest of the contract.
+// must implement the rest of the contract. When [Run] receives several
+// literals, each non-zero field of a later one replaces the earlier value.
 //
 // Example:
 //
-//	options := []storagetest.Option{storagetest.WithoutSignURL()}
-//	storagetest.Run(t, newDriver, options...)
-type Option func(*config)
-
-// WithoutSignURL declares that the driver cannot sign URLs. The suite then
-// checks that SignURL returns [storage.ErrUnsupported] for valid input, and
-// still returns [storage.ErrInvalidKey] and [storage.ErrInvalidTTL] for
-// invalid ones, instead of running the subtests that fetch signed URLs.
-//
-// Example:
-//
-//	storagetest.Run(t, func(t *testing.T) storage.Driver {
-//		return memorystorage.New()
-//	}, storagetest.WithoutSignURL())
-func WithoutSignURL() Option {
-	return func(settings *config) {
-		settings.withoutSignURL = true
-	}
+//	storagetest.Run(t, newDriver, {
+//		DisableSignURL: true,
+//	})
+type Options struct {
+	// DisableSignURL declares that the driver cannot sign URLs. The suite then
+	// checks that SignURL returns [storage.ErrUnsupported] for valid input, and
+	// still returns [storage.ErrInvalidKey] and [storage.ErrInvalidTTL] for
+	// invalid ones, instead of running the subtests that fetch signed URLs.
+	DisableSignURL bool
 }
 
 // suite carries the state shared by the subtests of one [Run] call.
@@ -72,18 +59,15 @@ type suite struct {
 //		t.Parallel()
 //		storagetest.Run(t, func(t *testing.T) storage.Driver {
 //			return memorystorage.New()
-//		}, storagetest.WithoutSignURL())
+//		}, {
+//			DisableSignURL: true,
+//		})
 //	}
-func Run(t *testing.T, newDriver func(t *testing.T) storage.Driver, opts ...Option) {
+func Run(t *testing.T, newDriver func(t *testing.T) storage.Driver, layers ...Options) {
 	t.Helper()
 
-	var settings config
-
-	for _, opt := range opts {
-		opt(&settings)
-	}
-
-	s := suite{newDriver: newDriver, withoutSignURL: settings.withoutSignURL}
+	settings := options.Merge(layers)
+	s := suite{newDriver: newDriver, withoutSignURL: settings.DisableSignURL}
 
 	for _, group := range []struct {
 		// name labels the conformance group in test output.
@@ -91,13 +75,34 @@ func Run(t *testing.T, newDriver func(t *testing.T) storage.Driver, opts ...Opti
 		// fn runs the group with its shared suite configuration.
 		fn func(*testing.T, suite)
 	}{
-		{"Objects", objects},
-		{"Delete", deletion},
-		{"Keys", keys},
-		{"List", listing},
-		{"SignURL", signing},
-		{"Cancellation", cancellation},
-		{"Concurrency", concurrency},
+		{
+			"Objects",
+			objects,
+		},
+		{
+			"Delete",
+			deletion,
+		},
+		{
+			"Keys",
+			keys,
+		},
+		{
+			"List",
+			listing,
+		},
+		{
+			"SignURL",
+			signing,
+		},
+		{
+			"Cancellation",
+			cancellation,
+		},
+		{
+			"Concurrency",
+			concurrency,
+		},
 	} {
 		t.Run(group.name, func(t *testing.T) {
 			group.fn(t, s)
@@ -145,7 +150,10 @@ func cleanup(t *testing.T, e env) {
 	cursor := ""
 
 	for {
-		page, err := e.driver.List(ctx, storage.ListOptions{Prefix: e.prefix, Cursor: cursor})
+		page, err := e.driver.List(ctx, storage.ListSpec{
+			Prefix: e.prefix,
+			Cursor: cursor,
+		})
 
 		if err != nil {
 			t.Errorf("cleanup List: %v", err)
@@ -427,7 +435,9 @@ func keys(t *testing.T, s suite) {
 	})
 	s.sub(t, "InvalidPrefixIsRejected", func(t *testing.T, e env) {
 		for _, prefix := range []string{"/abs", "a//", "a/../b", "a\\b", "reports?/", "nested/CON/"} {
-			_, err := e.driver.List(t.Context(), storage.ListOptions{Prefix: prefix})
+			_, err := e.driver.List(t.Context(), storage.ListSpec{
+				Prefix: prefix,
+			})
 
 			if !errors.Is(err, storage.ErrInvalidKey) {
 				t.Errorf("List(prefix %q) error = %v, want ErrInvalidKey", prefix, err)
@@ -458,7 +468,7 @@ func putAll(t *testing.T, e env, names ...string) {
 
 // walk follows cursors from first until the listing ends and returns every
 // page's keys.
-func walk(t *testing.T, e env, options storage.ListOptions) [][]string {
+func walk(t *testing.T, e env, options storage.ListSpec) [][]string {
 	t.Helper()
 
 	var pages [][]string
@@ -485,7 +495,9 @@ func walk(t *testing.T, e env, options storage.ListOptions) [][]string {
 // listing covers List.
 func listing(t *testing.T, s suite) {
 	s.sub(t, "EmptyPrefixListing", func(t *testing.T, e env) {
-		page, err := e.driver.List(t.Context(), storage.ListOptions{Limit: 1})
+		page, err := e.driver.List(t.Context(), storage.ListSpec{
+			Limit: 1,
+		})
 
 		must(t, "List", err)
 
@@ -494,7 +506,9 @@ func listing(t *testing.T, s suite) {
 		}
 	})
 	s.sub(t, "NoMatchIsEmptyPage", func(t *testing.T, e env) {
-		page, err := e.driver.List(t.Context(), storage.ListOptions{Prefix: e.prefix})
+		page, err := e.driver.List(t.Context(), storage.ListSpec{
+			Prefix: e.prefix,
+		})
 
 		must(t, "List", err)
 
@@ -505,7 +519,9 @@ func listing(t *testing.T, s suite) {
 	s.sub(t, "ReturnsFullKeysInLexicalOrder", func(t *testing.T, e env) {
 		putAll(t, e, "b", "a/2", "a/1", "c")
 
-		page, err := e.driver.List(t.Context(), storage.ListOptions{Prefix: e.prefix})
+		page, err := e.driver.List(t.Context(), storage.ListSpec{
+			Prefix: e.prefix,
+		})
 
 		must(t, "List", err)
 
@@ -522,7 +538,9 @@ func listing(t *testing.T, s suite) {
 	s.sub(t, "ObjectInfoDescribesObjects", func(t *testing.T, e env) {
 		putAll(t, e, "a")
 
-		page, err := e.driver.List(t.Context(), storage.ListOptions{Prefix: e.prefix})
+		page, err := e.driver.List(t.Context(), storage.ListSpec{
+			Prefix: e.prefix,
+		})
 
 		must(t, "List", err)
 
@@ -536,14 +554,25 @@ func listing(t *testing.T, s suite) {
 		putAll(t, e, "reports/a", "reports/b", "reportsX", "other/c")
 
 		cases := map[string][]string{
-			e.key("reports/"): {"reports/a", "reports/b"},
-			e.key("reports"):  {"reports/a", "reports/b", "reportsX"},
-			e.key("other/c"):  {"other/c"},
-			e.key("none"):     {},
+			e.key("reports/"): {
+				"reports/a",
+				"reports/b",
+			},
+			e.key("reports"): {
+				"reports/a",
+				"reports/b",
+				"reportsX",
+			},
+			e.key("other/c"): {
+				"other/c",
+			},
+			e.key("none"): {},
 		}
 
 		for prefix, names := range cases {
-			page, err := e.driver.List(t.Context(), storage.ListOptions{Prefix: prefix})
+			page, err := e.driver.List(t.Context(), storage.ListSpec{
+				Prefix: prefix,
+			})
 
 			must(t, "List", err)
 
@@ -561,9 +590,20 @@ func listing(t *testing.T, s suite) {
 	s.sub(t, "PaginatesWithCursors", func(t *testing.T, e env) {
 		putAll(t, e, "1", "2", "3", "4", "5")
 
-		pages := walk(t, e, storage.ListOptions{Prefix: e.prefix, Limit: 2})
+		pages := walk(t, e, storage.ListSpec{
+			Prefix: e.prefix,
+			Limit:  2,
+		})
 
-		want := [][]string{{e.key("1"), e.key("2")}, {e.key("3"), e.key("4")}, {e.key("5")}}
+		want := [][]string{{
+			e.key("1"),
+			e.key("2"),
+		}, {
+			e.key("3"),
+			e.key("4"),
+		}, {
+			e.key("5"),
+		}}
 
 		if !slices.EqualFunc(pages, want, slices.Equal) {
 			t.Errorf("pages = %v, want %v", pages, want)
@@ -572,7 +612,10 @@ func listing(t *testing.T, s suite) {
 	s.sub(t, "FinalFullPageHasNoCursor", func(t *testing.T, e env) {
 		putAll(t, e, "1", "2", "3", "4")
 
-		pages := walk(t, e, storage.ListOptions{Prefix: e.prefix, Limit: 2})
+		pages := walk(t, e, storage.ListSpec{
+			Prefix: e.prefix,
+			Limit:  2,
+		})
 
 		if len(pages) != 2 {
 			t.Errorf("got %d pages, want 2: %v", len(pages), pages)
@@ -582,7 +625,10 @@ func listing(t *testing.T, s suite) {
 		putAll(t, e, "1", "2", "3")
 
 		for _, limit := range []int{0, -1} {
-			page, err := e.driver.List(t.Context(), storage.ListOptions{Prefix: e.prefix, Limit: limit})
+			page, err := e.driver.List(t.Context(), storage.ListSpec{
+				Prefix: e.prefix,
+				Limit:  limit,
+			})
 
 			must(t, "List", err)
 
@@ -614,7 +660,9 @@ func listing(t *testing.T, s suite) {
 
 		seen := 0
 
-		for _, page := range walk(t, e, storage.ListOptions{Prefix: e.prefix}) {
+		for _, page := range walk(t, e, storage.ListSpec{
+			Prefix: e.prefix,
+		}) {
 			seen += len(page)
 		}
 
@@ -627,7 +675,9 @@ func listing(t *testing.T, s suite) {
 
 		must(t, "Delete", e.driver.Delete(t.Context(), e.key("a")))
 
-		page, err := e.driver.List(t.Context(), storage.ListOptions{Prefix: e.prefix})
+		page, err := e.driver.List(t.Context(), storage.ListSpec{
+			Prefix: e.prefix,
+		})
 
 		must(t, "List", err)
 
@@ -662,32 +712,48 @@ func signedRequest(t *testing.T, method string, link string, body string) (int, 
 func signing(t *testing.T, s suite) {
 	s.sub(t, "InvalidInputKeepsItsOwnError", func(t *testing.T, e env) {
 		ctx := t.Context()
-		valid := storage.SignOptions{TTL: time.Minute}
+		valid := storage.SignSpec{
+			TTL: time.Minute,
+		}
 
 		if _, err := e.driver.SignURL(ctx, "", valid); !errors.Is(err, storage.ErrInvalidKey) {
 			t.Errorf("SignURL(empty key) error = %v, want ErrInvalidKey", err)
 		}
 
 		for _, ttl := range []time.Duration{0, -1} {
-			_, err := e.driver.SignURL(ctx, e.key("a"), storage.SignOptions{TTL: ttl})
+			_, err := e.driver.SignURL(ctx, e.key("a"), storage.SignSpec{
+				TTL: ttl,
+			})
 
 			if !errors.Is(err, storage.ErrInvalidTTL) {
 				t.Errorf("SignURL(ttl %d) error = %v, want ErrInvalidTTL", ttl, err)
 			}
 		}
 
-		_, err := e.driver.SignURL(ctx, e.key("a"), storage.SignOptions{
-			Method: http.MethodDelete, TTL: time.Minute,
+		_, err := e.driver.SignURL(ctx, e.key("a"), storage.SignSpec{
+			Method: http.MethodDelete,
+			TTL:    time.Minute,
 		})
 
 		if !errors.Is(err, storage.ErrUnsupported) {
 			t.Errorf("SignURL(DELETE) error = %v, want ErrUnsupported", err)
 		}
 
-		for name, options := range map[string]storage.SignOptions{
-			"GET with ContentType":   {TTL: time.Minute, ContentType: "image/png"},
-			"GET with ContentLength": {Method: http.MethodGet, TTL: time.Minute, ContentLength: 1},
-			"PUT negative length":    {Method: http.MethodPut, TTL: time.Minute, ContentLength: -1},
+		for name, options := range map[string]storage.SignSpec{
+			"GET with ContentType": {
+				TTL:         time.Minute,
+				ContentType: "image/png",
+			},
+			"GET with ContentLength": {
+				Method:        http.MethodGet,
+				TTL:           time.Minute,
+				ContentLength: 1,
+			},
+			"PUT negative length": {
+				Method:        http.MethodPut,
+				TTL:           time.Minute,
+				ContentLength: -1,
+			},
 		} {
 			if _, err := e.driver.SignURL(ctx, e.key("a"), options); !errors.Is(err, storage.ErrInvalidSignOptions) {
 				t.Errorf("SignURL(%s) error = %v, want ErrInvalidSignOptions", name, err)
@@ -697,7 +763,9 @@ func signing(t *testing.T, s suite) {
 
 	if s.withoutSignURL {
 		s.sub(t, "ValidInputIsUnsupported", func(t *testing.T, e env) {
-			_, err := e.driver.SignURL(t.Context(), e.key("a"), storage.SignOptions{TTL: time.Minute})
+			_, err := e.driver.SignURL(t.Context(), e.key("a"), storage.SignSpec{
+				TTL: time.Minute,
+			})
 
 			if !errors.Is(err, storage.ErrUnsupported) {
 				t.Errorf("SignURL error = %v, want ErrUnsupported", err)
@@ -711,8 +779,9 @@ func signing(t *testing.T, s suite) {
 		key := e.key("upload.txt")
 		put(t, e, key, "old")
 
-		link, err := e.driver.SignURL(t.Context(), key, storage.SignOptions{
-			Method: http.MethodPut, TTL: time.Minute,
+		link, err := e.driver.SignURL(t.Context(), key, storage.SignSpec{
+			Method: http.MethodPut,
+			TTL:    time.Minute,
 		})
 
 		must(t, "SignURL", err)
@@ -728,7 +797,10 @@ func signing(t *testing.T, s suite) {
 		put(t, e, key, "contents")
 
 		for _, method := range []string{"", http.MethodGet} {
-			link, err := e.driver.SignURL(t.Context(), key, storage.SignOptions{Method: method, TTL: time.Minute})
+			link, err := e.driver.SignURL(t.Context(), key, storage.SignSpec{
+				Method: method,
+				TTL:    time.Minute,
+			})
 
 			must(t, "SignURL("+method+")", err)
 
@@ -741,7 +813,9 @@ func signing(t *testing.T, s suite) {
 		key := e.key("short.txt")
 		put(t, e, key, "contents")
 
-		link, err := e.driver.SignURL(t.Context(), key, storage.SignOptions{TTL: time.Second})
+		link, err := e.driver.SignURL(t.Context(), key, storage.SignSpec{
+			TTL: time.Second,
+		})
 
 		must(t, "SignURL", err)
 
@@ -783,12 +857,16 @@ func cancellation(t *testing.T, s suite) {
 				return e.driver.Delete(ctx, key)
 			},
 			"List": func() error {
-				_, err := e.driver.List(ctx, storage.ListOptions{Prefix: e.prefix})
+				_, err := e.driver.List(ctx, storage.ListSpec{
+					Prefix: e.prefix,
+				})
 
 				return err
 			},
 			"SignURL": func() error {
-				_, err := e.driver.SignURL(ctx, key, storage.SignOptions{TTL: time.Minute})
+				_, err := e.driver.SignURL(ctx, key, storage.SignSpec{
+					TTL: time.Minute,
+				})
 
 				return err
 			},
@@ -830,12 +908,14 @@ func canceledInvalidInput(t *testing.T, e env) {
 			return e.driver.Delete(ctx, "../invalid")
 		},
 		func() error {
-			_, err := e.driver.List(ctx, storage.ListOptions{Prefix: "../invalid"})
+			_, err := e.driver.List(ctx, storage.ListSpec{
+				Prefix: "../invalid",
+			})
 
 			return err
 		},
 		func() error {
-			_, err := e.driver.SignURL(ctx, "../invalid", storage.SignOptions{})
+			_, err := e.driver.SignURL(ctx, "../invalid", storage.SignSpec{})
 
 			return err
 		},

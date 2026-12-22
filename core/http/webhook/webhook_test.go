@@ -396,8 +396,8 @@ func TestHandlerDeduplicateExpiresAfterTTL(t *testing.T) {
 		accepted := &recorder{}
 		store := cache.New(memorycache.New())
 		handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-			receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", func(space *cache.NamespaceBuilder) {
-				space.TTL(time.Hour)
+			receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", {
+				TTL: time.Hour,
 			}))
 		}))
 		post(handler, "x", "evt-1")
@@ -418,8 +418,8 @@ func TestHandlerDeduplicateUsesNamespaceRetention(t *testing.T) {
 		accepted := &recorder{}
 		store := cache.New(memorycache.New())
 		handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-			receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", func(space *cache.NamespaceBuilder) {
-				space.TTL(72 * time.Hour)
+			receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", {
+				TTL: 72 * time.Hour,
 			}))
 		}))
 		post(handler, "x", "evt-1")
@@ -467,8 +467,8 @@ func TestHandlerDeduplicatePreservesExplicitDotMarkers(t *testing.T) {
 	}
 
 	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", func(space *cache.NamespaceBuilder) {
-			space.Separator(".")
+		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", {
+			Separator: ".",
 		}))
 	}))
 	post(handler, "x", "a:b")
@@ -507,8 +507,8 @@ func TestHandlerDeduplicateHonorsCustomSeparators(t *testing.T) {
 	for _, separator := range []string{"-", "_"} {
 		accepted := &recorder{}
 		store := cache.New(memorycache.New())
-		space := cache.NewNamespace[bool]("orders", func(space *cache.NamespaceBuilder) {
-			space.Separator(separator)
+		space := cache.NewNamespace[bool]("orders", {
+			Separator: separator,
 		})
 
 		first := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
@@ -542,14 +542,14 @@ func TestHandlerDeduplicateHonorsEmptySeparator(t *testing.T) {
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
 	first := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders-", func(space *cache.NamespaceBuilder) {
-			space.Separator("")
+		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders-", {
+			DisableSeparator: true,
 		}))
 	}))
 
 	second := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", func(space *cache.NamespaceBuilder) {
-			space.Separator("-")
+		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", {
+			Separator: "-",
 		}))
 	}))
 	post(first, "x", "a:b")
@@ -597,14 +597,14 @@ func TestHandlerDeduplicateEncodesOnlyID(t *testing.T) {
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
 	first := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("a.b", func(space *cache.NamespaceBuilder) {
-			space.Separator(".")
+		receiver.Deduplicate(store, cache.NewNamespace[bool]("a.b", {
+			Separator: ".",
 		}))
 	}))
 
 	second := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("a", func(space *cache.NamespaceBuilder) {
-			space.Separator(".")
+		receiver.Deduplicate(store, cache.NewNamespace[bool]("a", {
+			Separator: ".",
 		}))
 	}))
 	post(first, "x", "c")

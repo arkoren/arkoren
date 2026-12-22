@@ -14,8 +14,8 @@ import (
 	"arkoren.dev/core/service/search/memorysearch"
 )
 
-// TestAdministrativeEventsSnapshotConstruction verifies ordered once-only
-// policies and immutable bus selection, including repeated no-op synchronization.
+// TestAdministrativeEventsSnapshotConstruction verifies the configured bus
+// observes every synchronization, including repeated no-op ones.
 func TestAdministrativeEventsSnapshotConstruction(t *testing.T) {
 	t.Parallel()
 
@@ -32,17 +32,10 @@ func TestAdministrativeEventsSnapshotConstruction(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var retained *search.Builder
-	calls := 0
-	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-		calls++
-		retained = engine
-		engine.Indexes(testIndex).Events(nil)
-	}, func(engine *search.Builder) {
-		calls++
-		engine.Events(events)
+	engine := search.New(memorysearch.New(), {
+		Indexes: []search.Indexer{testIndex},
+		Events:  events,
 	})
-	retained.Events(nil)
 
 	for range 2 {
 		if err := engine.Sync(t.Context()); err != nil {
@@ -50,8 +43,8 @@ func TestAdministrativeEventsSnapshotConstruction(t *testing.T) {
 		}
 	}
 
-	if calls != 2 || len(observed) != 2 {
-		t.Fatalf("callbacks = %d, events = %+v", calls, observed)
+	if len(observed) != 2 {
+		t.Fatalf("events = %+v", observed)
 	}
 
 	if observed[0].Operation != "sync" || observed[0].ErrorClass != "" {
@@ -77,8 +70,11 @@ func TestDropEventsObserveSuccessEvenWhenAlreadyAbsent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-		engine.Indexes(testIndex).Events(events)
+	engine := search.New(memorysearch.New(), {
+		Indexes: {
+			testIndex,
+		},
+		Events: events,
 	})
 
 	for range 2 {
@@ -134,12 +130,18 @@ func TestSyncFailureRedactsAndPreservesPartialEffect(t *testing.T) {
 
 	cause := errors.New("private-query private-document private-id")
 	driver := partialSyncDriver{Driver: memorysearch.New(), cause: cause}
-	other := search.NewIndex("zdocs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("title")
+	other := search.NewIndex("zdocs", docID, {
+		Searchable: {
+			"title",
+		},
 	})
 
-	engine := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(testIndex, other).Events(events)
+	engine := search.New(driver, {
+		Indexes: {
+			testIndex,
+			other,
+		},
+		Events: events,
 	})
 
 	if err := engine.Sync(t.Context()); !errors.Is(err, cause) {
@@ -185,8 +187,11 @@ func TestDropFailurePreservesContextClass(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-		engine.Indexes(testIndex).Events(events)
+	engine := search.New(memorysearch.New(), {
+		Indexes: {
+			testIndex,
+		},
+		Events: events,
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -229,8 +234,11 @@ func TestSearchDocumentOperationsEmitNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engine := search.New(driver, func(engine *search.Builder) {
-		engine.Indexes(testIndex).Events(events)
+	engine := search.New(driver, {
+		Indexes: {
+			testIndex,
+		},
+		Events: events,
 	})
 
 	if err := engine.Put(t.Context(), testIndex, doc{ID: "id", Title: "private-document"}); err != nil {
@@ -254,9 +262,10 @@ func TestSearchDocumentOperationsEmitNothing(t *testing.T) {
 	}
 }
 
-// TestAdministrativeNilDisablingAndInvalidRegistration verifies both explicit
-// opt-out and registration failures never publish mutation observations.
-func TestAdministrativeNilDisablingAndInvalidRegistration(t *testing.T) {
+// TestAdministrativeNoBusAndInvalidRegistration verifies both an engine built
+// without an event bus and registration failures never publish mutation
+// observations.
+func TestAdministrativeNoBusAndInvalidRegistration(t *testing.T) {
 	t.Parallel()
 
 	events := event.New()
@@ -272,16 +281,20 @@ func TestAdministrativeNilDisablingAndInvalidRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-		engine.Indexes(testIndex).Events(events).Events(nil)
+	engine := search.New(memorysearch.New(), {
+		Indexes: []search.Indexer{testIndex},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	engine = search.New(memorysearch.New(), func(engine *search.Builder) {
-		engine.Indexes(testIndex, testIndex).Events(events)
+	engine = search.New(memorysearch.New(), {
+		Indexes: {
+			testIndex,
+			testIndex,
+		},
+		Events: events,
 	})
 
 	if err := engine.Sync(t.Context()); !errors.Is(err, search.ErrInvalidName) {
@@ -332,8 +345,11 @@ func TestSyncDriverPanicEmitsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engine := search.New(panickingAdministration{Driver: memorysearch.New()}, func(engine *search.Builder) {
-		engine.Indexes(testIndex).Events(events)
+	engine := search.New(panickingAdministration{Driver: memorysearch.New()}, {
+		Indexes: {
+			testIndex,
+		},
+		Events: events,
 	})
 	defer func() {
 		if recovered := recover(); recovered != "sync driver panic" {
@@ -365,8 +381,11 @@ func TestDropDriverPanicEmitsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engine := search.New(panickingAdministration{Driver: memorysearch.New()}, func(engine *search.Builder) {
-		engine.Indexes(testIndex).Events(events)
+	engine := search.New(panickingAdministration{Driver: memorysearch.New()}, {
+		Indexes: {
+			testIndex,
+		},
+		Events: events,
 	})
 	defer func() {
 		if recovered := recover(); recovered != "drop driver panic" {

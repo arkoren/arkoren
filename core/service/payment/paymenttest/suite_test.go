@@ -15,7 +15,10 @@ import (
 func TestSuiteDeclaredUnsupportedOperations(t *testing.T) {
 	t.Parallel()
 
-	paymenttest.Run(t, scriptedHarness, paymenttest.WithoutCompletion(), paymenttest.WithoutRefunds())
+	paymenttest.Run(t, scriptedHarness, {
+		DisableCompletion: true,
+		DisableRefunds:    true,
+	})
 }
 
 // scriptedHarness models an auto-completing fixture whose refund and explicit
@@ -101,7 +104,10 @@ func TestSuiteWithoutPreparationChecksValidUnsupportedIndependently(t *testing.T
 		drivers = append(drivers, driver)
 
 		return paymenttest.Harness{Driver: driver}
-	}, paymenttest.WithoutApproval(), paymenttest.WithoutPreparation())
+	}, {
+		DisableApproval:    true,
+		DisablePreparation: true,
+	})
 
 	preparations := 0
 
@@ -204,7 +210,9 @@ func oneOffHarness(t *testing.T) paymenttest.Harness {
 func TestSuiteWithoutSubscriptionsStillRunsEuroPayments(t *testing.T) {
 	t.Parallel()
 
-	paymenttest.Run(t, oneOffHarness, paymenttest.WithoutSubscriptions())
+	paymenttest.Run(t, oneOffHarness, {
+		DisableSubscriptions: true,
+	})
 }
 
 // TestSuiteWithoutApprovalStillAssertsUnsupportedSubscriptions separates a
@@ -221,7 +229,10 @@ func TestSuiteWithoutApprovalStillAssertsUnsupportedSubscriptions(t *testing.T) 
 		drivers = append(drivers, driver)
 
 		return paymenttest.Harness{Driver: driver}
-	}, paymenttest.WithoutApproval(), paymenttest.WithoutSubscriptions())
+	}, {
+		DisableApproval:      true,
+		DisableSubscriptions: true,
+	})
 
 	creates, reads, cancels := 0, 0, 0
 
@@ -279,7 +290,9 @@ func TestSuiteAcceptsPendingRefundWithoutObservedParent(t *testing.T) {
 		harness.Driver = &sparseRefundDriver{Driver: harness.Driver}
 
 		return harness
-	}, paymenttest.WithoutSubscriptions())
+	}, {
+		DisableSubscriptions: true,
+	})
 }
 
 // noRefundLookupDriver models a narrow provider that creates refunds but cannot
@@ -309,7 +322,10 @@ func TestSuiteDeclaresUnsupportedRefundLookup(t *testing.T) {
 		harness.Driver = &noRefundLookupDriver{Driver: harness.Driver}
 
 		return harness
-	}, paymenttest.WithoutSubscriptions(), paymenttest.WithoutRefundLookup())
+	}, {
+		DisableSubscriptions: true,
+		DisableRefundLookup:  true,
+	})
 }
 
 // delayedIdentityDriver models a checkout whose payment identity arrives via
@@ -362,5 +378,7 @@ func TestSuiteResolvesDelayedIdentityOnce(t *testing.T) {
 		}
 
 		return harness
-	}, paymenttest.WithoutSubscriptions())
+	}, {
+		DisableSubscriptions: true,
+	})
 }

@@ -40,8 +40,8 @@ type index struct {
 // Example:
 //
 //	driver := memorysearch.New()
-//	engine := search.New(driver, func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(driver, {
+//		Indexes: []search.Indexer{Products},
 //	})
 //	if err := engine.Sync(ctx); err != nil {
 //		return err
@@ -56,8 +56,8 @@ type Store struct {
 
 // NewStore returns an empty driver.
 //
-//	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(memorysearch.New(), {
+//		Indexes: []search.Indexer{Products},
 //	})
 func NewStore() *Store {
 	return &Store{indexes: map[string]*index{}}

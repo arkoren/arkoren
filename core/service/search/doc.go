@@ -3,9 +3,11 @@
 //
 // An application describes what it searches with an [Index] per document
 // type, registers the indexes with an [Engine], puts documents into them, and
-// searches them with a [Query]. Definition callbacks edit one fresh draft;
-// published indexes and queries expose no configuration setters. [Query.Derive]
-// creates an independent local query variant. For example:
+// searches them with a [Query]. An index is declared by an [IndexOptions]
+// literal and the engine by an [Options] literal; published indexes expose no
+// configuration setters. A query is an immutable value: every chained method
+// returns a new query, so a stored query is a safe base for variants. For
+// example:
 //
 //	type Product struct {
 //		ID          string    `json:"id"`
@@ -19,19 +21,19 @@
 //
 //	var Products = search.NewIndex("products", func(product Product) string {
 //		return product.ID
-//	}, func(index *search.IndexBuilder) {
-//		index.Searchable("title", "description")
-//		index.Filterable("category", "price", "in_stock")
-//		index.Sortable("price", "created_at")
+//	}, {
+//		Searchable: []string{"title", "description"},
+//		Filterable: []string{"category", "price", "in_stock"},
+//		Sortable:   []string{"price", "created_at"},
 //	})
 //
-// Engine Builder callbacks run directly once in order on one fresh draft.
-// Nil entries panic; expanded nil/empty slices omit edits. Indexes appends
-// copied registration storage; published roots detach from retained drafts.
-// Shared index implementations and telemetry services are not cloned.
+// Index and engine settings are literals: each list is complete, and a later
+// literal replaces an earlier list instead of appending to it. Field and
+// registration lists are copied; shared index implementations and telemetry
+// services are not cloned.
 //
-//	engine := search.New(driver, func(engine *search.Builder) {
-//		engine.Indexes(Products)
+//	engine := search.New(driver, {
+//		Indexes: []search.Indexer{Products},
 //	})
 //	if err := engine.Sync(ctx); err != nil { // deploy step
 //		return err
@@ -40,23 +42,20 @@
 //		return err
 //	}
 //
-//	query := search.NewQuery(Products, "red shoes", func(query *search.QueryBuilder) {
-//		query.Where("price", "<=", 100)
-//		query.OrderBy("price")
-//	})
+//	query := search.NewQuery(Products, "red shoes").Where("price", "<=", 100).OrderBy("price")
 //	page, err := engine.Search(ctx, query, pagination.PageParams{Page: 1, PerPage: 20})
 //	if err != nil {
 //		return err
 //	}
 //	_ = page.Items
 //
-// Callbacks run directly once in order; supplied nil functions panic, while
-// expanded nil/empty slices omit edits. Index validation uses completed state;
-// query errors are sticky and survive Derive. Publication copies owned field,
-// condition, group, membership, and order containers, not closure captures.
+// Index validation uses the completed definition. A [Query] is immutable and
+// every chained method returns a new query, so a stored query is a safe base
+// for variants; the first query error is sticky. Owned field, condition,
+// group, membership, and order containers are copied, not closure captures.
 // Custom Indexer implementations expose both Schema and Err. Registration
 // checks the complete definition, including key-function failures that a raw
-// schema cannot represent. Zero Query values are invalid even after Derive.
+// schema cannot represent. Zero Query values are invalid even when chained.
 //
 // # Query text
 //
@@ -99,14 +98,14 @@
 //
 // Engine.Sync, Check, Put, Delete, Drop, and Search emit one client span and the
 // arkoren.search.operations and arkoren.search.operation.duration metrics
-// when the [Builder.Telemetry] service (default: [telemetry.Default]) is started.
-// They record the operation, engine name ([Builder.Name]), index name, and for
+// when the [Options.Telemetry] service (default: [telemetry.Default]) is started.
+// They record the operation, engine name ([Options.Name]), index name, and for
 // searches the hit count on the span, never query text, documents, or error
 // text.
 // Driver and DriverAs are uninstrumented accessors; direct driver calls bypass
 // facade instrumentation, conversion, validation, and notifications.
 //
-// Builder.Events opts into best-effort in-process Synced, Dropped, and Failed
+// Options.Events opts into best-effort in-process Synced, Dropped, and Failed
 // administrative notifications; nil disables them. They observe driver Sync
 // and Drop calls, never queries or document writes/deletes. Payloads contain
 // only operation, duration, and bounded error classes, not index names or data.

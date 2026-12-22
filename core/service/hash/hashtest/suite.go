@@ -6,19 +6,24 @@ import (
 	"sync"
 	"testing"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/hash"
 )
 
-// Option changes one conformance suite setting.
-type Option func(*suite)
-
-// WithOtherParameters supplies a factory for a driver of the same algorithm
-// configured with different cost parameters. It enables the check that
-// NeedsRehash reports hashes produced with other parameters.
-func WithOtherParameters(newOther func(t *testing.T) hash.Driver) Option {
-	return func(s *suite) {
-		s.newOther = newOther
-	}
+// Options declares what the driver under test can additionally be checked
+// with. It never relaxes the contract. When [Run] receives several literals,
+// each non-zero field of a later one replaces the earlier value.
+//
+// Example:
+//
+//	hashtest.Run(t, newDriver, {
+//		OtherParameters: newOther,
+//	})
+type Options struct {
+	// OtherParameters supplies a factory for a driver of the same algorithm
+	// configured with different cost parameters. It enables the check that
+	// NeedsRehash reports hashes produced with other parameters. Nil skips it.
+	OtherParameters func(t *testing.T) hash.Driver
 }
 
 // suite holds the settings and driver factory of one [Run].
@@ -26,8 +31,8 @@ type suite struct {
 	// newDriver creates the driver under test.
 	newDriver func(t *testing.T) hash.Driver
 
-	// newOther optionally creates a driver with different parameters.
-	newOther func(t *testing.T) hash.Driver
+	// settings holds the merged options.
+	settings Options
 }
 
 // Run checks that the drivers created by newDriver follow the [hash.Driver]
@@ -42,17 +47,13 @@ type suite struct {
 //
 //	func TestDriver(t *testing.T) {
 //		hashtest.Run(t, func(t *testing.T) hash.Driver {
-//			return bcrypthash.New(func(hasher *bcrypthash.Builder) {
-//				hasher.Cost(4)
+//			return bcrypthash.New({
+//				Cost: 4,
 //			})
 //		})
 //	}
-func Run(t *testing.T, newDriver func(t *testing.T) hash.Driver, opts ...Option) {
-	s := &suite{newDriver: newDriver}
-
-	for _, opt := range opts {
-		opt(s)
-	}
+func Run(t *testing.T, newDriver func(t *testing.T) hash.Driver, layers ...Options) {
+	s := &suite{newDriver: newDriver, settings: options.Merge(layers)}
 
 	t.Run("RoundTrip", s.testRoundTrip)
 	t.Run("EmptyValue", s.testEmptyValue)
@@ -179,11 +180,11 @@ func (suite *suite) testNeedsRehash(t *testing.T) {
 		}
 	}
 
-	if suite.newOther == nil {
+	if suite.settings.OtherParameters == nil {
 		return
 	}
 
-	if !driver.NeedsRehash(mustHash(t, suite.newOther(t), "secret")) {
+	if !driver.NeedsRehash(mustHash(t, suite.settings.OtherParameters(t), "secret")) {
 		t.Error("NeedsRehash(other parameters) = false, want true")
 	}
 }

@@ -44,7 +44,7 @@ type MutationEvent struct {
 }
 
 // MutationSucceeded reports a nil driver result after Put, Update, or Delete.
-// It is emitted only through a store configured with Builder.Events. It does
+// It is emitted only through a store configured with Options.Events. It does
 // not prove that credential consumers have adopted a new value.
 //
 // Example:
@@ -79,7 +79,7 @@ var MutationFailed = event.NewTopic[MutationEvent]("secret.mutation.failed")
 // mutated publishes one best-effort notification after the provider returns.
 // With no bus it avoids error classification and payload construction.
 func (store *Store) mutated(ctx context.Context, operation string, err error) {
-	if store.config.events == nil {
+	if store.config.Events == nil {
 		return
 	}
 
@@ -89,5 +89,5 @@ func (store *Store) mutated(ctx context.Context, operation string, err error) {
 		topic = MutationFailed
 	}
 
-	store.config.events.Emit(ctx, topic, MutationEvent{Operation: operation, ErrorType: failureClass(err)})
+	store.config.Events.Emit(ctx, topic, MutationEvent{Operation: operation, ErrorType: failureClass(err)})
 }

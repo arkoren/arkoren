@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"arkoren.dev/core/options"
 )
 
 // Namespace is an immutable literal prefix and write policy for typed keys.
@@ -20,7 +22,7 @@ type Namespace[T any] struct {
 	// separator joins the next child, not existing portions of name.
 	separator string
 	// policy stores the inherited write lifetime and first error.
-	policy KeyBuilder
+	policy policy
 	// _ makes different value instantiations nonconvertible without storage.
 	_ [0]*T
 }
@@ -40,173 +42,158 @@ type Key[T any] struct {
 	// name is the exact driver identity, including a deliberately empty name.
 	name string
 	// policy stores the write lifetime and first declaration error.
-	policy KeyBuilder
+	policy policy
 	// valid distinguishes a constructed empty key from a zero Key.
 	valid bool
 	// _ prevents conversion to a different value instantiation without storage.
 	_ [0]*T
 }
 
-// NamespaceBuilder configures a fresh namespace draft. Retaining and changing a
-// draft after publication cannot change an existing definition. Methods return
-// the draft for fluent configuration; the first invalid setting stays invalid.
-//
-//	space := cache.NewNamespace[string]("users", func(namespace *cache.NamespaceBuilder) {
-//		namespace.Separator(":").TTL(time.Minute)
-//	})
-//	_ = space.Key("42")
-type NamespaceBuilder struct {
-	// separator is used literally, including the explicit empty string.
-	separator string
-	// policy contains shared lifetime validation and sticky errors.
-	policy KeyBuilder
-}
-
-// KeyBuilder configures only the write lifetime of a key. It does not alter
-// identity. A retained draft cannot change a published Key.
-//
-//	key := cache.NewKey[string]("version", func(entry *cache.KeyBuilder) {
-//		entry.TTL(time.Minute)
-//	})
-//	_ = key.TTL()
-type KeyBuilder struct {
+// policy holds what keys and namespaces share: the write lifetime and the
+// first declaration error. It never carries an identity, so errors built from
+// it cannot leak names.
+type policy struct {
 	// ttl is the write lifetime; zero means no expiration.
 	ttl time.Duration
 	// err preserves the first invalid declaration without exposing identities.
 	err error
 }
 
-// NamespaceBuilderFunc configures one shared draft synchronously. Callbacks run
-// once in order even for invalid declarations; nil entries panic. Expanded nil
-// or empty slices omit edits. Publication copies the completed draft.
+// KeyOptions configures [NewKey], [Namespace.Key] and [Key.Derive]. It changes
+// only the write lifetime, never the identity. Later literals replace earlier
+// fields as [options.Merge] describes.
 //
-//	var policy cache.NamespaceBuilderFunc = func(namespace *cache.NamespaceBuilder) {
-//		namespace.TTL(time.Minute)
-//	}
-//	_ = cache.NewNamespace[string]("users", policy)
-type NamespaceBuilderFunc = func(*NamespaceBuilder)
+//	key := cache.NewKey[string]("version", {
+//		TTL: time.Minute,
+//	})
+//	_ = key.TTL()
+type KeyOptions struct {
+	// TTL is the write lifetime. Zero keeps the inherited lifetime, which is no
+	// expiry for a standalone key and the namespace's TTL for a namespaced one.
+	// A literal cannot reset a lifetime to zero; declare the key without a TTL
+	// instead. A negative value keeps the key invalid with an error wrapping
+	// [ErrInvalidTTL], even if a later literal supplies a valid lifetime. It is
+	// never read as "no expiry": a lifetime computed from a deadline that has
+	// already passed must not turn into a value that lives forever.
+	TTL time.Duration
+}
 
-// KeyBuilderFunc configures a key draft once, synchronously and in order, even
-// when its definition is invalid. Nil entries panic; empty slices omit edits.
+// NamespaceOptions configures [NewNamespace], [Namespace.Subnamespace] and
+// [Namespace.Derive]. Later literals replace earlier fields as [options.Merge]
+// describes.
 //
-//	var policy cache.KeyBuilderFunc = func(entry *cache.KeyBuilder) {
-//		entry.TTL(time.Minute)
-//	}
-//	_ = cache.NewKey[string]("version", policy)
-type KeyBuilderFunc = func(*KeyBuilder)
+//	users := cache.NewNamespace[string]("users", {
+//		TTL:       time.Minute,
+//		Separator: "/",
+//	})
+//	_ = users.Key("42") // users/42
+type NamespaceOptions struct {
+	// TTL is the write lifetime inherited by future keys and subnamespaces.
+	// Zero keeps the inherited lifetime (no expiry for a new namespace) and a
+	// literal cannot reset it to zero. A negative value keeps the namespace
+	// invalid with an error wrapping [ErrInvalidTTL]; it is never read as "no
+	// expiry", so a lifetime computed from a deadline that has already passed
+	// cannot make keys live forever.
+	TTL time.Duration
+
+	// Separator is the literal string that joins the next child to the name.
+	// Empty keeps the inherited separator, which is ":" for a new namespace.
+	// It changes only future children, never the existing name.
+	Separator string
+
+	// DisableSeparator joins future children by plain concatenation instead of
+	// with a separator. It takes precedence over Separator, and the choice is
+	// inherited by derived namespaces and subnamespaces. Use it when the prefix
+	// already ends in its own delimiter, such as "users:".
+	DisableSeparator bool
+}
 
 // NewNamespace declares a nonempty literal prefix with separator ":" and no
 // expiry by default. Invalid declarations retain ErrInvalidKey or ErrInvalidTTL
-// for validation at use. Callback panics propagate, including nil callbacks.
-// To retain identities created with the former dot default, explicitly set
-// NamespaceBuilder.Separator("."). Existing entries are not renamed or read
+// for validation at use. To retain identities created with the former dot
+// default, set Separator to ".". Existing entries are not renamed or read
 // through aliases; prefix bytes and standalone NewKey identities stay unchanged.
 //
 //	users := cache.NewNamespace[string]("users")
 //	_ = users.Key("42")
-func NewNamespace[T any](name string, configure ...NamespaceBuilderFunc) Namespace[T] {
+func NewNamespace[T any](name string, layers ...NamespaceOptions) Namespace[T] {
 	space := Namespace[T]{name: name, separator: ":"}
 
 	if name == "" {
 		space.policy.err = ErrInvalidKey
 	}
 
-	return space.Derive(configure...)
+	return space.Derive(layers...)
 }
 
 // NewKey declares a standalone typed key with an exact physical name. It does
 // not join, normalize, or validate the name's bytes; an explicit empty name is
 // valid. The default TTL is zero (no expiry); a negative lifetime invalidates
-// the key. Callbacks follow KeyBuilderFunc's publication rules.
+// the key.
 //
-//	key := cache.NewKey[string]("application.version", func(entry *cache.KeyBuilder) {
-//		entry.TTL(time.Minute)
+//	key := cache.NewKey[string]("application.version", {
+//		TTL: time.Minute,
 //	})
 //	if err := store.Put(ctx, key, "v1"); err != nil {
 //		return err
 //	}
-func NewKey[T any](exact string, configure ...KeyBuilderFunc) Key[T] {
-	return (Key[T]{name: exact, valid: true}).Derive(configure...)
+func NewKey[T any](exact string, layers ...KeyOptions) Key[T] {
+	return (Key[T]{name: exact, valid: true}).Derive(layers...)
 }
 
-// TTL sets the lifetime inherited by future keys and subnamespaces. Zero means no
-// expiry; negative values preserve an error wrapping ErrInvalidTTL, even if a
-// later callback supplies a valid lifetime.
-//
-//	space := cache.NewNamespace[string]("users", func(namespace *cache.NamespaceBuilder) {
-//		namespace.TTL(time.Minute)
-//	})
-//	_ = space.TTL()
-func (namespace *NamespaceBuilder) TTL(ttl time.Duration) *NamespaceBuilder {
-	namespace.policy.TTL(ttl)
-
-	return namespace
-}
-
-// Separator sets the literal join string for future children. Empty means
-// concatenation, not the default. Existing name bytes are never rewritten.
-//
-//	space := cache.NewNamespace[string]("users:", func(namespace *cache.NamespaceBuilder) {
-//		namespace.Separator("")
-//	})
-//	_ = space.Key("42") // users:42
-func (namespace *NamespaceBuilder) Separator(separator string) *NamespaceBuilder {
-	namespace.separator = separator
-
-	return namespace
-}
-
-// TTL sets a key's write lifetime without changing its identity. Zero disables
-// expiration. Negative durations preserve the first error wrapping ErrInvalidTTL.
-//
-//	key := cache.NewKey[string]("version", func(entry *cache.KeyBuilder) {
-//		entry.TTL(time.Minute)
-//	})
-//	_ = key.TTL()
-func (entry *KeyBuilder) TTL(ttl time.Duration) *KeyBuilder {
-	entry.ttl = ttl
-
-	if ttl < 0 && entry.err == nil {
-		entry.err = fmt.Errorf("cache key lifetime: %w", ErrInvalidTTL)
+// apply sets the write lifetime unless ttl is zero, which keeps the inherited
+// one. A negative ttl records the first error, which a later valid lifetime
+// does not clear.
+func (settings *policy) apply(ttl time.Duration) {
+	if ttl == 0 {
+		return
 	}
 
-	return entry
+	settings.ttl = ttl
+
+	if ttl < 0 && settings.err == nil {
+		settings.err = fmt.Errorf("cache key lifetime: %w", ErrInvalidTTL)
+	}
 }
 
-// Derive copies this namespace and applies edits without reapplying defaults.
-// Inherited errors remain sticky. Callbacks follow NamespaceBuilderFunc's rules.
+// Derive copies this namespace and applies the literals without reapplying
+// defaults. Inherited errors remain sticky. Zero fields keep the inherited
+// value, so a literal cannot clear a TTL.
 //
 //	base := cache.NewNamespace[string]("users")
-//	local := base.Derive(func(namespace *cache.NamespaceBuilder) {
-//		namespace.TTL(time.Minute)
+//	local := base.Derive({
+//		TTL: time.Minute,
 //	})
 //	_ = local.Key("42")
-func (space Namespace[T]) Derive(configure ...NamespaceBuilderFunc) Namespace[T] {
-	draft := &NamespaceBuilder{separator: space.separator, policy: space.policy}
+func (space Namespace[T]) Derive(layers ...NamespaceOptions) Namespace[T] {
+	settings := options.Merge(layers)
 
-	if space.name == "" && draft.policy.err == nil {
-		draft.policy.err = ErrInvalidKey
+	if space.name == "" && space.policy.err == nil {
+		space.policy.err = ErrInvalidKey
 	}
 
-	for _, edit := range configure {
-		edit(draft)
-	}
+	space.policy.apply(settings.TTL)
 
-	space.separator, space.policy = draft.separator, draft.policy
+	if settings.DisableSeparator {
+		space.separator = ""
+	} else if settings.Separator != "" {
+		space.separator = settings.Separator
+	}
 
 	return space
 }
 
-// Subnamespace joins name using the parent's separator, then applies child edits.
-// A child's Separator changes only its future children, never this join. TTL
-// and errors are inherited. An empty child is invalid, not a singleton key.
+// Subnamespace joins name using the parent's separator, then applies child
+// literals. A child's Separator changes only its future children, never this
+// join. TTL and errors are inherited. An empty child is invalid, not a
+// singleton key.
 //
 //	base := cache.NewNamespace[string]("app")
-//	child := base.Subnamespace("users", func(namespace *cache.NamespaceBuilder) {
-//		namespace.Separator("/")
+//	child := base.Subnamespace("users", {
+//		Separator: "/",
 //	})
 //	_ = child.Key("42") // app:users/42
-func (space Namespace[T]) Subnamespace(name string, configure ...NamespaceBuilderFunc) Namespace[T] {
+func (space Namespace[T]) Subnamespace(name string, layers ...NamespaceOptions) Namespace[T] {
 	child := space
 
 	child.policy.err = space.Err()
@@ -217,7 +204,7 @@ func (space Namespace[T]) Subnamespace(name string, configure ...NamespaceBuilde
 
 	child.name = space.name + space.separator + name
 
-	return child.Derive(configure...)
+	return child.Derive(layers...)
 }
 
 // Key joins a nonempty literal child using this namespace's separator, inheriting
@@ -225,7 +212,7 @@ func (space Namespace[T]) Subnamespace(name string, configure ...NamespaceBuilde
 //
 //	space := cache.NewNamespace[string]("users")
 //	_ = space.Key("42") // users:42
-func (space Namespace[T]) Key(name string, configure ...KeyBuilderFunc) Key[T] {
+func (space Namespace[T]) Key(name string, layers ...KeyOptions) Key[T] {
 	key := Key[T]{name: space.name + space.separator + name, policy: space.policy, valid: true}
 
 	key.policy.err = space.Err()
@@ -234,27 +221,21 @@ func (space Namespace[T]) Key(name string, configure ...KeyBuilderFunc) Key[T] {
 		key.policy.err = ErrInvalidKey
 	}
 
-	return key.Derive(configure...)
+	return key.Derive(layers...)
 }
 
-// Derive copies this key and applies write-policy edits. Identity is unchanged;
-// inherited errors remain sticky and a zero Key cannot become valid through edits.
+// Derive copies this key and applies write-policy literals. Identity is
+// unchanged; inherited errors remain sticky, a zero Key cannot become valid
+// through edits, and a zero TTL field keeps the inherited lifetime.
 //
 //	base := cache.NewKey[string]("version")
-//	local := base.Derive(func(entry *cache.KeyBuilder) {
-//		entry.TTL(time.Minute)
+//	local := base.Derive({
+//		TTL: time.Minute,
 //	})
 //	_ = local.Name() // version
-func (key Key[T]) Derive(configure ...KeyBuilderFunc) Key[T] {
-	draft := key.policy
-
-	draft.err = key.Err()
-
-	for _, edit := range configure {
-		edit(&draft)
-	}
-
-	key.policy = draft
+func (key Key[T]) Derive(layers ...KeyOptions) Key[T] {
+	key.policy.err = key.Err()
+	key.policy.apply(options.Merge(layers).TTL)
 
 	return key
 }

@@ -104,7 +104,10 @@ func TestPutObservesCancellationAfterEntry(t *testing.T) {
 	}
 
 	err := driver.Put(canceledAtBoundary(t), schema, []search.Document{
-		{ID: "a", Source: []byte(`{"title":"alpha"}`)},
+		{
+			ID:     "a",
+			Source: []byte(`{"title":"alpha"}`),
+		},
 	})
 
 	if !errors.Is(err, context.Canceled) {
@@ -130,7 +133,10 @@ func TestDeleteObservesCancellationAfterEntry(t *testing.T) {
 	}
 
 	if err := driver.Put(t.Context(), schema, []search.Document{
-		{ID: "a", Source: []byte(`{"title":"alpha"}`)},
+		{
+			ID:     "a",
+			Source: []byte(`{"title":"alpha"}`),
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +199,10 @@ func TestPutAndSearchCopyDocuments(t *testing.T) {
 
 	source := []byte(`{"title":"alpha"}`)
 
-	if err := driver.Put(t.Context(), schema, []search.Document{{ID: "a", Source: source}}); err != nil {
+	if err := driver.Put(t.Context(), schema, []search.Document{{
+		ID:     "a",
+		Source: source,
+	}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -228,8 +237,14 @@ func TestMalformedDocumentStoresNothing(t *testing.T) {
 	}
 
 	err := driver.Put(t.Context(), schema, []search.Document{
-		{ID: "a", Source: []byte(`{"title":"ok"}`)},
-		{ID: "b", Source: []byte(`{`)},
+		{
+			ID:     "a",
+			Source: []byte(`{"title":"ok"}`),
+		},
+		{
+			ID:     "b",
+			Source: []byte(`{`),
+		},
 	})
 
 	if err == nil {
@@ -298,16 +313,46 @@ func membershipDriver(t *testing.T) search.Driver {
 	}
 
 	if err := driver.Put(t.Context(), schema, []search.Document{
-		{ID: "number-match", Source: []byte(`{"title":"x","n":1}`)},
-		{ID: "number-other", Source: []byte(`{"title":"x","n":2}`)},
-		{ID: "string-match", Source: []byte(`{"title":"x","n":"ONE"}`)},
-		{ID: "string-other", Source: []byte(`{"title":"x","n":"other"}`)},
-		{ID: "boolean-match", Source: []byte(`{"title":"x","n":true}`)},
-		{ID: "boolean-other", Source: []byte(`{"title":"x","n":false}`)},
-		{ID: "missing", Source: []byte(`{"title":"x"}`)},
-		{ID: "null", Source: []byte(`{"title":"x","n":null}`)},
-		{ID: "array", Source: []byte(`{"title":"x","n":[1]}`)},
-		{ID: "object", Source: []byte(`{"title":"x","n":{"value":1}}`)},
+		{
+			ID:     "number-match",
+			Source: []byte(`{"title":"x","n":1}`),
+		},
+		{
+			ID:     "number-other",
+			Source: []byte(`{"title":"x","n":2}`),
+		},
+		{
+			ID:     "string-match",
+			Source: []byte(`{"title":"x","n":"ONE"}`),
+		},
+		{
+			ID:     "string-other",
+			Source: []byte(`{"title":"x","n":"other"}`),
+		},
+		{
+			ID:     "boolean-match",
+			Source: []byte(`{"title":"x","n":true}`),
+		},
+		{
+			ID:     "boolean-other",
+			Source: []byte(`{"title":"x","n":false}`),
+		},
+		{
+			ID:     "missing",
+			Source: []byte(`{"title":"x"}`),
+		},
+		{
+			ID:     "null",
+			Source: []byte(`{"title":"x","n":null}`),
+		},
+		{
+			ID:     "array",
+			Source: []byte(`{"title":"x","n":[1]}`),
+		},
+		{
+			ID:     "object",
+			Source: []byte(`{"title":"x","n":{"value":1}}`),
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +363,7 @@ func membershipDriver(t *testing.T) search.Driver {
 // membershipIDs executes conditions against the complete membership fixture
 // and checks that its total agrees with the returned window. IDs remain in
 // driver order so assertions also detect unstable result ordering.
-func membershipIDs(t *testing.T, driver search.Driver, conditions []search.Condition) []string {
+func membershipIDs(t *testing.T, driver search.Driver, conditions []search.ConditionSpec) []string {
 	t.Helper()
 
 	matches, err := driver.Search(t.Context(), schema, search.Spec{Where: conditions}, 10, 0)

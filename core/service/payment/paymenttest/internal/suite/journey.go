@@ -20,8 +20,8 @@ func runPayment(t *testing.T, harness Fixture, config Policy) {
 	ctx := t.Context()
 	request := checkoutRequest()
 	request = payment.NewCheckoutRequest(cmp.Or(harness.Amount, request.Amount()), request.ReturnURL(), request.IdempotencyKey(),
-		func(details *payment.CheckoutRequestBuilder) {
-			details.CancelURL(request.CancelURL())
+		{
+			CancelURL: request.CancelURL(),
 		})
 
 	checkout, err := harness.Driver.CreateCheckout(ctx, request)
@@ -210,8 +210,8 @@ func runSubscription(t *testing.T, harness Fixture) {
 	ctx := t.Context()
 
 	checkout, err := harness.Driver.CreateSubscriptionCheckout(ctx, payment.NewSubscriptionCheckoutRequest(
-		harness.PlanReference, "https://shop.example/account", "conformance-signup", func(details *payment.SubscriptionCheckoutRequestBuilder) {
-			details.CancelURL("https://shop.example/plans")
+		harness.PlanReference, "https://shop.example/account", "conformance-signup", {
+			CancelURL: "https://shop.example/plans",
 		}))
 
 	requireSuccess(t, err)

@@ -55,8 +55,8 @@ func assertHashPanicUnobserved(t *testing.T, want string, driver hash.Driver, ca
 
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
-	hasher := hash.New(driver, func(hasher *hash.Builder) {
-		hasher.Telemetry(metrics)
+	hasher := hash.New(driver, {
+		Telemetry: metrics,
 	})
 	func() {
 		defer func() {
@@ -146,8 +146,8 @@ func TestHashMetricsCountTypedAndRawOnce(t *testing.T) {
 
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
-	hasher := hash.New(identity{}, func(hasher *hash.Builder) {
-		hasher.Telemetry(metrics)
+	hasher := hash.New(identity{}, {
+		Telemetry: metrics,
 	})
 
 	if _, err := hasher.Hash("private-password"); err != nil {
@@ -208,8 +208,8 @@ func TestHashMetricsRedactErrors(t *testing.T) {
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
 	errSecret := fmt.Errorf("private-native-error: %w", hash.ErrInvalidHash)
-	hasher := hash.New(failedHash{err: errSecret}, func(hasher *hash.Builder) {
-		hasher.Telemetry(metrics)
+	hasher := hash.New(failedHash{err: errSecret}, {
+		Telemetry: metrics,
 	})
 
 	if _, err := hasher.CheckRaw(nil, nil); !errors.Is(err, errSecret) {
@@ -235,8 +235,8 @@ func TestHashMetricsUnknownErrorHasFixedClass(t *testing.T) {
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
 	want := errors.New("private-driver-detail")
-	hasher := hash.New(failedHash{err: want}, func(hasher *hash.Builder) {
-		hasher.Telemetry(metrics)
+	hasher := hash.New(failedHash{err: want}, {
+		Telemetry: metrics,
 	})
 
 	if _, err := hasher.Hash("private-input"); !errors.Is(err, want) {
@@ -257,8 +257,8 @@ func TestHashMetricsIncludeEncodingFailures(t *testing.T) {
 
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
-	hasher := hash.New(nil, func(hasher *hash.Builder) {
-		hasher.Telemetry(metrics)
+	hasher := hash.New(nil, {
+		Telemetry: metrics,
 	})
 
 	if _, err := hasher.Hash(make(chan int)); err == nil {
@@ -282,12 +282,10 @@ func TestHashMetricsFollowDefault(t *testing.T) {
 
 	first, second := telemetrytest.New(), telemetrytest.New()
 	one, two := first.Telemetry(t), second.Telemetry(t)
-	hasher := hash.New(identity{}, func(hasher *hash.Builder) {
-		hasher.Telemetry(one).Telemetry(nil)
-	})
+	hasher := hash.New(identity{})
 
-	disabled := hash.New(identity{}, func(hasher *hash.Builder) {
-		hasher.Telemetry(telemetry.New(nil))
+	disabled := hash.New(identity{}, {
+		Telemetry: telemetry.New(nil),
 	})
 	telemetry.SetDefault(one)
 	hasher.NeedsRehash(nil)
@@ -306,8 +304,8 @@ func TestHashMetricsConcurrentResolution(t *testing.T) {
 
 	fake := telemetrytest.New()
 	metrics := fake.Telemetry(t)
-	hasher := hash.New(identity{}, func(hasher *hash.Builder) {
-		hasher.Telemetry(metrics)
+	hasher := hash.New(identity{}, {
+		Telemetry: metrics,
 	})
 
 	var workers sync.WaitGroup
@@ -326,8 +324,8 @@ func TestHashMetricsConcurrentResolution(t *testing.T) {
 // TestHashDisabledMetricsAllocateNothing verifies the boolean-only policy
 // check adds no allocations when explicitly disabled, independent of defaults.
 func TestHashDisabledMetricsAllocateNothing(t *testing.T) {
-	hasher := hash.New(identity{}, func(hasher *hash.Builder) {
-		hasher.Telemetry(telemetry.New(nil))
+	hasher := hash.New(identity{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	allocations := testing.AllocsPerRun(100, func() {

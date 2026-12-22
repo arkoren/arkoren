@@ -50,16 +50,16 @@ func TestRefundRequiresPositiveExplicitAmount(t *testing.T) {
 func TestCancelSubscriptionReasonLimit(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCancelSubscriptionRequest("sub_example", func(details *payment.CancelSubscriptionRequestBuilder) {
-		details.Reason(strings.Repeat("é", 128))
+	request := payment.NewCancelSubscriptionRequest("sub_example", {
+		Reason: strings.Repeat("é", 128),
 	})
 
 	if err := request.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	request = payment.NewCancelSubscriptionRequest(request.SubscriptionID(), func(details *payment.CancelSubscriptionRequestBuilder) {
-		details.Reason(strings.Repeat("é", 129)).Reason("valid replacement")
+	request = payment.NewCancelSubscriptionRequest(request.SubscriptionID(), {
+		Reason: strings.Repeat("é", 129),
 	})
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
@@ -90,40 +90,25 @@ func TestRefundRequestCodec(t *testing.T) {
 func TestCancelSubscriptionRequestCodec(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCancelSubscriptionRequest("sub_1", func(details *payment.CancelSubscriptionRequestBuilder) {
-		details.Reason("Customer request")
+	request := payment.NewCancelSubscriptionRequest("sub_1", {
+		Reason: "Customer request",
 	})
 
 	checkRequestCodec(t, request, `{"subscription_id":"sub_1","reason":"Customer request"}`)
 }
 
-// TestCancellationDraftCallbacksRunOnInvalidIdentity checks ordered direct
-// callback execution and publication independence even for invalid declarations.
-func TestCancellationDraftCallbacksRunOnInvalidIdentity(t *testing.T) {
+// TestCancellationOptionsApplyOnInvalidIdentity checks that the optional reason
+// is still captured when the identity is invalid, and that later literals win.
+func TestCancellationOptionsApplyOnInvalidIdentity(t *testing.T) {
 	t.Parallel()
 
-	var retained *payment.CancelSubscriptionRequestBuilder
-	calls := 0
-	request := payment.NewCancelSubscriptionRequest("", func(details *payment.CancelSubscriptionRequestBuilder) {
-		calls++
-		retained = details
-		details.Reason("first")
-	}, func(details *payment.CancelSubscriptionRequestBuilder) {
-		calls++
-
-		if retained != details {
-			t.Fatal("cancellation callbacks used different drafts")
-		}
-
-		details.Reason("second")
+	request := payment.NewCancelSubscriptionRequest("", {
+		Reason: "first",
+	}, {
+		Reason: "second",
 	})
-	retained.Reason("changed")
 
-	if calls != 2 || request.Reason() != "second" {
-		t.Fatal("cancellation callback order or ownership changed")
-	}
-
-	if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
-		t.Fatal("invalid identity repaired")
+	if request.Reason() != "second" || request.Err() == nil {
+		t.Fatal("cancellation options or identity error changed")
 	}
 }

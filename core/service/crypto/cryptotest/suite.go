@@ -8,32 +8,35 @@ import (
 	"sync"
 	"testing"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/crypto"
 	"arkoren.dev/foundation/key"
 )
 
-// Option changes one conformance suite setting.
-type Option func(*suite)
+// Options declares what the driver under test can additionally be checked
+// with. Each field enables checks and never relaxes the contract. When [Run]
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value.
+//
+// Example:
+//
+//	cryptotest.Run(t, newDriver, {
+//		ForeignDriver: newForeign,
+//	})
+type Options struct {
+	// ForeignDriver supplies a factory for a driver of the same algorithm
+	// with a different key. It enables the check that ciphertext produced under
+	// another key is rejected. Nil skips that check.
+	ForeignDriver func(t *testing.T) crypto.Driver
 
-// WithForeignDriver supplies a factory for a driver of the same algorithm
-// with a different key. It enables the check that ciphertext produced under
-// another key is rejected.
-func WithForeignDriver(newForeign func(t *testing.T) crypto.Driver) Option {
-	return func(s *suite) {
-		s.newForeign = newForeign
-	}
-}
-
-// WithRing supplies a factory that builds a driver from a key ring: the
-// ring's current key encrypts, and its previous keys only decrypt. It enables
-// the rotation checks: ciphertext made under an old key must decrypt through a
-// driver whose ring lists that key as previous, and Decrypt must report so.
-// The suite generates the keys itself. Drivers such as aescrypto.New(ring)
-// and chacha20crypto.New(ring) are factories of this shape.
-func WithRing(newRing func(t *testing.T, ring key.Ring[key.Shared]) crypto.Driver) Option {
-	return func(s *suite) {
-		s.newRing = newRing
-	}
+	// Ring supplies a factory that builds a driver from a key ring: the
+	// ring's current key encrypts, and its previous keys only decrypt. It enables
+	// the rotation checks: ciphertext made under an old key must decrypt through
+	// a driver whose ring lists that key as previous, and Decrypt must report so.
+	// The suite generates the keys itself. Drivers such as aescrypto.New(ring)
+	// and chacha20crypto.New(ring) are factories of this shape. Nil skips the
+	// rotation checks.
+	Ring func(t *testing.T, ring key.Ring[key.Shared]) crypto.Driver
 }
 
 // suite holds the settings and driver factory of one [Run].
@@ -41,11 +44,8 @@ type suite struct {
 	// newDriver creates the driver under test.
 	newDriver func(t *testing.T) crypto.Driver
 
-	// newForeign optionally creates a driver with a different key.
-	newForeign func(t *testing.T) crypto.Driver
-
-	// newRing optionally creates a driver from a key ring.
-	newRing func(t *testing.T, ring key.Ring[key.Shared]) crypto.Driver
+	// settings holds the merged options.
+	settings Options
 }
 
 // Run checks that the drivers created by newDriver follow the [crypto.Driver]
@@ -55,8 +55,8 @@ type suite struct {
 // reports previous as false for ciphertext made with the current key.
 //
 // newDriver is called once per subtest and must return drivers sharing the
-// same key. [WithRing] adds the rotation checks, and [WithForeignDriver] the
-// wrong-key check.
+// same key. [Options.Ring] adds the rotation checks, and [Options.ForeignDriver]
+// the wrong-key check.
 //
 // # Example
 //
@@ -67,20 +67,18 @@ type suite struct {
 //				t.Fatal(err)
 //			}
 //			return driver
-//		}, cryptotest.WithRing(func(t *testing.T, ring key.Ring[key.Shared]) crypto.Driver {
-//			driver, err := aescrypto.New(ring)
-//			if err != nil {
-//				t.Fatal(err)
-//			}
-//			return driver
-//		}))
+//		}, {
+//			Ring: func(t *testing.T, ring key.Ring[key.Shared]) crypto.Driver {
+//				driver, err := aescrypto.New(ring)
+//				if err != nil {
+//					t.Fatal(err)
+//				}
+//				return driver
+//			},
+//		})
 //	}
-func Run(t *testing.T, newDriver func(t *testing.T) crypto.Driver, opts ...Option) {
-	s := &suite{newDriver: newDriver}
-
-	for _, opt := range opts {
-		opt(s)
-	}
+func Run(t *testing.T, newDriver func(t *testing.T) crypto.Driver, layers ...Options) {
+	s := &suite{newDriver: newDriver, settings: options.Merge(layers)}
 
 	t.Run("RoundTrip", s.testRoundTrip)
 	t.Run("EmptyPlaintext", s.testEmptyPlaintext)
@@ -195,11 +193,11 @@ func (suite *suite) testTruncated(t *testing.T) {
 
 // testForeignKey verifies ciphertext from another key is rejected.
 func (suite *suite) testForeignKey(t *testing.T) {
-	if suite.newForeign == nil {
+	if suite.settings.ForeignDriver == nil {
 		t.Skip("no foreign driver supplied")
 	}
 
-	encrypted := mustEncrypt(t, suite.newForeign(t), []byte("secret"))
+	encrypted := mustEncrypt(t, suite.settings.ForeignDriver(t), []byte("secret"))
 
 	assertInvalidCiphertext(t, suite.newDriver(t), encrypted, "foreign ciphertext")
 }
@@ -233,7 +231,7 @@ func mustRing(t *testing.T, count int) (key.Ring[key.Shared], []key.Shared) {
 // made under a previous key and reports it, while its own ciphertext reports
 // the current key, and a driver without the old key rejects old ciphertext.
 func (suite *suite) testRingRotation(t *testing.T) {
-	if suite.newRing == nil {
+	if suite.settings.Ring == nil {
 		t.Skip("no ring factory supplied")
 	}
 
@@ -244,8 +242,8 @@ func (suite *suite) testRingRotation(t *testing.T) {
 		t.Fatalf("NewRing() error = %v", err)
 	}
 
-	oldDriver := suite.newRing(t, oldRing)
-	newDriver := suite.newRing(t, rotated)
+	oldDriver := suite.settings.Ring(t, oldRing)
+	newDriver := suite.settings.Ring(t, rotated)
 	oldCiphertext := mustEncrypt(t, oldDriver, []byte("written before rotation"))
 
 	plaintext, previous, err := newDriver.Decrypt(oldCiphertext)

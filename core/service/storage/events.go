@@ -20,7 +20,7 @@ import (
 //	}
 //	defer unsubscribe()
 type ObjectWrittenEvent struct {
-	// Store is [Builder.Name], or [DefaultName] when it is empty.
+	// Store is [Options.Name], or [DefaultName] when it is empty.
 	//
 	// Example:
 	//
@@ -52,7 +52,7 @@ type ObjectWrittenEvent struct {
 //	}
 //	defer unsubscribe()
 type ObjectDeletedEvent struct {
-	// Store is [Builder.Name], or [DefaultName] when it is empty.
+	// Store is [Options.Name], or [DefaultName] when it is empty.
 	//
 	// Example:
 	//

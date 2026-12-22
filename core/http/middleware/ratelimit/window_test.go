@@ -50,8 +50,8 @@ func newLimiterAt(t *testing.T, driver cache.Driver, limit int, start time.Time)
 			limiter.Window(testWindow)
 		},
 		func(limiter *Builder) {
-			limiter.Namespace(cache.NewNamespace[int64]("rl", func(space *cache.NamespaceBuilder) {
-				space.Separator(":")
+			limiter.Namespace(cache.NewNamespace[int64]("rl", {
+				Separator: ":",
 			}))
 		},
 		func(limiter *Builder) {

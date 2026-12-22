@@ -6,9 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"arkoren.dev/core/event"
 	"arkoren.dev/core/service/secret"
-	"arkoren.dev/core/service/secret/memorysecret"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -56,8 +54,20 @@ func TestMutationNotificationsCoverFacadeOutcomes(t *testing.T) {
 
 	store.Driver().Put(t.Context(), "raw-bypass", nil)
 
-	want := []secret.MutationEvent{{Operation: "put"}, {Operation: "update"}, {Operation: "delete"},
-		{Operation: "update", ErrorType: "secret.ErrNotFound"}, {Operation: "delete", ErrorType: "secret.ErrNotFound"}}
+	want := []secret.MutationEvent{{
+		Operation: "put",
+	}, {
+		Operation: "update",
+	}, {
+		Operation: "delete",
+	},
+		{
+			Operation: "update",
+			ErrorType: "secret.ErrNotFound",
+		}, {
+			Operation: "delete",
+			ErrorType: "secret.ErrNotFound",
+		}}
 
 	if !reflect.DeepEqual(outcomes, want) {
 		t.Fatalf("outcomes = %+v, want %+v", outcomes, want)
@@ -94,27 +104,6 @@ func TestCanceledMutationPreservesCause(t *testing.T) {
 
 	if fake.Spans()[0].Status != telemetry.Error {
 		t.Fatal("canceled mutation must record failure")
-	}
-}
-
-// TestNilEventSettingDisablesNotifications checks last-setting-wins behavior
-// without relying on the process-wide default telemetry service.
-func TestNilEventSettingDisablesNotifications(t *testing.T) {
-	t.Parallel()
-
-	bus := event.New()
-	bus.Listen(secret.MutationSucceeded, func(context.Context, secret.MutationEvent) error {
-		t.Fatal("nil events must disable notifications")
-
-		return nil
-	})
-
-	store := secret.New(memorysecret.New(), func(secrets *secret.Builder) {
-		secrets.Events(bus).Events(nil)
-	})
-
-	if _, err := store.Put(t.Context(), "private", nil); err != nil {
-		t.Fatal(err)
 	}
 }
 

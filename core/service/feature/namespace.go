@@ -3,6 +3,8 @@ package feature
 import (
 	"fmt"
 	"log/slog"
+
+	"arkoren.dev/core/options"
 )
 
 // Namespace groups literal provider names under an immutable prefix and an
@@ -32,60 +34,40 @@ type Namespace[T Primitive] struct {
 	err error
 }
 
-// NamespaceBuilder configures future joins, not the namespace's type or
-// fallback. Constructors publish a detached copy, so retaining a draft cannot
-// change an existing Namespace. Drafts are only for synchronous construction.
+// NamespaceOptions configures how a [Namespace] joins future names, not its type
+// or fallback. When several literals are given, each non-zero field of a later
+// one replaces the earlier value.
 //
 // Example:
 //
-//	checkout := feature.NewNamespace("checkout", false, func(names *feature.NamespaceBuilder) {
-//		names.Separator("/")
+//	checkout := feature.NewNamespace("checkout", false, {
+//		Separator: "/",
 //	})
 //	flag := checkout.Flag("enabled") // checkout/enabled
-type NamespaceBuilder struct {
-	// separator is copied from the parent before callbacks edit future joins.
-	separator string
-}
+type NamespaceOptions struct {
+	// Separator is the literal string joining future child names. Empty keeps
+	// the inherited separator, which is ":" for [NewNamespace]; use
+	// DisableSeparator to join by direct concatenation. No escaping, trimming,
+	// or validation of separator content occurs.
+	Separator string
 
-// NamespaceBuilderFunc edits a shared construction draft synchronously.
-// Callbacks run once in order, even for invalid definitions. Nil entries panic;
-// expanding a nil or empty slice supplies no callbacks.
-//
-// Example:
-//
-//	var slash feature.NamespaceBuilderFunc = func(names *feature.NamespaceBuilder) {
-//		names.Separator("/")
-//	}
-//	checkout := feature.NewNamespace("checkout", false, slash)
-type NamespaceBuilderFunc = func(*NamespaceBuilder)
+	// DisableSeparator joins future child names by direct concatenation, with
+	// no separator. It takes precedence over Separator and is inherited by
+	// [Namespace.Derive] and [Namespace.Subnamespace].
+	DisableSeparator bool
+}
 
 // NewNamespace publishes a literal prefix and typed fallback without I/O.
 // The default separator is ":". Empty prefixes wrap ErrInvalidFlag; whitespace
-// and separators in names remain unchanged. Callbacks follow
-// NamespaceBuilderFunc's ordering and misuse rules, including invalid prefixes.
+// and separators in names remain unchanged. Options change the separator, even
+// for invalid prefixes.
 //
 // Example:
 //
 //	checkout := feature.NewNamespace("checkout", false)
 //	flag := checkout.Flag("enabled") // checkout:enabled, fallback false
-func NewNamespace[T Primitive](prefix string, fallback T, configure ...NamespaceBuilderFunc) Namespace[T] {
-	return Namespace[T]{name: prefix, separator: ":", fallback: fallback}.Derive(configure...)
-}
-
-// Separator selects the literal string used to join future child names.
-// Empty concatenates names directly; no escaping, trimming, or validation of
-// separator content occurs. It returns the same construction draft for chaining.
-//
-// Example:
-//
-//	checkout := feature.NewNamespace("checkout", false, func(names *feature.NamespaceBuilder) {
-//		names.Separator("")
-//	})
-//	flag := checkout.Flag("Enabled") // checkoutEnabled
-func (names *NamespaceBuilder) Separator(separator string) *NamespaceBuilder {
-	names.separator = separator
-
-	return names
+func NewNamespace[T Primitive](prefix string, fallback T, layers ...NamespaceOptions) Namespace[T] {
+	return Namespace[T]{name: prefix, separator: ":", fallback: fallback}.Derive(layers...)
 }
 
 // Name returns the exact composed provider prefix. A zero Namespace returns
@@ -134,40 +116,40 @@ func (namespace Namespace[T]) Err() error {
 }
 
 // Derive publishes an independent variant using the existing separator,
-// fallback, prefix, and first error. Defaults are not reapplied. All callbacks
-// edit one fresh draft under NamespaceBuilderFunc's rules, even when invalid.
+// fallback, prefix, and first error, then applies layers to the separator.
+// Defaults are not reapplied.
 //
 // Example:
 //
-//	slash := feature.NewNamespace("checkout", false).Derive(func(names *feature.NamespaceBuilder) {
-//		names.Separator("/")
+//	slash := feature.NewNamespace("checkout", false).Derive({
+//		Separator: "/",
 //	})
 //	flag := slash.Flag("enabled") // checkout/enabled
-func (namespace Namespace[T]) Derive(configure ...NamespaceBuilderFunc) Namespace[T] {
+func (namespace Namespace[T]) Derive(layers ...NamespaceOptions) Namespace[T] {
 	namespace.err = namespace.Err()
-	names := &NamespaceBuilder{separator: namespace.separator}
+	settings := options.Merge(layers)
 
-	for _, configure := range configure {
-		configure(names)
+	if settings.DisableSeparator {
+		namespace.separator = ""
+	} else if settings.Separator != "" {
+		namespace.separator = settings.Separator
 	}
-
-	namespace.separator = names.separator
 
 	return namespace
 }
 
 // Subnamespace appends name using the parent's separator, then applies child
-// callbacks to future joins. Empty child names are invalid even if the assembled
+// options to future joins. Empty child names are invalid even if the assembled
 // prefix is nonempty. The fallback and first error are inherited unchanged.
 //
 // Example:
 //
 //	checkout := feature.NewNamespace("checkout", false)
-//	admin := checkout.Subnamespace("admin", func(names *feature.NamespaceBuilder) {
-//		names.Separator("/")
+//	admin := checkout.Subnamespace("admin", {
+//		Separator: "/",
 //	})
 //	flag := admin.Flag("enabled") // checkout:admin/enabled
-func (namespace Namespace[T]) Subnamespace(name string, configure ...NamespaceBuilderFunc) Namespace[T] {
+func (namespace Namespace[T]) Subnamespace(name string, layers ...NamespaceOptions) Namespace[T] {
 	namespace.err = namespace.Err()
 
 	if name == "" && namespace.err == nil {
@@ -176,7 +158,7 @@ func (namespace Namespace[T]) Subnamespace(name string, configure ...NamespaceBu
 
 	namespace.name += namespace.separator + name
 
-	return namespace.Derive(configure...)
+	return namespace.Derive(layers...)
 }
 
 // Flag publishes a typed leaf with this namespace's fallback and a literal

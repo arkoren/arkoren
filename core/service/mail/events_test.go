@@ -16,10 +16,14 @@ import (
 
 // eventMessage supplies a valid message with two recipients for event counts.
 var eventMessage = mail.NewMessage(mail.Recipients{
-	To: []mail.Address{{Email: "person@example.com"}},
-	CC: []mail.Address{{Email: "copy@example.com"}},
-}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-	letter.From(mail.Address{Email: "noreply@example.com"})
+	To: []mail.Address{{
+		Email: "person@example.com",
+	}},
+	CC: []mail.Address{{
+		Email: "copy@example.com",
+	}},
+}, mail.Body{Text: "Hello."}, {
+	From: mail.Address{Email: "noreply@example.com"},
 })
 
 // TestSendPublishesSent verifies an accepted message publishes Sent.
@@ -37,8 +41,8 @@ func TestSendPublishesSent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mailer := mail.New(mailtest.New(), func(mailer *mail.Builder) {
-		mailer.Events(bus)
+	mailer := mail.New(mailtest.New(), {
+		Events: bus,
 	})
 
 	receipt, err := mailer.Send(context.Background(), eventMessage)
@@ -71,8 +75,8 @@ func TestSendPublishesFailed(t *testing.T) {
 	rejected := errors.New("rejected")
 	driver.FailNext(rejected)
 
-	mailer := mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Events(bus)
+	mailer := mail.New(driver, {
+		Events: bus,
 	})
 
 	if _, err := mailer.Send(context.Background(), eventMessage); !errors.Is(err, rejected) {
@@ -97,8 +101,8 @@ func TestSendListenerErrorKeepsOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mailer := mail.New(mailtest.New(), func(mailer *mail.Builder) {
-		mailer.Events(bus)
+	mailer := mail.New(mailtest.New(), {
+		Events: bus,
 	})
 
 	if _, err := mailer.Send(context.Background(), eventMessage); err != nil {
@@ -130,14 +134,16 @@ func TestSendFailureEventRedactsProviderDiagnostics(t *testing.T) {
 	cause := errors.New("private-provider-diagnostic")
 	driver.FailNext(fmt.Errorf("set smtp recipient hidden-private@example.com: %w", cause))
 
-	mailer := mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Events(bus)
+	mailer := mail.New(driver, {
+		Events: bus,
 	})
 
 	message := mail.NewMessage(mail.Recipients{
-		BCC: []mail.Address{{Email: "hidden-private@example.com"}},
-	}, mail.Body{Text: "private-body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		BCC: []mail.Address{{
+			Email: "hidden-private@example.com",
+		}},
+	}, mail.Body{Text: "private-body"}, {
+		From: mail.Address{Email: "sender@example.com"},
 	})
 
 	_, err = mailer.Send(t.Context(), message)
@@ -179,8 +185,8 @@ func TestSendFailureEventClassifiesCancellation(t *testing.T) {
 	cause := errors.New("private-cancellation-diagnostic")
 	driver.FailNext(errors.Join(context.Canceled, mail.ErrInvalidMessage, cause))
 
-	mailer := mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Events(bus)
+	mailer := mail.New(driver, {
+		Events: bus,
 	})
 
 	_, err = mailer.Send(t.Context(), eventMessage)
@@ -219,8 +225,8 @@ func TestSendFailureEventClassifiesDeadline(t *testing.T) {
 	driver := mailtest.New()
 	driver.FailNext(fmt.Errorf("private-deadline-diagnostic: %w", context.DeadlineExceeded))
 
-	mailer := mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Events(bus)
+	mailer := mail.New(driver, {
+		Events: bus,
 	})
 
 	_, err = mailer.Send(t.Context(), eventMessage)
@@ -323,14 +329,16 @@ func TestSendPanicDoesNotPublishOutcome(t *testing.T) {
 	events := newPanicOutcomeEvents(t)
 	marker := "private mail panic value"
 	driver := &panicOutcomeDriver{value: &marker}
-	mailer := mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Events(events.bus)
-		mailer.Telemetry(telemetry.New(nil))
-		mailer.From(mail.Address{Email: "sender@example.com"})
+	mailer := mail.New(driver, {
+		Events:    events.bus,
+		Telemetry: telemetry.New(nil),
+		From:      mail.Address{Email: "sender@example.com"},
 	})
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "recipient@example.com"}},
+		To: []mail.Address{{
+			Email: "recipient@example.com",
+		}},
 	}, mail.Body{Text: "Hello."})
 
 	if got := captureSendPanic(t.Context(), mailer, message); got != &marker {
@@ -362,8 +370,8 @@ func TestSendPanicFinishesOwnedTelemetry(t *testing.T) {
 
 	marker := "private panic body recipient@example.com"
 	driver := &panicOutcomeDriver{value: &marker}
-	mailer := mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Telemetry(instrumentation)
+	mailer := mail.New(driver, {
+		Telemetry: instrumentation,
 	})
 
 	if got := captureSendPanic(ctx, mailer, eventMessage); got != &marker {
@@ -405,9 +413,9 @@ func TestSendValidationFailureStillPublishesOutcome(t *testing.T) {
 	events := newPanicOutcomeEvents(t)
 	fake := telemetrytest.New()
 	driver := mailtest.New()
-	mailer := mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Events(events.bus)
-		mailer.Telemetry(fake.Telemetry(t))
+	mailer := mail.New(driver, {
+		Events:    events.bus,
+		Telemetry: fake.Telemetry(t),
 	})
 
 	_, err := mailer.Send(t.Context(), mail.Message{})
@@ -437,9 +445,9 @@ func TestSendMissingDriverStillPublishesOutcome(t *testing.T) {
 	t.Parallel()
 
 	events := newPanicOutcomeEvents(t)
-	mailer := mail.New(nil, func(mailer *mail.Builder) {
-		mailer.Events(events.bus)
-		mailer.Telemetry(telemetry.New(nil))
+	mailer := mail.New(nil, {
+		Events:    events.bus,
+		Telemetry: telemetry.New(nil),
 	})
 
 	_, err := mailer.Send(t.Context(), eventMessage)
@@ -479,13 +487,15 @@ func ExampleFailedEvent() {
 	cause := errors.New("private SMTP recipient diagnostic")
 	driver.FailNext(cause)
 
-	mailer := mail.New(driver, func(mailer *mail.Builder) {
-		mailer.Events(bus)
-		mailer.From(mail.Address{Email: "sender@example.com"})
+	mailer := mail.New(driver, {
+		Events: bus,
+		From:   mail.Address{Email: "sender@example.com"},
 	})
 
 	message := mail.NewMessage(mail.Recipients{
-		BCC: []mail.Address{{Email: "hidden@example.com"}},
+		BCC: []mail.Address{{
+			Email: "hidden@example.com",
+		}},
 	}, mail.Body{Text: "Hello."})
 
 	_, err = mailer.Send(context.Background(), message)

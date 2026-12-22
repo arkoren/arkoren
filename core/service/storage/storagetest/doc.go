@@ -4,7 +4,7 @@
 // [Run] executes one subtest per documented behavior of the contract:
 // round trips, missing objects, atomic replacement, deletion, key validation,
 // prefix listing and pagination, signed URLs, cancellation and concurrent
-// writes. Drivers that cannot sign URLs pass [WithoutSignURL]. A driver
+// writes. Drivers that cannot sign URLs set [Options.DisableSignURL]. A driver
 // that passes is interchangeable with every other driver behind
 // [storage.Storage].
 //
@@ -14,6 +14,8 @@
 //	func TestDriver(t *testing.T) {
 //		storagetest.Run(t, func(t *testing.T) storage.Driver {
 //			return memorystorage.New()
-//		}, storagetest.WithoutSignURL())
+//		}, {
+//			DisableSignURL: true,
+//		})
 //	}
 package storagetest

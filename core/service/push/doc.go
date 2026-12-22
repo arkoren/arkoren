@@ -5,14 +5,16 @@
 //
 // Construct messages with a value Subscription or Token and a nonempty title:
 //
-//	message := push.NewMessage(push.Token("device-registration"), "Order ready",
-//		func(notification *push.MessageBuilder) {
-//			notification.Body("Your order is ready.").Data(map[string]string{"order": "42"})
-//		})
+//	message := push.NewMessage(push.Token("device-registration"), "Order ready", {
+//		Body: "Your order is ready.",
+//		Data: map[string]string{"order": "42"},
+//	})
 //	if err := message.Err(); err != nil {
 //		return err
 //	}
-//	receipt, err := push.New(driver).Send(ctx, message, push.TTL(time.Hour))
+//	receipt, err := push.New(driver).Send(ctx, message, {
+//		TTL: time.Hour,
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -29,8 +31,8 @@
 // prevent immediate delivery. Positive retention is not a delivery guarantee.
 //
 // Sender and published messages are safe for concurrent use with a conforming
-// Driver. Construction drafts are not. Message containers are copied on input,
-// publication, and inspection; callbacks and live services are not cloned.
+// Driver. Message containers are copied on input and inspection; live services are
+// shared.
 //
 // Each instrumented Send emits a "push send" client span and the
 // arkoren.push.operations and arkoren.push.operation.duration metrics. Only
@@ -41,7 +43,7 @@
 // in telemetry classification. Send preserves all joined causes for errors.Is;
 // uncertain acceptance is never converted into proof of failed delivery.
 //
-// Builder.Events opts into best-effort in-process Accepted and Failed submission
+// Options.Events opts into best-effort in-process Accepted and Failed submission
 // notifications; nil disables them. Preflight failures emit none. Payloads hold
 // only duration and bounded error classes, never message or recipient data.
 // outcome_unknown means acceptance may have occurred, not failed delivery.

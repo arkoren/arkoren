@@ -19,24 +19,24 @@ const secretText = "alice@example.com"
 
 // newTraced registers the test index and installs an isolated recorder before
 // caller settings, so tests can override the initial configuration.
-func newTraced(t *testing.T, driver search.Driver, opts ...func(*search.Builder)) (*search.Engine, *telemetrytest.Fake) {
+func newTraced(t *testing.T, driver search.Driver, layers ...search.Options) (*search.Engine, *telemetrytest.Fake) {
 	t.Helper()
 
 	fake := telemetrytest.New()
-	opts = append([]func(*search.Builder){func(engine *search.Builder) {
-		engine.Indexes(testIndex)
-		engine.Telemetry(fake.Telemetry(t))
-	}}, opts...)
+	layers = append([]search.Options{{
+		Indexes:   []search.Indexer{testIndex},
+		Telemetry: fake.Telemetry(t),
+	}}, layers...)
 
-	return search.New(driver, opts...), fake
+	return search.New(driver, layers...), fake
 }
 
 // TestEveryOperationIsOneClientSpan checks facade calls produce exactly one client span each.
 func TestEveryOperationIsOneClientSpan(t *testing.T) {
 	t.Parallel()
 
-	engine, fake := newTraced(t, memorysearch.New(), func(engine *search.Builder) {
-		engine.Name("catalog")
+	engine, fake := newTraced(t, memorysearch.New(), {
+		Name: "catalog",
 	})
 
 	ctx := t.Context()
@@ -86,9 +86,7 @@ func TestQueryTextAndDocumentsNeverRecorded(t *testing.T) {
 
 	_ = engine.Sync(ctx)
 	_ = engine.Put(ctx, testIndex, doc{ID: "a", Title: secretText})
-	_, _ = engine.Search(ctx, search.NewQuery(testIndex, secretText, func(query *search.QueryBuilder) {
-		query.Where("group", secretText)
-	}), pagination.PageParams{})
+	_, _ = engine.Search(ctx, search.NewQuery(testIndex, secretText).Where("group", secretText), pagination.PageParams{})
 
 	for _, span := range fake.Spans() {
 		for _, attr := range span.Attrs {
@@ -135,9 +133,7 @@ func TestInvalidQueryIsTracedWithItsSentinel(t *testing.T) {
 
 	engine, fake := newTraced(t, memorysearch.New())
 
-	_, err := engine.Search(t.Context(), search.NewQuery(testIndex, "", func(query *search.QueryBuilder) {
-		query.Where("missing", secretText)
-	}), pagination.PageParams{})
+	_, err := engine.Search(t.Context(), search.NewQuery(testIndex, "").Where("missing", secretText), pagination.PageParams{})
 
 	if !errors.Is(err, search.ErrInvalidQuery) {
 		t.Fatalf("Search error = %v", err)
@@ -148,8 +144,10 @@ func TestInvalidQueryIsTracedWithItsSentinel(t *testing.T) {
 
 // TestDefaultTelemetryResolvedLazily checks operations observe telemetry installed after construction.
 func TestDefaultTelemetryResolvedLazily(t *testing.T) {
-	engine := search.New(memorysearch.New(), func(engine *search.Builder) {
-		engine.Indexes(testIndex)
+	engine := search.New(memorysearch.New(), {
+		Indexes: {
+			testIndex,
+		},
 	})
 
 	fake := telemetrytest.New()

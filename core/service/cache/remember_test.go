@@ -85,8 +85,8 @@ func TestRememberComputesOnceForConcurrentMisses(t *testing.T) {
 
 		for range waiters {
 			wg.Go(func() {
-				key := cache.NewKey[string]("key", func(entry *cache.KeyBuilder) {
-					entry.TTL(time.Minute)
+				key := cache.NewKey[string]("key", {
+					TTL: time.Minute,
 				})
 
 				value, err := store.Remember(t.Context(), key, func() (string, error) {
@@ -299,8 +299,8 @@ func TestRememberNegativeTTLRejectsExistingHit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	invalid := key.Derive(func(entry *cache.KeyBuilder) {
-		entry.TTL(-time.Second)
+	invalid := key.Derive({
+		TTL: -time.Second,
 	})
 
 	store, fake := newTraced(t, rememberReadForbidden{Driver: driver, t: t})
@@ -324,8 +324,8 @@ func TestRememberNegativeTTLRejectsExistingHit(t *testing.T) {
 func TestRememberNegativeTTLRejectsMiss(t *testing.T) {
 	t.Parallel()
 
-	key := cache.NewKey[string]("absent", func(entry *cache.KeyBuilder) {
-		entry.TTL(-time.Second)
+	key := cache.NewKey[string]("absent", {
+		TTL: -time.Second,
 	})
 
 	store, fake := newTraced(t, rememberReadForbidden{Driver: memorycache.New(), t: t})
@@ -351,8 +351,8 @@ func TestAddAndRememberUseInheritedTTL(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		store := cache.New(memorycache.New())
-		space := cache.NewNamespace[string]("app", func(namespace *cache.NamespaceBuilder) {
-			namespace.TTL(time.Minute)
+		space := cache.NewNamespace[string]("app", {
+			TTL: time.Minute,
 		})
 
 		added, err := store.Add(t.Context(), space.Key("added"), "value")

@@ -41,7 +41,7 @@ Syntax validation does not check DNS, domain ownership, or provider policy.
 
 ## Observing failures without exposing recipients
 
-Configure `mail.Builder.Events` to observe returned outcomes. `mail.FailedEvent`
+Configure `mail.Options.Events` to observe returned outcomes. `mail.FailedEvent`
 contains `ErrorClass`, `Recipients`, and `Attachments`, not the diagnostic error.
 The classification is `context.Canceled`, `context.DeadlineExceeded`,
 `mail.ErrInvalidMessage`, or `error` for another failure, in that priority order.

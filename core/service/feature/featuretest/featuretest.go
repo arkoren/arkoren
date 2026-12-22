@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/feature"
 )
 
@@ -55,7 +56,7 @@ type Flag struct {
 //
 // The suite calls Set before the first evaluation of a flag, and may call it
 // again, or Delete, after the driver has served evaluations. Changes may
-// become visible asynchronously when [WithPropagation] is given.
+// become visible asynchronously when [Options.Propagation] is set.
 // A consumer implements this interface using its disposable backend setup;
 // production flag-management operations do not belong to feature.Driver.
 //
@@ -84,45 +85,30 @@ type Harness interface {
 	Delete(t *testing.T, key string)
 }
 
-// config holds the settings produced by [Option] values.
-type config struct {
-	// propagation is how long a change may take to become visible. Zero means
-	// changes are visible immediately.
-	propagation time.Duration
-
-	// noUpdates skips the subtests that change a served flag.
-	noUpdates bool
-}
-
-// Option declares a capability or environment of the driver under test.
-// Options never relax the contract's semantics.
+// Options declares a capability or environment of the driver under test. They
+// never relax the contract's semantics. When [Run] receives several literals,
+// each non-zero field of a later one replaces the earlier value.
 //
-// Example: options := []featuretest.Option{featuretest.WithPropagation(time.Second)}
-type Option func(*config)
-
-// WithPropagation declares that changes made through the [Harness] reach the
-// driver asynchronously, within timeout. Every read that follows a Set or
-// Delete, including the first read after the initial Set, is retried every
-// 100 ms until it matches the expected state or the timeout passes. Without
-// this option every read happens once.
-// This controls the test's observation budget, not provider retry behavior.
+// Example:
 //
-// Example: option := featuretest.WithPropagation(time.Second)
-func WithPropagation(timeout time.Duration) Option {
-	return func(config *config) {
-		config.propagation = timeout
-	}
-}
+//	featuretest.Run(t, newHarness, {
+//		Propagation: time.Second,
+//	})
+type Options struct {
+	// Propagation declares that changes made through the [Harness] reach the
+	// driver asynchronously, within this timeout. Every read that follows a Set
+	// or Delete, including the first read after the initial Set, is retried
+	// every 100 ms until it matches the expected state or the timeout passes.
+	// Zero, the default, means changes are visible immediately and every read
+	// happens once. This controls the test's observation budget, not provider
+	// retry behavior.
+	Propagation time.Duration
 
-// WithoutUpdates skips the subtests that change or delete a flag after the
-// driver has served it, for backends where that cannot be observed in a test.
-// It does not change the expected result of any evaluation that is exercised.
-//
-// Example: option := featuretest.WithoutUpdates()
-func WithoutUpdates() Option {
-	return func(config *config) {
-		config.noUpdates = true
-	}
+	// DisableUpdates skips the subtests that change or delete a flag after the
+	// driver has served it, for backends where that cannot be observed in a
+	// test. It does not change the expected result of any evaluation that is
+	// exercised.
+	DisableUpdates bool
 }
 
 // suite carries the state shared by the subtests of one [Run] call.
@@ -131,7 +117,7 @@ type suite struct {
 	newHarness func(t *testing.T) Harness
 
 	// config holds the declared options.
-	config config
+	config Options
 }
 
 // Run executes the feature flag conformance suite against harnesses produced
@@ -146,17 +132,13 @@ type suite struct {
 //
 //	featuretest.Run(t, func(*testing.T) featuretest.Harness {
 //		return harness // A caller-owned implementation for an isolated backend.
-//	}, featuretest.WithPropagation(time.Second))
-func Run(t *testing.T, newHarness func(t *testing.T) Harness, opts ...Option) {
+//	}, {
+//		Propagation: time.Second,
+//	})
+func Run(t *testing.T, newHarness func(t *testing.T) Harness, layers ...Options) {
 	t.Helper()
 
-	var settings config
-
-	for _, opt := range opts {
-		opt(&settings)
-	}
-
-	s := suite{newHarness: newHarness, config: settings}
+	s := suite{newHarness: newHarness, config: options.Merge(layers)}
 
 	for _, group := range []struct {
 		// name labels the conformance group in test output.
@@ -164,13 +146,34 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness, opts ...Option) {
 		// fn runs the group with its shared suite configuration.
 		fn func(*testing.T, suite)
 	}{
-		{"Values", values},
-		{"Targeting", targeting},
-		{"Errors", errorCases},
-		{"InvalidKinds", invalidKinds},
-		{"Disabled", disabled},
-		{"Updates", updates},
-		{"Concurrency", concurrency},
+		{
+			"Values",
+			values,
+		},
+		{
+			"Targeting",
+			targeting,
+		},
+		{
+			"Errors",
+			errorCases,
+		},
+		{
+			"InvalidKinds",
+			invalidKinds,
+		},
+		{
+			"Disabled",
+			disabled,
+		},
+		{
+			"Updates",
+			updates,
+		},
+		{
+			"Concurrency",
+			concurrency,
+		},
 	} {
 		t.Run(group.name, func(t *testing.T) {
 			group.fn(t, s)
@@ -199,7 +202,7 @@ func (suite suite) sub(t *testing.T, name string, fn func(t *testing.T, h Harnes
 // eventually calls cond until it returns true or the propagation timeout
 // passes. Without propagation it calls cond exactly once.
 func (suite suite) eventually(cond func() bool) {
-	deadline := time.Now().Add(suite.config.propagation)
+	deadline := time.Now().Add(suite.config.Propagation)
 
 	for !cond() && time.Now().Before(deadline) {
 		time.Sleep(pollInterval)
@@ -419,8 +422,8 @@ func disabled(t *testing.T, s suite) {
 
 // updates covers changes to a flag after the driver has served it.
 func updates(t *testing.T, s suite) {
-	if s.config.noUpdates {
-		t.Skip("WithoutUpdates")
+	if s.config.DisableUpdates {
+		t.Skip("Options.DisableUpdates")
 	}
 
 	s.sub(t, "Update", func(t *testing.T, h Harness, key string) {

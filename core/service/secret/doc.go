@@ -19,22 +19,22 @@
 // Get takes an immutable [Secret] definition binding a reference to the Go type
 // its payload decodes into. [NewSecret] declares a static reference;
 // [NewBinding] declares a key that the store resolves at each Get through the
-// lookup given to [Builder.Bindings] (usually os.LookupEnv), so a deployment
+// lookup given to [Options.Bindings] (usually os.LookupEnv), so a deployment
 // chooses the backend by setting DATABASE_PASSWORD=aws:prod/db. A binding must
 // be bound: an unset key or empty value fails with [ErrUnbound], and there are
 // no defaults. Optional immutable [Namespace] definitions compose related
 // literal references with a required provider-appropriate separator, including
 // empty for concatenation; their generic Secret method picks each leaf's type.
-// Subnamespace joins with the parent separator before child policies change
-// future joins; Derive keeps settings without reapplying defaults. Invalid
+// Subnamespace joins with the parent separator before NamespaceOptions change
+// future joins; Derive keeps the inherited settings. Invalid
 // ancestors remain invalid through children and leaves. Namespaces have no
 // provider isolation, schema registration, or bulk-operation semantics.
 // Definitions neither cache values nor enforce schemas across deployments.
 //
 // Example:
 //
-//	secrets := secret.New(driver, func(secrets *secret.Builder) {
-//		secrets.Bindings(os.LookupEnv)
+//	secrets := secret.New(driver, {
+//		Bindings: os.LookupEnv,
 //	})
 //	credentials := secret.NewNamespace("vault:production", "/")
 //	database := credentials.Subnamespace("database").Secret[map[string]string]("credentials")
@@ -84,11 +84,11 @@
 // arkoren.secret.operation.duration (seconds). Raw and typed Get share a single
 // provider observation. Decode failures and unbound bindings occur outside it
 // and do not turn a successful provider read into a telemetry failure.
-// Nil Builder.Telemetry follows telemetry.Default per call. Disabled telemetry
+// Nil Options.Telemetry follows telemetry.Default per call. Disabled telemetry
 // records nothing. Attributes contain only operation and bounded error class:
 // references, versions, payloads, sizes, and native error types/text are omitted.
 //
-// Builder.Events opts into best-effort MutationSucceeded and MutationFailed
+// Options.Events opts into best-effort MutationSucceeded and MutationFailed
 // notifications for facade writes only; nil disables them. These are observed
 // API outcomes, not a global rotation feed, authoritative audit, rollout signal,
 // or durability guarantee. Driver and native client access bypass observation.
@@ -97,8 +97,8 @@
 //
 // Example:
 //
-//	secrets := secret.New(driver, func(secrets *secret.Builder) {
-//		secrets.Events(bus)
+//	secrets := secret.New(driver, {
+//		Events: bus,
 //	})
 //	token, err := secrets.Get(ctx, secret.NewSecret[string]("aws:api-token"))
 //	if err != nil {

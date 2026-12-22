@@ -68,12 +68,10 @@ func newSettings(configure ...BuilderFunc) settings {
 // defaultConfig returns the standard per-client rate-limit policy.
 func defaultConfig() settings {
 	return settings{
-		Limit:   60,
-		Window:  time.Minute,
-		KeyFunc: clientIP,
-		Namespace: cache.NewNamespace[int64]("arkoren:ratelimit", func(space *cache.NamespaceBuilder) {
-			space.Separator(":")
-		}),
+		Limit:         60,
+		Window:        time.Minute,
+		KeyFunc:       clientIP,
+		Namespace:     cache.NewNamespace[int64]("arkoren:ratelimit"),
 		ErrorResponse: ErrRateLimited,
 	}
 }

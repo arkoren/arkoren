@@ -19,8 +19,10 @@ func term(value string, flags string) search.Term {
 
 // parse returns normalized terms by inspecting a query over a valid test index.
 func parse(text string) []search.Term {
-	return search.NewQuery(search.NewIndex("docs", docID, func(index *search.IndexBuilder) {
-		index.Searchable("title")
+	return search.NewQuery(search.NewIndex("docs", docID, {
+		Searchable: {
+			"title",
+		},
 	}), text).Inspect().Text
 }
 

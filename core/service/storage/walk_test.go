@@ -18,15 +18,15 @@ type walkDriver struct {
 	storage.Driver
 
 	// requests retains every page request in order, including repeated traversal.
-	requests []storage.ListOptions
+	requests []storage.ListSpec
 
 	// list supplies pages or failures and can cancel a request deterministically.
-	list func(context.Context, storage.ListOptions) (storage.Page, error)
+	list func(context.Context, storage.ListSpec) (storage.Page, error)
 }
 
 // List records options before invoking the scripted response. The supplied
 // callback owns response storage; the facade must not mutate its page slice.
-func (driver *walkDriver) List(ctx context.Context, options storage.ListOptions) (storage.Page, error) {
+func (driver *walkDriver) List(ctx context.Context, options storage.ListSpec) (storage.Page, error) {
 	driver.requests = append(driver.requests, options)
 
 	return driver.list(ctx, options)
@@ -38,8 +38,10 @@ func TestWalkDefersListingAndRepeatsFreshIO(t *testing.T) {
 	t.Parallel()
 
 	driver := &walkDriver{}
-	driver.list = func(context.Context, storage.ListOptions) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: fmt.Sprintf("report-%d", len(driver.requests))}}}, nil
+	driver.list = func(context.Context, storage.ListSpec) (storage.Page, error) {
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: fmt.Sprintf("report-%d", len(driver.requests)),
+		}}}, nil
 	}
 
 	walk := storage.New(driver).Walk(t.Context(), storage.ListOptions{})
@@ -75,15 +77,32 @@ func TestWalkFollowsOpaqueCursorsAcrossEmptyAndShortPages(t *testing.T) {
 	t.Parallel()
 
 	pages := map[string]storage.Page{
-		"initial+/=": {NextCursor: "empty+/="},
-		"empty+/=":   {Objects: []storage.ObjectInfo{{Key: "reports/a"}}, NextCursor: "short+/="},
-		"short+/=":   {Objects: []storage.ObjectInfo{{Key: "reports/b"}, {Key: "reports/c"}}},
+		"initial+/=": {
+			NextCursor: "empty+/=",
+		},
+		"empty+/=": {
+			Objects: []storage.ObjectInfo{{
+				Key: "reports/a",
+			}},
+			NextCursor: "short+/=",
+		},
+		"short+/=": {
+			Objects: []storage.ObjectInfo{{
+				Key: "reports/b",
+			}, {
+				Key: "reports/c",
+			}},
+		},
 	}
-	driver := &walkDriver{list: func(_ context.Context, options storage.ListOptions) (storage.Page, error) {
+	driver := &walkDriver{list: func(_ context.Context, options storage.ListSpec) (storage.Page, error) {
 		return pages[options.Cursor], nil
 	}}
 
-	options := storage.ListOptions{Prefix: "reports/", Cursor: "initial+/=", Limit: 2}
+	options := storage.ListOptions{
+		Prefix: "reports/",
+		Cursor: "initial+/=",
+		Limit:  2,
+	}
 	walk := storage.New(driver).Walk(t.Context(), options)
 
 	items, err := walk.Items()
@@ -92,16 +111,34 @@ func TestWalkFollowsOpaqueCursorsAcrossEmptyAndShortPages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []storage.ObjectInfo{{Key: "reports/a"}, {Key: "reports/b"}, {Key: "reports/c"}}
+	want := []storage.ObjectInfo{{
+		Key: "reports/a",
+	}, {
+		Key: "reports/b",
+	}, {
+		Key: "reports/c",
+	}}
 
 	if !reflect.DeepEqual(items, want) {
 		t.Fatalf("items = %v, want %v", items, want)
 	}
 
-	wantRequests := []storage.ListOptions{
-		{Prefix: "reports/", Cursor: "initial+/=", Limit: 2},
-		{Prefix: "reports/", Cursor: "empty+/=", Limit: 2},
-		{Prefix: "reports/", Cursor: "short+/=", Limit: 2},
+	wantRequests := []storage.ListSpec{
+		{
+			Prefix: "reports/",
+			Cursor: "initial+/=",
+			Limit:  2,
+		},
+		{
+			Prefix: "reports/",
+			Cursor: "empty+/=",
+			Limit:  2,
+		},
+		{
+			Prefix: "reports/",
+			Cursor: "short+/=",
+			Limit:  2,
+		},
 	}
 
 	if !reflect.DeepEqual(driver.requests, wantRequests) {
@@ -122,8 +159,10 @@ func TestWalkFollowsOpaqueCursorsAcrossEmptyAndShortPages(t *testing.T) {
 func TestWalkBreakStopsBeforeNextPage(t *testing.T) {
 	t.Parallel()
 
-	driver := &walkDriver{list: func(context.Context, storage.ListOptions) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
+	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: "a",
+		}}, NextCursor: "next"}, nil
 	}}
 
 	for _, err := range storage.New(driver).Walk(t.Context(), storage.ListOptions{}) {
@@ -144,8 +183,12 @@ func TestWalkBreakStopsBeforeNextPage(t *testing.T) {
 func TestWalkTakeStopsWithinBufferedPage(t *testing.T) {
 	t.Parallel()
 
-	driver := &walkDriver{list: func(context.Context, storage.ListOptions) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}, {Key: "b"}}, NextCursor: "next"}, nil
+	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: "a",
+		}, {
+			Key: "b",
+		}}, NextCursor: "next"}, nil
 	}}
 
 	items, err := storage.New(driver).Walk(t.Context(), storage.ListOptions{}).Take(1).Items()
@@ -164,8 +207,10 @@ func TestWalkTakeStopsWithinBufferedPage(t *testing.T) {
 func TestWalkTakeStopsAtPageBoundary(t *testing.T) {
 	t.Parallel()
 
-	driver := &walkDriver{list: func(context.Context, storage.ListOptions) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
+	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: "a",
+		}}, NextCursor: "next"}, nil
 	}}
 
 	items, err := storage.New(driver).Walk(t.Context(), storage.ListOptions{}).Take(1).Items()
@@ -188,7 +233,9 @@ func TestWalkCancellationBeforeFirstFetch(t *testing.T) {
 	t.Cleanup(cancel)
 
 	driver := &walkDriver{}
-	walk := storage.New(driver).Walk(ctx, storage.ListOptions{Prefix: "../invalid"})
+	walk := storage.New(driver).Walk(ctx, storage.ListOptions{
+		Prefix: "../invalid",
+	})
 	cancel()
 
 	items, err := walk.Items()
@@ -214,8 +261,12 @@ func TestWalkCancellationBetweenBufferedObjects(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	driver := &walkDriver{list: func(context.Context, storage.ListOptions) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}, {Key: "b"}}, NextCursor: "next"}, nil
+	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: "a",
+		}, {
+			Key: "b",
+		}}, NextCursor: "next"}, nil
 	}}
 
 	values, failures := 0, 0
@@ -247,8 +298,10 @@ func TestWalkCancellationBetweenPages(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	driver := &walkDriver{list: func(context.Context, storage.ListOptions) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
+	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: "a",
+		}}, NextCursor: "next"}, nil
 	}}
 
 	walk := storage.New(driver).Walk(ctx, storage.ListOptions{}).TapEach(func(_ int, _ storage.ObjectInfo) error {
@@ -272,10 +325,12 @@ func TestWalkCancellationDuringFetch(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	driver := &walkDriver{list: func(context.Context, storage.ListOptions) (storage.Page, error) {
+	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
 		cancel()
 
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: "a",
+		}}, NextCursor: "next"}, nil
 	}}
 
 	items, err := storage.New(driver).Walk(ctx, storage.ListOptions{}).Items()
@@ -291,19 +346,25 @@ func TestWalkLaterPageErrorReturnsPrefixWithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	failure := errors.New("later page unavailable")
-	driver := &walkDriver{list: func(_ context.Context, options storage.ListOptions) (storage.Page, error) {
+	driver := &walkDriver{list: func(_ context.Context, options storage.ListSpec) (storage.Page, error) {
 		if options.Cursor == "next" {
-			return storage.Page{Objects: []storage.ObjectInfo{{Key: "discard"}}, NextCursor: "retry"}, failure
+			return storage.Page{Objects: []storage.ObjectInfo{{
+				Key: "discard",
+			}}, NextCursor: "retry"}, failure
 		}
 
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: "a",
+		}}, NextCursor: "next"}, nil
 	}}
 
 	walk := storage.New(driver).Walk(t.Context(), storage.ListOptions{})
 
 	items, err := walk.Items()
 
-	if !reflect.DeepEqual(items, []storage.ObjectInfo{{Key: "a"}}) || !errors.Is(err, failure) {
+	if !reflect.DeepEqual(items, []storage.ObjectInfo{{
+		Key: "a",
+	}}) || !errors.Is(err, failure) {
 		t.Fatalf("items = %v, err = %v", items, err)
 	}
 
@@ -331,7 +392,9 @@ func TestWalkValidationIsDeferred(t *testing.T) {
 
 	driver := &walkDriver{}
 
-	items, err := storage.New(driver).Walk(t.Context(), storage.ListOptions{Prefix: "../invalid"}).Items()
+	items, err := storage.New(driver).Walk(t.Context(), storage.ListOptions{
+		Prefix: "../invalid",
+	}).Items()
 
 	if items != nil || !errors.Is(err, storage.ErrInvalidKey) || len(driver.requests) != 0 {
 		t.Fatalf("items = %v, err = %v, requests = %d", items, err, len(driver.requests))
@@ -343,8 +406,12 @@ func TestWalkValidationIsDeferred(t *testing.T) {
 func TestWalkNonpositiveLimitsPreserveDriverDefaults(t *testing.T) {
 	t.Parallel()
 
-	driver := &walkDriver{list: func(context.Context, storage.ListOptions) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}, {Key: "b"}}}, nil
+	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
+		return storage.Page{Objects: []storage.ObjectInfo{{
+			Key: "a",
+		}, {
+			Key: "b",
+		}}}, nil
 	}}
 
 	files := storage.New(driver)
@@ -353,7 +420,9 @@ func TestWalkNonpositiveLimitsPreserveDriverDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, err := files.Walk(t.Context(), storage.ListOptions{Limit: -1}).Items()
+	items, err := files.Walk(t.Context(), storage.ListOptions{
+		Limit: -1,
+	}).Items()
 
 	if err != nil {
 		t.Fatal(err)
@@ -369,7 +438,7 @@ func TestWalkNonpositiveLimitsPreserveDriverDefaults(t *testing.T) {
 func TestWalkRecordsOneListOperationPerPage(t *testing.T) {
 	t.Parallel()
 
-	driver := &walkDriver{list: func(_ context.Context, options storage.ListOptions) (storage.Page, error) {
+	driver := &walkDriver{list: func(_ context.Context, options storage.ListSpec) (storage.Page, error) {
 		if options.Cursor == "" {
 			return storage.Page{NextCursor: "next"}, nil
 		}
@@ -408,14 +477,19 @@ func TestWalkMemoryIntegration(t *testing.T) {
 		}
 	}
 
-	page, err := files.List(t.Context(), storage.ListOptions{Prefix: "reports/", Limit: 1})
+	page, err := files.List(t.Context(), storage.ListOptions{
+		Prefix: "reports/",
+		Limit:  1,
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	items, err := files.Walk(t.Context(), storage.ListOptions{
-		Prefix: "reports/", Cursor: page.NextCursor, Limit: 1,
+		Prefix: "reports/",
+		Cursor: page.NextCursor,
+		Limit:  1,
 	}).Items()
 
 	if err != nil {
@@ -441,7 +515,10 @@ func ExampleStorage_Walk() {
 		}
 	}
 
-	objects, err := files.Walk(ctx, storage.ListOptions{Prefix: "reports/", Limit: 1}).Take(2).Items()
+	objects, err := files.Walk(ctx, storage.ListOptions{
+		Prefix: "reports/",
+		Limit:  1,
+	}).Take(2).Items()
 
 	if err != nil {
 		fmt.Println(err)

@@ -492,8 +492,8 @@ func assertMemoryTTLZero(t *testing.T, driver *memorycache.Driver, ctx context.C
 func TestStopEndsPurgeLoop(t *testing.T) {
 	t.Parallel()
 
-	driver := memorycache.New(func(store *memorycache.Builder) {
-		store.Cleanup(time.Millisecond)
+	driver := memorycache.New({
+		Cleanup: time.Millisecond,
 	})
 
 	if err := driver.Start(t.Context()); err != nil {
@@ -564,8 +564,8 @@ func TestConformanceWithJanitor(t *testing.T) {
 	t.Parallel()
 
 	cachetest.Run(t, func(t *testing.T) cache.Driver {
-		driver := memorycache.New(func(store *memorycache.Builder) {
-			store.Cleanup(500 * time.Millisecond)
+		driver := memorycache.New({
+			Cleanup: 500 * time.Millisecond,
 		})
 
 		if err := driver.Start(t.Context()); err != nil {

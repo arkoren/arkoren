@@ -34,18 +34,21 @@ func TestNamespaceLiteralNames(t *testing.T) {
 	}
 }
 
-// TestNamespaceEmptySeparator verifies omission and explicit empty differ.
-func TestNamespaceEmptySeparator(t *testing.T) {
+// TestNamespaceDisableSeparator verifies omission and DisableSeparator differ,
+// and that concatenation is inherited by derived and child namespaces.
+func TestNamespaceDisableSeparator(t *testing.T) {
 	t.Parallel()
 
-	names := feature.NewNamespace("checkout", false, func(names *feature.NamespaceBuilder) {
-		if names.Separator("") != names {
-			t.Fatal("Separator returned another draft")
-		}
+	names := feature.NewNamespace("checkout", false, {
+		DisableSeparator: true,
 	})
 
 	if names.Derive().Subnamespace("Admin").Flag("Enabled").Name() != "checkoutAdminEnabled" {
-		t.Fatal("explicit empty separator was replaced")
+		t.Fatal("disabled separator was replaced")
+	}
+
+	if feature.NewNamespace("checkout", false, {}).Flag("enabled").Name() != "checkout:enabled" {
+		t.Fatal("omitted separator did not use the default")
 	}
 }
 
@@ -54,12 +57,12 @@ func TestNamespaceEmptySeparator(t *testing.T) {
 func TestNamespaceChildSeparator(t *testing.T) {
 	t.Parallel()
 
-	names := feature.NewNamespace("checkout", false, func(names *feature.NamespaceBuilder) {
-		names.Separator("界")
+	names := feature.NewNamespace("checkout", false, {
+		Separator: "界",
 	})
 
-	child := names.Subnamespace("admin", func(names *feature.NamespaceBuilder) {
-		names.Separator("/")
+	child := names.Subnamespace("admin", {
+		Separator: "/",
 	})
 
 	if child.Flag("enabled").Name() != "checkout界admin/enabled" {
@@ -71,38 +74,23 @@ func TestNamespaceChildSeparator(t *testing.T) {
 	}
 }
 
-// TestNamespaceCallbacksPublishDetachedDraft verifies ordered, synchronous
-// callback execution on one draft and independent variants after publication.
-func TestNamespaceCallbacksPublishDetachedDraft(t *testing.T) {
+// TestNamespaceLaterLiteralReplacesSeparator verifies later literals win and
+// that variants are independent of their parent.
+func TestNamespaceLaterLiteralReplacesSeparator(t *testing.T) {
 	t.Parallel()
 
-	var retained *feature.NamespaceBuilder
-	calls := 0
-	names := feature.NewNamespace("checkout", 25,
-		func(names *feature.NamespaceBuilder) {
-			retained = names
-			calls++
-			names.Separator("/")
-		},
-		func(names *feature.NamespaceBuilder) {
-			if retained != names || calls != 1 {
-				t.Fatal("callbacks did not share an ordered draft")
-			}
-
-			calls++
-			names.Separator(".")
-		})
-	retained.Separator("!")
-
-	variant := names.Derive(func(names *feature.NamespaceBuilder) {
-		retained = names
-		calls++
-		names.Separator("/")
+	names := feature.NewNamespace("checkout", 25, {
+		Separator: "/",
+	}, {
+		Separator: ".",
 	})
-	retained.Separator("?")
 
-	if calls != 3 || names.Flag("limit").Name() != "checkout.limit" {
-		t.Fatalf("callbacks = %d, parent = %q", calls, names.Flag("limit").Name())
+	variant := names.Derive({
+		Separator: "/",
+	})
+
+	if names.Flag("limit").Name() != "checkout.limit" {
+		t.Fatalf("parent = %q", names.Flag("limit").Name())
 	}
 
 	if variant.Flag("limit").Name() != "checkout/limit" {
@@ -110,24 +98,18 @@ func TestNamespaceCallbacksPublishDetachedDraft(t *testing.T) {
 	}
 }
 
-// TestNamespaceInvalidCallbacksAndStickyErrors verifies invalid declarations
-// still run every callback and cannot be repaired by joining nonempty children.
-func TestNamespaceInvalidCallbacksAndStickyErrors(t *testing.T) {
+// TestNamespaceInvalidOptionsAndStickyErrors verifies invalid declarations
+// still apply options and cannot be repaired by joining nonempty children.
+func TestNamespaceInvalidOptionsAndStickyErrors(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	edit := func(names *feature.NamespaceBuilder) {
-		calls++
-		names.Separator("/")
+	edit := feature.NamespaceOptions{
+		Separator: "/",
 	}
 
 	names := feature.NewNamespace("", "fallback", edit)
 	derived := names.Derive(edit)
 	child := derived.Subnamespace("child", edit)
-
-	if calls != 3 {
-		t.Fatalf("callbacks = %d", calls)
-	}
 
 	for _, err := range []error{names.Err(), derived.Err(), child.Err(), child.Flag("leaf").Err()} {
 		if !errors.Is(err, feature.ErrInvalidFlag) || !errors.Is(err, names.Err()) {
@@ -170,31 +152,6 @@ func TestNamespaceZeroRemainsInvalid(t *testing.T) {
 		if !errors.Is(err, feature.ErrInvalidFlag) {
 			t.Fatalf("zero namespace error = %v", err)
 		}
-	}
-}
-
-// TestNamespaceNilCallbackPanics verifies nil entries remain programmer misuse.
-func TestNamespaceNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	feature.NewNamespace("", false, nil)
-}
-
-// TestNamespaceExpandedNilOmitsEdits verifies aliases remain ordinary function
-// types and expanding an absent callback slice does not reset inherited joins.
-func TestNamespaceExpandedNilOmitsEdits(t *testing.T) {
-	t.Parallel()
-
-	var configure []func(*feature.NamespaceBuilder)
-	names := feature.NewNamespace("checkout", false, configure...)
-
-	if names.Derive(configure...).Subnamespace("admin", configure...).Flag("enabled").Name() != "checkout:admin:enabled" {
-		t.Fatal("expanded nil callbacks changed joins")
 	}
 }
 

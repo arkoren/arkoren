@@ -156,8 +156,8 @@ func NewGuard(provider *UserProvider, store *cache.Cache, configure ...GuardBuil
 	settings.SecondFactors = slices.Clone(settings.SecondFactors)
 	settings.StepUps = slices.Clone(settings.StepUps)
 
-	guard := &Guard{provider: provider, store: store, settings: settings, records: cache.NewNamespace[[]LoginRecord]("arkoren:auth:logins", func(space *cache.NamespaceBuilder) {
-		space.TTL(settings.SessionLifetime)
+	guard := &Guard{provider: provider, store: store, settings: settings, records: cache.NewNamespace[[]LoginRecord]("arkoren:auth:logins", {
+		TTL: settings.SessionLifetime,
 	}), attempts: cache.NewNamespace[int64]("arkoren:auth:attempts"),
 		locks:   cache.NewNamespace[time.Time]("arkoren:auth:lockouts"),
 		budgets: cache.NewNamespace[int64]("arkoren:auth:failure-budgets")}

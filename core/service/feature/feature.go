@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
@@ -333,36 +334,32 @@ type Flags struct {
 	driver Driver
 
 	// config holds the telemetry settings.
-	config settings
+	config Options
 
 	// instruments caches the telemetry instruments.
 	instruments *telemetry.Instruments[instruments]
 }
 
-// New creates Flags that delegate evaluation to driver. Construction policies configure its
+// New creates Flags that delegate evaluation to driver. Its [Options] configure
 // telemetry: every evaluation emits one internal span and the
 // arkoren.feature.evaluations and arkoren.feature.evaluation.duration metrics
 // when the telemetry is enabled, and costs nothing otherwise. Flag keys are
 // recorded because developers choose them and their number is bounded;
-// subject keys, attributes, values, and error text never are.
+// subject keys, attributes, values, and error text never are. Later literals
+// replace earlier fields as [options.Merge] describes. The driver, telemetry
+// service and event bus stay shared.
 //
-//		flags := feature.New(driver, func(flags *feature.Builder) {
-//		flags.Telemetry(app.Telemetry())
-//	},
+// Example:
 //
-//			func(flags *feature.Builder) {
-//		flags.Name("launchdarkly")
-//	},
-//
-//	)
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
-func New(driver Driver, configure ...BuilderFunc) *Flags {
+//	flags := feature.New(driver, {
+//		Telemetry: app.Telemetry(),
+//		Name:      "launchdarkly",
+//	})
+//	_ = flags.Driver()
+func New(driver Driver, layers ...Options) *Flags {
 	return &Flags{
 		driver:      driver,
-		config:      newSettings(configure...),
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(newInstruments),
 	}
 }

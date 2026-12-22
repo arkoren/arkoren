@@ -13,11 +13,11 @@ import (
 )
 
 // ExampleNewNamespace shows exact-name composition with a separator selected
-// for the provider. A child policy changes future joins, not its own prefix.
+// for the provider. A child option changes future joins, not its own prefix.
 func ExampleNewNamespace() {
 	credentials := secret.NewNamespace("production", "/")
-	database := credentials.Subnamespace("database", func(names *secret.NamespaceBuilder) {
-		names.Separator("-")
+	database := credentials.Subnamespace("database", {
+		Separator: "-",
 	})
 
 	definition := database.Secret[map[string]string]("credentials")
@@ -28,10 +28,10 @@ func ExampleNewNamespace() {
 		return
 	}
 
-	store := secret.New(memorysecret.New(func(secrets *memorysecret.Builder) {
-		secrets.Values(map[string][]byte{
+	store := secret.New(memorysecret.New({
+		Values: map[string][]byte{
 			"production/database-credentials": []byte(`{"password":"example"}`),
-		})
+		},
 	}))
 
 	value, err := store.Get(context.Background(), definition)
@@ -84,16 +84,14 @@ func TestNamespaceMultibyteSeparator(t *testing.T) {
 }
 
 // TestNamespaceChildOverridesOnlyFutureJoins checks parent composition takes
-// place before child callbacks and no-op derivation preserves the child policy.
+// place before child options and no-op derivation preserves the child policy.
 func TestNamespaceChildOverridesOnlyFutureJoins(t *testing.T) {
 	t.Parallel()
 
-	credentials := secret.NewNamespace("prod", "/", func(names *secret.NamespaceBuilder) {
-		names.Separator(":")
-	})
+	credentials := secret.NewNamespace("prod", ":")
 
-	database := credentials.Subnamespace("database", func(names *secret.NamespaceBuilder) {
-		names.Separator("-")
+	database := credentials.Subnamespace("database", {
+		Separator: "-",
 	}).Derive()
 
 	if database.Name() != "prod:database" || database.Secret[int]("password").Name() != "prod:database-password" {
@@ -105,116 +103,51 @@ func TestNamespaceChildOverridesOnlyFutureJoins(t *testing.T) {
 	}
 }
 
-// TestNamespacePublicationDetachesDraft checks constructors, Derive, and
-// Subnamespace publish copies rather than retaining mutable draft pointers.
-func TestNamespacePublicationDetachesDraft(t *testing.T) {
+// TestNamespaceDisableSeparatorConcatenates checks that DisableSeparator
+// switches a derived namespace to concatenation and takes precedence over
+// Separator, while an empty Separator keeps the inherited delimiter.
+func TestNamespaceDisableSeparatorConcatenates(t *testing.T) {
 	t.Parallel()
 
-	var retained *secret.NamespaceBuilder
-	capture := func(names *secret.NamespaceBuilder) {
-		retained = names
-		names.Separator(":")
-	}
-
-	credentials := secret.NewNamespace("prod", "/", capture)
-	retained.Separator("bad")
-
-	variant := credentials.Derive(capture)
-	retained.Separator("bad")
-
-	child := credentials.Subnamespace("database", capture)
-	retained.Separator("bad")
-
-	if credentials.Secret[int]("token").Name() != "prod:token" || variant.Secret[int]("token").Name() != "prod:token" {
-		t.Fatal("retained draft changed published root or variant")
-	}
-
-	if child.Secret[int]("token").Name() != "prod:database:token" {
-		t.Fatal("retained draft changed published child")
-	}
-}
-
-// TestNamespaceCallbacksRunInOrderOnInvalid checks policy evaluation is
-// synchronous, once-only, ordered, and not skipped for invalid declarations.
-func TestNamespaceCallbacksRunInOrderOnInvalid(t *testing.T) {
-	t.Parallel()
-
-	var calls []string
-	first := func(names *secret.NamespaceBuilder) {
-		calls = append(calls, "first")
-		names.Separator(":")
-	}
-
-	second := func(names *secret.NamespaceBuilder) {
-		calls = append(calls, "second")
-		names.Separator("-")
-	}
-
-	credentials := secret.NewNamespace("", "/", first, second)
-	credentials = credentials.Derive(first, second).Subnamespace("child", first, second)
-
-	if strings.Join(calls, ",") != "first,second,first,second,first,second" {
-		t.Fatalf("callback order = %v", calls)
-	}
-
-	if credentials.Separator() != "-" || !errors.Is(credentials.Err(), secret.ErrInvalidSecret) {
-		t.Fatal("invalid declaration was repaired or final policy lost")
-	}
-}
-
-// TestNamespaceNilCallbackPanics checks that a supplied nil policy is misuse,
-// not an omitted edit, even when the declaration already has an error.
-func TestNamespaceNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	secret.NewNamespace("", "/", nil)
-}
-
-// TestNamespaceDeriveNilCallbackPanics verifies that inherited invalidity
-// does not suppress callback misuse during derivation.
-func TestNamespaceDeriveNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil derivation callback did not panic")
-		}
-	}()
-	(secret.Namespace{}).Derive(nil)
-}
-
-// TestNamespaceChildCallbackPanicPropagates verifies construction does not
-// recover application panics, even for an empty child of an invalid parent.
-func TestNamespaceChildCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recovered := recover(); recovered != "callback failed" {
-			t.Fatalf("callback panic = %v", recovered)
-		}
-	}()
-	(secret.Namespace{}).Subnamespace("", func(names *secret.NamespaceBuilder) {
-		names.Separator(":")
-		panic("callback failed")
+	credentials := secret.NewNamespace("prod", "/")
+	flat := credentials.Derive({
+		Separator:        "-",
+		DisableSeparator: true,
 	})
+	child := credentials.Subnamespace("Database", {
+		DisableSeparator: true,
+	})
+	inherited := credentials.Derive({})
+
+	if flat.Secret[int]("Token").Name() != "prodToken" || flat.Separator() != "" {
+		t.Fatal("DisableSeparator did not concatenate")
+	}
+
+	if child.Name() != "prod/Database" || child.Secret[int]("Token").Name() != "prod/DatabaseToken" {
+		t.Fatal("child option rewrote its prefix or was not applied to future joins")
+	}
+
+	if inherited.Separator() != "/" || credentials.Separator() != "/" {
+		t.Fatal("empty options changed the inherited separator")
+	}
 }
 
-// TestNamespaceExpandedNilCallbacks checks a nil policy slice is a no-op
-// across construction and immutable derivation, preserving empty separators.
-func TestNamespaceExpandedNilCallbacks(t *testing.T) {
+// TestNamespaceOptionsApplyOnInvalid checks later literals win and that options
+// cannot repair an invalid declaration.
+func TestNamespaceOptionsApplyOnInvalid(t *testing.T) {
 	t.Parallel()
 
-	var policies []secret.NamespaceBuilderFunc
-	credentials := secret.NewNamespace("prod", "", policies...).Derive(policies...)
-	child := credentials.Subnamespace("Database", policies...)
+	credentials := secret.NewNamespace("", "/")
+	credentials = credentials.Derive({
+		Separator: ":",
+	}, {
+		Separator: "-",
+	}).Subnamespace("child", {
+		Separator: "+",
+	})
 
-	if child.Secret[int]("Password").Name() != "prodDatabasePassword" || child.Err() != nil {
-		t.Fatal("expanded nil callbacks changed settings")
+	if credentials.Separator() != "+" || !errors.Is(credentials.Err(), secret.ErrInvalidSecret) {
+		t.Fatal("invalid declaration was repaired or final option lost")
 	}
 }
 

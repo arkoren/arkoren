@@ -15,13 +15,10 @@ import (
 	"arkoren.dev/core/service/telemetry/telemetrytest"
 )
 
-// TestNilBuilderTelemetryResolvesDefaultPerOperation verifies a later nil policy
-// restores dynamic default lookup instead of retaining the construction default.
-func TestNilBuilderTelemetryResolvesDefaultPerOperation(t *testing.T) {
-	store := storage.New(memorystorage.New(), func(store *storage.Builder) {
-		store.Telemetry(telemetry.New(nil))
-		store.Telemetry(nil)
-	})
+// TestOmittedTelemetryResolvesDefaultPerOperation verifies an unset Telemetry
+// follows the process default at each operation instead of capturing it.
+func TestOmittedTelemetryResolvesDefaultPerOperation(t *testing.T) {
+	store := storage.New(memorystorage.New())
 
 	fake := telemetrytest.New()
 	telemetry.SetDefault(fake.Telemetry(t))
@@ -36,20 +33,19 @@ func TestNilBuilderTelemetryResolvesDefaultPerOperation(t *testing.T) {
 	fake.AssertSpan(t, "storage stat")
 }
 
-// TestRetainedStoragePolicyCannotReconfigurePublishedFacade verifies independent
-// name and telemetry settings while the memory driver remains a shared service.
-func TestRetainedStoragePolicyCannotReconfigurePublishedFacade(t *testing.T) {
+// TestLaterLiteralReplacesNameAndTelemetry verifies that the last non-zero Name
+// and Telemetry select what the facade reports.
+func TestLaterLiteralReplacesNameAndTelemetry(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	var retained *storage.Builder
-	store := storage.New(memorystorage.New(), func(store *storage.Builder) {
-		retained = store
-		store.Telemetry(fake.Telemetry(t))
-		store.Name("uploads")
+	store := storage.New(memorystorage.New(), {
+		Telemetry: telemetry.New(nil),
+		Name:      "first",
+	}, {
+		Telemetry: fake.Telemetry(t),
+		Name:      "uploads",
 	})
-	retained.Telemetry(telemetry.New(nil))
-	retained.Name("mutated")
 
 	if _, err := store.Stat(t.Context(), "absent"); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatal(err)
@@ -63,22 +59,22 @@ const secretKey = "users/alice@example.com/passport.pdf"
 
 // newTraced installs an isolated recorder before applying caller overrides.
 // The returned fake exposes only the telemetry produced by this facade.
-func newTraced(t *testing.T, driver storage.Driver, opts ...func(*storage.Builder)) (*storage.Storage, *telemetrytest.Fake) {
+func newTraced(t *testing.T, driver storage.Driver, layers ...storage.Options) (*storage.Storage, *telemetrytest.Fake) {
 	t.Helper()
 
 	fake := telemetrytest.New()
 
-	return storage.New(driver, append([]func(*storage.Builder){func(store *storage.Builder) {
-		store.Telemetry(fake.Telemetry(t))
-	}}, opts...)...), fake
+	return storage.New(driver, append([]storage.Options{{
+		Telemetry: fake.Telemetry(t),
+	}}, layers...)...), fake
 }
 
 // TestOperationsEmitSpansAndMetrics checks every facade operation records client telemetry.
 func TestOperationsEmitSpansAndMetrics(t *testing.T) {
 	t.Parallel()
 
-	store, fake := newTraced(t, memorystorage.New(), func(store *storage.Builder) {
-		store.Name("uploads")
+	store, fake := newTraced(t, memorystorage.New(), {
+		Name: "uploads",
 	})
 
 	if _, err := store.PutBytes(t.Context(), secretKey, []byte("hello")); err != nil {
@@ -99,7 +95,9 @@ func TestOperationsEmitSpansAndMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := store.List(t.Context(), storage.ListOptions{Prefix: "users/"}); err != nil {
+	if _, err := store.List(t.Context(), storage.ListOptions{
+		Prefix: "users/",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,7 +164,7 @@ func TestErrorsAreClassifiedWithoutKeys(t *testing.T) {
 		t.Fatalf("err = %v, want invalid key", err)
 	}
 
-	if _, err := store.SignURL(t.Context(), secretKey, storage.SignOptions{TTL: time.Minute}); !errors.Is(err, storage.ErrUnsupported) {
+	if _, err := store.SignURL(t.Context(), secretKey, time.Minute); !errors.Is(err, storage.ErrUnsupported) {
 		t.Fatalf("err = %v, want unsupported", err)
 	}
 
@@ -189,7 +187,10 @@ func TestTelemetryNeverRecordsKeys(t *testing.T) {
 
 	_, _ = store.PutBytes(t.Context(), secretKey, []byte("x"))
 	_, _ = store.Stat(t.Context(), secretKey+"/missing")
-	_, _ = store.List(t.Context(), storage.ListOptions{Prefix: "users/alice", Cursor: "alice-cursor"})
+	_, _ = store.List(t.Context(), storage.ListOptions{
+		Prefix: "users/alice",
+		Cursor: "alice-cursor",
+	})
 
 	for _, span := range fake.Spans() {
 		for _, attr := range span.Attrs {
@@ -227,14 +228,14 @@ func (fixedDriver) Open(context.Context, string) (storage.Object, error) {
 }
 
 // SignURL returns no URL or error without I/O for allocation measurements.
-func (fixedDriver) SignURL(context.Context, string, storage.SignOptions) (*url.URL, error) {
+func (fixedDriver) SignURL(context.Context, string, storage.SignSpec) (*url.URL, error) {
 	return nil, nil
 }
 
 // TestDisabledTelemetryAllocatesNothing checks an untraced metadata lookup adds no allocations.
 func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
-	store := storage.New(fixedDriver{}, func(store *storage.Builder) {
-		store.Telemetry(telemetry.New(nil))
+	store := storage.New(fixedDriver{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	ctx := context.Background()
@@ -245,125 +246,5 @@ func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 
 	if allocations != 0 {
 		t.Errorf("disabled telemetry allocated %v times per Stat", allocations)
-	}
-}
-
-// TestStoragePoliciesRunOnceInOrder verifies synchronous callback identity and
-// ordering without running a driver, publishing a message, or doing lifecycle I/O.
-func TestStoragePoliciesRunOnceInOrder(t *testing.T) {
-	t.Parallel()
-
-	var retained *storage.Builder
-	calls := 0
-	component := storage.New(nil, func(store *storage.Builder) {
-		calls++
-		retained = store
-	}, func(store *storage.Builder) {
-		if calls != 1 || retained != store {
-			t.Fatal("construction policies did not share the ordered draft")
-		}
-
-		calls++
-	})
-
-	if calls != 2 || component == nil {
-		t.Fatalf("callback count = %d, component = %v", calls, component)
-	}
-
-	storage.New(nil, func(store *storage.Builder) {
-		if retained == store {
-			t.Fatal("independent constructors reused a draft")
-		}
-	})
-}
-
-// TestStorageNilExpansionOmitsPolicies preserves ordinary defaults for both nil
-// and allocated empty callback slices. Neither supplies a nil callback entry.
-func TestStorageNilExpansionOmitsPolicies(t *testing.T) {
-	t.Parallel()
-
-	var absent []func(*storage.Builder)
-	empty := []func(*storage.Builder){}
-
-	if storage.New(nil, absent...) == nil || storage.New(nil, empty...) == nil {
-		t.Fatal("empty construction did not publish a component")
-	}
-}
-
-// TestStorageNilPolicyPanics verifies that programmer misuse is not filtered and
-// that later policies do not run after a supplied nil construction callback.
-func TestStorageNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	called := false
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		storage.New(nil, nil, func(store *storage.Builder) {
-			called = true
-		})
-	}()
-
-	if recovered == nil || called {
-		t.Fatalf("panic = %v, later callback ran = %v", recovered, called)
-	}
-}
-
-// TestStoragePolicyPanicPropagates preserves application panic identity and stops
-// construction rather than recovering or converting the panic into a domain error.
-func TestStoragePolicyPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	marker := &struct{}{}
-	var recovered any
-	func() {
-		defer func() {
-			recovered = recover()
-		}()
-		storage.New(nil, func(store *storage.Builder) {
-			panic(marker)
-		})
-	}()
-
-	if recovered != marker {
-		t.Fatalf("panic = %v, want application marker", recovered)
-	}
-}
-
-// TestStorageTelemetryReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestStorageTelemetryReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	store := &storage.Builder{}
-
-	if store.Telemetry(nil) != store {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestStorageNameReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestStorageNameReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	store := &storage.Builder{}
-
-	if store.Name("uploads") != store {
-		t.Fatal("setting returned a different draft")
-	}
-}
-
-// TestStorageEventsReturnsDraft verifies fluent settings preserve draft identity;
-// settings are construction-only and never modify a published component.
-func TestStorageEventsReturnsDraft(t *testing.T) {
-	t.Parallel()
-
-	store := &storage.Builder{}
-
-	if store.Events(nil) != store {
-		t.Fatal("setting returned a different draft")
 	}
 }
