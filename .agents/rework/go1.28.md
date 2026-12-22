@@ -371,7 +371,7 @@ can restore it.
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | done |
 | core-http | Adopt the new `problem` in all of `core`; `router`, `request`, `response`, `swagger`, `server`, `asyncapi` | problem, core-schema | done |
 | core-web | `client`, `link`, `middleware`, `session`, `webhook`, `auth`, `auth/gate` | core-http | done |
-| core-docs | Rule 3 in doc comments of `core` and `foundation`, enforced by `make style` | core-web | todo |
+| core-docs | Rule 3 in doc comments of `core` and `foundation`, enforced by `make style` | core-web | done |
 | core-app | `application`, `event`, `telemetry` | core-data | done |
 | core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | done |
 | core-services | `cache`, `crypto`, `hash`, `mail`, `payment`, `push`, `secret`, `storage`, `feature`, `search` | core-data | done |
