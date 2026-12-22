@@ -18,8 +18,8 @@ type Output struct{}
 // deterministic: use the workflow Context for time, randomness and side
 // effects so a driver can replay it. MaxDuration is required before the
 // workflow is registered.
-var Flow = workflow.New("{{.Feature}}-flow", run, func(definition *workflow.Builder) {
-	definition.MaxDuration(24 * time.Hour)
+var Flow = workflow.New("{{.Feature}}-flow", run, {
+	MaxDuration: 24 * time.Hour,
 })
 
 // run is the Flow body. It currently returns an empty Output.

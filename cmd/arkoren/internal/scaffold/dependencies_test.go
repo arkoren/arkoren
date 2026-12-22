@@ -19,11 +19,20 @@ func TestExecuteResolvesDependencies(t *testing.T) {
 	folder := filepath.Join(env.Dir, "hello")
 	t.Setenv("GOWORK", filepath.Join(env.Dir, "missing.work"))
 	inventory := []files.File{
-		{Path: "go.mod", Content: []byte("module hello\n\ngo 1.27\n\nrequire example.com/unused v1.0.0\n")},
-		{Path: "main.go", Content: []byte("package main\n\nfunc main() {}\n")},
+		{
+			Path:    "go.mod",
+			Content: []byte("module hello\n\ngo 1.27\n\nrequire example.com/unused v1.0.0\n"),
+		},
+		{
+			Path:    "main.go",
+			Content: []byte("package main\n\nfunc main() {}\n"),
+		},
 	}
 
-	if err := Execute(t.Context(), Options{Folder: folder, Module: "hello"}, inventory, env); err != nil {
+	if err := Execute(t.Context(), Options{
+		Folder: folder,
+		Module: "hello",
+	}, inventory, env); err != nil {
 		t.Fatal(err)
 	}
 
@@ -41,8 +50,14 @@ func TestExecuteDependencyFailurePreservesFiles(t *testing.T) {
 
 	env := scaffoldEnvironment(t)
 	folder := filepath.Join(env.Dir, "hello")
-	inventory := []files.File{{Path: "go.mod", Content: []byte("invalid module file\n")}}
-	err := Execute(t.Context(), Options{Folder: folder, Module: "hello"}, inventory, env)
+	inventory := []files.File{{
+		Path:    "go.mod",
+		Content: []byte("invalid module file\n"),
+	}}
+	err := Execute(t.Context(), Options{
+		Folder: folder,
+		Module: "hello",
+	}, inventory, env)
 
 	if err == nil || !strings.Contains(err.Error(), "retry go mod tidy") || !strings.Contains(err.Error(), folder) {
 		t.Fatalf("dependency failure = %v", err)
@@ -63,9 +78,16 @@ func TestExecuteSkipTidy(t *testing.T) {
 
 	env := scaffoldEnvironment(t)
 	folder := filepath.Join(env.Dir, "hello")
-	inventory := []files.File{{Path: "go.mod", Content: []byte("invalid module file\n")}}
+	inventory := []files.File{{
+		Path:    "go.mod",
+		Content: []byte("invalid module file\n"),
+	}}
 
-	if err := Execute(t.Context(), Options{Folder: folder, Module: "hello", SkipTidy: true}, inventory, env); err != nil {
+	if err := Execute(t.Context(), Options{
+		Folder:   folder,
+		Module:   "hello",
+		SkipTidy: true,
+	}, inventory, env); err != nil {
 		t.Fatal(err)
 	}
 }

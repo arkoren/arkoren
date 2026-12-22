@@ -143,18 +143,20 @@ func TestGeneratedRingResolvesThroughSecretBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sources, err := secretmux.New(func(sources *secretmux.Builder) {
-		sources.Source("file", filesecret.New())
+	sources, err := secretmux.New({
+		Sources: {
+			"file": filesecret.New(),
+		},
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	secrets := secret.New(sources, func(secrets *secret.Builder) {
-		secrets.Bindings(func(name string) (string, bool) {
+	secrets := secret.New(sources, {
+		Bindings: func(name string) (string, bool) {
 			return "file:" + filepath.Join(env.Dir, ".secrets/link-key"), name == "LINK_KEY"
-		})
+		},
 	})
 
 	ring, err := secrets.Get(t.Context(), secret.NewBinding[key.Ring[key.Shared]]("LINK_KEY"))

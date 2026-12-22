@@ -44,7 +44,12 @@ var reservedFeatureNames = []string{
 // surfaceExtras are the files a surface child gets beside <surface>.go, as
 // template suffix and file name: web declares its problems in problems.go.
 var surfaceExtras = map[string][][2]string{
-	"web": {{"web_problems", "problems"}},
+	"web": {
+		{
+			"web_problems",
+			"problems",
+		},
+	},
 }
 
 // Plan is the set of changes one `arkoren add` operation would make: new files
@@ -126,7 +131,10 @@ var surfaceProviders = map[string]string{
 //
 // Example:
 //
-//	plan, err := project.AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"web"}}, templates)
+//	plan, err := project.AddFeature(layout.FeatureOptions{
+//		Name:     "orders",
+//		Surfaces: []string{"web"},
+//	}, templates)
 //	if err != nil {
 //		return err
 //	}
@@ -164,8 +172,20 @@ func (project *Project) AddFeature(options FeatureOptions, templates fs.FS) (*Pl
 
 	plan := &Plan{}
 
-	outputs := [][2]string{{"root", "internal/" + name + "/" + name}, {"service", "internal/" + name + "/service"},
-		{"store", "internal/" + name + "/store"}, {"bootstrap", "internal/bootstrap/" + name}}
+	outputs := [][2]string{{
+		"root",
+		"internal/" + name + "/" + name,
+	}, {
+		"service",
+		"internal/" + name + "/service",
+	},
+		{
+			"store",
+			"internal/" + name + "/store",
+		}, {
+			"bootstrap",
+			"internal/bootstrap/" + name,
+		}}
 
 	for _, surface := range surfaces {
 		outputs = append(outputs, [2]string{surface, "internal/" + name + "/" + surface + "/" + surface})
@@ -190,7 +210,10 @@ func (project *Project) AddFeature(options FeatureOptions, templates fs.FS) (*Pl
 
 	if target == "" {
 		return nil, console.Fail(console.TypeUsage,
-			[]console.Step{{Text: "Create the process", Command: "arkoren add process " + console.Quote(process)}},
+			[]console.Step{{
+				Text:    "Create the process",
+				Command: "arkoren add process " + console.Quote(process),
+			}},
 			"process %q not found: no Compose in internal/bootstrap/%s", process, process)
 	}
 
@@ -250,7 +273,9 @@ func (project *Project) AddProcess(name string, templates fs.FS) (*Plan, error) 
 
 	if !project.declares("internal/bootstrap", "LogHandler") {
 		return nil, console.Fail(console.TypeUsage,
-			[]console.Step{{Text: "Add a LogHandler provider to internal/bootstrap; arkoren new generates one in internal/bootstrap/logging.go"}},
+			[]console.Step{{
+				Text: "Add a LogHandler provider to internal/bootstrap; arkoren new generates one in internal/bootstrap/logging.go",
+			}},
 			"internal/bootstrap declares no LogHandler provider, which the new process's App uses")
 	}
 
@@ -264,8 +289,17 @@ func (project *Project) AddProcess(name string, templates fs.FS) (*Plan, error) 
 	data := map[string]string{"Module": project.Module, "Process": name, "Package": pkg, "Service": base + "-" + name}
 	root := "internal/bootstrap/" + name + "/"
 
-	for _, file := range [][2]string{{"add/process/app.go", root + "app.go"}, {"add/process/compose.go", root + "compose.go"},
-		{"add/process/main.go", "cmd/" + name + "/main.go"}} {
+	for _, file := range [][2]string{{
+		"add/process/app.go",
+		root + "app.go",
+	}, {
+		"add/process/compose.go",
+		root + "compose.go",
+	},
+		{
+			"add/process/main.go",
+			"cmd/" + name + "/main.go",
+		}} {
 		if err := project.render(plan, templates, file[0], file[1], data); err != nil {
 			return nil, err
 		}
@@ -306,10 +340,10 @@ func (project *Project) AddProvider(name string, templates fs.FS) (*Plan, error)
 // migration in All. The sequence is four digits, one more than the highest
 // numbered file already in the directory, so files sort in running order. The
 // migration id is the name with hyphens; the exported variable is its
-// CamelCase form. The stub extracts its schema-builder operations into exported
-// variables beside the migration: a name starting with "create" creates (and
-// on Down drops) the table named by the remaining words, any other name alters
-// that table with an empty change that fails until a TODO is resolved.
+// CamelCase form. The stub is forward-only, with one schema step: a name
+// starting with "create" creates the table named by the remaining words, any
+// other name alters that table with an empty change that fails until a TODO is
+// resolved.
 //
 // If internal/migrations declares All, the new variable is appended to the
 // slice literal it returns. Otherwise migrations.go is created with All; an
@@ -377,7 +411,9 @@ func (project *Project) AddMigration(name string, templates fs.FS) (*Plan, error
 
 	if err := project.refuseExisting(dir + "/migrations.go"); err != nil {
 		return nil, console.Fail(console.TypeUsage,
-			[]console.Step{{Text: "Add func All() []migrate.Definition to " + dir + "/migrations.go"}},
+			[]console.Step{{
+				Text: "Add func All() []migrate.Definition to " + dir + "/migrations.go",
+			}},
 			"%s/migrations.go exists without an All function", dir)
 	}
 
@@ -409,7 +445,9 @@ func (project *Project) refuseExisting(rel string) error {
 
 	if err == nil {
 		return console.Fail(console.TypeFileConflict,
-			[]console.Step{{Text: "Choose another name, or move the existing file aside; arkoren add never overwrites"}},
+			[]console.Step{{
+				Text: "Choose another name, or move the existing file aside; arkoren add never overwrites",
+			}},
 			"%s already exists", rel)
 	}
 

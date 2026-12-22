@@ -10,6 +10,7 @@ import (
 
 	"arkoren.dev/cmd/arkoren/internal/console"
 	"arkoren.dev/cmd/arkoren/internal/remote"
+	"arkoren.dev/cmd/arkoren/internal/scaffold"
 )
 
 // revisionPattern matches a bundled skill revision as the text presentation
@@ -90,7 +91,7 @@ func TestAddArkTextOutputNumbersNextSteps(t *testing.T) {
 
 	for _, fragment := range []string{
 		"→ Would add ark iam\n\nChanges\n  create ",
-		"\n  require  arkoren.dev/ark/iam@v0.8.0\n",
+		"\n  require  arkoren.dev/ark/iam@" + revisionPattern.ReplaceAllString(scaffold.ModulePins["arkoren.dev/ark/iam"], "REV") + "\n",
 		"\n\nNext steps\n  1. Create the LinkSigner key ring that LINK_KEY=file:.secrets/link-key names in .env;",
 		"\n  5. Start the server: ",
 	} {
@@ -234,7 +235,9 @@ func TestStatusTextOutputNamesTheApplication(t *testing.T) {
 	t.Parallel()
 
 	rg := newRig(t)
-	got := rg.runWith(t.Context(), runOptions{terminal: true}, "-no-color", "status").expectOK(t).stdout
+	got := rg.runWith(t.Context(), runOptions{
+		terminal: true,
+	}, "-no-color", "status").expectOK(t).stdout
 
 	want := `✓ Connected to shop 1.2.3 (development)
 
@@ -268,7 +271,9 @@ Token set   false
 func TestToolsTextOutputIsATable(t *testing.T) {
 	t.Parallel()
 
-	got := newRig(t).runWith(t.Context(), runOptions{terminal: true}, "-no-color", "tools").expectOK(t).stdout
+	got := newRig(t).runWith(t.Context(), runOptions{
+		terminal: true,
+	}, "-no-color", "tools").expectOK(t).stdout
 
 	for _, fragment := range []string{
 		"Tools\n  COMMAND ",
@@ -355,7 +360,9 @@ func TestUnreachableErrorText(t *testing.T) {
 	rg := newRig(t)
 	rg.env[remote.EnvURL] = deadURL(t)
 
-	got := rg.runWith(t.Context(), runOptions{errorTerminal: true}, "--no-color", "public:routes").stderr
+	got := rg.runWith(t.Context(), runOptions{
+		errorTerminal: true,
+	}, "--no-color", "public:routes").stderr
 
 	for _, want := range []string{
 		"✗ cannot reach the inspector at " + rg.env[remote.EnvURL],
@@ -375,7 +382,9 @@ func TestUnauthorizedErrorText(t *testing.T) {
 		inspector.Token("secret")
 	})
 
-	got := rg.runWith(t.Context(), runOptions{errorTerminal: true}, "--no-color", "public:routes").stderr
+	got := rg.runWith(t.Context(), runOptions{
+		errorTerminal: true,
+	}, "--no-color", "public:routes").stderr
 
 	requireText(t, got, `✗ unauthorized
 
@@ -392,7 +401,9 @@ Next steps
 func TestInvalidInputErrorText(t *testing.T) {
 	t.Parallel()
 
-	got := newRig(t).runWith(t.Context(), runOptions{errorTerminal: true}, "--no-color", "billing:record-payment", "INV", "0").stderr
+	got := newRig(t).runWith(t.Context(), runOptions{
+		errorTerminal: true,
+	}, "--no-color", "billing:record-payment", "INV", "0").stderr
 
 	for _, want := range []string{
 		"✗ Invalid input\n\nType  invalid_input\n",
@@ -557,7 +568,21 @@ func TestSkillsStatusOKTextOutput(t *testing.T) {
 func TestBareGroupsPrintHelp(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"add"}, {"add", "ark"}, {"key"}, {"certificate"}, {"certificate", "root"}, {"skills"}} {
+	for _, args := range [][]string{{
+		"add",
+	}, {
+		"add",
+		"ark",
+	}, {
+		"key",
+	}, {
+		"certificate",
+	}, {
+		"certificate",
+		"root",
+	}, {
+		"skills",
+	}} {
 		env := scaffoldEnvironment(t)
 		code := run(t.Context(), args, env)
 		stdout := env.Stdout.(*bytes.Buffer).String()

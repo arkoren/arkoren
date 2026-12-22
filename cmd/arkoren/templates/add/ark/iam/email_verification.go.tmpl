@@ -3,7 +3,7 @@ package bootstrap
 import (
 	"os"
 
-	"arkoren.dev/ark/iam/account"
+	"arkoren.dev/ark/iam"
 	"arkoren.dev/core/application"
 )
 
@@ -14,12 +14,11 @@ import (
 // https://app.example.com/verify-email. That page reads the signed value from
 // the fragment and posts it to POST /auth/email/verify. Verification never blocks
 // login; protect routes that need a verified email with IAM.RequireVerified.
-var EmailVerification = application.Provide(func(compose *application.Composer) account.BuilderFunc {
+var EmailVerification = application.Provide(func(compose *application.Composer) *iam.Directory {
 	signer := compose.Use(LinkSigner)
 	mailer := compose.Use(Mailer)
-	verifyURL := os.Getenv("EMAIL_VERIFY_URL")
 
-	return func(accounts *account.Builder) {
-		accounts.Verification(signer, mailer, verifyURL)
-	}
+	return iam.NewDirectory({
+		Verification: iam.NewVerification(signer, mailer, os.Getenv("EMAIL_VERIFY_URL")),
+	})
 })

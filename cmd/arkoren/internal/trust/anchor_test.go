@@ -101,7 +101,11 @@ func linuxTrustTestBackend(t *testing.T, command certificateTrustCommand) *linux
 	}
 
 	return &linuxCertificateTrust{
-		layouts: []linuxTrustLayout{{directory: directory, command: executable, extension: ".crt"}},
+		layouts: []linuxTrustLayout{{
+			directory: directory,
+			command:   executable,
+			extension: ".crt",
+		}},
 		command: command,
 		open:    os.OpenRoot,
 	}
@@ -371,7 +375,9 @@ func TestCertificateTrustLinuxUnsupportedLayoutNeverCreatesDirectories(t *testin
 
 	path := filepath.Join(t.TempDir(), "absent")
 
-	_, err := findLinuxTrustLayout([]linuxTrustLayout{{directory: path}})
+	_, err := findLinuxTrustLayout([]linuxTrustLayout{{
+		directory: path,
+	}})
 
 	if err == nil || !strings.Contains(err.Error(), "unsupported Linux") {
 		t.Fatalf("expected unsupported layout, got %v", err)

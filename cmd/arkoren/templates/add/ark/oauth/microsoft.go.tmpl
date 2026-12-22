@@ -19,15 +19,15 @@ import (
 // only when the app registration adds the optional xms_edov claim. Startup
 // performs the provider's OIDC discovery over the network, so the process fails
 // to start when Microsoft cannot be reached. Pass the client to the identity
-// module with identity.Provider(compose.Use(Microsoft)), which mounts its login
+// module with iam.NewProvider(compose.Use(Microsoft)) in its Providers, which mounts its login
 // and callback routes.
 var Microsoft = application.Provide(func(compose *application.Composer) *oauthauth.Client {
 	cipher := compose.Use(OAuthKey)
 	tenant := cmp.Or(os.Getenv("MICROSOFT_TENANT"), "common")
 
-	client := compose.Must(oauthauth.New(oauthauth.Microsoft(tenant), cipher, os.Getenv("MICROSOFT_CLIENT_ID"), func(client *oauthauth.ClientBuilder) {
-		client.ClientSecret(os.Getenv("MICROSOFT_CLIENT_SECRET"))
-		client.RedirectURL(os.Getenv("MICROSOFT_REDIRECT_URL"))
+	client := compose.Must(oauthauth.New(oauthauth.Microsoft(tenant), cipher, os.Getenv("MICROSOFT_CLIENT_ID"), {
+		ClientSecret: os.Getenv("MICROSOFT_CLIENT_SECRET"),
+		RedirectURL:  os.Getenv("MICROSOFT_REDIRECT_URL"),
 	}))
 	compose.Startup(client.Start)
 

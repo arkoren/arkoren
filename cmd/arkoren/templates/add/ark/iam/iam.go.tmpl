@@ -15,8 +15,8 @@ import (
 // IAM is the process's one identity module: password login, the sessions and
 // guard behind it, and every feature this provider enables. It reads the
 // database and cache through providers and publishes its events on the
-// application's bus. Each optional feature is configured by the fragment
-// provider that its callback receives, so a feature's settings live in one
+// application's bus. Each optional feature is a field of the options literal,
+// built by the fragment provider that holds that feature's settings in one
 // small file. The module does no I/O when built; the Migrator provider adds
 // IAM.Migrations and the Migrate provider applies them at startup, and the
 // readiness check registered here fails until they have run.
@@ -24,50 +24,56 @@ import (
 // Sessions and counters live in the Cache provider. The default memory cache is
 // private to this process; use a shared cache driver before running more than
 // one process or replica. Behind a reverse proxy, set the client address source
-// with identity.ClientIP, and keep CSRF protection on every route a session can
+// with the ClientIP option, and keep CSRF protection on every route a session can
 // reach.
 var IAM = application.Provide(func(compose *application.Composer) *iam.IAM {
 	events := compose.App().Events()
 
-	identity := compose.Must(iam.New(compose.Use(Database), compose.Use(Cache), func(identity *iam.Builder) {
-		identity.Events(events)
+	identity := compose.Must(iam.New(compose.Use(Database), compose.Use(Cache), {
+		Events: events,
 {{- if .Jobs}}
-		identity.Queue(compose.Use(Dispatcher))
+		Queue: compose.Use(Dispatcher),
 {{- end}}
 {{- if .Reset}}
-		identity.Password(compose.Use(Hasher), compose.Use(PasswordReset))
+		Password: compose.Use(PasswordReset),
 {{- else}}
-		identity.Password(compose.Use(Hasher))
+		Password: iam.NewPassword(compose.Use(Hasher)),
 {{- end}}
 {{- if .Verification}}
-		identity.Directory(compose.Use(EmailVerification))
+		Directory: compose.Use(EmailVerification),
 {{- end}}
 {{- if .TwoFactor}}
-		identity.TwoFactor(totp.New("{{.Issuer}}"), compose.Use(TwoFactorKey))
+		TwoFactor: iam.NewTwoFactor(totp.New("{{.Issuer}}"), compose.Use(TwoFactorKey)),
 {{- end}}
 {{- if .Tokens}}
-		identity.Tokens(compose.Use(TokenScopes))
+		Tokens: compose.Use(TokenScopes),
 {{- end}}
 {{- if .Permissions}}
-		identity.Permissions(compose.Use(Roles))
-{{- end}}
-{{- if .Google}}
-		identity.Provider(compose.Use(Google))
-{{- end}}
-{{- if .GitHub}}
-		identity.Provider(compose.Use(GitHub), compose.Use(GitHubSignUp))
-{{- end}}
-{{- if .Microsoft}}
-		identity.Provider(compose.Use(Microsoft))
-{{- end}}
-{{- if .Apple}}
-		identity.Provider(compose.Use(Apple))
-{{- end}}
-{{- if .OIDC}}
-		identity.Provider(compose.Use(OIDC))
+		Permissions: compose.Use(Roles),
 {{- end}}
 {{- if .Account}}
-		identity.Account(compose.Use(AccountView))
+		Account: compose.Use(AccountView),
+{{- end}}
+{{- if .Clients}}
+		Providers: {
+{{- if .Google}}
+			iam.NewProvider(compose.Use(Google)),
+{{- end}}
+{{- if .GitHub}}
+			iam.NewProvider(compose.Use(GitHub), {
+				SignUp: true,
+			}),
+{{- end}}
+{{- if .Microsoft}}
+			iam.NewProvider(compose.Use(Microsoft)),
+{{- end}}
+{{- if .Apple}}
+			iam.NewProvider(compose.Use(Apple)),
+{{- end}}
+{{- if .OIDC}}
+			iam.NewProvider(compose.Use(OIDC)),
+{{- end}}
+		},
 {{- end}}
 	}))
 

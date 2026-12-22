@@ -55,8 +55,8 @@ type Violation struct {
 //     stay plain Go that takes its dependencies as arguments;
 //   - an exported function of the internal/bootstrap package with a
 //     *application.Composer parameter and no result is a mistake: bootstrap
-//     exports providers (each returning a component or a construction callback
-//     for one) and constructors that return a value;
+//     exports providers (each returning a component or a part that another
+//     component takes in its options literal) and constructors that return a value;
 //   - a surface child (web, jobs, flow, tools, events, schedules,
 //     <feature>test) is imported only by internal/bootstrap, including its
 //     process roots; _test.go files may import any child, since fixtures
@@ -70,12 +70,9 @@ type Violation struct {
 //     declares a *application.Composer parameter (a provider's build function,
 //     a process root's Compose, a New*(compose, ...) constructor), never inside
 //     a method, nor inside a closure the function creates, because a closure
-//     runs after composition (handlers, Startup and Run callbacks). The one
-//     exception is a construction callback, a function literal whose parameter
-//     is an Arkoren construction draft (*application.Builder, *iam.Builder,
-//     *password.Builder: a pointer to a type named ...Builder in an arkoren.dev
-//     package). Those callbacks run once, synchronously, while the constructor
-//     they are passed to runs, so Use inside them is still composition;
+//     runs after composition (handlers, Startup and Run callbacks). Options
+//     literals are values, not callbacks, so Use inside one is a call of the
+//     function that owns the Composer;
 //   - Composer.Supply, which replaces a provider's value, is called only in
 //     _test.go files;
 //   - bootstrap.New* functions are called only from internal/bootstrap.
@@ -227,7 +224,7 @@ func (project *Project) checkCalls(src *source, add func(rule, file string, line
 		if classify(src.dir).kind == kindBootstrap && !src.test && fn.Recv == nil && fn.Name.IsExported() &&
 			fn.Type.Results == nil && composerParamName(fn.Type, app) != "" {
 			add(RuleBootstrapAction, src.rel, project.line(fn.Pos()), "func "+fn.Name.Name+" takes a Composer and returns nothing: "+
-				"internal/bootstrap exports providers; declare var "+fn.Name.Name+" = application.Provide(...) that returns the component or a construction callback for one, "+
+				"internal/bootstrap exports providers; declare var "+fn.Name.Name+" = application.Provide(...) that returns the component or a part of another component's options, "+
 				"or a New* constructor that returns a value")
 		}
 
@@ -263,10 +260,7 @@ type useScope struct {
 // checkUse walks one function body with the enclosing function scopes. A call
 // X.Use(...) counts when X names the Composer parameter of some enclosing
 // function. It is allowed only when that function is the innermost one (not a
-// nested closure) and is not a method. A construction callback (see
-// [isConstructionCallback]) counts as part of its enclosing function, because
-// it runs synchronously while the constructor it is passed to builds the value.
-// A call X.Supply(...) on such a receiver is reported in every file but tests.
+// nested closure) and is not a method. A call X.Supply(...) on such a receiver is reported in every file but tests.
 func (project *Project) checkUse(
 	src *source, typ *ast.FuncType, body *ast.BlockStmt, method bool, outer []useScope, app string,
 	add func(rule, file string, line int, message string),
@@ -276,10 +270,6 @@ func (project *Project) checkUse(
 	ast.Inspect(body, func(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.FuncLit:
-			if isConstructionCallback(node, src.imports) {
-				return true
-			}
-
 			project.checkUse(src, node.Type, node.Body, false, scopes, app, add)
 
 			return false
@@ -336,41 +326,4 @@ func (project *Project) checkComposerCall(src *source, call *ast.CallExpr, scope
 		add(RuleComposerUse, src.rel, line, receiver.Name+".Use inside a method: services and stores "+
 			"receive their dependencies from the provider; call Use in the provider's build function")
 	}
-}
-
-// isConstructionCallback reports whether literal is a construction callback: a
-// function literal with a parameter of type *pkg.XBuilder, where pkg is an
-// import of an arkoren.dev package and the type name ends in Builder, with or
-// without type arguments. Arkoren constructors run these callbacks once,
-// synchronously, before they return, so a Composer.Use inside one still runs
-// during composition. imports maps local import names to paths.
-func isConstructionCallback(literal *ast.FuncLit, imports map[string]string) bool {
-	for _, field := range literal.Type.Params.List {
-		star, ok := field.Type.(*ast.StarExpr)
-
-		if !ok {
-			continue
-		}
-
-		typ := star.X
-
-		switch generic := typ.(type) {
-		case *ast.IndexExpr:
-			typ = generic.X
-		case *ast.IndexListExpr:
-			typ = generic.X
-		}
-
-		selector, ok := typ.(*ast.SelectorExpr)
-
-		if !ok || !strings.HasSuffix(selector.Sel.Name, "Builder") {
-			continue
-		}
-
-		if pkg, ok := selector.X.(*ast.Ident); ok && strings.HasPrefix(imports[pkg.Name], "arkoren.dev/") {
-			return true
-		}
-	}
-
-	return false
 }

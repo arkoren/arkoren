@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"arkoren.dev/cmd/arkoren/internal/console"
+	"arkoren.dev/cmd/arkoren/internal/scaffold"
 )
 
 // scaffoldedProject creates a project named shop with `arkoren new --skip-tidy`
@@ -123,7 +124,15 @@ func TestAddRequiresOneName(t *testing.T) {
 
 	env := scaffoldedProject(t)
 
-	for _, args := range [][]string{{"add", "feature"}, {"add", "provider", "a", "b"}} {
+	for _, args := range [][]string{{
+		"add",
+		"feature",
+	}, {
+		"add",
+		"provider",
+		"a",
+		"b",
+	}} {
 		_, err := runLayout(t, env, args...)
 		requireNewUsage(t, err)
 	}
@@ -135,7 +144,15 @@ func TestLayoutCommandsRefuseOtherDirectory(t *testing.T) {
 
 	env := scaffoldEnvironment(t)
 
-	for _, args := range [][]string{{"check"}, {"map"}, {"add", "provider", "cache"}} {
+	for _, args := range [][]string{{
+		"check",
+	}, {
+		"map",
+	}, {
+		"add",
+		"provider",
+		"cache",
+	}} {
 		_, err := runLayout(t, env, args...)
 
 		requireNewUsage(t, err)
@@ -252,13 +269,51 @@ func TestLayoutCommandsOnBuiltProject(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"add", "feature", "orders", "--web", "--jobs", "--flow", "--tools", "--events", "--schedules"},
-		{"add", "feature", "billing", "--web"},
-		{"add", "process", "worker"},
-		{"add", "feature", "reports", "--schedules", "--process", "worker"},
-		{"add", "provider", "mail-queue"},
-		{"add", "migration", "create_orders"},
-		{"add", "migration", "add-order-status"},
+		{
+			"add",
+			"feature",
+			"orders",
+			"--web",
+			"--jobs",
+			"--flow",
+			"--tools",
+			"--events",
+			"--schedules",
+		},
+		{
+			"add",
+			"feature",
+			"billing",
+			"--web",
+		},
+		{
+			"add",
+			"process",
+			"worker",
+		},
+		{
+			"add",
+			"feature",
+			"reports",
+			"--schedules",
+			"--process",
+			"worker",
+		},
+		{
+			"add",
+			"provider",
+			"mail-queue",
+		},
+		{
+			"add",
+			"migration",
+			"create_orders",
+		},
+		{
+			"add",
+			"migration",
+			"add-order-status",
+		},
 	} {
 		if _, err := runLayout(t, env, append(args, "--skip-tidy")...); err != nil {
 			t.Fatalf("%v: %v", args, err)
@@ -322,7 +377,7 @@ func TestAddArkIAMDryRunReportsPlan(t *testing.T) {
 		t.Fatalf("last edit = %v", last)
 	}
 
-	if requires := changesWith(report, "require"); requires[0]["path"] != "arkoren.dev/ark/iam@v0.8.0" {
+	if requires := changesWith(report, "require"); requires[0]["path"] != pin("arkoren.dev/ark/iam") {
 		t.Fatalf("requires = %v", requires)
 	}
 
@@ -347,8 +402,40 @@ func TestAddArkArgumentsAreChecked(t *testing.T) {
 	env := scaffoldedProject(t)
 
 	for _, args := range [][]string{
-		{"add", "ark", "iam", "extra"}, {"add", "ark", "oauth"}, {"add", "ark", "oauth", "google", "google"},
-		{"add", "ark", "iam", "--with", "passkeys"}, {"add", "ark", "iam", "--with", "google"}, {"add", "ark", "oauth", "myspace"},
+		{
+			"add",
+			"ark",
+			"iam",
+			"extra",
+		}, {
+			"add",
+			"ark",
+			"oauth",
+		}, {
+			"add",
+			"ark",
+			"oauth",
+			"google",
+			"google",
+		},
+		{
+			"add",
+			"ark",
+			"iam",
+			"--with",
+			"passkeys",
+		}, {
+			"add",
+			"ark",
+			"iam",
+			"--with",
+			"google",
+		}, {
+			"add",
+			"ark",
+			"oauth",
+			"myspace",
+		},
 	} {
 		_, err := runLayout(t, env, args...)
 		requireNewUsage(t, err)
@@ -363,7 +450,18 @@ func TestExamplesMatchAddArkOutput(t *testing.T) {
 
 	env := scaffoldedProject(t)
 
-	for _, args := range [][]string{{"add", "ark", "oauth", "github"}, {"add", "ark", "iam", "--with", iamExampleFeatures}} {
+	for _, args := range [][]string{{
+		"add",
+		"ark",
+		"oauth",
+		"github",
+	}, {
+		"add",
+		"ark",
+		"iam",
+		"--with",
+		iamExampleFeatures,
+	}} {
 		if _, err := runLayout(t, env, append(args, "--skip-tidy")...); err != nil {
 			t.Fatal(err)
 		}
@@ -423,8 +521,19 @@ func TestAddArkIAMGeneratedProject(t *testing.T) {
 	env := scaffoldedProject(t)
 
 	for _, args := range [][]string{
-		{"add", "ark", "oauth", "github"},
-		{"add", "ark", "iam", "--with", iamExampleFeatures},
+		{
+			"add",
+			"ark",
+			"oauth",
+			"github",
+		},
+		{
+			"add",
+			"ark",
+			"iam",
+			"--with",
+			iamExampleFeatures,
+		},
 	} {
 		if _, err := runLayout(t, env, append(args, "--skip-tidy")...); err != nil {
 			t.Fatalf("%v: %v", args, err)
@@ -444,7 +553,19 @@ func TestAddArkIAMGeneratedProject(t *testing.T) {
 
 	useCheckoutModules(t, env.Dir)
 
-	for _, args := range [][]string{{"build", "-mod=readonly", "./..."}, {"vet", "./..."}, {"test", "-race", "-count=1", "./..."}} {
+	for _, args := range [][]string{{
+		"build",
+		"-mod=readonly",
+		"./...",
+	}, {
+		"vet",
+		"./...",
+	}, {
+		"test",
+		"-race",
+		"-count=1",
+		"./...",
+	}} {
 		command := exec.CommandContext(t.Context(), "go", args...)
 		command.Dir = env.Dir
 		command.Env = append(os.Environ(), "GOWORK=off")
@@ -474,4 +595,10 @@ func changesWith(report map[string]any, action string) []map[string]any {
 	}
 
 	return matching
+}
+
+// pin returns module@version as `arkoren add ark` requires it: the pinned
+// version of the module, whatever release it currently is.
+func pin(module string) string {
+	return module + "@" + scaffold.ModulePins[module]
 }

@@ -20,7 +20,9 @@ import (
 var LogHandler = application.Provide(func(*application.Composer) func(slog.Leveler) slog.Handler {
 	return func(level slog.Leveler) slog.Handler {
 		if !isatty.IsTerminal(os.Stderr.Fd()) {
-			return slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level})
+			return slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
+				Level: level,
+			})
 		}
 
 		return tint.NewTextHandler(os.Stderr, &tint.Options{

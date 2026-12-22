@@ -23,7 +23,7 @@ import (
 // Startup opens the listener, Run serves after successful startup, and Cleanup
 // stops it on shutdown or lifecycle failure. Server owns that cleanup once.
 // Addr reports the configured address until startup; observe it afterwards
-// for the actual bound port. Add timeout or TLS policy in the builder below.
+// for the actual bound port. Add timeout or TLS policy in the options literal below.
 // The Started observer logs that bound address after successful application
 // startup; it does not infer a browser URL or wait for readiness checks.
 //
@@ -34,8 +34,8 @@ var Server = application.Provide(func(compose *application.Composer) *server.Ser
 	logger := compose.App().Logger()
 	routes := compose.Use(Router)
 
-	listener := server.New(routes, func(listener *server.Builder) {
-		listener.Addr(os.Getenv("HTTP_ADDR"))
+	listener := server.New(routes, {
+		Addr: os.Getenv("HTTP_ADDR"),
 	})
 
 	compose.Cleanup(listener.Stop)

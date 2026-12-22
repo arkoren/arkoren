@@ -36,7 +36,10 @@ func TestExitCodeFollowsErrorType(t *testing.T) {
 func TestFailCarriesTypeStepsAndCode(t *testing.T) {
 	t.Parallel()
 
-	steps := []console.Step{{Text: "Do it", Command: "arkoren do"}}
+	steps := []console.Step{{
+		Text:    "Do it",
+		Command: "arkoren do",
+	}}
 	err := console.Fail(console.TypeNotConfigured, steps, "missing %s", "thing")
 
 	exit, ok := errors.AsType[*console.ExitError](err)
@@ -75,9 +78,20 @@ func TestCommandRedactsTheToken(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"--token", "secret-value", "status"},
-		{"-token", "secret-value", "status"},
-		{"--token=secret-value", "status"},
+		{
+			"--token",
+			"secret-value",
+			"status",
+		},
+		{
+			"-token",
+			"secret-value",
+			"status",
+		},
+		{
+			"--token=secret-value",
+			"status",
+		},
 	} {
 		got := console.Command(args)
 

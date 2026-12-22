@@ -110,7 +110,10 @@ func Execute(ctx context.Context, options Options, inventory []files.File, env c
 		Module:      options.Module,
 		Destination: options.Folder,
 		FileCount:   len(inventory),
-		NextSteps:   []console.Step{{Text: "Enter the project", Command: "cd " + console.Quote(options.Folder)}},
+		NextSteps: []console.Step{{
+			Text:    "Enter the project",
+			Command: "cd " + console.Quote(options.Folder),
+		}},
 	}
 
 	if options.SkipTidy {
@@ -210,7 +213,9 @@ func confirmNew(ctx context.Context, options Options, env console.Environment) e
 
 	if !env.InputTerminal {
 		return console.Fail(console.TypeUsage,
-			[]console.Step{{Text: "Review the destination, then pass --yes to approve without a terminal"}},
+			[]console.Step{{
+				Text: "Review the destination, then pass --yes to approve without a terminal",
+			}},
 			"destination is not empty and input is not a terminal")
 	}
 

@@ -93,7 +93,11 @@ func runKeyCheck(kind, path string, env console.Environment) error {
 	if err != nil {
 		report.Summary = "Invalid " + kind + " key"
 		report.OK = false
-		report.Problems = []console.Problem{{Field: "file", Message: "not valid " + kind + " key material", Path: full}}
+		report.Problems = []console.Problem{{
+			Field:   "file",
+			Message: "not valid " + kind + " key material",
+			Path:    full,
+		}}
 	}
 
 	if err := env.Result(report); err != nil {
@@ -202,7 +206,11 @@ func generateKey(ctx context.Context, kind, out string, env console.Environment)
 	return env.Result(keyGenerateResult{
 		Summary: "Generated " + kind + " key",
 		Kind:    kind,
-		Changes: []console.Change{{Action: console.ActionCreate, Path: path, Detail: "private key"}},
+		Changes: []console.Change{{
+			Action: console.ActionCreate,
+			Path:   path,
+			Detail: "private key",
+		}},
 	})
 }
 

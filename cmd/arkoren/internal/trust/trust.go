@@ -256,7 +256,9 @@ func ApproveCertificateTrust(
 
 	if !env.InputTerminal {
 		return console.Fail(console.TypeUsage,
-			[]console.Step{{Text: "Pass --yes to approve the system-store change without a prompt"}},
+			[]console.Step{{
+				Text: "Pass --yes to approve the system-store change without a prompt",
+			}},
 			"system-store changes need confirmation and input is not a terminal")
 	}
 

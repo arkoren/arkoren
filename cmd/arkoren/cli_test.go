@@ -386,12 +386,16 @@ func TestDisconnectedToolBodyAndCleanupShareCommandDeadline(t *testing.T) {
 // stateless current-protocol sessions do not send.
 func cleanupProtocolHandler(tool *sdkmcp.Tool, handler sdkmcp.ToolHandler) http.Handler {
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "cleanup", Version: "1"},
-		&sdkmcp.ServerOptions{SupportedProtocolVersions: []string{"2025-11-25"}})
+		&sdkmcp.ServerOptions{
+			SupportedProtocolVersions: []string{"2025-11-25"},
+		})
 	server.AddTool(tool, handler)
 
 	return sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server {
 		return server
-	}, &sdkmcp.StreamableHTTPOptions{JSONResponse: true})
+	}, &sdkmcp.StreamableHTTPOptions{
+		JSONResponse: true,
+	})
 }
 
 // TestStaticCLIRootHelpIsOffline verifies generated root pages ignore endpoint
@@ -406,7 +410,15 @@ func TestStaticCLIRootHelpIsOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, args := range [][]string{nil, {"--help"}, {"-h"}, {"--url=invalid", "--env-file=missing", "--help"}} {
+	for _, args := range [][]string{nil, {
+		"--help",
+	}, {
+		"-h",
+	}, {
+		"--url=invalid",
+		"--env-file=missing",
+		"--help",
+	}} {
 		var stdout, stderr bytes.Buffer
 
 		code := run(t.Context(), args, console.Environment{
@@ -735,8 +747,16 @@ func TestStaticCLIKeyGenerateHelpRetainsLeaf(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"key", "generate", "--help"},
-		{"key", "generate", "-h"},
+		{
+			"key",
+			"generate",
+			"--help",
+		},
+		{
+			"key",
+			"generate",
+			"-h",
+		},
 	} {
 		var stdout, stderr bytes.Buffer
 
@@ -768,8 +788,18 @@ func TestStaticCLITrustHelpBypassesApprovalValidation(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"certificate", "root", "trust", "--help"},
-		{"certificate", "root", "trust", "-h"},
+		{
+			"certificate",
+			"root",
+			"trust",
+			"--help",
+		},
+		{
+			"certificate",
+			"root",
+			"trust",
+			"-h",
+		},
 	} {
 		var stdout, stderr bytes.Buffer
 
@@ -974,7 +1004,9 @@ func TestRemoteHelpUsesTerminalHeadings(t *testing.T) {
 	rig := newRig(t)
 
 	for _, command := range []string{"billing:", "billing:payments"} {
-		output := rig.runWith(t.Context(), runOptions{terminal: true}, command, "--help").expectOK(t)
+		output := rig.runWith(t.Context(), runOptions{
+			terminal: true,
+		}, command, "--help").expectOK(t)
 
 		if !strings.Contains(output.stdout, "\x1b[1m") {
 			t.Fatalf("%s help has no styled headings: %q", command, output.stdout)
@@ -990,7 +1022,9 @@ func TestRemoteHelpHonorsNoColor(t *testing.T) {
 	rig := newRig(t)
 
 	for _, command := range []string{"billing:", "billing:payments"} {
-		output := rig.runWith(t.Context(), runOptions{terminal: true}, command, "--help", "--no-color").expectOK(t)
+		output := rig.runWith(t.Context(), runOptions{
+			terminal: true,
+		}, command, "--help", "--no-color").expectOK(t)
 
 		if output.stdout == "" || strings.Contains(output.stdout, "\x1b") {
 			t.Fatalf("%s help = %q", command, output.stdout)
@@ -1004,7 +1038,10 @@ func TestRemoteHelpHonorsNoColorEnvironment(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t)
-	options := runOptions{terminal: true, env: map[string]string{remote.EnvURL: rig.url, "NO_COLOR": "1"}}
+	options := runOptions{
+		terminal: true,
+		env:      map[string]string{remote.EnvURL: rig.url, "NO_COLOR": "1"},
+	}
 
 	for _, command := range []string{"billing:", "billing:payments"} {
 		output := rig.runWith(t.Context(), options, command, "--help").expectOK(t)
@@ -1020,7 +1057,21 @@ func TestRemoteHelpHonorsNoColorEnvironment(t *testing.T) {
 func TestBareGroupHelpIsBoldOnTerminals(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"add"}, {"add", "ark"}, {"key"}, {"skills"}, {"certificate"}, {"certificate", "root"}} {
+	for _, args := range [][]string{{
+		"add",
+	}, {
+		"add",
+		"ark",
+	}, {
+		"key",
+	}, {
+		"skills",
+	}, {
+		"certificate",
+	}, {
+		"certificate",
+		"root",
+	}} {
 		var stdout, stderr bytes.Buffer
 
 		code := run(t.Context(), args, console.Environment{
@@ -1042,13 +1093,79 @@ func TestLeafHelpDescribesEveryLocalCommand(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"new"}, {"check"}, {"map"}, {"tools"}, {"status"},
-		{"add", "feature"}, {"add", "process"}, {"add", "provider"}, {"add", "migration"},
-		{"add", "ark", "iam"}, {"add", "ark", "oauth"},
-		{"skills", "install"}, {"skills", "update"}, {"skills", "status"},
-		{"key", "generate"}, {"key", "check"}, {"key", "public"},
-		{"certificate", "generate"}, {"certificate", "check"}, {"certificate", "root", "generate"},
-		{"certificate", "root", "trust"}, {"certificate", "root", "untrust"},
+		{
+			"new",
+		}, {
+			"check",
+		}, {
+			"map",
+		}, {
+			"tools",
+		}, {
+			"status",
+		},
+		{
+			"add",
+			"feature",
+		}, {
+			"add",
+			"process",
+		}, {
+			"add",
+			"provider",
+		}, {
+			"add",
+			"migration",
+		},
+		{
+			"add",
+			"ark",
+			"iam",
+		}, {
+			"add",
+			"ark",
+			"oauth",
+		},
+		{
+			"skills",
+			"install",
+		}, {
+			"skills",
+			"update",
+		}, {
+			"skills",
+			"status",
+		},
+		{
+			"key",
+			"generate",
+		}, {
+			"key",
+			"check",
+		}, {
+			"key",
+			"public",
+		},
+		{
+			"certificate",
+			"generate",
+		}, {
+			"certificate",
+			"check",
+		}, {
+			"certificate",
+			"root",
+			"generate",
+		},
+		{
+			"certificate",
+			"root",
+			"trust",
+		}, {
+			"certificate",
+			"root",
+			"untrust",
+		},
 	} {
 		var stdout, stderr bytes.Buffer
 
@@ -1754,7 +1871,8 @@ func TestNativeLegacyNegotiation(t *testing.T) {
 
 	rg := newRig(t)
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "legacy", Version: "9"}, &sdkmcp.ServerOptions{
-		Capabilities: &sdkmcp.ServerCapabilities{Tools: &sdkmcp.ToolCapabilities{}}, SupportedProtocolVersions: []string{"2025-11-25"},
+		Capabilities:              &sdkmcp.ServerCapabilities{Tools: &sdkmcp.ToolCapabilities{}},
+		SupportedProtocolVersions: []string{"2025-11-25"},
 	})
 	rg.env[remote.EnvURL] = nativeServerURL(t, server)
 
@@ -2273,7 +2391,10 @@ func projectURLRig(t *testing.T, response http.Handler) (*rig, <-chan *http.Requ
 
 	if response == nil {
 		response = sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server { return native },
-			&sdkmcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+			&sdkmcp.StreamableHTTPOptions{
+				Stateless:    true,
+				JSONResponse: true,
+			})
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
@@ -2796,8 +2917,12 @@ func conditionInspector(t *testing.T, handler func(context.Context, connectionIn
 		ready, err := handler(ctx, input)
 
 		return map[string]bool{"satisfied": ready}, err
-	}, func(tool *mcp.ToolBuilder[connectionInput, map[string]bool]) {
-		tool.CLI("life", "ready").ReadOnly(true)
+	}, {
+		ReadOnly: true,
+		CLI: {
+			Group:     "life",
+			Operation: "ready",
+		},
 	})
 
 	return (&fixtureBuilder{tools: []mcp.Tool{tool}}).handler(t)
@@ -3102,8 +3227,11 @@ func TestWaitNeverReplaysAnAction(t *testing.T) {
 	var calls atomic.Int64
 	tool := mcp.NewTool("life.change", func(context.Context, connectionInput) (map[string]bool, error) {
 		return map[string]bool{"satisfied": true}, nil
-	}, func(tool *mcp.ToolBuilder[connectionInput, map[string]bool]) {
-		tool.CLI("life", "change")
+	}, {
+		CLI: {
+			Group:     "life",
+			Operation: "change",
+		},
 	})
 	inspector := (&fixtureBuilder{tools: []mcp.Tool{tool}}).handler(t)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -3922,7 +4050,10 @@ func TestEndpointPreservesEncodedPathSeparators(t *testing.T) {
 		})
 	handler := sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server {
 		return server
-	}, &sdkmcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	}, &sdkmcp.StreamableHTTPOptions{
+		Stateless:    true,
+		JSONResponse: true,
+	})
 	host := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.EscapedPath() != "/tenant%2Fapp/inspect" {
 			writer.WriteHeader(http.StatusNotFound)
@@ -3948,7 +4079,11 @@ func nativeServerURL(t *testing.T, server *sdkmcp.Server) string {
 
 	handler := sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server {
 		return server
-	}, &sdkmcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, PropagateRequestCancellation: true})
+	}, &sdkmcp.StreamableHTTPOptions{
+		Stateless:                    true,
+		JSONResponse:                 true,
+		PropagateRequestCancellation: true,
+	})
 	host := httptest.NewServer(handler)
 	t.Cleanup(host.Close)
 
@@ -3990,7 +4125,11 @@ func (fixture *fixtureBuilder) handler(t *testing.T) http.Handler {
 
 	handler := sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server {
 		return server
-	}, &sdkmcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, PropagateRequestCancellation: true})
+	}, &sdkmcp.StreamableHTTPOptions{
+		Stateless:                    true,
+		JSONResponse:                 true,
+		PropagateRequestCancellation: true,
+	})
 
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if fixture.token != "" && request.Header.Get("Authorization") != "Bearer "+fixture.token {
@@ -4998,7 +5137,9 @@ func TestMalformedCLIHintFallsBackToNativeInvocation(t *testing.T) {
 func TestNativeToolCatalogReadsEverySDKPage(t *testing.T) {
 	t.Parallel()
 
-	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "paged", Version: "1"}, &sdkmcp.ServerOptions{PageSize: 1})
+	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "paged", Version: "1"}, &sdkmcp.ServerOptions{
+		PageSize: 1,
+	})
 
 	for _, name := range []string{"first", "second", "third"} {
 		server.AddTool(&sdkmcp.Tool{Name: name, InputSchema: map[string]any{"type": "object"}},
@@ -5069,9 +5210,15 @@ func TestToolSummariesAvoidShadowedAliases(t *testing.T) {
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "external", Version: "1"}, nil)
 
 	for _, tool := range []*sdkmcp.Tool{
-		{Name: "native.echo", InputSchema: map[string]any{"type": "object"},
-			Meta: sdkmcp.Meta{"arkoren.dev/cli": map[string]any{"group": "vendor", "operation": "echo"}}},
-		{Name: "vendor:echo", InputSchema: map[string]any{"type": "object"}},
+		{
+			Name:        "native.echo",
+			InputSchema: map[string]any{"type": "object"},
+			Meta:        sdkmcp.Meta{"arkoren.dev/cli": map[string]any{"group": "vendor", "operation": "echo"}},
+		},
+		{
+			Name:        "vendor:echo",
+			InputSchema: map[string]any{"type": "object"},
+		},
 	} {
 		server.AddTool(tool, func(context.Context, *sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
 			return &sdkmcp.CallToolResult{StructuredContent: map[string]bool{"ok": true}}, nil
@@ -5127,14 +5274,18 @@ func TestLegacyNativeSSEResponseUsesSDK(t *testing.T) {
 	t.Parallel()
 
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "legacy-sse", Version: "1"},
-		&sdkmcp.ServerOptions{SupportedProtocolVersions: []string{"2025-11-25"}})
+		&sdkmcp.ServerOptions{
+			SupportedProtocolVersions: []string{"2025-11-25"},
+		})
 	server.AddTool(&sdkmcp.Tool{Name: "legacy.echo", InputSchema: map[string]any{"type": "object"}},
 		func(context.Context, *sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
 			return &sdkmcp.CallToolResult{StructuredContent: map[string]bool{"ok": true}}, nil
 		})
 	host := httptest.NewServer(sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server {
 		return server
-	}, &sdkmcp.StreamableHTTPOptions{Stateless: true}))
+	}, &sdkmcp.StreamableHTTPOptions{
+		Stateless: true,
+	}))
 	t.Cleanup(host.Close)
 
 	result := runConnection(t, t.Context(), host.URL, "", "legacy.echo", "-compact")
@@ -5416,7 +5567,9 @@ func TestWaitPrepassDoesNotDecodeUnrelatedDomainNumbers(t *testing.T) {
 	t.Parallel()
 
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "exact", Version: "1"},
-		&sdkmcp.ServerOptions{SupportedProtocolVersions: []string{"2025-11-25"}})
+		&sdkmcp.ServerOptions{
+			SupportedProtocolVersions: []string{"2025-11-25"},
+		})
 	server.AddTool(&sdkmcp.Tool{Name: "exact", InputSchema: map[string]any{"type": "object"}},
 		func(_ context.Context, request *sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
 			return &sdkmcp.CallToolResult{Content: []sdkmcp.Content{
@@ -5558,14 +5711,55 @@ func TestLocalReportsHonorCompactNoColor(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"new", "preview", "--dry-run", "--no-agent-files"},
-		{"skills", "install", "--dry-run"},
-		{"key", "generate", "shared", "--out", "fixture.key"},
-		{"key", "check", "shared", "fixture.key"},
-		{"certificate", "root", "generate", "--name", "Fixture", "--cert", "fixture.pem", "--key", "fixture-key.pem"},
-		{"certificate", "check", "--cert", "fixture.pem", "--key", "fixture-key.pem"},
-		{"tools"},
-		{"--version"},
+		{
+			"new",
+			"preview",
+			"--dry-run",
+			"--no-agent-files",
+		},
+		{
+			"skills",
+			"install",
+			"--dry-run",
+		},
+		{
+			"key",
+			"generate",
+			"shared",
+			"--out",
+			"fixture.key",
+		},
+		{
+			"key",
+			"check",
+			"shared",
+			"fixture.key",
+		},
+		{
+			"certificate",
+			"root",
+			"generate",
+			"--name",
+			"Fixture",
+			"--cert",
+			"fixture.pem",
+			"--key",
+			"fixture-key.pem",
+		},
+		{
+			"certificate",
+			"check",
+			"--cert",
+			"fixture.pem",
+			"--key",
+			"fixture-key.pem",
+		},
+		{
+			"tools",
+		},
+		{
+			"--version",
+		},
 	} {
 		env.Stdout.(*bytes.Buffer).Reset()
 		env.Stderr.(*bytes.Buffer).Reset()
@@ -5593,14 +5787,55 @@ func TestLocalReportsUseTerminalStyle(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"new", "preview", "--dry-run", "--no-agent-files"},
-		{"skills", "install", "--dry-run"},
-		{"key", "generate", "shared", "--out", "fixture.key"},
-		{"key", "check", "shared", "fixture.key"},
-		{"certificate", "root", "generate", "--name", "Fixture", "--cert", "fixture.pem", "--key", "fixture-key.pem"},
-		{"certificate", "check", "--cert", "fixture.pem", "--key", "fixture-key.pem"},
-		{"tools"},
-		{"--version"},
+		{
+			"new",
+			"preview",
+			"--dry-run",
+			"--no-agent-files",
+		},
+		{
+			"skills",
+			"install",
+			"--dry-run",
+		},
+		{
+			"key",
+			"generate",
+			"shared",
+			"--out",
+			"fixture.key",
+		},
+		{
+			"key",
+			"check",
+			"shared",
+			"fixture.key",
+		},
+		{
+			"certificate",
+			"root",
+			"generate",
+			"--name",
+			"Fixture",
+			"--cert",
+			"fixture.pem",
+			"--key",
+			"fixture-key.pem",
+		},
+		{
+			"certificate",
+			"check",
+			"--cert",
+			"fixture.pem",
+			"--key",
+			"fixture-key.pem",
+		},
+		{
+			"tools",
+		},
+		{
+			"--version",
+		},
 	} {
 		env.Stdout.(*bytes.Buffer).Reset()
 
@@ -5622,7 +5857,9 @@ func TestRemoteSummaryReportsUseTerminalStyle(t *testing.T) {
 	rig := newRig(t)
 
 	for _, command := range []string{"tools", "status"} {
-		output := rig.runWith(t.Context(), runOptions{terminal: true}, command).expectOK(t)
+		output := rig.runWith(t.Context(), runOptions{
+			terminal: true,
+		}, command).expectOK(t)
 
 		if !strings.Contains(output.stdout, "\x1b[") || !strings.Contains(output.stdout, "\n  ") {
 			t.Fatalf("%s: stdout = %q", command, output.stdout)
@@ -5636,7 +5873,9 @@ func TestToolsDefaultMatchesJSONCompatibility(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t)
-	options := runOptions{env: map[string]string{}}
+	options := runOptions{
+		env: map[string]string{},
+	}
 
 	plain := rig.runWith(t.Context(), options, "tools", "--compact").expectOK(t)
 	explicit := rig.runWith(t.Context(), options, "tools", "--json", "--compact").expectOK(t)
@@ -5910,7 +6149,9 @@ func TestErrorReportsOmitDuplicateProtocolFields(t *testing.T) {
 	var output bytes.Buffer
 	failure := &remote.APIError{
 		Type: "invalid_input", Title: "Invalid input",
-		Fields:  map[string][]string{"/amount": {"too large"}},
+		Fields: map[string][]string{"/amount": {
+			"too large",
+		}},
 		Details: []byte(`{"fields":{"/amount":["too large"]},"limit":9007199254740993}`),
 	}
 
@@ -6381,71 +6622,34 @@ type orderInput struct {
 
 // orderSchema requires the invoice, a positive amount, and a city when an
 // address is given, and defaults the currency.
-var orderSchema = validate.Struct(func(object *validate.StructBuilder[orderInput]) {
-	object.Field("Invoice", func(invoice *validate.StringBuilder[string]) {
-		invoice.Required()
-		invoice.Describe("The invoice to pay")
-	})
-	object.Field("Cents", func(cents *validate.IntBuilder[int]) {
-		cents.Required()
-		cents.Min(1)
-		cents.Describe("Amount in cents")
-	})
-	object.Field("Rate", func(rate *validate.FloatBuilder[float64]) {
-	})
-	object.Field("Express", func(express *validate.BoolBuilder[bool]) {
-		express.Describe("Settle immediately")
-	})
-	object.Field("Currency", func(currency *validate.StringBuilder[string]) {
-		currency.OneOf("eur", "usd")
-		currency.Default("eur")
-		currency.Describe("Settlement currency")
-	})
-	object.Field("Address", func(address *validate.PtrBuilder[Address]) {
-		address.Value(func(object *validate.StructBuilder[Address]) {
-			object.Field("City", func(city *validate.StringBuilder[string]) {
-				city.Required()
-			})
-			object.Field("Zip", func(zip *validate.StringBuilder[string]) {
-			})
-		})
-	})
-	object.Field("Labels", func(labels *validate.MapBuilder[string, string]) {
-		labels.Keys(func(key *validate.StringBuilder[string]) {
-		})
-		labels.Values(func(value *validate.StringBuilder[string]) {
-		})
-	})
-	object.Field("Items", func(items *validate.SliceBuilder[Item]) {
-		items.Values(func(object *validate.StructBuilder[Item]) {
-			object.Field("SKU", func(sku *validate.StringBuilder[string]) {
-				sku.Required()
-			})
-			object.Field("Qty", func(quantity *validate.IntBuilder[int]) {
-			})
-		})
-	})
-	object.Field("Tags", func(tags *validate.SliceBuilder[string]) {
-		tags.Values(func(tag *validate.StringBuilder[string]) {
-		})
-	})
-	object.Field("Token", func(token *validate.StringBuilder[string]) {
-	})
+var orderSchema = validate.Struct[orderInput]({
+	"Invoice": validate.String().Required().Describe("The invoice to pay"),
+	"Cents":   validate.Int().Required().Min(1).Describe("Amount in cents"),
+	"Rate":    validate.Float(),
+	"Express": validate.Bool().Describe("Settle immediately"),
+	"Currency": validate.String().
+		OneOf("eur", "usd").
+		Default("eur").
+		Describe("Settlement currency"),
+	"Address": validate.Ptr(validate.Struct[Address]({
+		"City": validate.String().Required(),
+		"Zip":  validate.String(),
+	})),
+	"Labels": validate.Map(validate.String(), validate.String()),
+	"Items": validate.Slice(validate.Struct[Item]({
+		"SKU": validate.String().Required(),
+		"Qty": validate.Int(),
+	})),
+	"Tags":  validate.Slice(validate.String()),
+	"Token": validate.String(),
 })
 
 // paymentsSchema rejects an unknown status and defaults the limit.
-var paymentsSchema = validate.Struct(func(object *validate.StructBuilder[paymentsInput]) {
-	object.Field("Cursor", func(cursor *validate.StringBuilder[string]) {})
-	object.Field("Wait", func(wait *validate.StringBuilder[string]) {})
-	object.Field("Status", func(status *validate.StringBuilder[string]) {
-		status.OneOf("failed", "paid")
-		status.Describe("Only payments with this status")
-	})
-	object.Field("Limit", func(limit *validate.IntBuilder[int]) {
-		limit.Min(1)
-		limit.Max(100)
-		limit.Default(10)
-	})
+var paymentsSchema = validate.Struct[paymentsInput]({
+	"Cursor": validate.String(),
+	"Wait":   validate.String(),
+	"Status": validate.String().OneOf("failed", "paid").Describe("Only payments with this status"),
+	"Limit":  validate.Int().Min(1).Max(100).Default(10),
 })
 
 // billing is the third-party extension: a read that follows, an action that
@@ -6463,31 +6667,57 @@ type billing struct {
 
 // extension builds the billing extension over the ledger's live data.
 func (billing *billing) tools() []mcp.Tool {
-	payments := mcp.NewTool("billing.payments", billing.list, func(read *mcp.ToolBuilder[paymentsInput, paymentPage]) {
-		read.CLI("billing", "payments").GroupSummary("Payments and invoices")
-		read.ReadOnly(true).Cursor(true)
-		read.Description("List recent payments")
-		read.Input(paymentsSchema)
-		read.Positional("status")
-		read.Example("Failed payments", `{"status":"failed"}`)
+	payments := mcp.NewTool("billing.payments", billing.list, {
+		Description: "List recent payments",
+		Input:       paymentsSchema,
+		ReadOnly:    true,
+		CLI: {
+			Group:     "billing",
+			Operation: "payments",
+			Summary:   "Payments and invoices",
+			Cursor:    true,
+			Positional: {
+				"status",
+			},
+			Examples: {
+				{
+					Description: "Failed payments",
+					Input:       jsontext.Value(`{"status":"failed"}`),
+				},
+			},
+		},
 	})
 
 	record := mcp.NewTool("billing.record-payment", func(_ context.Context, input orderInput) (orderInput, error) {
 		return input, nil
-	}, func(action *mcp.ToolBuilder[orderInput, orderInput]) {
-		action.CLI("billing", "record-payment")
-		action.Description("Record a payment against an invoice")
-		action.Input(orderSchema)
-		action.Positional("invoice", "cents")
-		action.Example("A payment with a nested address, a label, an item, and tags",
-			`{"invoice":"INV-1","cents":500,"address":{"city":"Paris"},"items":[{"sku":"A","qty":2}],"labels":{"env":"prod"},"tags":["a","b"]}`)
+	}, {
+		Description: "Record a payment against an invoice",
+		Input:       orderSchema,
+		CLI: {
+			Group:     "billing",
+			Operation: "record-payment",
+			Positional: {
+				"invoice",
+				"cents",
+			},
+			Examples: {
+				{
+					Description: "A payment with a nested address, a label, an item, and tags",
+					Input:       jsontext.Value(`{"invoice":"INV-1","cents":500,"address":{"city":"Paris"},"items":[{"sku":"A","qty":2}],"labels":{"env":"prod"},"tags":["a","b"]}`),
+				},
+			},
+		},
 	})
 
 	boom := mcp.NewTool("billing.boom", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, mcp.ToolError("ledger unreachable")
-	}, func(read *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-		read.CLI("billing", "boom").ReadOnly(true)
-		read.Description("Always fails")
+	}, {
+		Description: "Always fails",
+		ReadOnly:    true,
+		CLI: {
+			Group:     "billing",
+			Operation: "boom",
+		},
 	})
 
 	return []mcp.Tool{payments, record, boom}
@@ -6588,9 +6818,9 @@ func newRig(t *testing.T, opts ...func(*fixtureBuilder)) *rig {
 	rg := &rig{
 		t:   t,
 		dir: t.TempDir(),
-		application: application.New(func(app *application.Builder) {
-			app.Name("shop")
-			app.Version("1.2.3")
+		application: application.New({
+			Name:    "shop",
+			Version: "1.2.3",
 		}),
 	}
 	rg.telemetry = rg.application.Telemetry()
@@ -6615,11 +6845,10 @@ func newRig(t *testing.T, opts ...func(*fixtureBuilder)) *rig {
 	public.Post("/users", showUser)
 
 	scheduler := schedule.New(memoryschedule.New())
-	nightly := schedule.NewEntry("nightly-report", func(context.Context) error {
+	nightly := schedule.NewEntry("nightly-report", schedule.UTC().Cron("0 3 * * *"), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Cron("0 3 * * *"))
-		entry.Description("builds the report")
+	}, {
+		Description: "builds the report",
 	})
 
 	if err := scheduler.Add(nightly); err != nil {
@@ -6696,14 +6925,20 @@ func (rig *rig) failedTrace(ctx context.Context) string {
 	logger := slog.New(rig.telemetry.Handler(slog.NewTextHandler(new(bytes.Buffer), nil)))
 	tracer := rig.telemetry.Tracer("orders")
 
-	ctx, root := tracer.Start(ctx, "GET /orders/{id}", telemetry.Kind(telemetry.Server), telemetry.Attrs(
-		telemetry.Int("http.response.status_code", 500),
-		telemetry.String("http.route", "/orders/{id}"),
-	))
+	ctx, root := tracer.Start(ctx, "GET /orders/{id}", {
+		Kind: telemetry.Server,
+		Attrs: {
+			telemetry.Int("http.response.status_code", 500),
+			telemetry.String("http.route", "/orders/{id}"),
+		},
+	})
 
-	ctx, child := tracer.Start(ctx, "payments charge", telemetry.Kind(telemetry.Client), telemetry.Attrs(
-		telemetry.String("error.type", "payment.Declined"),
-	))
+	ctx, child := tracer.Start(ctx, "payments charge", {
+		Kind: telemetry.Client,
+		Attrs: {
+			telemetry.String("error.type", "payment.Declined"),
+		},
+	})
 
 	logger.ErrorContext(ctx, "payment declined", "order_id", 42)
 	child.SetStatus(telemetry.Error, "declined")
@@ -6891,8 +7126,12 @@ func (rig *rig) record(args ...string) map[string]any {
 func commandExtension(name string) mcp.Tool {
 	return mcp.NewTool(name+".preview", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, func(tool *mcp.ToolBuilder[mcp.NoInput, mcp.NoInput]) {
-		tool.CLI(name, "preview").ReadOnly(true)
+	}, {
+		ReadOnly: true,
+		CLI: {
+			Group:     name,
+			Operation: "preview",
+		},
 	})
 }
 
@@ -7124,8 +7363,12 @@ func TestWaitConventionWorksForCallerExtension(t *testing.T) {
 
 	read := mcp.NewTool("custom.settled", func(_ context.Context, in input) (map[string]bool, error) {
 		return map[string]bool{"settled": in.Wait}, nil
-	}, func(tool *mcp.ToolBuilder[input, map[string]bool]) {
-		tool.CLI("custom", "settled").ReadOnly(true)
+	}, {
+		ReadOnly: true,
+		CLI: {
+			Group:     "custom",
+			Operation: "settled",
+		},
 	})
 	rg := newRig(t, func(inspector *fixtureBuilder) {
 		inspector.Tools(read)

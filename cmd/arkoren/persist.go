@@ -80,7 +80,9 @@ func (failure *outputExistsError) Is(target error) bool {
 }
 
 // overwriteSteps resolve a refusal to overwrite an output file.
-var overwriteSteps = []console.Step{{Text: "Choose a path that does not exist; existing files are never overwritten"}}
+var overwriteSteps = []console.Step{{
+	Text: "Choose a path that does not exist; existing files are never overwritten",
+}}
 
 // prepareCertificateFiles validates both explicit output names without writes.
 // Neither stdout, existing entries (including dangling links), linked parents,
@@ -96,8 +98,14 @@ func prepareCertificateFiles(ctx context.Context, paths certificatePaths, dir st
 	}
 
 	inventory := []files.Destination{
-		{Path: keyPath(dir, paths.cert), Mode: 0o644},
-		{Path: keyPath(dir, paths.key), Mode: 0o600},
+		{
+			Path: keyPath(dir, paths.cert),
+			Mode: 0o644,
+		},
+		{
+			Path: keyPath(dir, paths.key),
+			Mode: 0o600,
+		},
 	}
 
 	for index := range inventory {
@@ -222,17 +230,31 @@ func persistCertificate(
 	report := certificateGenerateResult{
 		Summary: "Generated server certificate",
 		Changes: []console.Change{
-			{Action: console.ActionCreate, Path: inventory[0].Path},
-			{Action: console.ActionCreate, Path: inventory[1].Path, Detail: "private key"},
+			{
+				Action: console.ActionCreate,
+				Path:   inventory[0].Path,
+			},
+			{
+				Action: console.ActionCreate,
+				Path:   inventory[1].Path,
+				Detail: "private key",
+			},
 		},
 	}
 
 	if root {
 		report.Summary = "Generated root certificate"
-		report.Warnings = []console.Warning{{Message: "System trust was not changed"}}
+		report.Warnings = []console.Warning{{
+			Message: "System trust was not changed",
+		}}
 		report.NextSteps = []console.Step{
-			{Text: "Distribute only the certificate and keep the private key private"},
-			{Text: "Trust the root on this machine", Command: "arkoren certificate root trust " + console.Quote(inventory[0].Path)},
+			{
+				Text: "Distribute only the certificate and keep the private key private",
+			},
+			{
+				Text:    "Trust the root on this machine",
+				Command: "arkoren certificate root trust " + console.Quote(inventory[0].Path),
+			},
 		}
 	}
 

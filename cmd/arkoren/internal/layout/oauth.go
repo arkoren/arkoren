@@ -15,18 +15,17 @@ type oauthClient struct {
 	// below the identity mount: /auth/<name>/callback.
 	name string
 	// identifier is the bootstrap provider the generated file declares, and the
-	// template field that tells iam.go to pass it to identity.Provider.
+	// template field that tells iam.go to list it in Providers.
 	identifier string
 	// credentials lists the suffixes of the NAME_<suffix> environment variables
 	// only the reader can supply, such as CLIENT_ID.
 	credentials []string
-	// signUp names the settings fragment provider that lets a first login of
-	// this provider create a user, or is empty. Only GitHub has one, as before
-	// the providers moved to add ark oauth: sign-up creates accounts, so it
-	// stays the application's decision for every other provider, whose email
-	// claims are opt-in (Microsoft, OIDC) or may be a private relay address
-	// (Apple). Turn it on by writing a fragment like GitHubSignUp.
-	signUp string
+	// signUp reports whether the generated IAM provider lets a first login of
+	// this provider create a user. Only GitHub does: sign-up creates accounts,
+	// so it stays the application's decision for every other provider, whose
+	// email claims are opt-in (Microsoft, OIDC) or may be a private relay
+	// address (Apple). Turn it on with ProviderOptions.SignUp.
+	signUp bool
 }
 
 // appleKeyBinding is the variable whose value references the ECDSA P-256 key
@@ -36,11 +35,32 @@ const appleKeyBinding = "APPLE_KEY"
 // oauthClients lists the providers `add ark oauth` supports, in the order the
 // usage message presents them.
 var oauthClients = []oauthClient{
-	{name: "google", identifier: "Google", credentials: []string{"CLIENT_ID", "CLIENT_SECRET"}},
-	{name: "github", identifier: "GitHub", credentials: []string{"CLIENT_ID", "CLIENT_SECRET"}, signUp: "GitHubSignUp"},
-	{name: "microsoft", identifier: "Microsoft", credentials: []string{"CLIENT_ID", "CLIENT_SECRET"}},
-	{name: "apple", identifier: "Apple", credentials: []string{"CLIENT_ID", "TEAM_ID", "KEY_ID"}},
-	{name: "oidc", identifier: "OIDC", credentials: []string{"ISSUER_URL", "CLIENT_ID", "CLIENT_SECRET"}},
+	{
+		name:        "google",
+		identifier:  "Google",
+		credentials: []string{"CLIENT_ID", "CLIENT_SECRET"},
+	},
+	{
+		name:        "github",
+		identifier:  "GitHub",
+		credentials: []string{"CLIENT_ID", "CLIENT_SECRET"},
+		signUp:      true,
+	},
+	{
+		name:        "microsoft",
+		identifier:  "Microsoft",
+		credentials: []string{"CLIENT_ID", "CLIENT_SECRET"},
+	},
+	{
+		name:        "apple",
+		identifier:  "Apple",
+		credentials: []string{"CLIENT_ID", "TEAM_ID", "KEY_ID"},
+	},
+	{
+		name:        "oidc",
+		identifier:  "OIDC",
+		credentials: []string{"ISSUER_URL", "CLIENT_ID", "CLIENT_SECRET"},
+	},
 }
 
 // OAuthProviders returns the provider names `arkoren add ark oauth` accepts, in
@@ -82,14 +102,23 @@ func (client oauthClient) redirect(baseURL string) envVariable {
 	return envVariable{name: client.variable("REDIRECT_URL"), value: baseURL + "/auth/" + client.name + "/callback"}
 }
 
-// providers returns the bootstrap providers one identity.Provider call passes
-// for the client: the client, then its settings fragment.
-func (client oauthClient) providers() []string {
-	if client.signUp == "" {
-		return []string{client.identifier}
-	}
+// element returns the source of the client's entry in the Providers list of
+// the options literal that iam.New receives, with composer naming the
+// application.Composer and pkg the name the file imports ark/iam as. A
+// client that signs users up carries its options literal, which is written
+// on several lines when oneLine is false and in short form, for reports,
+// when it is true.
+func (client oauthClient) element(pkg, composer string, oneLine bool) string {
+	call := pkg + ".NewProvider(" + composer + ".Use(" + client.identifier + ")"
 
-	return []string{client.identifier, client.signUp}
+	switch {
+	case !client.signUp:
+		return call + ")"
+	case oneLine:
+		return call + ", {SignUp: true})"
+	default:
+		return call + ", {\nSignUp: true,\n})"
+	}
 }
 
 // steps lists what only the reader can do for the client: register the callback
@@ -102,8 +131,10 @@ func (client oauthClient) steps(baseURL string) []console.Step {
 		variables[index] = client.variable(suffix)
 	}
 
-	steps := []console.Step{{Text: "Register " + client.redirect(baseURL).value + " as the redirect URL of your " + client.identifier +
-		" OAuth client, then set " + strings.Join(variables, ", ") + " in .env"}}
+	steps := []console.Step{{
+		Text: "Register " + client.redirect(baseURL).value + " as the redirect URL of your " + client.identifier +
+			" OAuth client, then set " + strings.Join(variables, ", ") + " in .env",
+	}}
 
 	switch client.name {
 	case "apple":
@@ -121,15 +152,15 @@ func (client oauthClient) steps(baseURL string) []console.Step {
 // AddOAuth plans the OAuth sign-in clients of ark/oauth for providers, each one
 // of google, github, microsoft, apple or oidc: internal/bootstrap/<provider>.go
 // with a provider named for it (Google, GitHub, Microsoft, Apple, OIDC) that
-// builds the client from its environment, registers its startup and returns it;
-// the OAuthKey provider once, unless internal/bootstrap declares one; and, for
-// GitHub, the GitHubSignUp settings fragment that lets a first GitHub login
-// create a user. The other providers log in existing users only.
+// builds the client from its environment, registers its startup and returns it,
+// and the OAuthKey provider once, unless internal/bootstrap declares one.
 //
-// When internal/bootstrap declares the IAM provider, the plan inserts
-// identity.Provider(compose.Use(<Client>)[, compose.Use(<Client>SignUp)]) into
-// the callback IAM passes to iam.New, and leaves a step only when that is
-// impossible. Without IAM, only the client is added and a step says to run
+// When internal/bootstrap declares the IAM provider, the plan appends
+// iam.NewProvider(compose.Use(<Client>)) to the Providers list of the options
+// literal IAM passes to iam.New, creating the field when it is missing; GitHub
+// carries SignUp: true, which lets a first GitHub login create a user, and the
+// other providers log in existing users only. It leaves a step only when the
+// insertion is impossible. Without IAM, only the client is added and a step says to run
 // `arkoren add ark iam`, which wires every client declared by then. It appends
 // to .env each client's <PROVIDER>_REDIRECT_URL, the callback below the /auth
 // mount on the address of HTTP_ADDR, when .env lacks it; secrets, key paths and
@@ -156,7 +187,11 @@ func (project *Project) AddOAuth(providers []string, templates fs.FS) (*Plan, er
 		}
 	}
 
-	written, err := project.renderPrerequisites(plan, templates, []arkPrerequisite{secretsPrerequisite, {"OAuthKey", "oauth_key", "OAUTH_KEY"}})
+	written, err := project.renderPrerequisites(plan, templates, []arkPrerequisite{secretsPrerequisite, {
+		"OAuthKey",
+		"oauth_key",
+		"OAUTH_KEY",
+	}})
 
 	if err != nil {
 		return nil, err
@@ -227,18 +262,9 @@ func (project *Project) oauthSelection(names []string) ([]oauthClient, error) {
 	return clients, nil
 }
 
-// renderOAuth appends the client's provider file to plan, and its settings
-// fragment when it has one.
+// renderOAuth appends the client's provider file to plan.
 func (project *Project) renderOAuth(plan *Plan, templates fs.FS, client oauthClient) error {
-	if err := project.render(plan, templates, "add/ark/oauth/"+client.name+".go", "internal/bootstrap/"+client.name+".go", nil); err != nil {
-		return err
-	}
-
-	if client.signUp == "" {
-		return nil
-	}
-
-	return project.render(plan, templates, "add/ark/iam/github_sign_up.go", "internal/bootstrap/github_sign_up.go", nil)
+	return project.render(plan, templates, "add/ark/oauth/"+client.name+".go", "internal/bootstrap/"+client.name+".go", nil)
 }
 
 // planProviders plans the insertion of the clients into the IAM provider and
@@ -252,20 +278,18 @@ func (project *Project) planProviders(plan *Plan, clients []oauthClient) (consol
 		return console.Step{Text: "Serve the sign-in routes with the identity module, which wires every client declared by then", Command: "arkoren add ark iam"}, nil
 	}
 
-	groups := make([][]string, len(clients))
-	identifiers := make([]string, len(clients))
-
-	for index, client := range clients {
-		groups[index] = client.providers()
-		identifiers[index] = "identity.Provider(compose.Use(" + client.identifier + "))"
-	}
-
 	err := project.planEdit(plan, existing.rel, func(content []byte) ([]byte, []string, error) {
-		return addProviders(existing.rel, content, groups)
+		return addProviders(existing.rel, content, clients)
 	})
 
 	if errors.Is(err, errNoInsertionPoint) {
-		return console.Step{Text: "Pass the clients to the identity module in " + existing.rel + " with " + strings.Join(identifiers, " and ")}, nil
+		identifiers := make([]string, len(clients))
+
+		for index, client := range clients {
+			identifiers[index] = client.element("iam", "compose", true)
+		}
+
+		return console.Step{Text: "Add " + strings.Join(identifiers, " and ") + " to the Providers of the options literal that " + existing.rel + " passes to iam.New"}, nil
 	}
 
 	return console.Step{Text: "Start the server: the sign-in routes are served under /auth", Command: "make run"}, err

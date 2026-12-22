@@ -260,7 +260,13 @@ func TestKeyPublicFormatBeforeFile(t *testing.T) {
 func TestKeyHelpOffline(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"key", "-h"}, {"key", "--help"}} {
+	for _, args := range [][]string{{
+		"key",
+		"-h",
+	}, {
+		"key",
+		"--help",
+	}} {
 		env := scaffoldEnvironment(t)
 
 		if err := execute(t.Context(), args, env); err != nil {
@@ -278,13 +284,73 @@ func TestKeyRejectsUsage(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"generate"}, {"generate", "rsa", "--out", "key"}, {"generate", "shared", "--force"},
-		{"generate", "shared", "--out", "key", "extra"}, {"public", "shared", "key"},
-		{"check", "signing"}, {"unknown", "signing", "key"},
-		{"public", "exchange", "missing", "--format", "vapid"},
-		{"public", "signing", "missing", "--format", "invalid"},
-		{"generate", "encryption", "--out", "key"}, {"generate", "link", "--out", "key"},
-		{"generate", "cursor", "--out", "key"}, {"generate", "vapid", "--out", "key"},
+		{
+			"generate",
+		}, {
+			"generate",
+			"rsa",
+			"--out",
+			"key",
+		}, {
+			"generate",
+			"shared",
+			"--force",
+		},
+		{
+			"generate",
+			"shared",
+			"--out",
+			"key",
+			"extra",
+		}, {
+			"public",
+			"shared",
+			"key",
+		},
+		{
+			"check",
+			"signing",
+		}, {
+			"unknown",
+			"signing",
+			"key",
+		},
+		{
+			"public",
+			"exchange",
+			"missing",
+			"--format",
+			"vapid",
+		},
+		{
+			"public",
+			"signing",
+			"missing",
+			"--format",
+			"invalid",
+		},
+		{
+			"generate",
+			"encryption",
+			"--out",
+			"key",
+		}, {
+			"generate",
+			"link",
+			"--out",
+			"key",
+		},
+		{
+			"generate",
+			"cursor",
+			"--out",
+			"key",
+		}, {
+			"generate",
+			"vapid",
+			"--out",
+			"key",
+		},
 	} {
 		env := scaffoldEnvironment(t)
 

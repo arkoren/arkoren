@@ -23,15 +23,36 @@ func TestNeedsTidy(t *testing.T) {
 		imports string
 		want    bool
 	}{
-		{"\"net/http\"\n\t\"example.com/shop/internal/bootstrap\"", false},
-		{"\"arkoren.dev/core/http/router\"\n\t\"arkoren.dev/ark/mcp\"", false},
-		{"\"arkoren.dev/foundation/problem\"", false},
-		{"\"arkoren.dev/foundation/query\"", true},
-		{"\"arkoren.dev/core\"\n\t\"arkoren.dev/coreext/x\"", true},
+		{
+			"\"net/http\"\n\t\"example.com/shop/internal/bootstrap\"",
+			false,
+		},
+		{
+			"\"arkoren.dev/core/http/router\"\n\t\"arkoren.dev/ark/mcp\"",
+			false,
+		},
+		{
+			"\"arkoren.dev/foundation/problem\"",
+			false,
+		},
+		{
+			"\"arkoren.dev/foundation/query\"",
+			true,
+		},
+		{
+			"\"arkoren.dev/core\"\n\t\"arkoren.dev/coreext/x\"",
+			true,
+		},
 	} {
 		plan := &layout.Plan{Create: []files.File{
-			{Path: "README.md", Content: []byte("import \"arkoren.dev/foundation/query\"\n")},
-			{Path: "internal/orders/orders.go", Content: []byte("package orders\n\nimport (\n\t" + test.imports + "\n)\n")},
+			{
+				Path:    "README.md",
+				Content: []byte("import \"arkoren.dev/foundation/query\"\n"),
+			},
+			{
+				Path:    "internal/orders/orders.go",
+				Content: []byte("package orders\n\nimport (\n\t" + test.imports + "\n)\n"),
+			},
 		}}
 
 		got, err := project.NeedsTidy(plan)

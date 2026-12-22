@@ -17,15 +17,15 @@ import (
 // trust it only for an issuer you operate, with the provider's TrustEmail
 // setting. Startup performs the provider's OIDC discovery over the network, so
 // the process fails to start when the issuer cannot be reached. Pass the client
-// to the identity module with identity.Provider(compose.Use(OIDC)), which mounts
+// to the identity module with iam.NewProvider(compose.Use(OIDC)) in its Providers, which mounts
 // its login and callback routes.
 var OIDC = application.Provide(func(compose *application.Composer) *oauthauth.Client {
 	cipher := compose.Use(OAuthKey)
 
-	client := compose.Must(oauthauth.New(oauthauth.OIDC(os.Getenv("OIDC_ISSUER_URL")), cipher, os.Getenv("OIDC_CLIENT_ID"), func(client *oauthauth.ClientBuilder) {
-		client.Name("oidc")
-		client.ClientSecret(os.Getenv("OIDC_CLIENT_SECRET"))
-		client.RedirectURL(os.Getenv("OIDC_REDIRECT_URL"))
+	client := compose.Must(oauthauth.New(oauthauth.OIDC(os.Getenv("OIDC_ISSUER_URL")), cipher, os.Getenv("OIDC_CLIENT_ID"), {
+		Name:         "oidc",
+		ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
+		RedirectURL:  os.Getenv("OIDC_REDIRECT_URL"),
 	}))
 	compose.Startup(client.Start)
 

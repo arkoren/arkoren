@@ -30,7 +30,7 @@ func TestAddOAuthWritesTheClientProvider(t *testing.T) {
 		t.Fatalf("google.go:\n%s", google)
 	}
 
-	if !slices.Equal(plan.Requires, []string{"arkoren.dev/ark/oauth@v0.9.0", "arkoren.dev/driver/aes@v0.2.0", "arkoren.dev/foundation/key@v0.2.0"}) {
+	if !slices.Equal(plan.Requires, []string{pin("arkoren.dev/ark/oauth"), pin("arkoren.dev/driver/aes"), pin("arkoren.dev/foundation/key")}) {
 		t.Fatalf("requires = %v", plan.Requires)
 	}
 
@@ -65,14 +65,37 @@ func TestAddOAuthWritesEveryProvider(t *testing.T) {
 	apply(t, project, plan, err)
 
 	for provider, wants := range map[string][]string{
-		"google":    {"oauthauth.Google()", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URL"},
-		"github":    {"oauthauth.GitHub()", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_REDIRECT_URL"},
-		"microsoft": {"oauthauth.Microsoft(tenant)", `cmp.Or(os.Getenv("MICROSOFT_TENANT"), "common")`, "MICROSOFT_CLIENT_SECRET", "MICROSOFT_REDIRECT_URL"},
-		"apple": {
-			"oauthauth.Apple(os.Getenv(\"APPLE_TEAM_ID\"), os.Getenv(\"APPLE_KEY_ID\"), signing)", "secret.NewBinding[key.Signing](\"APPLE_KEY\")",
-			"APPLE_CLIENT_ID", "APPLE_REDIRECT_URL",
+		"google": {
+			"oauthauth.Google()",
+			"GOOGLE_CLIENT_ID",
+			"GOOGLE_CLIENT_SECRET",
+			"GOOGLE_REDIRECT_URL",
 		},
-		"oidc": {"oauthauth.OIDC(os.Getenv(\"OIDC_ISSUER_URL\"))", `client.Name("oidc")`, "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_REDIRECT_URL"},
+		"github": {
+			"oauthauth.GitHub()",
+			"GITHUB_CLIENT_ID",
+			"GITHUB_CLIENT_SECRET",
+			"GITHUB_REDIRECT_URL",
+		},
+		"microsoft": {
+			"oauthauth.Microsoft(tenant)",
+			`cmp.Or(os.Getenv("MICROSOFT_TENANT"), "common")`,
+			"MICROSOFT_CLIENT_SECRET",
+			"MICROSOFT_REDIRECT_URL",
+		},
+		"apple": {
+			"oauthauth.Apple(os.Getenv(\"APPLE_TEAM_ID\"), os.Getenv(\"APPLE_KEY_ID\"), signing)",
+			"secret.NewBinding[key.Signing](\"APPLE_KEY\")",
+			"APPLE_CLIENT_ID",
+			"APPLE_REDIRECT_URL",
+		},
+		"oidc": {
+			"oauthauth.OIDC(os.Getenv(\"OIDC_ISSUER_URL\"))",
+			`Name:         "oidc",`,
+			"OIDC_CLIENT_ID",
+			"OIDC_CLIENT_SECRET",
+			"OIDC_REDIRECT_URL",
+		},
 	} {
 		source := read(t, root, "internal/bootstrap/"+provider+".go")
 
@@ -85,10 +108,6 @@ func TestAddOAuthWritesEveryProvider(t *testing.T) {
 
 	if secret := read(t, root, "internal/bootstrap/apple.go"); strings.Contains(secret, "APPLE_CLIENT_SECRET") {
 		t.Fatalf("apple.go reads a client secret, which Apple signs from its key:\n%s", secret)
-	}
-
-	if signUp := read(t, root, "internal/bootstrap/github_sign_up.go"); !strings.Contains(signUp, "var GitHubSignUp") {
-		t.Fatalf("github_sign_up.go:\n%s", signUp)
 	}
 
 	env := read(t, root, ".env")
@@ -120,13 +139,16 @@ func TestAddOAuthWritesEveryProvider(t *testing.T) {
 }
 
 // TestAddOAuthWiresIdentityAfterIAM inserts one identity.Provider call per
-// client into the callback of iam.New, in order, with GitHub's sign-up fragment.
+// client into the Providers list of the options literal of iam.New, in order,
+// with GitHub's sign-up setting.
 func TestAddOAuthWiresIdentityAfterIAM(t *testing.T) {
 	t.Parallel()
 
 	root := scaffoldProject(t)
 	project := load(t, root)
-	plan, err := project.AddIAM(layout.IAMOptions{With: []string{"account"}}, templates)
+	plan, err := project.AddIAM(layout.IAMOptions{
+		With: []string{"account"},
+	}, templates)
 	apply(t, project, plan, err)
 
 	project = load(t, root)
@@ -134,8 +156,9 @@ func TestAddOAuthWiresIdentityAfterIAM(t *testing.T) {
 	apply(t, project, plan, err)
 
 	wants := []string{
-		"identity.Provider(compose.Use(Google))", "identity.Provider(compose.Use(GitHub), compose.Use(GitHubSignUp))",
-		"identity.Provider(compose.Use(OIDC))",
+		"iam.NewProvider(compose.Use(Google))",
+		"iam.NewProvider(compose.Use(GitHub), {SignUp: true})",
+		"iam.NewProvider(compose.Use(OIDC))",
 	}
 
 	if inserted := edited(plan, "internal/bootstrap/iam.go"); !slices.Equal(inserted, wants) {
@@ -144,8 +167,14 @@ func TestAddOAuthWiresIdentityAfterIAM(t *testing.T) {
 
 	identity := read(t, root, "internal/bootstrap/iam.go")
 
-	if !strings.Contains(identity, "identity.Password(compose.Use(Hasher))\n\t\tidentity.Account(compose.Use(AccountView))\n\t\t"+strings.Join(wants, "\n\t\t")+"\n\t}))") {
-		t.Fatalf("iam.go:\n%s", identity)
+	for _, want := range []string{
+		"\t\t\tiam.NewProvider(compose.Use(Google)),\n",
+		"\t\t\tiam.NewProvider(compose.Use(GitHub), {\n\t\t\t\tSignUp: true,\n\t\t\t}),\n",
+		"\t\t\tiam.NewProvider(compose.Use(OIDC)),\n\t\t},\n",
+	} {
+		if !strings.Contains(identity, want) {
+			t.Fatalf("iam.go misses %q:\n%s", want, identity)
+		}
 	}
 
 	if last := plan.Steps[len(plan.Steps)-1]; last.Command != "make run" {
@@ -175,13 +204,13 @@ func TestAddOAuthDoesNotWireTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if inserted := edited(plan, "internal/bootstrap/iam.go"); !slices.Equal(inserted, []string{"identity.Provider(compose.Use(OIDC))"}) {
+	if inserted := edited(plan, "internal/bootstrap/iam.go"); !slices.Equal(inserted, []string{"iam.NewProvider(compose.Use(OIDC))"}) {
 		t.Fatalf("inserted = %v, want only the new client", inserted)
 	}
 }
 
 // TestAddOAuthLeavesAStepWhenIAMCannotTakeTheLine names the lines to write for
-// an IAM provider without an iam.New callback to extend.
+// an IAM provider without an iam.New options literal to extend.
 func TestAddOAuthLeavesAStepWhenIAMCannotTakeTheLine(t *testing.T) {
 	t.Parallel()
 
@@ -193,7 +222,7 @@ func TestAddOAuthLeavesAStepWhenIAMCannotTakeTheLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if edited(plan, "internal/bootstrap/iam.go") != nil || !strings.Contains(stepTexts(plan.Steps), "identity.Provider(compose.Use(Google)) and identity.Provider(compose.Use(GitHub))") {
+	if edited(plan, "internal/bootstrap/iam.go") != nil || !strings.Contains(stepTexts(plan.Steps), "iam.NewProvider(compose.Use(Google)) and iam.NewProvider(compose.Use(GitHub), {SignUp: true})") {
 		t.Fatalf("plan = %+v", plan)
 	}
 }
@@ -299,7 +328,7 @@ func TestAddOAuthResolvesAppleKeyThroughSecrets(t *testing.T) {
 
 	secrets := read(t, root, "internal/bootstrap/secrets.go")
 
-	for _, want := range []string{"var Secrets = application.Provide(", `sources.Source("file", filesecret.New())`, "secrets.Bindings(os.LookupEnv)"} {
+	for _, want := range []string{"var Secrets = application.Provide(", `"file": filesecret.New(),`, "Bindings: os.LookupEnv,"} {
 		if !strings.Contains(secrets, want) {
 			t.Fatalf("secrets.go misses %q:\n%s", want, secrets)
 		}

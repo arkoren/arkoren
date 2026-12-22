@@ -41,9 +41,25 @@ func TestCertificateHelpOffline(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"certificate", "-h"}, {"certificate", "--help"},
-		{"certificate", "root", "generate", "--help"},
-		{"certificate", "root", "trust", "--help"},
+		{
+			"certificate",
+			"-h",
+		}, {
+			"certificate",
+			"--help",
+		},
+		{
+			"certificate",
+			"root",
+			"generate",
+			"--help",
+		},
+		{
+			"certificate",
+			"root",
+			"trust",
+			"--help",
+		},
 	} {
 		env := scaffoldEnvironment(t)
 		args = append(args, "--url", "invalid", "--env-file", "missing")
@@ -182,7 +198,17 @@ func TestCertificateCheckForms(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"check", "--cert", "root.pem"}, {"check", "--cert", "root.pem", "--key", "key.pem"},
+		{
+			"check",
+			"--cert",
+			"root.pem",
+		}, {
+			"check",
+			"--cert",
+			"root.pem",
+			"--key",
+			"key.pem",
+		},
 	} {
 		if err := execute(t.Context(), append([]string{"certificate"}, args...), env); err != nil {
 			t.Fatal(err)
@@ -250,18 +276,116 @@ func TestCertificateRejectsUsageBeforeEffects(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"unknown"}, {"root", "unknown"},
-		{"root", "generate", "--cert", "root.pem", "--key", "root-key.pem"},
-		{"root", "generate", "--name", "Root", "--cert", "root.pem"},
-		{"root", "generate", "--name", "Root", "--cert", "root.pem", "--key", "-"},
-		{"root", "generate", "--name", "Root", "--cert", "-", "--key", "key.pem"},
-		{"root", "generate", "--name", "Root", "--cert", "root.pem", "--key", "key.pem", "extra"},
-		{"root", "generate", "--name", "Root", "--cert", "root.pem", "--key", "key.pem", "--force"},
-		{"generate", "--dns", "localhost", "--cert", "cert.pem", "--key", "key.pem"},
-		{"generate", "--ca-cert", "missing", "--ca-key", "missing", "--cert", "cert.pem", "--key", "key.pem"},
-		{"generate", "--ca-cert", "missing", "--ca-key", "missing", "--ip", "invalid",
-			"--cert", "cert.pem", "--key", "key.pem"},
-		{"check"}, {"check", "--cert", "missing", "extra"}, {"check", "--cert", "missing", "--force"},
+		{
+			"unknown",
+		}, {
+			"root",
+			"unknown",
+		},
+		{
+			"root",
+			"generate",
+			"--cert",
+			"root.pem",
+			"--key",
+			"root-key.pem",
+		},
+		{
+			"root",
+			"generate",
+			"--name",
+			"Root",
+			"--cert",
+			"root.pem",
+		},
+		{
+			"root",
+			"generate",
+			"--name",
+			"Root",
+			"--cert",
+			"root.pem",
+			"--key",
+			"-",
+		},
+		{
+			"root",
+			"generate",
+			"--name",
+			"Root",
+			"--cert",
+			"-",
+			"--key",
+			"key.pem",
+		},
+		{
+			"root",
+			"generate",
+			"--name",
+			"Root",
+			"--cert",
+			"root.pem",
+			"--key",
+			"key.pem",
+			"extra",
+		},
+		{
+			"root",
+			"generate",
+			"--name",
+			"Root",
+			"--cert",
+			"root.pem",
+			"--key",
+			"key.pem",
+			"--force",
+		},
+		{
+			"generate",
+			"--dns",
+			"localhost",
+			"--cert",
+			"cert.pem",
+			"--key",
+			"key.pem",
+		},
+		{
+			"generate",
+			"--ca-cert",
+			"missing",
+			"--ca-key",
+			"missing",
+			"--cert",
+			"cert.pem",
+			"--key",
+			"key.pem",
+		},
+		{
+			"generate",
+			"--ca-cert",
+			"missing",
+			"--ca-key",
+			"missing",
+			"--ip",
+			"invalid",
+			"--cert",
+			"cert.pem",
+			"--key",
+			"key.pem",
+		},
+		{
+			"check",
+		}, {
+			"check",
+			"--cert",
+			"missing",
+			"extra",
+		}, {
+			"check",
+			"--cert",
+			"missing",
+			"--force",
+		},
 	} {
 		env := scaffoldEnvironment(t)
 
@@ -776,10 +900,10 @@ func TestCertificateCommandsProvisionVerifiedHTTPS(t *testing.T) {
 		}
 	}
 
-	srv := server.New(http.HandlerFunc(handler), func(listener *server.Builder) {
-		listener.Addr("127.0.0.1:0")
-		listener.TLS(&tls.Config{Certificates: []tls.Certificate{native}})
-		listener.ShutdownTimeout(time.Second)
+	srv := server.New(http.HandlerFunc(handler), {
+		Addr:            "127.0.0.1:0",
+		TLS:             &tls.Config{Certificates: []tls.Certificate{native}},
+		ShutdownTimeout: time.Second,
 	})
 
 	if err := srv.Start(t.Context()); err != nil {
@@ -918,9 +1042,37 @@ func TestCertificateTrustArgumentsRejectInvalidForms(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		nil, {"--yes"}, {"a.pem", "b.pem"}, {"--yes", "--yes", "a.pem"},
-		{"a.pem", "--yes=true"}, {"a.pem", "--yes=false"}, {"a.pem", "-yes"},
-		{"a.pem", "-yes=true"}, {"a.pem", "--user"}, {""}, {"--no"},
+		nil, {
+			"--yes",
+		}, {
+			"a.pem",
+			"b.pem",
+		}, {
+			"--yes",
+			"--yes",
+			"a.pem",
+		},
+		{
+			"a.pem",
+			"--yes=true",
+		}, {
+			"a.pem",
+			"--yes=false",
+		}, {
+			"a.pem",
+			"-yes",
+		},
+		{
+			"a.pem",
+			"-yes=true",
+		}, {
+			"a.pem",
+			"--user",
+		}, {
+			"",
+		}, {
+			"--no",
+		},
 	} {
 		err := runCertificate(t.Context(), append([]string{"root", "trust"}, args...), scaffoldEnvironment(t))
 
@@ -938,10 +1090,31 @@ func TestCertificateUntrustRejectsValueBearingApproval(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"root", "untrust", "missing.pem", "--yes=true"},
-		{"root", "untrust", "missing.pem", "--yes=false"},
-		{"root", "untrust", "missing.pem", "--yes", "--yes"},
-		{"root", "untrust", "missing.pem", "-yes"},
+		{
+			"root",
+			"untrust",
+			"missing.pem",
+			"--yes=true",
+		},
+		{
+			"root",
+			"untrust",
+			"missing.pem",
+			"--yes=false",
+		},
+		{
+			"root",
+			"untrust",
+			"missing.pem",
+			"--yes",
+			"--yes",
+		},
+		{
+			"root",
+			"untrust",
+			"missing.pem",
+			"-yes",
+		},
 	} {
 		requireNewUsage(t, runCertificate(t.Context(), args, scaffoldEnvironment(t)))
 	}

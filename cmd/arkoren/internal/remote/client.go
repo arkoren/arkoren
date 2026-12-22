@@ -276,7 +276,9 @@ func (client *Client) FetchManifest(ctx context.Context) (*Catalog, error) {
 	}
 
 	native := mcp.NewClient(&mcp.Implementation{Name: "arkoren", Version: console.VersionInfo()}, &mcp.ClientOptions{
-		MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true},
+		MultiRoundTrip: &mcp.MultiRoundTripOptions{
+			Disabled: true,
+		},
 	})
 	client.wire = &wireTransport{transport: transport}
 
@@ -413,7 +415,9 @@ func (client *Client) transportError(ctx context.Context, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errRequestTimeout) || client.requestTimedOut() {
 		timeout := time.Duration(client.requestTimeout.Load())
 
-		return console.Fail(console.TypeUnreachable, []console.Step{{Text: "Raise --request-timeout, or check that the inspector is healthy"}},
+		return console.Fail(console.TypeUnreachable, []console.Step{{
+			Text: "Raise --request-timeout, or check that the inspector is healthy",
+		}},
 			"the inspector at %s did not answer within %s: %w", client.Base, timeout, err)
 	}
 

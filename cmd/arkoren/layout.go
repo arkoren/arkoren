@@ -122,7 +122,10 @@ func addCLICommand(env console.Environment) *cli.Command {
 					"them in the --process root: web serves HTTP routes, jobs handles queued work, flow runs workflows and tools exposes MCP tools.",
 				"NAME", featureFlags,
 				func(project *layout.Project, command *cli.Command) (*layout.Plan, error) {
-					options := layout.FeatureOptions{Name: command.Args().First(), Process: command.String("process")}
+					options := layout.FeatureOptions{
+						Name:    command.Args().First(),
+						Process: command.String("process"),
+					}
 
 					for _, surface := range layout.Surfaces {
 						if command.Bool(surface) {
@@ -176,7 +179,10 @@ func addCLICommand(env console.Environment) *cli.Command {
 							"reset and verification send email through jobs, so the --process root also gets IAMJobs and Work.",
 						"", arkIAMFlags,
 						func(project *layout.Project, command *cli.Command) (*layout.Plan, error) {
-							options := layout.IAMOptions{With: command.StringSlice("with"), Process: command.String("process")}
+							options := layout.IAMOptions{
+								With:    command.StringSlice("with"),
+								Process: command.String("process"),
+							}
 
 							return project.AddIAM(options, newTemplates)
 						}),

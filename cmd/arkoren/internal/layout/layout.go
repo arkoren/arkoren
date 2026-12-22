@@ -154,8 +154,12 @@ type Project struct {
 // defined.
 func errNotConforming(reason string) error {
 	return console.Fail(console.TypeUsage, []console.Step{
-		{Text: "Run the command in the project root, which needs go.mod, cmd/<process>/main.go and internal/bootstrap"},
-		{Text: "Create a conforming project with arkoren new DIR; the arkoren-structure skill defines the layout"},
+		{
+			Text: "Run the command in the project root, which needs go.mod, cmd/<process>/main.go and internal/bootstrap",
+		},
+		{
+			Text: "Create a conforming project with arkoren new DIR; the arkoren-structure skill defines the layout",
+		},
 	}, "not an Arkoren project layout: %s", reason)
 }
 

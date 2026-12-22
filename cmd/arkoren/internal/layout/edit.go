@@ -88,7 +88,9 @@ func addUses(rel string, content []byte, module string, providers []string) ([]b
 
 	if param == "" {
 		return nil, nil, console.Fail(console.TypeUsage,
-			[]console.Step{{Text: "Declare func Compose(compose *application.Composer) in " + rel + "; arkoren add inserts compose.Use calls only there"}},
+			[]console.Step{{
+				Text: "Declare func Compose(compose *application.Composer) in " + rel + "; arkoren add inserts compose.Use calls only there",
+			}},
 			"%s has no func Compose(compose *application.Composer)", rel)
 	}
 
@@ -268,6 +270,14 @@ func addListElement(rel string, content []byte, element string) ([]byte, error) 
 		return nil, console.UsageError("%s: func All must return a slice literal for arkoren add to append to", rel)
 	}
 
+	return appendElements(fset, content, literal, []string{element})
+}
+
+// appendElements returns content with each element appended to the list
+// literal, in order, formatted. The literal may be empty, written on one line,
+// or multi-line with or without a trailing comma; each element gets its own
+// line, and a one-line literal is first spread over lines.
+func appendElements(fset *token.FileSet, content []byte, literal *ast.CompositeLit, elements []string) ([]byte, error) {
 	tokens := fset.File(literal.Pos())
 	point := tokens.Offset(literal.Lbrace) + 1
 	prefix := ""
@@ -290,7 +300,7 @@ func addListElement(rel string, content []byte, element string) ([]byte, error) 
 		}
 	}
 
-	text := prefix + "\n\t" + element + ","
+	text := prefix + "\n\t" + strings.Join(elements, ",\n\t") + ","
 
 	if tokens.Line(tokens.Pos(point)) == tokens.Line(literal.Rbrace) {
 		text += "\n"
@@ -321,7 +331,7 @@ func returnedLiteral(file *ast.File, name string) *ast.CompositeLit {
 	return nil
 }
 
-// iamPackage is the import path of the identity module whose builder callback
+// iamPackage is the import path of the identity module whose options literal
 // [addProviders] extends.
 const iamPackage = "arkoren.dev/ark/iam"
 
@@ -409,7 +419,10 @@ func addIAMMigrations(rel string, content []byte) ([]byte, []string, error) {
 	}
 
 	offset := fset.Position(literal.Body.List[last].End()).Offset
-	updated, err := applyEdits(content, []textEdit{{endOfLine(content, offset), "\n\t" + call}})
+	updated, err := applyEdits(content, []textEdit{{
+		endOfLine(content, offset),
+		"\n\t" + call,
+	}})
 
 	return updated, []string{call}, err
 }
@@ -465,18 +478,18 @@ func isSelector(expression ast.Expr, receiver, name string) bool {
 }
 
 // addProviders returns the content of the file declaring the IAM provider with
-// one `identity.Provider(compose.Use(Client), ...)` statement per group
-// inserted into the callback it passes to iam.New, formatted, and the inserted
-// statements. Each group lists the bootstrap providers of one call: a sign-in
-// client first, then its settings fragments. A group whose client the callback
-// already passes to Provider is skipped; when every group is present the
-// content is returned unchanged with no statements. New statements follow the
-// last Provider statement, or the last statement of the callback.
+// one iam.NewProvider entry per client appended to the Providers list of the
+// options literal it passes to iam.New, formatted, and a one-line label of each
+// inserted entry for the report. A
+// client whose entry the list already has is skipped; when every client is
+// present the content is returned unchanged with no entries. The Providers
+// field is added after the last field of the literal when it is missing, and
+// the new entries go after the last existing one otherwise.
 //
 // It returns [errNoInsertionPoint] when the file has no iam.New call inside a
-// function taking a *application.Composer whose last argument is a function
-// literal with one named builder parameter.
-func addProviders(rel string, content []byte, groups [][]string) ([]byte, []string, error) {
+// function taking a *application.Composer whose last argument is a literal
+// with fields, or when Providers holds something other than a list literal.
+func addProviders(rel string, content []byte, clients []oauthClient) ([]byte, []string, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, rel, content, parser.SkipObjectResolution)
 
@@ -484,76 +497,61 @@ func addProviders(rel string, content []byte, groups [][]string) ([]byte, []stri
 		return nil, nil, fmt.Errorf("parse %s: %w", rel, err)
 	}
 
-	callback, composer := iamCallback(file)
+	options, composer := iamOptions(file)
 
-	if callback == nil || callback.Type.Params.NumFields() != 1 || len(callback.Type.Params.List[0].Names) != 1 {
+	if options == nil {
 		return nil, nil, errNoInsertionPoint
 	}
 
-	builder := callback.Type.Params.List[0].Names[0].Name
-	statements := callback.Body.List
-	anchor := len(statements) - 1
+	pkg := importName(file, iamPackage)
+	list, err := providersList(options)
 
-	for index, statement := range statements {
-		if strings.HasPrefix(statementText(statement), builder+".Provider(") {
-			anchor = index
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var elements, labels []string
+
+	for _, client := range clients {
+		if list == nil || !listHasClient(list, pkg, composer, client) {
+			elements = append(elements, client.element(pkg, composer, false))
+			labels = append(labels, client.element(pkg, composer, true))
 		}
 	}
 
-	calls := missingProviderCalls(statements, builder, composer, groups)
-
-	if len(calls) == 0 {
+	if len(elements) == 0 {
 		return content, nil, nil
 	}
 
-	point := fset.Position(callback.Body.Lbrace).Offset + 1
+	if list != nil {
+		updated, err := appendElements(fset, content, list, elements)
 
-	if anchor >= 0 {
-		point = endOfLine(content, fset.Position(statements[anchor].End()).Offset)
+		return updated, labels, err
 	}
 
-	updated, err := applyEdits(content, []textEdit{{point, "\n" + strings.Join(calls, "\n")}})
+	text := "Providers: {\n" + strings.Join(elements, ",\n") + ",\n},"
+	updated, err := applyEdits(content, []textEdit{fieldEdit(fset, content, options, text)})
 
-	return updated, calls, err
+	return updated, labels, err
 }
 
-// missingProviderCalls returns the source of one builder.Provider call per
-// group whose client statements do not pass to Provider yet, in order. Each use
-// is written with the composer name, as in compose.Use(Google).
-func missingProviderCalls(statements []ast.Stmt, builder, composer string, groups [][]string) []string {
-	var calls []string
-
-	for _, group := range groups {
-		uses := make([]string, len(group))
-
-		for index, provider := range group {
-			uses[index] = composer + ".Use(" + provider + ")"
-		}
-
-		if !slices.ContainsFunc(statements, func(statement ast.Stmt) bool { return passesClient(statement, builder, uses[0]) }) {
-			calls = append(calls, builder+".Provider("+strings.Join(uses, ", ")+")")
-		}
-	}
-
-	return calls
-}
-
-// iamCallback returns the function literal that the iam.New call of file
+// iamOptions returns the composite literal that the iam.New call of file
 // receives as its last argument, with the name of the composer parameter of the
-// function that contains the call, or nil.
-func iamCallback(file *ast.File) (*ast.FuncLit, string) {
+// function that contains the call, or nil. The literal is written without a
+// type name or as iam.Options.
+func iamOptions(file *ast.File) (*ast.CompositeLit, string) {
 	application := importName(file, applicationPackage)
 	module := importName(file, iamPackage)
 
-	var callback *ast.FuncLit
+	var options *ast.CompositeLit
 
 	composer := ""
 
 	ast.Inspect(file, func(node ast.Node) bool {
 		outer, ok := node.(*ast.FuncLit)
 
-		if !ok || callback != nil {
-			return callback == nil
+		if !ok || options != nil {
+			return options == nil
 		}
 
 		name := composerParamName(outer.Type, application)
@@ -565,32 +563,77 @@ func iamCallback(file *ast.File) (*ast.FuncLit, string) {
 		ast.Inspect(outer.Body, func(inner ast.Node) bool {
 			call, ok := inner.(*ast.CallExpr)
 
-			if !ok || callback != nil || len(call.Args) == 0 || !isSelector(call.Fun, module, "New") {
-				return callback == nil
+			if !ok || options != nil || len(call.Args) == 0 || !isSelector(call.Fun, module, "New") {
+				return options == nil
 			}
 
-			callback, _ = call.Args[len(call.Args)-1].(*ast.FuncLit)
+			options, _ = call.Args[len(call.Args)-1].(*ast.CompositeLit)
 			composer = name
 
 			return false
 		})
 
-		return callback == nil
+		return options == nil
 	})
 
-	return callback, composer
+	return options, composer
 }
 
-// passesClient reports whether statement is a builder.Provider call whose first
-// argument is the source text client, such as compose.Use(Google).
-func passesClient(statement ast.Stmt, builder, client string) bool {
-	expression, ok := statement.(*ast.ExprStmt)
+// providersList returns the list literal of the Providers field of options, or
+// nil when the field is absent. It returns [errNoInsertionPoint] when Providers holds anything but a list
+// literal, such as a variable, which the edit cannot extend.
+func providersList(options *ast.CompositeLit) (*ast.CompositeLit, error) {
+	for _, element := range options.Elts {
+		pair, ok := element.(*ast.KeyValueExpr)
 
-	if !ok {
-		return false
+		if !ok {
+			return nil, errNoInsertionPoint
+		}
+
+		if key, ok := pair.Key.(*ast.Ident); ok && key.Name == "Providers" {
+			list, ok := pair.Value.(*ast.CompositeLit)
+
+			if !ok {
+				return nil, errNoInsertionPoint
+			}
+
+			return list, nil
+		}
 	}
 
-	call, ok := expression.X.(*ast.CallExpr)
+	return nil, nil
+}
 
-	return ok && isSelector(call.Fun, builder, "Provider") && len(call.Args) > 0 && types.ExprString(call.Args[0]) == client
+// listHasClient reports whether list already holds the Providers entry of
+// client: a pkg.NewProvider call whose first argument is composer.Use(Client).
+func listHasClient(list *ast.CompositeLit, pkg, composer string, client oauthClient) bool {
+	use := composer + ".Use(" + client.identifier + ")"
+
+	return slices.ContainsFunc(list.Elts, func(element ast.Expr) bool {
+		call, ok := element.(*ast.CallExpr)
+
+		return ok && isSelector(call.Fun, pkg, "NewProvider") && len(call.Args) > 0 && types.ExprString(call.Args[0]) == use
+	})
+}
+
+// fieldEdit builds the insertion of text, one field, after the last element of
+// options, adding the comma the previous field lacks. An empty literal gets the
+// field on its own line.
+func fieldEdit(fset *token.FileSet, content []byte, options *ast.CompositeLit, text string) textEdit {
+	tokens := fset.File(options.Pos())
+
+	if len(options.Elts) == 0 {
+		return textEdit{tokens.Offset(options.Lbrace) + 1, "\n" + text + "\n"}
+	}
+
+	point := tokens.Offset(options.Elts[len(options.Elts)-1].End())
+	rest := bytes.TrimLeft(content[point:], " \t")
+
+	if bytes.HasPrefix(rest, []byte(",")) {
+		point += len(content[point:]) - len(rest) + 1
+
+		return textEdit{point, "\n" + text}
+	}
+
+	return textEdit{point, ",\n" + text + "\n"}
 }

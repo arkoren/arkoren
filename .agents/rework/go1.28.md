@@ -312,6 +312,13 @@ package's `ErrInvalidConfig`.
 - A standalone `federation` resolver signs users up only with its own `SignUp: true`; it
   no longer inherits the setting of `Links`.
 
+- Generated projects: a bootstrap file such as `password_reset.go` provides a finished part
+  (`*iam.Password`), and `iam.go` puts the parts in one literal with `compose.Use`.
+- Versions written into generated projects live only in
+  `cmd/arkoren/internal/scaffold/versions.go`; the final task replaces the pseudo-versions
+  there, the toolchain line of `templates/go.mod.tmpl` and the image of
+  `templates/Dockerfile.tmpl`.
+
 ### Contract changes for drivers
 
 Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,
@@ -401,7 +408,7 @@ can restore it.
 | driver-other | `aes`, `argon2`, `bcrypt`, `chacha20`, `webpush`, `mailgun`, `postmark`, `resend`, `smtp`, `mollie`, `paypal`, `stripe`, `otel`, `prometheus` | all core | done |
 | ark-oauth-mcp | `ark/oauth`, `ark/mcp` | all core | done |
 | ark-iam | `ark/iam` | driver-data, driver-other | done |
-| cli | `cmd/arkoren`: code, templates, `check` rules, generated-project test | ark-iam, ark-oauth-mcp | todo |
+| cli | `cmd/arkoren`: code, templates, `check` rules, generated-project test | ark-iam, ark-oauth-mcp | done |
 | guides-core | Guides for application, HTTP, validation, database, migrations and queries | all core | todo |
 | guides-services | Remaining guides, driver pages, consumer `SKILL.md`, website examples | cli | todo |
 | final | `cmd/arkoren-wiring`, leftover sweep, restore tool checks, remove mentions of this document, full CI | everything | todo |

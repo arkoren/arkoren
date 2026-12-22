@@ -338,19 +338,19 @@ var _ http.Handler
 
 `
 
-// TestCheckUseInConstructionCallback allows Use inside the callback of an
-// Arkoren constructor, including a nested sub-builder callback, because those
-// callbacks run synchronously once during composition.
-func TestCheckUseInConstructionCallback(t *testing.T) {
+// TestCheckUseInOptionsLiteral allows Use inside the options literal of an
+// Arkoren constructor, including a nested part, because a literal is a value
+// evaluated during composition and holds no closure.
+func TestCheckUseInOptionsLiteral(t *testing.T) {
 	t.Parallel()
 
 	found := violations(t, map[string]string{
 		"internal/bootstrap/orders.go": arkorenImports + `var Identity = application.Provide(func(compose *application.Composer) int {
-	_, _ = iam.New(nil, nil, func(identity *iam.Builder) {
-		identity.Queue(compose.Use(Dispatcher))
-		identity.Password(nil, func(passwords *password.Builder) {
-			passwords.Registration(compose.Use(Enabled))
-		})
+	_, _ = iam.New(nil, nil, {
+		Queue: compose.Use(Dispatcher),
+		Password: iam.NewPassword(nil, password.Options{
+			Registration: compose.Use(Enabled),
+		}),
 	})
 
 	return 1
@@ -363,15 +363,15 @@ func TestCheckUseInConstructionCallback(t *testing.T) {
 	}
 }
 
-// TestCheckUseInApplicationNewCallback keeps the callback of application.New
-// valid, now through its *application.Builder parameter.
-func TestCheckUseInApplicationNewCallback(t *testing.T) {
+// TestCheckUseInApplicationNewOptions keeps Use valid inside the options
+// literal of application.New.
+func TestCheckUseInApplicationNewOptions(t *testing.T) {
 	t.Parallel()
 
 	found := violations(t, map[string]string{
 		"internal/bootstrap/orders.go": arkorenImports + `var App = application.Provide(func(compose *application.Composer) *application.Application {
-	return application.New(func(app *application.Builder) {
-		app.LogHandler(compose.Use(LogHandler))
+	return application.New({
+		LogHandler: compose.Use(LogHandler),
 	})
 })
 `,

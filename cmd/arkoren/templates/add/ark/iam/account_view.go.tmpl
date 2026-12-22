@@ -10,14 +10,14 @@ import (
 // logged in{{if .Permissions}}, their permissions{{end}}{{if .TwoFactor}} and their two-factor state{{end}}.
 // The route never encodes application data; compose a GET /me from IAM.Account
 // when the profile belongs in the answer.
-var AccountView = application.Provide(func(*application.Composer) iam.AccountBuilderFunc {
-	return func(view *iam.AccountBuilder) {
+var AccountView = application.Provide(func(*application.Composer) *iam.Account {
+	return iam.NewAccount({
 {{- if .Permissions}}
-		view.Permissions(true)
+		Permissions: true,
 {{- end}}
 {{- if .TwoFactor}}
-		view.TwoFactor(true)
+		TwoFactor: true,
 {{- end}}
-		view.Login(true)
-	}
+		Login: true,
+	})
 })

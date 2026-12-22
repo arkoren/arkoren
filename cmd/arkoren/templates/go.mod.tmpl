@@ -2,9 +2,11 @@ module {{.Module}}
 
 go 1.28
 
+toolchain go1.28rc1
+
 require (
-	arkoren.dev/ark/mcp v0.2.0
-	arkoren.dev/core v0.23.0
+	arkoren.dev/ark/mcp {{.MCP}}
+	arkoren.dev/core {{.Core}}
 	github.com/joho/godotenv v1.5.1
 	github.com/lmittmann/tint v1.2.1
 	github.com/mattn/go-isatty v0.0.24

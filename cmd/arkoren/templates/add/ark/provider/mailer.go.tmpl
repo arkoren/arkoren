@@ -16,15 +16,17 @@ import (
 // off in production, where this driver must be replaced by a delivering one such
 // as SMTP. The sender is MAIL_FROM, defaulting to a placeholder address.
 var Mailer = application.Provide(func(compose *application.Composer) *mail.Mailer {
-	debug := compose.App().Debug()
+	detail := slogmail.DetailSummary
 
-	driver := slogmail.New(func(driver *slogmail.Builder) {
-		if debug {
-			driver.Detail(slogmail.DetailBody)
-		}
-	})
+	if compose.App().Debug() {
+		detail = slogmail.DetailBody
+	}
 
-	return mail.New(driver, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: cmp.Or(os.Getenv("MAIL_FROM"), "noreply@example.com")})
+	return mail.New(slogmail.New({
+		Detail: detail,
+	}), {
+		From: {
+			Email: cmp.Or(os.Getenv("MAIL_FROM"), "noreply@example.com"),
+		},
 	})
 })

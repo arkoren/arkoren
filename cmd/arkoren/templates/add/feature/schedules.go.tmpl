@@ -10,10 +10,8 @@ import (
 
 // Report is a placeholder daily schedule entry for the {{.Feature}} feature. It
 // runs at 03:00 UTC once added to a scheduler and currently does nothing.
-var Report = schedule.NewEntry("{{.Feature}}-report", func(ctx context.Context) error {
+var Report = schedule.NewEntry("{{.Feature}}-report", schedule.UTC().Hour(3), func(ctx context.Context) error {
 	return nil
-}, func(entry *schedule.EntryBuilder) {
-	entry.When(schedule.UTC().Hour(3))
 })
 
 // Entries is the {{.Feature}} feature's set of schedule entries over its

@@ -23,7 +23,7 @@ import (
 // or the key is missing or invalid, and the application never generates a key to
 // replace a missing one. Startup performs the provider's OIDC discovery over the
 // network, so the process fails to start when Apple cannot be reached. Pass the
-// client to the identity module with identity.Provider(compose.Use(Apple)), which
+// client to the identity module with iam.NewProvider(compose.Use(Apple)) in its Providers, which
 // mounts its login and callback routes.
 var Apple = application.Provide(func(compose *application.Composer) *oauthauth.Client {
 	secrets := compose.Use(Secrets)
@@ -31,8 +31,8 @@ var Apple = application.Provide(func(compose *application.Composer) *oauthauth.C
 	signing := compose.Must(secrets.Get(compose.Context(), secret.NewBinding[key.Signing]("APPLE_KEY")))
 	provider := oauthauth.Apple(os.Getenv("APPLE_TEAM_ID"), os.Getenv("APPLE_KEY_ID"), signing)
 
-	client := compose.Must(oauthauth.New(provider, cipher, os.Getenv("APPLE_CLIENT_ID"), func(client *oauthauth.ClientBuilder) {
-		client.RedirectURL(os.Getenv("APPLE_REDIRECT_URL"))
+	client := compose.Must(oauthauth.New(provider, cipher, os.Getenv("APPLE_CLIENT_ID"), {
+		RedirectURL: os.Getenv("APPLE_REDIRECT_URL"),
 	}))
 	compose.Startup(client.Start)
 

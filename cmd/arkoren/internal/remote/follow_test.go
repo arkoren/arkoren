@@ -153,7 +153,11 @@ func nativeServerURL(t *testing.T, server *sdkmcp.Server) string {
 
 	handler := sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server {
 		return server
-	}, &sdkmcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, PropagateRequestCancellation: true})
+	}, &sdkmcp.StreamableHTTPOptions{
+		Stateless:                    true,
+		JSONResponse:                 true,
+		PropagateRequestCancellation: true,
+	})
 	host := httptest.NewServer(handler)
 	t.Cleanup(host.Close)
 

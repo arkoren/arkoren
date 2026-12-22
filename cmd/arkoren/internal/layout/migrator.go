@@ -70,7 +70,9 @@ func (project *Project) renderMigrations(plan *Plan, templates fs.FS) error {
 
 	if err := project.refuseExisting(dir + "/migrations.go"); err != nil {
 		return console.Fail(console.TypeUsage,
-			[]console.Step{{Text: "Add func All() []migrate.Definition to " + dir + "/migrations.go"}},
+			[]console.Step{{
+				Text: "Add func All() []migrate.Definition to " + dir + "/migrations.go",
+			}},
 			"%s/migrations.go exists without an All function", dir)
 	}
 

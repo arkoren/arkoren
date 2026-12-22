@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"arkoren.dev/cmd/arkoren/internal/console"
+	"arkoren.dev/cmd/arkoren/internal/layout"
 	"arkoren.dev/cmd/arkoren/internal/remote"
+	"arkoren.dev/cmd/arkoren/internal/scaffold"
 	"arkoren.dev/cmd/arkoren/internal/skill"
 )
 
@@ -166,7 +168,13 @@ func TestCreationDryRunIgnoresInspectorConfiguration(t *testing.T) {
 func TestCreationHelpWorksWithoutInspectorSettings(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"new", "--help"}, {"new", "-h"}} {
+	for _, args := range [][]string{{
+		"new",
+		"--help",
+	}, {
+		"new",
+		"-h",
+	}} {
 		var stdout, stderr bytes.Buffer
 
 		code := run(t.Context(), args, console.Environment{
@@ -341,7 +349,7 @@ func TestNewDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if string(module) != "module "+name+"\n\ngo 1.28\n\nrequire (\n\tarkoren.dev/ark/mcp v0.2.0\n\tarkoren.dev/core v0.23.0\n\tgithub.com/joho/godotenv v1.5.1\n\tgithub.com/lmittmann/tint v1.2.1\n\tgithub.com/mattn/go-isatty v0.0.24\n)\n" {
+	if string(module) != "module "+name+"\n\ngo 1.28\n\ntoolchain go1.28rc1\n\nrequire (\n\tarkoren.dev/ark/mcp "+scaffold.ModulePins["arkoren.dev/ark/mcp"]+"\n\tarkoren.dev/core "+scaffold.ModulePins["arkoren.dev/core"]+"\n\tgithub.com/joho/godotenv v1.5.1\n\tgithub.com/lmittmann/tint v1.2.1\n\tgithub.com/mattn/go-isatty v0.0.24\n)\n" {
 		t.Fatalf("go.mod = %q", module)
 	}
 
@@ -506,7 +514,7 @@ func TestNewNamedDestinationDefaultsModule(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if string(content) != "module momentum\n\ngo 1.28\n\nrequire (\n\tarkoren.dev/ark/mcp v0.2.0\n\tarkoren.dev/core v0.23.0\n\tgithub.com/joho/godotenv v1.5.1\n\tgithub.com/lmittmann/tint v1.2.1\n\tgithub.com/mattn/go-isatty v0.0.24\n)\n" {
+	if string(content) != "module momentum\n\ngo 1.28\n\ntoolchain go1.28rc1\n\nrequire (\n\tarkoren.dev/ark/mcp "+scaffold.ModulePins["arkoren.dev/ark/mcp"]+"\n\tarkoren.dev/core "+scaffold.ModulePins["arkoren.dev/core"]+"\n\tgithub.com/joho/godotenv v1.5.1\n\tgithub.com/lmittmann/tint v1.2.1\n\tgithub.com/mattn/go-isatty v0.0.24\n)\n" {
 		t.Fatalf("go.mod = %q", content)
 	}
 }
@@ -516,7 +524,13 @@ func TestNewNamedDestinationDefaultsModule(t *testing.T) {
 func TestNewRejectsMissingDestinations(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{""}, {"--dry-run"}, {"--yes"}} {
+	for _, args := range [][]string{{
+		"",
+	}, {
+		"--dry-run",
+	}, {
+		"--yes",
+	}} {
 		env := scaffoldEnvironment(t)
 
 		requireNewUsage(t, runNew(t.Context(), args, env))
@@ -607,7 +621,7 @@ func TestNewCustomFolderAndModule(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !strings.Contains(string(content), `app.Name("my-api")`) {
+	if !strings.Contains(string(content), `Name:       "my-api",`) {
 		t.Fatalf("application name does not follow the destination: %s", content)
 	}
 }
@@ -642,7 +656,17 @@ func TestNewInvalidModules(t *testing.T) {
 func TestNewRejectsUnsupportedArguments(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"hello", "extra"}, {".", "--unknown"}, {".", "--di", "wire"}} {
+	for _, args := range [][]string{{
+		"hello",
+		"extra",
+	}, {
+		".",
+		"--unknown",
+	}, {
+		".",
+		"--di",
+		"wire",
+	}} {
 		env := scaffoldEnvironment(t)
 
 		requireNewUsage(t, runNew(t.Context(), args, env))
@@ -1015,6 +1039,159 @@ func TestNewGeneratedOrdinaryProject(t *testing.T) {
 	testNewGeneratedProject(t)
 }
 
+// TestNewGeneratedProjectWithEveryAdd creates a project for each combination of
+// `arkoren add` commands, builds it against the checkout modules, vets it, runs
+// `arkoren check` and the generated tests. One project takes every command in
+// sequence (a feature with every surface, both kinds of migration, a provider,
+// a process, ark iam with every feature, then ark oauth with every provider, so
+// the sign-in clients are wired into the existing IAM provider); further
+// projects take ark iam with one feature at a time, ark oauth with one provider
+// at a time, and ark oauth before ark iam, so the declared clients are wired by
+// the IAM template. It is skipped under -short for the reason
+// [TestNewGeneratedOrdinaryProject] is.
+func TestNewGeneratedProjectWithEveryAdd(t *testing.T) {
+	if testing.Short() {
+		t.Skip("generated-project module setup is excluded from offline short tests")
+	}
+
+	t.Parallel()
+
+	variants := map[string][][]string{
+		"everything": {
+			{
+				"add",
+				"feature",
+				"orders",
+				"--web",
+				"--jobs",
+				"--flow",
+				"--tools",
+				"--events",
+				"--schedules",
+			},
+			{
+				"add",
+				"migration",
+				"create_orders",
+			},
+			{
+				"add",
+				"migration",
+				"add_total",
+			},
+			{
+				"add",
+				"provider",
+				"widget",
+			},
+			{
+				"add",
+				"process",
+				"worker",
+			},
+			{
+				"add",
+				"ark",
+				"iam",
+				"--with",
+				strings.Join(layout.IAMFeatures, ","),
+			},
+			append([]string{"add", "ark", "oauth"}, layout.OAuthProviders()...),
+		},
+		"oauth then iam": {
+			append([]string{"add", "ark", "oauth"}, layout.OAuthProviders()...),
+			{
+				"add",
+				"ark",
+				"iam",
+				"--with",
+				strings.Join(layout.IAMFeatures, ","),
+			},
+		},
+		"iam without features": {
+			{
+				"add",
+				"ark",
+				"iam",
+			},
+		},
+	}
+
+	for _, feature := range layout.IAMFeatures {
+		variants["iam with "+feature] = [][]string{{
+			"add",
+			"ark",
+			"iam",
+			"--with",
+			feature,
+		}}
+	}
+
+	for _, provider := range layout.OAuthProviders() {
+		variants["oauth "+provider] = [][]string{{
+			"add",
+			"ark",
+			"oauth",
+			provider,
+		}}
+	}
+
+	for name, commands := range variants {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			env := scaffoldEnvironment(t)
+
+			if err := execute(t.Context(), []string{"new", "hello", "--module", "example.com/hello", "--skip-tidy"}, env); err != nil {
+				t.Fatal(err)
+			}
+
+			destination := filepath.Join(env.Dir, "hello")
+			env.Dir = destination
+			useCheckoutModules(t, destination)
+
+			for _, args := range commands {
+				if err := execute(t.Context(), append(args, "--skip-tidy"), env); err != nil {
+					t.Fatalf("arkoren %v: %v", args, err)
+				}
+			}
+
+			for _, args := range [][]string{
+				{
+					"mod",
+					"tidy",
+				},
+				{
+					"build",
+					"./...",
+				},
+				{
+					"vet",
+					"./...",
+				},
+				{
+					"test",
+					"./...",
+				},
+			} {
+				command := exec.CommandContext(t.Context(), "go", args...)
+				command.Dir = destination
+				command.Env = append(os.Environ(), "GOWORK=off")
+
+				if output, err := command.CombinedOutput(); err != nil {
+					t.Fatalf("go %v: %v\n%s", args, err, output)
+				}
+			}
+
+			report, err := runLayout(t, env, "check")
+
+			if err != nil || report["ok"] != true {
+				t.Fatalf("arkoren check = %v, %v", report, err)
+			}
+		})
+	}
+}
+
 // TestNewChecksumCollisionRejectsBeforeWriting protects existing dependency
 // checksums from the automatic tidy step, including with explicit approval.
 func TestNewChecksumCollisionRejectsBeforeWriting(t *testing.T) {
@@ -1079,7 +1256,19 @@ func testNewGeneratedProject(t *testing.T) {
 	writeNewRuntimeTest(t, destination)
 
 	for _, args := range [][]string{
-		{"build", "-mod=readonly", "./..."}, {"vet", "./..."}, {"test", "-race", "-count=1", "./..."},
+		{
+			"build",
+			"-mod=readonly",
+			"./...",
+		}, {
+			"vet",
+			"./...",
+		}, {
+			"test",
+			"-race",
+			"-count=1",
+			"./...",
+		},
 	} {
 		command := exec.CommandContext(t.Context(), "go", args...)
 
@@ -1394,7 +1583,17 @@ func testAddIAMGeneratedServer(t *testing.T, env console.Environment, destinatio
 
 	env.Dir = destination
 
-	for _, args := range [][]string{{"add", "ark", "iam", "--skip-tidy"}, {"add", "process", "migrate", "--skip-tidy"}} {
+	for _, args := range [][]string{{
+		"add",
+		"ark",
+		"iam",
+		"--skip-tidy",
+	}, {
+		"add",
+		"process",
+		"migrate",
+		"--skip-tidy",
+	}} {
 		if err := execute(t.Context(), args, env); err != nil {
 			t.Fatalf("arkoren %v: %v", args, err)
 		}
@@ -1408,7 +1607,16 @@ func testAddIAMGeneratedServer(t *testing.T, env console.Environment, destinatio
 
 	binaries := t.TempDir()
 
-	for _, args := range [][]string{{"mod", "tidy"}, {"build", "-o", binaries, "./cmd/server", "./cmd/migrate"}} {
+	for _, args := range [][]string{{
+		"mod",
+		"tidy",
+	}, {
+		"build",
+		"-o",
+		binaries,
+		"./cmd/server",
+		"./cmd/migrate",
+	}} {
 		command := exec.CommandContext(t.Context(), "go", args...)
 		command.Dir = destination
 		command.Env = append(os.Environ(), "GOWORK=off")

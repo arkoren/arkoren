@@ -12,8 +12,9 @@ import (
 // Replace its handler with one that calls the feature's Service.
 var Status = mcp.NewTool("{{.Feature}}_status", func(ctx context.Context, input mcp.NoInput) (struct{}, error) {
 	return struct{}{}, nil
-}, func(action *mcp.ToolBuilder[mcp.NoInput, struct{}]) {
-	action.Description("Report the {{.Feature}} feature status").ReadOnly(true)
+}, {
+	Description: "Report the {{.Feature}} feature status",
+	ReadOnly:    true,
 })
 
 // Catalog is the {{.Feature}} feature's set of MCP tools over its Service.

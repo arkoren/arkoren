@@ -26,6 +26,8 @@ func Render(ctx context.Context, options Options, templates fs.FS, source fs.FS)
 		"Module":    options.Module,
 		"Name":      filepath.Base(options.Folder),
 		"SkillsDir": cmp.Or(options.SkillsDir, skill.DefaultSkillsDir),
+		"Core":      ModulePins["arkoren.dev/core"],
+		"MCP":       ModulePins["arkoren.dev/ark/mcp"],
 	}
 
 	if !options.NoAgentFiles {

@@ -236,8 +236,14 @@ func statusProblems(current *target, options Options) ([]console.Problem, []cons
 	entry := current.entry
 
 	if entry.State != "installed" {
-		return []console.Problem{{Field: entry.Name, Message: entry.State}},
-			[]console.Step{{Text: "Install the skills", Command: skillsCommand("install", options.Dir)}}
+		return []console.Problem{{
+				Field:   entry.Name,
+				Message: entry.State,
+			}},
+			[]console.Step{{
+				Text:    "Install the skills",
+				Command: skillsCommand("install", options.Dir),
+			}}
 	}
 
 	var problems []console.Problem

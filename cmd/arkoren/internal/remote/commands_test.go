@@ -13,10 +13,15 @@ func TestLongToolDescriptionsAreOptIn(t *testing.T) {
 	t.Parallel()
 
 	description := strings.Repeat("Detailed explanation. ", 100)
-	manifest := &Catalog{Extensions: []Group{{Operations: []Operation{{
-		Name: "external", NativeName: "external", Summary: description, Kind: "read",
-		Input: []byte(`{"type":"object"}`),
-	}}}}}
+	manifest := &Catalog{Extensions: []Group{{
+		Operations: []Operation{{
+			Name:       "external",
+			NativeName: "external",
+			Summary:    description,
+			Kind:       "read",
+			Input:      []byte(`{"type":"object"}`),
+		}},
+	}}}
 
 	brief := SummarizeTools(manifest, false)[0]
 	full := SummarizeTools(manifest, true)[0]

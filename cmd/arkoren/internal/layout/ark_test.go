@@ -8,6 +8,7 @@ import (
 	"arkoren.dev/cmd/arkoren/internal/console"
 	"arkoren.dev/cmd/arkoren/internal/files"
 	"arkoren.dev/cmd/arkoren/internal/layout"
+	"arkoren.dev/cmd/arkoren/internal/scaffold"
 )
 
 // allIAMFeatures selects every optional feature of add ark iam.
@@ -49,7 +50,9 @@ func TestAddIAMWritesProvidersAndWiresCompose(t *testing.T) {
 
 	root := scaffoldProject(t)
 	project := load(t, root)
-	plan, err := project.AddIAM(layout.IAMOptions{With: allIAMFeatures}, templates)
+	plan, err := project.AddIAM(layout.IAMOptions{
+		With: allIAMFeatures,
+	}, templates)
 	apply(t, project, plan, err)
 
 	for _, want := range []string{
@@ -247,14 +250,20 @@ func TestAddIAMRefusesMigrateWithoutMigrator(t *testing.T) {
 func TestAddIAMPinsTheModulesItImports(t *testing.T) {
 	t.Parallel()
 
-	plan, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{With: allIAMFeatures}, templates)
+	plan, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{
+		With: allIAMFeatures,
+	}, templates)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	want := []string{
-		"arkoren.dev/ark/iam@v0.8.0", "arkoren.dev/driver/aes@v0.2.0", "arkoren.dev/driver/argon2@v0.1.0",
-		"arkoren.dev/driver/sqlite@v0.1.0", "arkoren.dev/foundation/key@v0.2.0", "arkoren.dev/foundation/totp@v0.2.0",
+		pin("arkoren.dev/ark/iam"),
+		pin("arkoren.dev/driver/aes"),
+		pin("arkoren.dev/driver/argon2"),
+		pin("arkoren.dev/driver/sqlite"),
+		pin("arkoren.dev/foundation/key"),
+		pin("arkoren.dev/foundation/totp"),
 	}
 
 	if !slices.Equal(plan.Requires, want) {
@@ -264,12 +273,14 @@ func TestAddIAMPinsTheModulesItImports(t *testing.T) {
 	root := scaffoldProject(t)
 	writeFile(t, root, "go.mod", read(t, root, "go.mod")+"\nrequire arkoren.dev/ark/iam v0.4.0\n")
 
-	plan, err = load(t, root).AddIAM(layout.IAMOptions{With: []string{"tokens"}}, templates)
+	plan, err = load(t, root).AddIAM(layout.IAMOptions{
+		With: []string{"tokens"},
+	}, templates)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if slices.Contains(plan.Requires, "arkoren.dev/ark/iam@v0.8.0") || !slices.Contains(plan.Requires, "arkoren.dev/driver/sqlite@v0.1.0") {
+	if slices.Contains(plan.Requires, pin("arkoren.dev/ark/iam")) || !slices.Contains(plan.Requires, pin("arkoren.dev/driver/sqlite")) {
 		t.Fatalf("requires = %v, want the missing modules only", plan.Requires)
 	}
 }
@@ -281,7 +292,9 @@ func TestAddIAMWithoutEmailWritesNoJobs(t *testing.T) {
 
 	root := scaffoldProject(t)
 	project := load(t, root)
-	plan, err := project.AddIAM(layout.IAMOptions{With: []string{"tokens"}}, templates)
+	plan, err := project.AddIAM(layout.IAMOptions{
+		With: []string{"tokens"},
+	}, templates)
 	apply(t, project, plan, err)
 
 	for _, unwanted := range []string{"mailer.go", "queue.go", "dispatcher.go", "consumer.go", "work.go", "link_signer.go", "password_reset.go"} {
@@ -292,7 +305,7 @@ func TestAddIAMWithoutEmailWritesNoJobs(t *testing.T) {
 
 	identity := read(t, root, "internal/bootstrap/iam.go")
 
-	if strings.Contains(identity, "IAMJobs") || strings.Contains(identity, "identity.Queue") || !strings.Contains(identity, "identity.Password(compose.Use(Hasher))\n") {
+	if strings.Contains(identity, "IAMJobs") || strings.Contains(identity, "Queue:") || !strings.Contains(identity, "iam.NewPassword(compose.Use(Hasher)") {
 		t.Fatalf("iam.go:\n%s", identity)
 	}
 
@@ -312,7 +325,9 @@ func TestAddIAMKeepsExistingProviders(t *testing.T) {
 		writeFile(t, root, "internal/bootstrap/existing_"+strings.ToLower(name)+".go", "package bootstrap\n\nvar "+name+" = 1\n")
 	}
 
-	plan, err := load(t, root).AddIAM(layout.IAMOptions{With: []string{"reset"}}, templates)
+	plan, err := load(t, root).AddIAM(layout.IAMOptions{
+		With: []string{"reset"},
+	}, templates)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +372,10 @@ func Compose(compose *application.Composer) {
 `)
 
 	project = load(t, root)
-	plan, err = project.AddIAM(layout.IAMOptions{With: []string{"verification"}, Process: "worker"}, templates)
+	plan, err = project.AddIAM(layout.IAMOptions{
+		With:    []string{"verification"},
+		Process: "worker",
+	}, templates)
 	apply(t, project, plan, err)
 
 	if compose := read(t, root, "internal/bootstrap/worker/compose.go"); strings.Count(compose, "bootstrap.Work") != 1 ||
@@ -400,7 +418,9 @@ func TestAddIAMRefusesExistingFile(t *testing.T) {
 func TestAddIAMRefusesUnknownFeature(t *testing.T) {
 	t.Parallel()
 
-	_, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{With: []string{"passkeys"}}, templates)
+	_, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{
+		With: []string{"passkeys"},
+	}, templates)
 
 	requireUsage(t, err, "--with accepts reset, verification, two-factor, tokens, permissions, account")
 }
@@ -413,7 +433,9 @@ func TestAddIAMRefusesSignInProviders(t *testing.T) {
 	project := load(t, scaffoldProject(t))
 
 	for _, provider := range []string{"google", "github"} {
-		_, err := project.AddIAM(layout.IAMOptions{With: []string{provider}}, templates)
+		_, err := project.AddIAM(layout.IAMOptions{
+			With: []string{provider},
+		}, templates)
 
 		requireUsage(t, err, "arkoren add ark oauth "+provider)
 	}
@@ -423,7 +445,10 @@ func TestAddIAMRefusesSignInProviders(t *testing.T) {
 func TestAddIAMRefusesMissingProcess(t *testing.T) {
 	t.Parallel()
 
-	_, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{With: []string{"reset"}, Process: "worker"}, templates)
+	_, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{
+		With:    []string{"reset"},
+		Process: "worker",
+	}, templates)
 
 	requireUsage(t, err, "arkoren add process")
 }
@@ -432,7 +457,10 @@ func TestAddIAMRefusesMissingProcess(t *testing.T) {
 func TestAddIAMIgnoresProcessWithoutJobs(t *testing.T) {
 	t.Parallel()
 
-	if _, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{With: []string{"tokens"}, Process: "worker"}, templates); err != nil {
+	if _, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{
+		With:    []string{"tokens"},
+		Process: "worker",
+	}, templates); err != nil {
 		t.Fatalf("AddIAM = %v, want no error", err)
 	}
 }
@@ -442,7 +470,9 @@ func TestAddIAMIgnoresProcessWithoutJobs(t *testing.T) {
 func TestAddIAMReportsOnlyWhatTheReaderMustDo(t *testing.T) {
 	t.Parallel()
 
-	plan, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{With: allIAMFeatures}, templates)
+	plan, err := load(t, scaffoldProject(t)).AddIAM(layout.IAMOptions{
+		With: allIAMFeatures,
+	}, templates)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +500,7 @@ func TestAddIAMReportsOnlyWhatTheReaderMustDo(t *testing.T) {
 }
 
 // TestAddIAMWiresDeclaredSignInClients passes a client that internal/bootstrap
-// already declares, with its sign-up fragment, to identity.Provider.
+// already declares, with GitHub's sign-up setting, to the Providers list.
 func TestAddIAMWiresDeclaredSignInClients(t *testing.T) {
 	t.Parallel()
 
@@ -485,7 +515,7 @@ func TestAddIAMWiresDeclaredSignInClients(t *testing.T) {
 
 	identity := read(t, root, "internal/bootstrap/iam.go")
 
-	for _, want := range []string{"identity.Provider(compose.Use(Google))", "identity.Provider(compose.Use(GitHub), compose.Use(GitHubSignUp))"} {
+	for _, want := range []string{"iam.NewProvider(compose.Use(Google)),", "iam.NewProvider(compose.Use(GitHub), {\n\t\t\t\tSignUp: true,\n\t\t\t}),"} {
 		if !strings.Contains(identity, want) {
 			t.Fatalf("iam.go misses %q:\n%s", want, identity)
 		}
@@ -504,4 +534,10 @@ func TestAddIAMWiresDeclaredSignInClients(t *testing.T) {
 	if found := load(t, root).Check(); len(found) != 0 {
 		t.Fatalf("generated project violates the layout rules: %+v", found)
 	}
+}
+
+// pin returns module@version as the plan requires it: the pinned version of
+// the module, whatever release it currently is.
+func pin(module string) string {
+	return module + "@" + scaffold.ModulePins[module]
 }

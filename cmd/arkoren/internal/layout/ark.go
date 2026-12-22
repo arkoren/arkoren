@@ -14,24 +14,8 @@ import (
 
 	"arkoren.dev/cmd/arkoren/internal/console"
 	"arkoren.dev/cmd/arkoren/internal/files"
+	"arkoren.dev/cmd/arkoren/internal/scaffold"
 )
-
-// modulePins is the version of each opt-in Arkoren module that the templates of
-// `arkoren add ark` import. The CLI fetches exactly these versions with go get
-// instead of letting go mod tidy resolve the latest release, so a generated
-// provider always builds against the modules it was written for. Bump an entry
-// in the same change as any template or API change that needs a newer module,
-// using the version the release plan proposes. Core is not listed: the project's
-// own core requirement, set by `arkoren new`, already provides it.
-var modulePins = map[string]string{
-	"arkoren.dev/ark/iam":         "v0.8.0",
-	"arkoren.dev/ark/oauth":       "v0.9.0",
-	"arkoren.dev/driver/aes":      "v0.2.0",
-	"arkoren.dev/driver/argon2":   "v0.1.0",
-	"arkoren.dev/driver/sqlite":   "v0.1.0",
-	"arkoren.dev/foundation/key":  "v0.2.0",
-	"arkoren.dev/foundation/totp": "v0.2.0",
-}
 
 // secretsDir is the project directory, kept out of version control, where the
 // key files named by the generated bindings live, such as .secrets/link-key.
@@ -61,11 +45,36 @@ type iamFragment struct {
 // iamFragments are the provider files `add ark iam` writes beside iam.go, in
 // presentation order.
 var iamFragments = []iamFragment{
-	{"reset", "iam/password_reset", "password_reset", "PasswordReset"},
-	{"verification", "iam/email_verification", "email_verification", "EmailVerification"},
-	{"tokens", "iam/token_scopes", "token_scopes", "TokenScopes"},
-	{"permissions", "iam/roles", "roles", "Roles"},
-	{"account", "iam/account_view", "account_view", "AccountView"},
+	{
+		"reset",
+		"iam/password_reset",
+		"password_reset",
+		"PasswordReset",
+	},
+	{
+		"verification",
+		"iam/email_verification",
+		"email_verification",
+		"EmailVerification",
+	},
+	{
+		"tokens",
+		"iam/token_scopes",
+		"token_scopes",
+		"TokenScopes",
+	},
+	{
+		"permissions",
+		"iam/roles",
+		"roles",
+		"Roles",
+	},
+	{
+		"account",
+		"iam/account_view",
+		"account_view",
+		"AccountView",
+	},
 }
 
 // arkPrerequisite is a shared provider that generated files use through
@@ -139,7 +148,7 @@ type IAMOptions struct {
 
 // iamSelection is the validated feature set of one [Project.AddIAM] call, and
 // the sign-in clients that internal/bootstrap already declares, which the
-// generated IAM provider passes to identity.Provider.
+// generated IAM provider lists in the Providers of its options literal.
 type iamSelection struct {
 	with    []string
 	clients []oauthClient
@@ -173,6 +182,7 @@ func (selection iamSelection) data(issuer string) map[string]string {
 
 	for _, client := range selection.clients {
 		data[client.identifier] = "true"
+		data["Clients"] = "true"
 	}
 
 	return data
@@ -204,7 +214,19 @@ func (selection iamSelection) providers() []string {
 // prerequisites returns the shared providers the generated code uses, in
 // dependency order.
 func (selection iamSelection) prerequisites() []arkPrerequisite {
-	required := []arkPrerequisite{{"Database", "database", ""}, {"Cache", "cache", ""}, {"Hasher", "hasher", ""}}
+	required := []arkPrerequisite{{
+		"Database",
+		"database",
+		"",
+	}, {
+		"Cache",
+		"cache",
+		"",
+	}, {
+		"Hasher",
+		"hasher",
+		"",
+	}}
 
 	if selection.jobs() || selection.has("two-factor") {
 		required = append(required, secretsPrerequisite)
@@ -293,13 +315,13 @@ func keyStep(provider, binding string) console.Step {
 // the IAM, IAMRouter and, when reset or verification is selected, IAMJobs
 // providers; one fragment provider file per selected feature (PasswordReset,
 // EmailVerification, TokenScopes, Roles, AccountView), each returning the
-// construction callback the facade passes to its package; and every shared
+// part the facade takes in its options literal; and every shared
 // provider the generated code uses that internal/bootstrap does not declare yet
 // (Database, Cache, Hasher, and as selected LinkSigner, Mailer, Queue,
 // Dispatcher, Consumer, Work, TwoFactorKey), written with local defaults. A
 // provider that already exists, found by name, is left alone and used. A
 // sign-in client that internal/bootstrap already declares (see [Project.AddOAuth])
-// is passed to identity.Provider in iam.go.
+// is listed in the Providers of the options literal in iam.go.
 //
 // The module's migrations apply when the server starts. Without a Migrator
 // provider, the plan writes one (migrate.New over Database with the
@@ -328,7 +350,9 @@ func keyStep(provider, binding string) console.Step {
 //
 // Example:
 //
-//	plan, err := project.AddIAM(layout.IAMOptions{With: []string{"reset", "tokens"}}, templates)
+//	plan, err := project.AddIAM(layout.IAMOptions{
+//		With: []string{"reset", "tokens"},
+//	}, templates)
 func (project *Project) AddIAM(options IAMOptions, templates fs.FS) (*Plan, error) {
 	selection, err := project.newIAMSelection(options.With)
 
@@ -378,7 +402,10 @@ func (project *Project) newIAMSelection(with []string) (iamSelection, error) {
 	for _, feature := range with {
 		if client, found := findOAuthClient(feature); found {
 			return iamSelection{}, console.Fail(console.TypeUsage,
-				[]console.Step{{Text: "Add the " + client.name + " sign-in client; add ark iam wires every declared client", Command: "arkoren add ark oauth " + client.name}},
+				[]console.Step{{
+					Text:    "Add the " + client.name + " sign-in client; add ark iam wires every declared client",
+					Command: "arkoren add ark oauth " + client.name,
+				}},
 				"%q is not an add ark iam feature: sign-in providers are added with add ark oauth", feature)
 		}
 
@@ -390,7 +417,7 @@ func (project *Project) newIAMSelection(with []string) (iamSelection, error) {
 	selection := iamSelection{with: with}
 
 	for _, client := range oauthClients {
-		if project.declares("internal/bootstrap", client.identifier) && (client.signUp == "" || project.declares("internal/bootstrap", client.signUp)) {
+		if project.declares("internal/bootstrap", client.identifier) {
 			selection.clients = append(selection.clients, client)
 		}
 	}
@@ -414,7 +441,9 @@ func (project *Project) iamProcesses(selection iamSelection, process string) (ro
 
 	if routes == "" || (selection.jobs() && worker == "") {
 		return "", "", console.Fail(console.TypeUsage,
-			[]console.Step{{Text: "Create the process with arkoren add process NAME"}},
+			[]console.Step{{
+				Text: "Create the process with arkoren add process NAME",
+			}},
 			"no Compose to edit in internal/bootstrap/server or internal/bootstrap/%s", process)
 	}
 
@@ -525,7 +554,7 @@ func (project *Project) planRequires(plan *Plan) error {
 
 	for _, module := range imported {
 		if !slices.Contains(required, module) {
-			plan.Requires = append(plan.Requires, module+"@"+modulePins[module])
+			plan.Requires = append(plan.Requires, module+"@"+scaffold.ModulePins[module])
 		}
 	}
 
@@ -562,10 +591,10 @@ func pinnedImports(created []files.File) ([]string, error) {
 	return slices.Compact(modules), nil
 }
 
-// pinnedModule returns the module of modulePins that provides importPath, or ""
+// pinnedModule returns the module of [scaffold.ModulePins] that provides importPath, or ""
 // when no pinned module does.
 func pinnedModule(importPath string) string {
-	for module := range modulePins {
+	for module := range scaffold.ModulePins {
 		if importPath == module || strings.HasPrefix(importPath, module+"/") {
 			return module
 		}

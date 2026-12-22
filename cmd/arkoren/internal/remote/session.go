@@ -186,7 +186,10 @@ func (manifest *Catalog) resolveQualified(word string) (*Group, *Operation, erro
 	extensionName, operationName, _ := strings.Cut(word, ":")
 
 	if extensionName == "" || operationName == "" || strings.Contains(operationName, ":") {
-		return nil, nil, console.Fail(console.TypeUsage, []console.Step{{Text: "List the commands", Command: "arkoren tools"}},
+		return nil, nil, console.Fail(console.TypeUsage, []console.Step{{
+			Text:    "List the commands",
+			Command: "arkoren tools",
+		}},
 			"invalid command %q: expected <extension>:<operation> with one colon and nonempty names", word)
 	}
 
@@ -201,12 +204,18 @@ func (manifest *Catalog) resolveQualified(word string) (*Group, *Operation, erro
 	if len(operations) == 0 {
 		names := operationCommands(extension)
 
-		return nil, nil, console.Fail(console.TypeUsage, []console.Step{{Text: "List the operations of " + extensionName, Command: "arkoren " + extensionName + ": --help"}},
+		return nil, nil, console.Fail(console.TypeUsage, []console.Step{{
+			Text:    "List the operations of " + extensionName,
+			Command: "arkoren " + extensionName + ": --help",
+		}},
 			"unknown operation %q of %s%s", operationName, extensionName, suggest(word, names))
 	}
 
 	if len(operations) > 1 {
-		return nil, nil, console.Fail(console.TypeUsage, []console.Step{{Text: "Use an exact native tool name from the list", Command: "arkoren tools"}},
+		return nil, nil, console.Fail(console.TypeUsage, []console.Step{{
+			Text:    "Use an exact native tool name from the list",
+			Command: "arkoren tools",
+		}},
 			"ambiguous command %q: several tools advertise it", word)
 	}
 
@@ -222,7 +231,10 @@ func (manifest *Catalog) unknownCommand(word string) error {
 		names = append(names, operationCommands(&extension)...)
 	}
 
-	return console.Fail(console.TypeUsage, []console.Step{{Text: "List the commands", Command: "arkoren tools"}},
+	return console.Fail(console.TypeUsage, []console.Step{{
+		Text:    "List the commands",
+		Command: "arkoren tools",
+	}},
 		"unknown command %q%s", word, suggest(word, names))
 }
 

@@ -30,7 +30,9 @@ func DescribeError(err error, verbose bool, invocation []string) console.ErrorDo
 
 	if conflict, ok := errors.AsType[*console.ConflictError](err); ok {
 		report = conflict.Report(verbose)
-		steps = []console.Step{{Text: "Move or remove the conflicting files, then run the command again; existing files are never overwritten"}}
+		steps = []console.Step{{
+			Text: "Move or remove the conflicting files, then run the command again; existing files are never overwritten",
+		}}
 
 		if !verbose {
 			steps = append(steps, console.VerboseStep("List every conflicting path", invocation))
@@ -108,9 +110,14 @@ func describeAPIError(failure *APIError) (console.ErrorReport, []console.Step) {
 	case failure.Status == 401:
 		report.Type = console.TypeUnauthorized
 
-		return report, []console.Step{{Text: "Pass --token, or set " + EnvToken + " in your shell or ./.env"}}
+		return report, []console.Step{{
+			Text: "Pass --token, or set " + EnvToken + " in your shell or ./.env",
+		}}
 	case failure.Type == console.TypeInvalidInput && failure.operation != "":
-		return report, []console.Step{{Text: "See usage", Command: "arkoren " + failure.operation + " --help"}}
+		return report, []console.Step{{
+			Text:    "See usage",
+			Command: "arkoren " + failure.operation + " --help",
+		}}
 	}
 
 	return report, nil
@@ -133,9 +140,15 @@ func toolType(advertised string) string {
 // UnreachableSteps are the remedies for an inspector that did not answer.
 func UnreachableSteps() []console.Step {
 	return []console.Step{
-		{Text: "Start the admin server"},
-		{Text: "Check --url or " + EnvURL},
-		{Text: "Forward the admin port when the app runs on another machine"},
+		{
+			Text: "Start the admin server",
+		},
+		{
+			Text: "Check --url or " + EnvURL,
+		},
+		{
+			Text: "Forward the admin port when the app runs on another machine",
+		},
 	}
 }
 
@@ -143,8 +156,12 @@ func UnreachableSteps() []console.Step {
 // has none: the flag, or the environment variable in the shell or ./.env.
 func NoURLSteps() []console.Step {
 	return []console.Step{
-		{Text: "Pass the endpoint with --url"},
-		{Text: "Or set " + EnvURL + " in your shell or ./.env"},
+		{
+			Text: "Pass the endpoint with --url",
+		},
+		{
+			Text: "Or set " + EnvURL + " in your shell or ./.env",
+		},
 	}
 }
 

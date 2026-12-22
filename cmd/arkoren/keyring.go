@@ -59,7 +59,10 @@ type keyRingResult struct {
 
 // ringEntries lists the keys of ring, current first, by fingerprint.
 func ringEntries(ring key.Ring[key.Shared]) []keyEntry {
-	entries := []keyEntry{{Fingerprint: ring.Current().Fingerprint(), Current: true}}
+	entries := []keyEntry{{
+		Fingerprint: ring.Current().Fingerprint(),
+		Current:     true,
+	}}
 
 	for _, previous := range ring.Previous() {
 		entries = append(entries, keyEntry{Fingerprint: previous.Fingerprint()})
@@ -111,7 +114,9 @@ func selectKey(ring key.Ring[key.Shared], prefix string) (int, error) {
 	prefix = strings.ToLower(prefix)
 
 	if len(prefix) < fingerprintPrefixDigits {
-		return 0, console.Fail(console.TypeInvalidInput, []console.Step{{Text: "Give at least the 12 digits printed by key check"}},
+		return 0, console.Fail(console.TypeInvalidInput, []console.Step{{
+			Text: "Give at least the 12 digits printed by key check",
+		}},
 			"fingerprint prefix needs at least %d digits", fingerprintPrefixDigits)
 	}
 
@@ -123,7 +128,9 @@ func selectKey(ring key.Ring[key.Shared], prefix string) (int, error) {
 		}
 
 		if match >= 0 {
-			return 0, console.Fail(console.TypeInvalidInput, []console.Step{{Text: "Give more digits of the fingerprint"}},
+			return 0, console.Fail(console.TypeInvalidInput, []console.Step{{
+				Text: "Give more digits of the fingerprint",
+			}},
 				"fingerprint prefix matches more than one key")
 		}
 
@@ -131,7 +138,10 @@ func selectKey(ring key.Ring[key.Shared], prefix string) (int, error) {
 	}
 
 	if match < 0 {
-		return 0, console.Fail(console.TypeInvalidInput, []console.Step{{Text: "List the fingerprints of the ring", Command: "arkoren key check shared FILE"}},
+		return 0, console.Fail(console.TypeInvalidInput, []console.Step{{
+			Text:    "List the fingerprints of the ring",
+			Command: "arkoren key check shared FILE",
+		}},
 			"no key of the ring matches that fingerprint prefix")
 	}
 
@@ -196,7 +206,10 @@ func retireRing(ring key.Ring[key.Shared], prefix string) (key.Ring[key.Shared],
 
 	if index == 0 {
 		return key.Ring[key.Shared]{}, console.Fail(console.TypeInvalidInput,
-			[]console.Step{{Text: "Promote another key first, then retire this one", Command: "arkoren key promote FINGERPRINT FILE"}},
+			[]console.Step{{
+				Text:    "Promote another key first, then retire this one",
+				Command: "arkoren key promote FINGERPRINT FILE",
+			}},
 			"the current key cannot be retired")
 	}
 
@@ -230,7 +243,11 @@ func rewriteRing(env console.Environment, source string, ring key.Ring[key.Share
 		return err
 	}
 
-	report.Changes = []console.Change{{Action: console.ActionEdit, Path: path, Detail: "key ring"}}
+	report.Changes = []console.Change{{
+		Action: console.ActionEdit,
+		Path:   path,
+		Detail: "key ring",
+	}}
 
 	return env.Result(report)
 }
@@ -341,7 +358,10 @@ func runKeyRotate(env console.Environment, source string, stage bool) error {
 	report := keyRingResult{
 		Summary: "Rotated shared key ring",
 		NextSteps: []console.Step{
-			{Text: "Deploy the ring to every instance, then retire the old keys once nothing depends on them", Command: "arkoren key retire FINGERPRINT " + file},
+			{
+				Text:    "Deploy the ring to every instance, then retire the old keys once nothing depends on them",
+				Command: "arkoren key retire FINGERPRINT " + file,
+			},
 		},
 	}
 
@@ -349,7 +369,10 @@ func runKeyRotate(env console.Environment, source string, stage bool) error {
 		staged := ringEntries(rotated)[rotated.Len()-1].Fingerprint[:fingerprintPrefixDigits]
 		report.Summary = "Staged a new shared key"
 		report.NextSteps = []console.Step{
-			{Text: "Deploy the ring to every instance, then make the new key current", Command: "arkoren key promote " + staged + " " + file},
+			{
+				Text:    "Deploy the ring to every instance, then make the new key current",
+				Command: "arkoren key promote " + staged + " " + file,
+			},
 		}
 	}
 
@@ -373,7 +396,9 @@ func keyPromoteCLICommand(env console.Environment) *cli.Command {
 		func(ring key.Ring[key.Shared], prefix string) (key.Ring[key.Shared], keyRingResult, error) {
 			promoted, err := promoteRing(ring, prefix)
 
-			return promoted, keyRingResult{Summary: "Promoted a shared key to current", NextSteps: []console.Step{{Text: "Deploy the ring to every instance before retiring any key"}}}, err
+			return promoted, keyRingResult{Summary: "Promoted a shared key to current", NextSteps: []console.Step{{
+				Text: "Deploy the ring to every instance before retiring any key",
+			}}}, err
 		})
 }
 
@@ -386,7 +411,9 @@ func keyRetireCLICommand(env console.Environment) *cli.Command {
 		func(ring key.Ring[key.Shared], prefix string) (key.Ring[key.Shared], keyRingResult, error) {
 			retired, err := retireRing(ring, prefix)
 
-			return retired, keyRingResult{Summary: "Retired a shared key", NextSteps: []console.Step{{Text: "Deploy the ring to every instance"}}}, err
+			return retired, keyRingResult{Summary: "Retired a shared key", NextSteps: []console.Step{{
+				Text: "Deploy the ring to every instance",
+			}}}, err
 		})
 }
 

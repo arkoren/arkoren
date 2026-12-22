@@ -359,7 +359,17 @@ func TestSkillsUpdateRequiresManagedInstall(t *testing.T) {
 func TestSkillsHelpIsOffline(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"skills", "--help"}, {"skills", "-h"}, {"skills", "update", "--help"}} {
+	for _, args := range [][]string{{
+		"skills",
+		"--help",
+	}, {
+		"skills",
+		"-h",
+	}, {
+		"skills",
+		"update",
+		"--help",
+	}} {
 		env := scaffoldEnvironment(t)
 
 		if code := run(t.Context(), args, env); code != console.ExitOK {
@@ -376,7 +386,12 @@ func TestSkillsHelpSkipsPathValidation(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"skills", "install", "--dir=", "--help"},
+		{
+			"skills",
+			"install",
+			"--dir=",
+			"--help",
+		},
 	} {
 		env := scaffoldEnvironment(t)
 
@@ -398,7 +413,18 @@ func TestSkillsHelpSkipsPathValidation(t *testing.T) {
 func TestSkillsInvalidArgumentsAreUsageErrors(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"remove"}, {"install", "extra"}, {"install", "--force"}, {"status", "--dir="}} {
+	for _, args := range [][]string{{
+		"remove",
+	}, {
+		"install",
+		"extra",
+	}, {
+		"install",
+		"--force",
+	}, {
+		"status",
+		"--dir=",
+	}} {
 		env := scaffoldEnvironment(t)
 
 		requireNewUsage(t, runSkills(t.Context(), args, env))

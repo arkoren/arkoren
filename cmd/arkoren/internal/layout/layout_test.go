@@ -29,7 +29,13 @@ func scaffoldProject(t *testing.T) string {
 	}
 
 	root := filepath.Join(temporary, "shop")
-	options := scaffold.Options{Folder: root, Module: "example.com/shop", NoAgentFiles: true, SkipTidy: true, SkillsDir: ".agents/skills"}
+	options := scaffold.Options{
+		Folder:       root,
+		Module:       "example.com/shop",
+		NoAgentFiles: true,
+		SkipTidy:     true,
+		SkillsDir:    ".agents/skills",
+	}
 	inventory, err := scaffold.Render(t.Context(), options, templates, nil)
 
 	if err != nil {
@@ -185,7 +191,10 @@ func TestMapShowsAddedFeatureAndMigrations(t *testing.T) {
 
 	root := scaffoldProject(t)
 	project := load(t, root)
-	plan, err := project.AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"web", "jobs"}}, templates)
+	plan, err := project.AddFeature(layout.FeatureOptions{
+		Name:     "orders",
+		Surfaces: []string{"web", "jobs"},
+	}, templates)
 	apply(t, project, plan, err)
 
 	project = load(t, root)
@@ -226,7 +235,10 @@ func TestAddFeatureUsesProvidersBeforeServerTail(t *testing.T) {
 
 	root := scaffoldProject(t)
 	project := load(t, root)
-	plan, err := project.AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"web", "events"}}, templates)
+	plan, err := project.AddFeature(layout.FeatureOptions{
+		Name:     "orders",
+		Surfaces: []string{"web", "events"},
+	}, templates)
 	apply(t, project, plan, err)
 
 	compose := read(t, root, "internal/bootstrap/server/compose.go")
@@ -268,7 +280,9 @@ func TestAddFeatureWithoutSurfacesEditsNothing(t *testing.T) {
 	t.Parallel()
 
 	project := load(t, scaffoldProject(t))
-	plan, err := project.AddFeature(layout.FeatureOptions{Name: "orders"}, templates)
+	plan, err := project.AddFeature(layout.FeatureOptions{
+		Name: "orders",
+	}, templates)
 
 	if err != nil || len(plan.Create) != 4 || len(plan.Edit) != 0 {
 		t.Fatalf("plan = %+v, err = %v", plan, err)
@@ -281,10 +295,14 @@ func TestAddFeatureRefusesExistingDirectory(t *testing.T) {
 
 	root := scaffoldProject(t)
 	project := load(t, root)
-	plan, err := project.AddFeature(layout.FeatureOptions{Name: "orders"}, templates)
+	plan, err := project.AddFeature(layout.FeatureOptions{
+		Name: "orders",
+	}, templates)
 	apply(t, project, plan, err)
 
-	_, err = load(t, root).AddFeature(layout.FeatureOptions{Name: "orders"}, templates)
+	_, err = load(t, root).AddFeature(layout.FeatureOptions{
+		Name: "orders",
+	}, templates)
 
 	requireConflict(t, err, "already exists")
 }
@@ -297,7 +315,9 @@ func TestAddFeatureRefusesDeclaredProvider(t *testing.T) {
 	root := scaffoldProject(t)
 	writeFile(t, root, "internal/bootstrap/legacy.go", "package bootstrap\n\nvar OrdersStore = 1\n")
 
-	_, err := load(t, root).AddFeature(layout.FeatureOptions{Name: "orders"}, templates)
+	_, err := load(t, root).AddFeature(layout.FeatureOptions{
+		Name: "orders",
+	}, templates)
 
 	requireUsage(t, err, "already declares OrdersStore")
 }
@@ -309,7 +329,9 @@ func TestAddFeatureRejectsInvalidNames(t *testing.T) {
 	project := load(t, scaffoldProject(t))
 
 	for _, name := range []string{"Orders", "my-orders", "1st", "func", "bootstrap", "util", "router", ""} {
-		if _, err := project.AddFeature(layout.FeatureOptions{Name: name}, templates); err == nil {
+		if _, err := project.AddFeature(layout.FeatureOptions{
+			Name: name,
+		}, templates); err == nil {
 			t.Fatalf("name %q accepted", name)
 		}
 	}
@@ -320,7 +342,11 @@ func TestAddFeatureRefusesUnknownProcess(t *testing.T) {
 	t.Parallel()
 
 	project := load(t, scaffoldProject(t))
-	_, err := project.AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"web"}, Process: "worker"}, templates)
+	_, err := project.AddFeature(layout.FeatureOptions{
+		Name:     "orders",
+		Surfaces: []string{"web"},
+		Process:  "worker",
+	}, templates)
 
 	requireUsage(t, err, "internal/bootstrap/worker")
 }
@@ -332,7 +358,10 @@ func TestAddFeatureRefusesMissingCompose(t *testing.T) {
 	root := scaffoldProject(t)
 	writeFile(t, root, "internal/bootstrap/server/compose.go", "package server\n")
 
-	_, err := load(t, root).AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"web"}}, templates)
+	_, err := load(t, root).AddFeature(layout.FeatureOptions{
+		Name:     "orders",
+		Surfaces: []string{"web"},
+	}, templates)
 
 	requireUsage(t, err, "no Compose in internal/bootstrap/server")
 }
@@ -348,7 +377,11 @@ func TestAddFeatureAppendsToEmptyCompose(t *testing.T) {
 	apply(t, project, plan, err)
 
 	project = load(t, root)
-	plan, err = project.AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"jobs"}, Process: "worker"}, templates)
+	plan, err = project.AddFeature(layout.FeatureOptions{
+		Name:     "orders",
+		Surfaces: []string{"jobs"},
+		Process:  "worker",
+	}, templates)
 	apply(t, project, plan, err)
 
 	compose := read(t, root, "internal/bootstrap/worker/compose.go")
@@ -380,7 +413,10 @@ func Compose(compose *application.Composer) {
 `)
 
 	project := load(t, root)
-	plan, err := project.AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"web"}}, templates)
+	plan, err := project.AddFeature(layout.FeatureOptions{
+		Name:     "orders",
+		Surfaces: []string{"web"},
+	}, templates)
 	apply(t, project, plan, err)
 
 	compose := read(t, root, "internal/bootstrap/server/compose.go")
@@ -404,7 +440,10 @@ func TestAddFeatureRefusesLegacyComposeInMain(t *testing.T) {
 	writeFile(t, root, "cmd/server/main.go", "package main\n\nimport (\n\t\"arkoren.dev/core/application\"\n)\n\n"+
 		"func main() {}\n\nfunc Compose(compose *application.Composer) {}\n")
 
-	_, err := load(t, root).AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"web"}}, templates)
+	_, err := load(t, root).AddFeature(layout.FeatureOptions{
+		Name:     "orders",
+		Surfaces: []string{"web"},
+	}, templates)
 
 	requireUsage(t, err, "no Compose in internal/bootstrap/server")
 }
@@ -428,8 +467,8 @@ func TestAddProcessCreatesAppAndEmptyCompose(t *testing.T) {
 		t.Fatalf("compose.go:\n%s", compose)
 	}
 
-	if !strings.Contains(app, "var App = application.Provide(") || !strings.Contains(app, `app.Name("shop-worker")`) ||
-		!strings.Contains(app, "app.LogHandler(compose.Use(bootstrap.LogHandler))") {
+	if !strings.Contains(app, "var App = application.Provide(") || !strings.Contains(app, `Name:       "shop-worker",`) ||
+		!strings.Contains(app, "LogHandler: compose.Use(bootstrap.LogHandler),") {
 		t.Fatalf("app.go:\n%s", app)
 	}
 
@@ -461,7 +500,7 @@ func TestAddProcessNamesServiceFromModuleBase(t *testing.T) {
 	plan, err := project.AddProcess("worker", templates)
 	apply(t, project, plan, err)
 
-	if app := read(t, root, "internal/bootstrap/worker/app.go"); !strings.Contains(app, `app.Name("shop-worker")`) {
+	if app := read(t, root, "internal/bootstrap/worker/app.go"); !strings.Contains(app, `Name:       "shop-worker",`) {
 		t.Fatalf("app.go:\n%s", app)
 	}
 }
@@ -563,7 +602,10 @@ func TestApplyRefusesChangedEdit(t *testing.T) {
 
 	root := scaffoldProject(t)
 	project := load(t, root)
-	plan, err := project.AddFeature(layout.FeatureOptions{Name: "orders", Surfaces: []string{"web"}}, templates)
+	plan, err := project.AddFeature(layout.FeatureOptions{
+		Name:     "orders",
+		Surfaces: []string{"web"},
+	}, templates)
 
 	if err != nil {
 		t.Fatal(err)

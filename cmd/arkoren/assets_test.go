@@ -180,7 +180,10 @@ func TestNewRejectsContradictoryAgentFlags(t *testing.T) {
 func TestNewSkillManifestIsLast(t *testing.T) {
 	t.Parallel()
 
-	inventory, err := scaffold.Render(t.Context(), scaffold.Options{Folder: "hello", Module: "hello"}, newTemplates, skillSource)
+	inventory, err := scaffold.Render(t.Context(), scaffold.Options{
+		Folder: "hello",
+		Module: "hello",
+	}, newTemplates, skillSource)
 
 	if err != nil {
 		t.Fatal(err)
@@ -249,8 +252,8 @@ func TestNewBootstrapReadsEnvironmentInCallback(t *testing.T) {
 
 	source := renderedNewSource(t, "internal/bootstrap/server.go")
 
-	contains(t, source, "listener.Addr(os.Getenv(\"HTTP_ADDR\"))")
-	contains(t, renderedNewSource(t, "internal/bootstrap/server/app.go"), "app.Debug(os.Getenv(\"APP_DEBUG\") == \"true\")")
+	contains(t, source, "Addr: os.Getenv(\"HTTP_ADDR\"),")
+	contains(t, renderedNewSource(t, "internal/bootstrap/server/app.go"), "Debug:      os.Getenv(\"APP_DEBUG\") == \"true\",")
 }
 
 // TestNewMCPIsAProvider keeps construction and mounting inside the MCP
@@ -334,11 +337,11 @@ import (
 // on the environment, so tests can run in parallel.
 func testApp(debug bool) *application.Provider[*application.Application] {
 	return application.Provide(func(*application.Composer) *application.Application {
-		return application.New(func(app *application.Builder) {
-			app.Debug(debug)
-			app.LogHandler(func(level slog.Leveler) slog.Handler {
+		return application.New({
+			Debug: debug,
+			LogHandler: func(level slog.Leveler) slog.Handler {
 				return slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: level})
-			})
+			},
 		})
 	})
 }
@@ -989,10 +992,10 @@ import (
 
 // main exercises the generated router without a live network listener.
 func main() {
-	app := application.New(func(app *application.Builder) {
-		app.LogHandler(func(level slog.Leveler) slog.Handler {
+	app := application.New({
+		LogHandler: func(level slog.Leveler) slog.Handler {
 			return slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: level})
-		})
+		},
 	})
 	var routes *router.Router
 	if err := app.Start(context.Background(), func(compose *application.Composer) {
@@ -1133,7 +1136,7 @@ func TestNewBootstrapHoldsOnlyProviders(t *testing.T) {
 
 	contains(t, renderedNewSource(t, "internal/bootstrap/server.go"),
 		"var Server = application.Provide(func(compose *application.Composer) *server.Server {",
-		"listener := server.New(routes, func(listener *server.Builder)")
+		"listener := server.New(routes, {")
 	contains(t, renderedNewSource(t, "internal/bootstrap/logging.go"),
 		"var LogHandler = application.Provide(func(*application.Composer) func(slog.Leveler) slog.Handler {")
 
@@ -1179,15 +1182,15 @@ func TestNewApplicationIsAProvider(t *testing.T) {
 		"application.Run(ctx, server.App, server.Compose)",
 	)
 
-	if strings.Contains(source, "app.Name(") || strings.Contains(source, "application.New(") {
+	if strings.Contains(source, "application.New(") {
 		t.Fatal("main owns application construction instead of the process root")
 	}
 
 	contains(t, renderedNewSource(t, "internal/bootstrap/server/app.go"),
 		"package server",
 		"var App = application.Provide(func(compose *application.Composer) *application.Application {",
-		`app.Name("hello")`,
-		`app.Debug(os.Getenv("APP_DEBUG") == "true")`,
+		`Name:       "hello",`,
+		`Debug:      os.Getenv("APP_DEBUG") == "true",`,
 	)
 }
 
@@ -1196,14 +1199,14 @@ func TestNewApplicationIsAProvider(t *testing.T) {
 func TestNewLoggerFactoryPreservesOutputPolicy(t *testing.T) {
 	t.Parallel()
 
-	contains(t, renderedNewSource(t, "internal/bootstrap/server/app.go"), "app.LogHandler(compose.Use(bootstrap.LogHandler))")
+	contains(t, renderedNewSource(t, "internal/bootstrap/server/app.go"), "LogHandler: compose.Use(bootstrap.LogHandler),")
 
 	source := renderedNewSource(t, "internal/bootstrap/logging.go")
 
 	contains(t, source,
 		"var LogHandler = application.Provide(func(*application.Composer) func(slog.Leveler) slog.Handler {",
 		"!isatty.IsTerminal(os.Stderr.Fd())",
-		"slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level})",
+		"slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{\n\t\t\t\tLevel: level,\n\t\t\t})",
 		"tint.NewTextHandler(os.Stderr, &tint.Options{",
 		"Level:     level,", `NoColor:   os.Getenv("NO_COLOR") != ""`,
 	)
@@ -1265,7 +1268,7 @@ func TestNewServerOwnsPolicy(t *testing.T) {
 	source := renderedNewSource(t, "internal/bootstrap/server.go")
 
 	contains(t, source, "var Server = application.Provide(func(compose *application.Composer) *server.Server {", "routes := compose.Use(Router)",
-		`listener.Addr(os.Getenv("HTTP_ADDR"))`)
+		`Addr: os.Getenv("HTTP_ADDR"),`)
 
 	for _, obsolete := range []string{"type Config", "func Load", "HTTPAddr"} {
 		if strings.Contains(source, obsolete) {
@@ -1360,9 +1363,9 @@ func TestNewMCPAttachesReadOnlyLocalCapture(t *testing.T) {
 
 	source := renderedNewSource(t, "internal/bootstrap/mcp.go")
 
-	contains(t, source, `listener.Tools(compose.Must(compose.MCPTools("app"))...)`,
-		`listener.Tools(routes.MCPTools("http")...)`,
-		"listener.Telemetry(telemetry)")
+	contains(t, source, `compose.Must(compose.MCPTools("app")),`,
+		`routes.MCPTools("http"),`,
+		"Telemetry: telemetry,")
 }
 
 // TestNewGoReturnSpacing checks every emitted Go file. A return needs a
@@ -1644,10 +1647,10 @@ func startupApplication(t *testing.T) (*application.Provider[*application.Applic
 		}
 	})
 	app := application.Provide(func(*application.Composer) *application.Application {
-		return application.New(func(app *application.Builder) {
-			app.LogHandler(func(level slog.Leveler) slog.Handler {
+		return application.New({
+			LogHandler: func(level slog.Leveler) slog.Handler {
 				return slog.NewJSONHandler(output, &slog.HandlerOptions{Level: level})
-			})
+			},
 		})
 	})
 

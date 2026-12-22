@@ -16,9 +16,9 @@ import (
 //
 // Debug is enabled only when APP_DEBUG is exactly "true".
 var App = application.Provide(func(compose *application.Composer) *application.Application {
-	return application.New(func(app *application.Builder) {
-		app.Name("{{.Service}}")
-		app.Debug(os.Getenv("APP_DEBUG") == "true")
-		app.LogHandler(compose.Use(bootstrap.LogHandler))
+	return application.New({
+		Name:       "{{.Service}}",
+		Debug:      os.Getenv("APP_DEBUG") == "true",
+		LogHandler: compose.Use(bootstrap.LogHandler),
 	})
 })

@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"slices"
+
 	"arkoren.dev/ark/mcp/mcpserver"
 	"arkoren.dev/core/application"
 )
@@ -30,11 +32,13 @@ var MCP = application.Provide(func(compose *application.Composer) *mcpserver.Ser
 	telemetry := compose.App().Telemetry()
 	routes := compose.Use(Router)
 
-	endpoint := compose.Must(mcpserver.New("{{.Name}}", "dev", func(listener *mcpserver.Builder) {
-		listener.Logger(logger)
-		listener.Telemetry(telemetry)
-		listener.Tools(compose.Must(compose.MCPTools("app"))...)
-		listener.Tools(routes.MCPTools("http")...)
+	endpoint := compose.Must(mcpserver.New("{{.Name}}", "dev", {
+		Logger:    logger,
+		Telemetry: telemetry,
+		Tools: slices.Concat(
+			compose.Must(compose.MCPTools("app")),
+			routes.MCPTools("http"),
+		),
 	}))
 
 	routes.Group("/mcp", endpoint.Register)
