@@ -2,77 +2,50 @@ package molliepayment
 
 import "net/http"
 
-// Builder configures a fresh driver without I/O. New copies its completed
-// settings; retaining the draft cannot change a published driver. HTTP
-// transports remain shared, caller-owned objects.
+// Options configures [New]. Every field is optional and its zero value selects
+// the default documented on the field. When [New] receives several literals,
+// each non-zero field of a later one replaces the earlier value (see
+// [options.Merge]), so a later literal cannot clear a value an earlier one set.
+// HTTP transports remain shared, caller-owned objects.
 //
 // Example:
 //
-//	backend, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-//		merchant.WebhookURL("https://shop.example/mollie")
+//	backend, err := molliepayment.New("test_example", {
+//		WebhookURL: "https://shop.example/mollie",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = backend
-type Builder struct {
-	// client supplies borrowed transport settings, copied during publication.
-	client *http.Client
-	// webhookURL is the optional classic payment status callback destination.
-	webhookURL string
-}
+type Options struct {
+	// HTTPClient borrows the supplied client's transport, jar and timeout. New
+	// copies the client, disables redirects and defaults a zero or negative
+	// timeout to thirty seconds, so no client can remove the request bound. Nil
+	// selects a fresh client with the thirty-second timeout. The driver never
+	// closes the transport; custom transports must not retry mutations or log
+	// credentials.
+	//
+	// Example:
+	//
+	//	options := molliepayment.Options{
+	//		HTTPClient: &http.Client{
+	//			Timeout: 10 * time.Second,
+	//		},
+	//	}
+	//	_ = options
+	HTTPClient *http.Client
 
-// BuilderFunc applies construction policy once, synchronously in argument
-// order. Nil entries panic; expanding an empty or nil slice applies no edits.
-//
-// Example:
-//
-//	var policy molliepayment.BuilderFunc = func(merchant *molliepayment.Builder) {
-//		merchant.HTTPClient(&http.Client{Timeout: time.Second})
-//	}
-//	backend, err := molliepayment.New("test_example", policy)
-//	if err != nil {
-//		return err
-//	}
-//	_ = backend
-type BuilderFunc = func(*Builder)
-
-// HTTPClient borrows the supplied client's transport, jar and timeout. New
-// copies the client, disables redirects and defaults nonpositive timeouts to
-// thirty seconds. Nil selects standard defaults. The driver never closes the
-// transport; custom transports must not retry mutations or log credentials.
-//
-// Example:
-//
-//	backend, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-//		merchant.HTTPClient(&http.Client{Timeout: 10 * time.Second})
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	_ = backend
-func (merchant *Builder) HTTPClient(client *http.Client) *Builder {
-	merchant.client = client
-
-	return merchant
-}
-
-// WebhookURL replaces the optional classic callback URL. Empty disables
-// callbacks; nonempty values must be absolute HTTPS without credentials or
-// fragments. Mollie must be able to reach it. Callbacks contain unsigned ID
-// hints, never authenticated payment status; see the package security notes.
-//
-// Example:
-//
-//	backend, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-//		merchant.WebhookURL("https://shop.example/mollie")
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	_ = backend
-func (merchant *Builder) WebhookURL(destination string) *Builder {
-	merchant.webhookURL = destination
-
-	return merchant
+	// WebhookURL is the optional classic callback URL. Empty, the default,
+	// disables callbacks; a nonempty value must be absolute HTTPS without
+	// credentials or fragments, and New rejects anything else. Mollie must be
+	// able to reach it. Callbacks contain unsigned ID hints, never authenticated
+	// payment status; see the package security notes.
+	//
+	// Example:
+	//
+	//	options := molliepayment.Options{
+	//		WebhookURL: "https://shop.example/mollie",
+	//	}
+	//	_ = options
+	WebhookURL string
 }

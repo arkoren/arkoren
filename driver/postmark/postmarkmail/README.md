@@ -1,7 +1,7 @@
 # Postmark Mail Driver
 
 `arkoren.dev/driver/postmark/postmarkmail` implements `mail.Driver` with Postmark's HTTP API;
-Postmark has no maintained official Go SDK. `New(token, configure ...func(*Builder))` requires a server token
+Postmark has no maintained official Go SDK. `New(token, layers ...Options)` requires a server token
 and can override the endpoint for tests. The driver maps text and HTML bodies,
 To/CC/BCC, Reply-To, regular base64 attachments, and inline Content-ID
 attachments. A successful submission returns Postmark's `MessageID` as
@@ -23,24 +23,26 @@ import (
     "arkoren.dev/driver/postmark/postmarkmail"
 )
 
-driver, err := postmarkmail.New(os.Getenv("POSTMARK_TOKEN"), func(transport *postmarkmail.Builder) {
-	transport.HTTPClient(&http.Client{Timeout: 10 * time.Second})
+driver, err := postmarkmail.New(os.Getenv("POSTMARK_TOKEN"), {
+	HTTPClient: &http.Client{
+		Timeout: 10 * time.Second,
+	},
 })
 ```
 
-Pass `driver` to `mail.New`. Callbacks run once, synchronously in order on one
-fresh draft before validation. Nil entries panic; expanded nil or empty slices
-omit edits. Publication copies settings and borrows the HTTP client. Each send
+Pass `driver` to `mail.New`. When several `Options` literals are passed, each
+non-zero field of a later one replaces the earlier value. `New` copies the
+settings and borrows the HTTP client. Each send
 uses a shallow client copy to disable redirects without modifying or closing your
 client. Its transport and cookie jar remain shared and under your ownership;
-configure them before concurrent use. Empty Endpoint restores the production URL;
-nil HTTPClient restores a fresh client with a 30-second timeout. No `NewFrom` or
+configure them before concurrent use. An empty Endpoint uses the production URL;
+a nil HTTPClient uses a fresh client with a 30-second timeout. No `NewFrom` or
 SDK accessor exists.
 
 The driver never follows redirects, including same-origin redirects, even when
 your HTTP client's `CheckRedirect` permits them. That callback is not invoked.
 A redirect returns the original status and up to 4096 response-body bytes as a
-submission error, with an empty receipt. Set `Builder.Endpoint` explicitly to a
+submission error, with an empty receipt. Set `Options.Endpoint` explicitly to a
 trusted final URL rather than relying on a redirect to move credentials or replay
 the message. Custom transports are trusted code: they receive the token and mail
 contents and must not follow redirects internally.

@@ -1,6 +1,7 @@
 package stripewebhook
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	stripehook "github.com/stripe/stripe-go/v87/webhook"
 
 	"arkoren.dev/core/http/webhook"
+	"arkoren.dev/core/options"
 )
 
 // Envelope is an authenticated Stripe snapshot event. Data.Object is retained as
@@ -53,33 +55,30 @@ type Envelope struct {
 	Object string `json:"object"`
 }
 
-// Builder configures signature freshness without credentials or application
-// delivery policy. A copy is captured when New returns.
+// Options configures [New]. Every field is optional and its zero value selects
+// the default documented on the field. When [New] receives several literals,
+// each non-zero field of a later one replaces the earlier value (see
+// [options.Merge]).
 //
 // Example:
 //
-//	_, err := stripewebhook.New("whsec_example", func(signature *stripewebhook.Builder) {
-//		signature.Tolerance(time.Minute)
+//	_, err := stripewebhook.New("whsec_example", {
+//		Tolerance: time.Minute,
 //	})
 //	if err != nil { return err }
-type Builder struct {
-	// tolerance bounds signature age; zero restores Stripe's five-minute default.
-	tolerance time.Duration
+type Options struct {
+	// Tolerance is the maximum signature age. Zero, the default, selects
+	// Stripe's five minutes and never disables the freshness check; a negative
+	// value makes New fail with webhook.ErrInvalid. It does not alter time.
+	//
+	// Example:
+	//
+	//	options := stripewebhook.Options{
+	//		Tolerance: 2 * time.Minute,
+	//	}
+	//	_ = options
+	Tolerance time.Duration
 }
-
-// BuilderFunc edits one draft synchronously in argument order after New validates
-// the required signing secret. Invalid secrets skip every callback. With a valid
-// secret, nil entries and application panics propagate; omitting callbacks keeps
-// the five-minute signature tolerance.
-//
-// Example:
-//
-//	var policy stripewebhook.BuilderFunc = func(signature *stripewebhook.Builder) {
-//		signature.Tolerance(time.Minute)
-//	}
-//	_, err := stripewebhook.New("whsec_example", policy)
-//	if err != nil { return err }
-type BuilderFunc = func(*Builder)
 
 // ErrInvalidSignature marks a missing, invalid, or stale Stripe signature.
 // Source errors also wrap webhook.ErrRejected; no signature or secret is echoed.
@@ -98,36 +97,19 @@ var errEnvelope = errors.New("stripe webhook: invalid snapshot envelope")
 // defaultTolerance matches Stripe's default five-minute freshness window.
 const defaultTolerance = 300 * time.Second
 
-// Tolerance sets the maximum signature age. Zero restores five minutes and a
-// negative value makes New fail with webhook.ErrInvalid. It does not alter time.
-//
-// Example:
-//
-//	_, err := stripewebhook.New("whsec_example", func(signature *stripewebhook.Builder) {
-//		signature.Tolerance(2 * time.Minute)
-//	})
-//	if err != nil { return err }
-func (signature *Builder) Tolerance(tolerance time.Duration) *Builder {
-	signature.tolerance = tolerance
-
-	return signature
-}
-
 // New validates the endpoint signing secret and returns an independent source.
 // It performs no network I/O and requires no payment API key. Verification uses
 // the exact received body before json/v2 snapshot parsing. Application bindings,
 // deduplication, body limits, queues, and routing belong to core webhook.Handler.
-// Invalid secrets return before callbacks. With a valid secret, callbacks run
-// directly once, synchronously in order on one draft; nil entries and panics
-// propagate. Tolerance is validated afterwards and captured as an independent
-// scalar value, so retaining the draft cannot change a published source.
+// The trailing [Options] literals are merged, a later non-zero field replacing
+// an earlier one; the tolerance is validated after the secret.
 //
 // Example:
 //
 //	source, err := stripewebhook.New("whsec_example")
 //	if err != nil { return err }
 //	_ = source.Err()
-func New(secret string, configure ...BuilderFunc) (webhook.Source[Envelope], error) {
+func New(secret string, layers ...Options) (webhook.Source[Envelope], error) {
 	if !strings.HasPrefix(secret, "whsec_") || len(secret) <= len("whsec_") {
 		return webhook.Source[Envelope]{}, fmt.Errorf("%w: stripe signing secret", webhook.ErrInvalid)
 	}
@@ -138,21 +120,13 @@ func New(secret string, configure ...BuilderFunc) (webhook.Source[Envelope], err
 		return webhook.Source[Envelope]{}, fmt.Errorf("%w: stripe signing secret", webhook.ErrInvalid)
 	}
 
-	signature := &Builder{}
+	settings := options.Merge(layers)
 
-	for _, apply := range configure {
-		apply(signature)
-	}
-
-	if signature.tolerance < 0 {
+	if settings.Tolerance < 0 {
 		return webhook.Source[Envelope]{}, fmt.Errorf("%w: stripe signature tolerance", webhook.ErrInvalid)
 	}
 
-	if signature.tolerance == 0 {
-		signature.tolerance = defaultTolerance
-	}
-
-	tolerance := signature.tolerance
+	tolerance := cmp.Or(settings.Tolerance, defaultTolerance)
 	verify := func(request *http.Request, body []byte) (webhook.Delivery[Envelope], error) {
 		err := stripehook.ValidatePayloadWithTolerance(body, request.Header.Get("Stripe-Signature"), secret, tolerance)
 

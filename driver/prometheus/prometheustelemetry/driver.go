@@ -74,7 +74,7 @@ const (
 //	_ = service
 type Driver struct {
 	// config is the resolved configuration given to New.
-	config settings
+	config Options
 
 	// active reports whether recordings are accepted, that is between Start and
 	// Stop.
@@ -97,21 +97,20 @@ type Driver struct {
 	instruments map[string]*instrument
 }
 
-// New returns a Driver that applies configure. It only stores the configuration;
-// nothing is registered until Start.
-// Callbacks run directly once, synchronously in order on one fresh draft. Nil
-// entries panic; nil or empty expansions omit edits. Recommended booleans are
-// initialized before callbacks, so false wins; zero limits normalize afterwards
-// to 1000. Publication copies settings but shares caller-owned native registries.
+// New returns a Driver that applies the trailing [Options] literals. It only
+// stores the configuration; nothing is registered until Start. Each non-zero
+// field of a later literal replaces the earlier value. Runtime metrics and
+// target_info are on unless disabled, and zero limits select the finite default
+// of 1000. Native registries are shared, not cloned.
 //
-//	driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-//		metrics.Namespace("shop")
+//	driver := prometheustelemetry.New({
+//		Namespace: "shop",
 //	})
 //	service := telemetry.New(driver)
 //	_ = service
-func New(configure ...BuilderFunc) *Driver {
+func New(layers ...Options) *Driver {
 	return &Driver{
-		config:      newConfig(configure...).resolved(),
+		config:      newConfig(layers...).resolved(),
 		instruments: map[string]*instrument{},
 	}
 }
@@ -228,11 +227,11 @@ func (driver *Driver) Handler() http.Handler {
 // Example:
 //
 //	fmt.Println(prometheustelemetry.ErrNoGatherer.Status()) // 501
-var ErrNoGatherer = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:driver/prometheus:prometheustelemetry:no-gatherer")
-	details.Title("No metrics gatherer")
-	details.Detail("The telemetry configuration has no gatherer to scrape.")
-	details.Status(http.StatusNotImplemented)
+var ErrNoGatherer = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:driver/prometheus:prometheustelemetry:no-gatherer",
+	Title:  "No metrics gatherer",
+	Detail: "The telemetry configuration has no gatherer to scrape.",
+	Status: http.StatusNotImplemented,
 })
 
 // ErrInvalidRegistry is the fixed 503 problem [Driver.Handler] answers when the
@@ -242,11 +241,11 @@ var ErrNoGatherer = problem.New(func(details *problem.Builder) {
 // Example:
 //
 //	fmt.Println(prometheustelemetry.ErrInvalidRegistry.Status()) // 503
-var ErrInvalidRegistry = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:driver/prometheus:prometheustelemetry:invalid-registry")
-	details.Title("Invalid metrics registry")
-	details.Detail("The telemetry registry configuration is invalid.")
-	details.Status(http.StatusServiceUnavailable)
+var ErrInvalidRegistry = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:driver/prometheus:prometheustelemetry:invalid-registry",
+	Title:  "Invalid metrics registry",
+	Detail: "The telemetry registry configuration is invalid.",
+	Status: http.StatusServiceUnavailable,
 })
 
 // problemHandler answers every request with details as an application/problem+json

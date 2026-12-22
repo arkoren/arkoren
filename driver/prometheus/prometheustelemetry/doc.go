@@ -17,11 +17,11 @@
 // from OpenTelemetry semantic conventions; see [Driver] for the rules.
 //
 // By default each instrument retains at most 1000 label combinations and each
-// driver admits at most 1000 instrument definitions. [Builder.MaxSeries] drops new
+// driver admits at most 1000 instrument definitions. [Options.MaxSeries] drops new
 // combinations at capacity before creating Prometheus children, histogram
 // buckets, or exemplars. Admitted combinations keep recording without eviction
-// or cumulative resets. [Builder.MaxInstruments] also bounds dynamically named empty
-// collectors. Zero limits after construction callbacks select
+// or cumulative resets. [Options.MaxInstruments] also bounds dynamically named empty
+// collectors. Zero limits select
 // the finite defaults of 1000; negative limits disable their admission. There
 // is no unlimited mode. Runtime, target_info, and caller-owned native collectors
 // are outside these limits. These are count bounds, not byte quotas: use fixed

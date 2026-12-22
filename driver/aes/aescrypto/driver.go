@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"io"
 	"runtime"
-	"slices"
 	"sync"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/crypto"
 	"arkoren.dev/foundation/key"
 )
@@ -111,9 +111,8 @@ var ErrMismatchedAESNonceSize = errors.New("mismatched nonce size")
 // Every cipher is constructed eagerly so that Encrypt and Decrypt avoid
 // repeated setup overhead.
 //
-// Callbacks run directly once, synchronously in order on one fresh draft,
-// before ring validation. Nil entries panic; expanded nil/empty slices omit
-// callbacks. Callback panics propagate. Settings are detached at publication.
+// Later [Options] literals replace earlier fields; the driver owns a copy of
+// the additional data.
 //
 // Example:
 //
@@ -121,26 +120,22 @@ var ErrMismatchedAESNonceSize = errors.New("mismatched nonce size")
 //	if err != nil {
 //		return err
 //	}
-//	driver, err := aescrypto.New(ring, func(encrypter *aescrypto.Builder) {
-//		encrypter.AdditionalData([]byte("user-42"))
+//	driver, err := aescrypto.New(ring, {
+//		AdditionalData: []byte("user-42"),
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Stop(context.Background())
-func New(ring key.Ring[key.Shared], configure ...BuilderFunc) (*Driver, error) {
-	encrypter := &Builder{}
-
-	for _, configure := range configure {
-		configure(encrypter)
-	}
+func New(ring key.Ring[key.Shared], layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if err := ring.Err(); err != nil {
 		return nil, err
 	}
 
 	material := append([]key.Shared{ring.Current()}, ring.Previous()...)
-	driver := &Driver{additionalData: slices.Clone(encrypter.additionalData)}
+	driver := &Driver{additionalData: settings.AdditionalData}
 
 	for _, shared := range material {
 		raw := shared.Bytes()

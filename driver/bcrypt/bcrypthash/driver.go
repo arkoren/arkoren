@@ -1,11 +1,13 @@
 package bcrypthash
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 
 	"golang.org/x/crypto/bcrypt"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/hash"
 )
 
@@ -28,20 +30,12 @@ import (
 //	}
 //	_ = stored
 type Driver struct {
-	// config holds the effective bcrypt parameters used for hashing.
-	config config
+	// cost is the effective bcrypt work factor used for hashing, already
+	// clamped to bcrypt's supported range.
+	cost int
 }
 
 var _ hash.Driver = (*Driver)(nil)
-
-// config configures the bcrypt driver. The Cost parameter
-// controls the computational expense of hashing; higher values
-// are more secure but slower.
-type config struct {
-	// Cost controls bcrypt's computational expense. Zero selects
-	// [DefaultCost].
-	Cost int
-}
 
 // DefaultCost is Arkoren's default bcrypt work factor of 12. Measure hashing
 // cost and bound concurrency for the deployment; this constant does not set a
@@ -49,55 +43,33 @@ type config struct {
 //
 // Example:
 //
-//	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-//		hasher.Cost(bcrypthash.DefaultCost)
+//	hasher := bcrypthash.New({
+//		Cost: bcrypthash.DefaultCost,
 //	})
 //	_ = hasher
 const DefaultCost = 12
 
-// defaultConfig returns the default bcrypt driver configuration.
-func defaultConfig() config {
-	return config{
-		Cost: DefaultCost,
-	}
-}
-
-// New creates a bcrypt driver from ordered construction callbacks. A zero cost
+// New creates a bcrypt driver from trailing [Options] literals. A zero cost
 // selects [DefaultCost]. Other values are clamped to [bcrypt.MinCost,
-// bcrypt.MaxCost].
-// Callbacks run directly once, synchronously on one fresh draft; nil entries
-// panic and expanded nil/empty slices omit callbacks. Callback panics propagate.
-// Retaining the draft cannot change the published driver.
+// bcrypt.MaxCost]. The completed cost is copied, so the literals are not
+// retained.
 //
 // Example:
 //
-//	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-//		hasher.Cost(12)
+//	hasher := bcrypthash.New({
+//		Cost: 12,
 //	})
 //	encoded, err := hasher.Hash([]byte("password"))
 //	if err != nil {
 //		return err
 //	}
 //	_ = encoded // Store the encoded hash, not the password.
-func New(configure ...BuilderFunc) *Driver {
-	hasher := &Builder{
-		config: defaultConfig(),
-	}
-
-	for _, configure := range configure {
-		configure(hasher)
-	}
-
-	config := hasher.config
-
-	if config.Cost == 0 {
-		config.Cost = DefaultCost
-	}
-
-	config.Cost = min(max(config.Cost, bcrypt.MinCost), bcrypt.MaxCost)
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers)
+	cost := cmp.Or(settings.Cost, DefaultCost)
 
 	return &Driver{
-		config: config,
+		cost: min(max(cost, bcrypt.MinCost), bcrypt.MaxCost),
 	}
 }
 
@@ -116,7 +88,7 @@ func New(configure ...BuilderFunc) *Driver {
 //	}
 //	_ = stored // Persist the complete record unchanged.
 func (driver *Driver) Hash(value []byte) ([]byte, error) {
-	hasher, err := bcrypt.GenerateFromPassword(value, driver.config.Cost)
+	hasher, err := bcrypt.GenerateFromPassword(value, driver.cost)
 
 	if err != nil {
 		return nil, err
@@ -183,5 +155,5 @@ func (driver *Driver) NeedsRehash(stored []byte) bool {
 		return true
 	}
 
-	return cost != driver.config.Cost
+	return cost != driver.cost
 }

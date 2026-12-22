@@ -25,14 +25,14 @@ func ExampleDriver_Format() {
 }
 
 // TestDriverFormattingDoesNotExposePassword exercises Go's public formatting
-// protocol on the driver pointer and value. Config's own redaction must not be
+// protocol on the driver pointer and value. Options' own redaction must not be
 // bypassed by reflection into the driver's unexported configuration field.
 func TestDriverFormattingDoesNotExposePassword(t *testing.T) {
 	t.Parallel()
 
-	driver, err := smtpmail.New("smtp.example.com", 587, func(transport *smtpmail.Builder) {
-		transport.Username("synthetic-user")
-		transport.Password("synthetic-password-marker")
+	driver, err := smtpmail.New("smtp.example.com", 587, {
+		Username: "synthetic-user",
+		Password: "synthetic-password-marker",
 	})
 
 	if err != nil {
@@ -50,7 +50,7 @@ func TestDriverFormattingDoesNotExposePassword(t *testing.T) {
 func TestConfigDoesNotPrintSecrets(t *testing.T) {
 	t.Parallel()
 
-	config := smtpmail.Config{
+	config := smtpmail.Options{
 		Password: "secret-password-value",
 	}
 	var logs strings.Builder
@@ -74,7 +74,7 @@ func TestConfigDoesNotPrintSecrets(t *testing.T) {
 func TestConfigPrintsEmptySecretsEmpty(t *testing.T) {
 	t.Parallel()
 
-	if strings.Contains(fmt.Sprintf("%+v", smtpmail.Config{}), "[REDACTED]") {
+	if strings.Contains(fmt.Sprintf("%+v", smtpmail.Options{}), "[REDACTED]") {
 		t.Fatal("empty secret was redacted")
 	}
 }

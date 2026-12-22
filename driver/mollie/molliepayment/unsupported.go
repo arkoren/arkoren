@@ -97,8 +97,8 @@ func (driver *Driver) GetSubscription(ctx context.Context, id payment.Subscripti
 // Example:
 //
 //	err := backend.CancelSubscription(ctx, payment.NewCancelSubscriptionRequest("sub_example",
-//		func(details *payment.CancelSubscriptionRequestBuilder) {
-//			details.Reason("Customer request")
+//		{
+//			Reason: "Customer request",
 //		}))
 //	if !errors.Is(err, payment.ErrUnsupported) {
 //		return err

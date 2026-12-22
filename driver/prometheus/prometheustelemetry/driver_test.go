@@ -45,19 +45,16 @@ type harness struct {
 }
 
 // newHarness returns an unstarted harness. Runtime metrics and target_info are
-// off so the reader only sees what a test records; callbacks can turn them on.
-func newHarness(configure ...func(*Builder)) *harness {
+// off so the reader only sees what a test records.
+func newHarness() *harness {
 	registry := prometheus.NewRegistry()
-	defaults := []func(*Builder){func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
-	}}
 
 	return &harness{
-		Driver:   New(append(defaults, configure...)...),
+		Driver: New({
+			Registerer:            registry,
+			DisableRuntimeMetrics: true,
+			DisableTargetInfo:     true,
+		}),
 		registry: registry,
 	}
 }
@@ -170,11 +167,13 @@ func TestConformance(t *testing.T) {
 		func(*testing.T) telemetry.Lifecycle {
 			return newHarness()
 		},
-		telemetrytest.WithReader(func(driver telemetry.Lifecycle) telemetrytest.Reader {
-			reader, _ := driver.(*harness)
+		telemetrytest.Options{
+			Reader: func(driver telemetry.Lifecycle) telemetrytest.Reader {
+				reader, _ := driver.(*harness)
 
-			return reader
-		}),
+				return reader
+			},
+		},
 	)
 }
 
@@ -248,10 +247,9 @@ func family(t *testing.T, gatherer prometheus.Gatherer, name string) *dto.Metric
 func TestHandlerServesTranslatedSeries(t *testing.T) {
 	t.Parallel()
 
-	driver := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -299,8 +297,8 @@ func TestHandlerWithoutGatherer(t *testing.T) {
 		Registerer: prometheus.NewRegistry(),
 	}
 	recorder := httptest.NewRecorder()
-	New(func(metrics *Builder) {
-		metrics.Registerer(only)
+	New({
+		Registerer: only,
 	}).Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 
 	if recorder.Code != http.StatusNotImplemented {
@@ -316,12 +314,10 @@ func TestHandlerWithoutGatherer(t *testing.T) {
 func TestNamespace(t *testing.T) {
 	t.Parallel()
 
-	driver := New(func(metrics *Builder) {
-		metrics.Namespace("shop")
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Namespace:             "shop",
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -345,8 +341,8 @@ func TestNamespace(t *testing.T) {
 func TestTargetInfo(t *testing.T) {
 	t.Parallel()
 
-	driver := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
+	driver := New({
+		DisableRuntimeMetrics: true,
 	})
 	startDriver(t, driver, telemetry.Setup{
 		Resource: telemetry.Resource{
@@ -369,10 +365,9 @@ func TestTargetInfo(t *testing.T) {
 func TestTargetInfoOff(t *testing.T) {
 	t.Parallel()
 
-	off := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	off := New({
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, off, telemetry.Setup{
 		Resource: telemetry.Resource{
@@ -380,8 +375,8 @@ func TestTargetInfoOff(t *testing.T) {
 		},
 	})
 
-	empty := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
+	empty := New({
+		DisableRuntimeMetrics: true,
 	})
 	startDriver(t, empty, telemetry.Setup{})
 
@@ -398,8 +393,8 @@ func TestRuntimeMetricsLifecycle(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
+	driver := New({
+		Registerer: registry,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err != nil {
@@ -427,8 +422,8 @@ func TestRuntimeMetricsToleratesExistingCollector(t *testing.T) {
 	registry := prometheus.NewRegistry()
 	registry.MustRegister(collectors.NewGoCollector())
 
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
+	driver := New({
+		Registerer: registry,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err != nil {
@@ -452,10 +447,9 @@ func TestShutdownAllowsRegistryReuse(t *testing.T) {
 	registry := prometheus.NewRegistry()
 
 	for range 2 {
-		driver := New(func(metrics *Builder) {
-			metrics.Registry(registry)
-		}, func(metrics *Builder) {
-			metrics.RuntimeMetrics(false)
+		driver := New({
+			Registerer:            registry,
+			DisableRuntimeMetrics: true,
 		})
 
 		if err := driver.Start(t.Context(), telemetry.Setup{
@@ -487,10 +481,9 @@ func TestInstrumentCollisions(t *testing.T) {
 		Help: "taken",
 	}))
 
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -550,8 +543,8 @@ func TestInstrumentCollisions(t *testing.T) {
 func TestInstrumentRepeatReturnsSameRecorder(t *testing.T) {
 	t.Parallel()
 
-	driver := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
+	driver := New({
+		DisableRuntimeMetrics: true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -573,10 +566,9 @@ func TestInstrumentRepeatReturnsSameRecorder(t *testing.T) {
 func TestDefaultBuckets(t *testing.T) {
 	t.Parallel()
 
-	driver := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -602,12 +594,10 @@ func TestRecordIgnoredOutsideLifecycle(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	spec := telemetry.InstrumentSpec{
 		Name: "events",
@@ -656,12 +646,10 @@ func TestRecordIgnoresInvalidInput(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -696,10 +684,9 @@ func TestStartFailureRollsBack(t *testing.T) {
 		ConstLabels: prometheus.Labels{"other": "x"},
 	}))
 
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{
@@ -716,12 +703,10 @@ func TestExemplars(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	prom := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	prom := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	facade := telemetry.New(telemetry.Compose(telemetry.Traces(memorytelemetry.New()), telemetry.Metrics(prom)))
 
@@ -738,7 +723,9 @@ func TestExemplars(t *testing.T) {
 
 	meter := facade.Meter("test")
 	meter.Counter("jobs").Add(ctx, 1)
-	meter.Histogram("job.duration", telemetry.Unit("s")).Record(ctx, 0.2)
+	meter.Histogram("job.duration", {
+		Unit: "s",
+	}).Record(ctx, 0.2)
 
 	wantTrace := span.Context().TraceID.String()
 
@@ -770,12 +757,10 @@ func TestNoExemplarWithoutSpan(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -816,12 +801,10 @@ func TestHandlerLogsGatherErrors(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
@@ -858,8 +841,8 @@ func (failingCollector) Collect(metrics chan<- prometheus.Metric) {
 func TestConcurrentRecordAndShutdown(t *testing.T) {
 	t.Parallel()
 
-	driver := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
+	driver := New({
+		DisableRuntimeMetrics: true,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err != nil {
@@ -895,8 +878,8 @@ func TestConcurrentRecordAndShutdown(t *testing.T) {
 func TestEndToEnd(t *testing.T) {
 	t.Parallel()
 
-	prom := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
+	prom := New({
+		DisableRuntimeMetrics: true,
 	})
 	facade := telemetry.New(telemetry.Compose(telemetry.Traces(memorytelemetry.New()), telemetry.Metrics(prom)))
 

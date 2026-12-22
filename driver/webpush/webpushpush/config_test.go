@@ -20,8 +20,8 @@ func ExampleNew() {
 		return
 	}
 
-	driver, err := webpushpush.New(identity, "mailto:push@example.com", func(connection *webpushpush.Builder) {
-		connection.Timeout(5 * time.Second)
+	driver, err := webpushpush.New(identity, "mailto:push@example.com", {
+		Timeout: 5 * time.Second,
 	})
 
 	if err != nil {

@@ -37,8 +37,8 @@ func TestSubscriptionCheckoutUsesExistingPriceAndCorrelation(t *testing.T) {
 
 	checkout, err := backend.CreateSubscriptionCheckout(t.Context(), payment.NewSubscriptionCheckoutRequest(
 		"price_monthly", "https://shop.example/account", "signup-123",
-		func(details *payment.SubscriptionCheckoutRequestBuilder) {
-			details.Reference("signup-123")
+		{
+			Reference: "signup-123",
 		},
 	))
 
@@ -135,8 +135,8 @@ func TestCancelSubscriptionImmediateNoProrationOrHydration(t *testing.T) {
 	})
 
 	err := backend.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("sub_external",
-		func(details *payment.CancelSubscriptionRequestBuilder) {
-			details.Reason("Customer request")
+		{
+			Reason: "Customer request",
 		},
 	))
 

@@ -73,9 +73,15 @@ func NewFrom(client *resend.Client) *Driver {
 // Example using a configured driver and request context:
 //
 //	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-//		letter.From(mail.Address{Email: "sender@example.com"})
+//		To: []mail.Address{
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}, mail.Body{Text: "Hello."}, {
+//		From: {
+//			Email: "sender@example.com",
+//		},
 //	})
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {

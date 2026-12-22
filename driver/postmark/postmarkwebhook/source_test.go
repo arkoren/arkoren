@@ -47,8 +47,10 @@ func outbound[P any](t *testing.T, event webhook.Event[postmarkwebhook.Envelope,
 		t.Fatal(err)
 	}
 
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[postmarkwebhook.Envelope]) {
-		receiver.Handle(event, accept)
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(event, accept),
+		},
 	})
 
 	if err != nil {
@@ -123,10 +125,42 @@ func TestIncorrectCredentialsReject(t *testing.T) {
 	})
 
 	for _, credentials := range [][2]string{
-		{"wrong", "secret"}, {"hooks", "wrong"}, {"", ""},
-		{"hook", "secret"}, {"hooks-extra", "secret"},
-		{"hooks", "secre"}, {"hooks", "secret-extra"},
-		{"hooks", " secret"}, {"hooks", "secret "},
+		{
+			"wrong",
+			"secret",
+		},
+		{
+			"hooks",
+			"wrong",
+		},
+		{
+			"",
+			"",
+		},
+		{
+			"hook",
+			"secret",
+		},
+		{
+			"hooks-extra",
+			"secret",
+		},
+		{
+			"hooks",
+			"secre",
+		},
+		{
+			"hooks",
+			"secret-extra",
+		},
+		{
+			"hooks",
+			" secret",
+		},
+		{
+			"hooks",
+			"secret ",
+		},
 	} {
 		request := authenticated(`{"RecordType":"Delivery"}`)
 		request.SetBasicAuth(credentials[0], credentials[1])
@@ -249,13 +283,18 @@ func TestTrackingIdentityDoesNotCollapseDistinctNotifications(t *testing.T) {
 	}
 
 	var identities []string
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[postmarkwebhook.Envelope]) {
-		receiver.Deduplicate(cache.New(memorycache.New()), cache.NewNamespace[bool]("postmark-tracking"))
-		receiver.Handle(postmarkwebhook.Clicked, func(_ context.Context, delivery webhook.Delivery[postmarkwebhook.Tracking]) error {
-			identities = append(identities, delivery.ID)
+	handler, err := webhook.Handler(source, {
+		Deduplicate: {
+			Cache:     cache.New(memorycache.New()),
+			Namespace: cache.NewNamespace[bool]("postmark-tracking"),
+		},
+		Bindings: {
+			webhook.Handle(postmarkwebhook.Clicked, func(_ context.Context, delivery webhook.Delivery[postmarkwebhook.Tracking]) error {
+				identities = append(identities, delivery.ID)
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -324,12 +363,14 @@ func TestInboundHasNoRecordTypeAndPreservesSenderDate(t *testing.T) {
 	}
 
 	var got webhook.Delivery[postmarkwebhook.Email]
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[postmarkwebhook.Envelope]) {
-		receiver.Handle(postmarkwebhook.Inbound, func(_ context.Context, delivery webhook.Delivery[postmarkwebhook.Email]) error {
-			got = delivery
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(postmarkwebhook.Inbound, func(_ context.Context, delivery webhook.Delivery[postmarkwebhook.Email]) error {
+				got = delivery
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -355,7 +396,24 @@ func TestInboundHasNoRecordTypeAndPreservesSenderDate(t *testing.T) {
 func TestInvalidCredentialsFailConstruction(t *testing.T) {
 	t.Parallel()
 
-	for _, credentials := range [][2]string{{"", "secret"}, {"hooks", ""}, {"user:name", "secret"}, {"hooks", "secret\n"}} {
+	for _, credentials := range [][2]string{
+		{
+			"",
+			"secret",
+		},
+		{
+			"hooks",
+			"",
+		},
+		{
+			"user:name",
+			"secret",
+		},
+		{
+			"hooks",
+			"secret\n",
+		},
+	} {
 		_, err := postmarkwebhook.New(credentials[0], credentials[1])
 
 		if !errors.Is(err, webhook.ErrInvalid) {
@@ -427,12 +485,14 @@ func TestInboundRejectsMissingIdentityAsRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[postmarkwebhook.Envelope]) {
-		receiver.Handle(postmarkwebhook.Inbound, func(context.Context, webhook.Delivery[postmarkwebhook.Email]) error {
-			t.Fatal("malformed inbound email handled")
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(postmarkwebhook.Inbound, func(context.Context, webhook.Delivery[postmarkwebhook.Email]) error {
+				t.Fatal("malformed inbound email handled")
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {

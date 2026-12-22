@@ -152,7 +152,10 @@ for job in "${jobs[@]}"; do
       # always reports run 1 attempt 1, so the name is fixed and, under the
       # lock, only ever used by this script.
       project="ci-1-1-${module//\//-}"
-      args+=(--matrix "module:$module")
+      # Compose runs on the host daemon, which resolves bind mounts such as the
+      # OpenTelemetry collector's log directory on the host. Mounting the clone at
+      # the same path in the job makes both sides see the same files.
+      args+=(--matrix "module:$module" --bind)
       ;;
   esac
   [[ "$(uname -m)" == arm64 || "$(uname -m)" == aarch64 ]] && args+=(--container-architecture linux/arm64)

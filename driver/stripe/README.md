@@ -29,8 +29,8 @@ client := payment.New(backend)
 amount, err := payment.NewMoney("USD", 2500)
 checkout, err := client.CreateCheckout(ctx, payment.NewCheckoutRequest(
     amount, "https://shop.example/paid", "order-123",
-    func(details *payment.CheckoutRequestBuilder) {
-        details.Reference("order-123")
+    {
+        Reference: "order-123",
     }))
 _ = checkout.ApprovalURL // Customer redirect; do not log this sensitive URL.
 ```
@@ -66,9 +66,9 @@ with an authorized server price and a separately persisted operation key:
 
 ```go
 prepared, err := client.PreparePayment(ctx, payment.NewPreparePaymentRequest(amount, "order-123-native",
-    func(details *payment.PreparePaymentRequestBuilder) {
-        details.Reference("order-123")
-        details.Channel(payment.ClientChannelIOS)
+    {
+        Reference: "order-123",
+        Channel:   payment.ClientChannelIOS,
     }))
 ```
 
@@ -91,7 +91,7 @@ for native setup and the separate PayPal approval/capture path.
 
 ## Request policies and failures
 
-`New(apiKey, ...BuilderFunc)` supports `Builder.HTTPClient(*http.Client)`. It
+`New(apiKey, ...Options)` supports `Options.HTTPClient`. It
 copies the HTTP client, keeps a supplied positive timeout, and otherwise uses
 30 seconds. Negative timeouts are invalid. SDK retries, telemetry, and logging
 are disabled. The copied client refuses all HTTP redirects, overriding its
@@ -138,13 +138,15 @@ import (
 )
 
 source, err := stripewebhook.New(signingSecret)
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[stripewebhook.Envelope]) {
-    receiver.Handle(stripewebhook.PaymentIntentSucceeded, accept)
+handler, err := webhook.Handler(source, {
+    Bindings: {
+        webhook.Handle(stripewebhook.PaymentIntentSucceeded, accept),
+    },
 })
 _ = handler // Mount explicitly in the application's router.
 ```
 
-`Builder.Tolerance(time.Duration)` changes the default 300-second signature age
+`Options.Tolerance` changes the default 300-second signature age
 window; zero restores the default and negative values are invalid. Signatures
 are checked before parsing. Invalid/stale signatures wrap `ErrInvalidSignature`
 and `webhook.ErrRejected`, retaining the SDK's constant signature-error cause
@@ -152,10 +154,9 @@ without exposing signature or secret values. Authenticated malformed envelopes
 or bound events with an incompatible schema/API version answer 503, not signature rejection.
 Authenticated unbound events are acknowledged with 200 by core webhook.
 
-`stripewebhook.New` validates the signing secret before invoking its callbacks;
-invalid secrets skip every callback. With a valid secret, callbacks run once,
-synchronously in order, and nil entries or application panics propagate.
-Tolerance is validated afterwards. `Envelope.CreatedAt` contains the native
+`stripewebhook.New` validates the signing secret, merges its `Options` literals
+(a later non-zero field replaces an earlier one) and then validates the
+tolerance. `Envelope.CreatedAt` contains the native
 event time in Unix seconds, with zero for absence. It replaces the former Go
 field `Created`; Stripe's JSON member remains `created` without a wire migration.
 

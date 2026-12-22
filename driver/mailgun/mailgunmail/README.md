@@ -1,7 +1,7 @@
 # Mailgun Mail Driver
 
 `arkoren.dev/driver/mailgun/mailgunmail` implements `mail.Driver` with the Mailgun Messages
-API. `New(domain, apiKey, configure ...func(*Builder))` requires a verified sending domain and private
+API. `New(domain, apiKey, layers ...Options)` requires a verified sending domain and private
 API key; `NewFrom(client, domain)` wraps an existing client. An
 empty `Endpoint` uses the US API endpoint; set the EU endpoint explicitly for
 EU-region Mailgun accounts.
@@ -20,15 +20,14 @@ import (
     "arkoren.dev/driver/mailgun/mailgunmail"
 )
 
-driver, err := mailgunmail.New("mg.example.com", os.Getenv("MAILGUN_API_KEY"), func(transport *mailgunmail.Builder) {
-	transport.Endpoint("https://api.eu.mailgun.net")
+driver, err := mailgunmail.New("mg.example.com", os.Getenv("MAILGUN_API_KEY"), {
+	Endpoint: "https://api.eu.mailgun.net",
 })
 ```
 
-Pass `driver` to `mail.New`. Callbacks run once, synchronously in order on one
-fresh draft before validation. Nil entries panic; expanded nil or empty slices
-omit edits. Retaining the draft cannot change the published endpoint. `NewFrom`
-still has no settings callbacks: configure its borrowed SDK client yourself.
+Pass `driver` to `mail.New`. When several `Options` literals are passed, each
+non-empty field of a later one replaces the earlier value. `NewFrom` takes no
+options: configure its borrowed SDK client yourself.
 
 The driver maps text, HTML, To, CC, BCC, Reply-To, regular attachments, and
 inline attachments to Mailgun SDK multipart form fields. Mailgun derives each

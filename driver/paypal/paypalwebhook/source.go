@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"arkoren.dev/core/http/webhook"
+	"arkoren.dev/core/options"
 	"arkoren.dev/driver/paypal/internal/paypal"
 )
 
@@ -44,10 +45,11 @@ type Envelope struct {
 type Error = paypal.Error
 
 // New creates a source without network I/O. All three credentials are required;
-// webhookID is the configured PayPal webhook registration identity. Callbacks
-// run directly, once, synchronously in order before validation. Nil entries
-// panic; empty/nil expanded slices omit edits. Sandbox is the default. Each
+// webhookID is the configured PayPal webhook registration identity. The
+// trailing [Options] literals are merged, a later non-zero field replacing an
+// earlier one. Sandbox is the default; set [Options.Live] for production. Each
 // source has an independent token cache; no background goroutine refreshes it.
+//
 // Example:
 //
 //	source, err := paypalwebhook.New("client-id", "secret", "webhook-id")
@@ -55,18 +57,17 @@ type Error = paypal.Error
 //		return err
 //	}
 //	_ = source
-func New(clientID, clientSecret, webhookID string, configure ...BuilderFunc) (webhook.Source[Envelope], error) {
-	listener := &Builder{}
-
-	for _, configure := range configure {
-		configure(listener)
-	}
+func New(clientID, clientSecret, webhookID string, layers ...Options) (webhook.Source[Envelope], error) {
+	settings := options.Merge(layers)
 
 	if strings.TrimSpace(webhookID) == "" {
 		return webhook.Source[Envelope]{}, errors.New("paypal webhook ID is required")
 	}
 
-	client, err := paypal.New(clientID, clientSecret, listener.settings)
+	client, err := paypal.New(clientID, clientSecret, paypal.Settings{
+		Live:       settings.Live,
+		HTTPClient: settings.HTTPClient,
+	})
 
 	if err != nil {
 		return webhook.Source[Envelope]{}, err

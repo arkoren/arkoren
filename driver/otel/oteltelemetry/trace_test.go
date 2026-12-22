@@ -32,12 +32,12 @@ func startObservedTelemetry(t *testing.T) (
 		}
 	})
 
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.TracerProvider(provider)
-		instrumentation.MeterProvider(metricnoop.NewMeterProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		TracerProvider:            provider,
+		MeterProvider:             metricnoop.NewMeterProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	service := telemetry.New(driver)

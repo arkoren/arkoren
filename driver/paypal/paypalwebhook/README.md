@@ -22,8 +22,10 @@ import (
 )
 
 source, err := paypalwebhook.New(clientID, clientSecret, webhookID)
-endpoint, err := webhook.Handler(source, func(listener *webhook.Builder[paypalwebhook.Envelope]) {
-    listener.Handle(paypalwebhook.PaymentCaptureCompleted, accept)
+endpoint, err := webhook.Handler(source, {
+    Bindings: {
+        webhook.Handle(paypalwebhook.PaymentCaptureCompleted, accept),
+    },
 })
 ```
 
@@ -35,9 +37,10 @@ Bind at least one event; the core handler
 rejects an empty binding configuration. It acknowledges authenticated unbound
 native keys without attempting their resource conversion.
 
-Use `Builder.Live(true)` with production credentials and registration IDs.
-`Builder.HTTPClient` borrows a transport for testing or application HTTP policy.
-The client is copied, redirects are disabled, and a nonpositive timeout becomes 30
+Set `Options.Live` with production credentials and registration IDs; the zero
+value is the sandbox, and a later `Options` literal cannot switch an earlier
+`Live: true` back. `Options.HTTPClient` borrows a transport for testing or application HTTP policy.
+The client is copied, redirects are disabled, and a zero or negative timeout becomes 30
 seconds. No arbitrary API origin is accepted. Each source owns its own cancelable
 token cache; no payment driver or background refresh goroutine is constructed.
 

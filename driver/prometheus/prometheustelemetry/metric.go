@@ -31,9 +31,9 @@ type instrument struct {
 // translated label name is invalid, two label keys translate to the same name,
 // the name is already held by another collector, or another instrument already
 // translated to it. Creating the same instrument twice returns the same
-// recorder. At [Builder.MaxInstruments], new definitions fail before collector
+// recorder. At [Options.MaxInstruments], new definitions fail before collector
 // allocation; existing definitions remain usable. Its recorder drops new label
-// tuples beyond [Builder.MaxSeries], without evicting admitted children. Keys
+// tuples beyond [Options.MaxSeries], without evicting admitted children. Keys
 // and Buckets are copied before retention. Generated histogram sample names
 // cannot overlap other managed instruments in either registration order.
 // Native collectors remain caller-managed: their generated sample names and

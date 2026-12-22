@@ -2,6 +2,7 @@ package postmarkmail
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
@@ -12,25 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/mail"
 )
-
-// settings holds Postmark's optional construction state. Its scalar values are
-// copied at publication while the live HTTP client remains borrowed. Send copies
-// that client per request to impose the driver's redirect policy.
-type settings struct {
-	// endpoint overrides Postmark's send-email API URL. The default is empty,
-	// which uses https://api.postmarkapp.com/email.
-	endpoint string
-
-	// httpClient supplies Postmark's borrowed transport, cookie jar, and timeout.
-	// Nil uses a client with a 30-second timeout. Send overrides CheckRedirect
-	// on a per-request copy, leaving the supplied client unchanged. Pass a
-	// transport from [telemetry.Telemetry.Transport] to trace the HTTP calls.
-	//
-	// [telemetry.Telemetry.Transport]: https://pkg.go.dev/arkoren.dev/core/service/telemetry#Telemetry.Transport
-	httpClient *http.Client
-}
 
 // request is the Postmark send-email API payload.
 type request struct {
@@ -104,13 +89,10 @@ type Driver struct {
 
 // New creates a Postmark [Driver] authenticating with token.
 //
-// token is the Postmark server token, sent as X-Postmark-Server-Token. Callbacks
-// apply [Builder.Endpoint] and [Builder.HTTPClient]. No request is made until
-// [Driver.Send].
-//
-// Callbacks run directly once, synchronously in order on one fresh draft before
-// validation. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication copies settings, not the supplied live HTTP client or its transport.
+// token is the Postmark server token, sent as X-Postmark-Server-Token. Later
+// [Options] literals replace earlier fields. No request is made until
+// [Driver.Send]. New copies the settings, not the supplied live HTTP client or
+// its transport.
 //
 // Send never follows redirects, including same-origin redirects, so a redirect
 // cannot forward the server token or replay the message. Responses with status
@@ -131,26 +113,14 @@ type Driver struct {
 //	}
 //	mailer := mail.New(driver)
 //	_ = mailer // Use Send with a request context and an immutable message.
-func New(token string, configure ...BuilderFunc) (*Driver, error) {
-	transport := &Builder{}
-
-	for _, configure := range configure {
-		configure(transport)
-	}
-
-	config := transport.config
+func New(token string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if token == "" {
 		return nil, errors.New("postmark token is required")
 	}
 
-	endpoint := config.endpoint
-
-	if endpoint == "" {
-		endpoint = "https://api.postmarkapp.com/email"
-	}
-
-	client := config.httpClient
+	client := settings.HTTPClient
 
 	if client == nil {
 		client = &http.Client{
@@ -160,7 +130,7 @@ func New(token string, configure ...BuilderFunc) (*Driver, error) {
 
 	return &Driver{
 		token:    token,
-		endpoint: endpoint,
+		endpoint: cmp.Or(settings.Endpoint, "https://api.postmarkapp.com/email"),
 		http:     client,
 	}, nil
 }
@@ -172,9 +142,15 @@ func New(token string, configure ...BuilderFunc) (*Driver, error) {
 // Example using a configured driver and request context:
 //
 //	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-//		letter.From(mail.Address{Email: "sender@example.com"})
+//		To: []mail.Address{
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}, mail.Body{Text: "Hello."}, {
+//		From: {
+//			Email: "sender@example.com",
+//		},
 //	})
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {

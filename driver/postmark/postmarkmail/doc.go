@@ -1,9 +1,8 @@
 // Package postmarkmail provides a Postmark [mail.Driver].
 //
-// New requires a server token and accepts Builder callbacks for the send-email
-// endpoint and borrowed HTTP client. Callbacks run directly once in order before
-// validation; nil entries panic. Publication detaches the draft's settings, not
-// the live HTTP client or transport. No request is made until Send, and there
+// New requires a server token and accepts trailing [Options] literals for the
+// send-email endpoint and borrowed HTTP client. New copies the settings, not the
+// live HTTP client or transport. No request is made until Send, and there
 // are no lifecycle hooks or native SDK accessors.
 //
 // Send never follows redirects, including same-origin redirects, and returns a
@@ -17,8 +16,10 @@
 //
 // Example:
 //
-//	driver, err := postmarkmail.New("server-token", func(transport *postmarkmail.Builder) {
-//		transport.HTTPClient(&http.Client{Timeout: 10 * time.Second})
+//	driver, err := postmarkmail.New("server-token", {
+//		HTTPClient: &http.Client{
+//			Timeout: 10 * time.Second,
+//		},
 //	})
 //	if err != nil {
 //		panic(err)

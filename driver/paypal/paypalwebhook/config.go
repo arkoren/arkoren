@@ -2,75 +2,48 @@ package paypalwebhook
 
 import (
 	"net/http"
-
-	"arkoren.dev/driver/paypal/internal/paypal"
 )
 
-// Builder configures one webhook source before publication. Settings are
-// detached after callbacks; HTTP transports remain borrowed and shared.
+// Options configures [New]. Every field is optional and its zero value selects
+// the default documented on the field. When [New] receives several literals,
+// each non-zero field of a later one replaces the earlier value (see
+// [options.Merge]), so a later literal cannot switch an earlier {Live: true}
+// back to the sandbox. HTTP transports remain shared, caller-owned objects.
 //
 // Example:
 //
-//	source, err := paypalwebhook.New("id", "secret", "hook", func(listener *paypalwebhook.Builder) {
-//		listener.Live(true)
+//	source, err := paypalwebhook.New("id", "secret", "hook", {
+//		Live: true,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = source
-type Builder struct {
-	// settings is copied into the source's private account client.
-	settings paypal.Settings
-}
+type Options struct {
+	// Live selects PayPal's production API origin. The zero value, false, is the
+	// sandbox. It changes only the fixed API origin, not the provider's account
+	// permissions, and payment drivers and webhook sources choose their environment independently.
+	//
+	// Example:
+	//
+	//	options := paypalwebhook.Options{
+	//		Live: true,
+	//	}
+	//	_ = options
+	Live bool
 
-// BuilderFunc runs synchronously once in order during New. Nil entries panic;
-// expanded nil or empty slices apply no configuration.
-//
-// Example:
-//
-//	var configure paypalwebhook.BuilderFunc = func(listener *paypalwebhook.Builder) {
-//		listener.Live(true)
-//	}
-//	source, err := paypalwebhook.New("id", "secret", "hook", configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = source
-type BuilderFunc = func(*Builder)
-
-// Live explicitly selects production; false restores the sandbox default.
-// Payment drivers and webhook sources have independent environment settings.
-//
-// Example:
-//
-//	source, err := paypalwebhook.New("id", "secret", "hook", func(listener *paypalwebhook.Builder) {
-//		listener.Live(true)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	_ = source
-func (listener *Builder) Live(enabled bool) *Builder {
-	listener.settings.Live = enabled
-
-	return listener
-}
-
-// HTTPClient borrows a transport for remote verification and OAuth. New copies
-// the client, disables redirects, and replaces a nonpositive timeout with thirty
-// seconds. Nil uses the standard transport. This package closes no transport.
-//
-// Example:
-//
-//	source, err := paypalwebhook.New("id", "secret", "hook", func(listener *paypalwebhook.Builder) {
-//		listener.HTTPClient(&http.Client{Timeout: time.Second})
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	_ = source
-func (listener *Builder) HTTPClient(client *http.Client) *Builder {
-	listener.settings.HTTPClient = client
-
-	return listener
+	// HTTPClient borrows a transport for remote verification and OAuth, with its jar and timeout. New copies the client, forbids
+	// redirects and replaces a zero or negative timeout with thirty seconds, so
+	// no client can remove the request bound. Nil selects a fresh client with
+	// that timeout. The package never closes the transport.
+	//
+	// Example:
+	//
+	//	options := paypalwebhook.Options{
+	//		HTTPClient: &http.Client{
+	//			Timeout: time.Second,
+	//		},
+	//	}
+	//	_ = options
+	HTTPClient *http.Client
 }

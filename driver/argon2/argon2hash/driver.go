@@ -1,37 +1,14 @@
 package argon2hash
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/matthewhartstonge/argon2"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/hash"
 )
-
-// config mirrors argon2.Config, exposing the full set of tuning parameters
-// (memory, iterations, parallelism). Zero values select the defaults.
-type config struct {
-	// HashLength is the length of the resulting hash in bytes.
-	HashLength uint32
-
-	// SaltLength is the length of the generated salt in bytes.
-	SaltLength uint32
-
-	// TimeCost is the number of Argon2 iterations.
-	TimeCost uint32
-
-	// MemoryCost is the amount of memory to use in kibibytes.
-	MemoryCost uint32
-
-	// Parallelism is the number of threads to use.
-	Parallelism uint8
-
-	// Mode is the Argon2 variant.
-	Mode argon2.Mode
-
-	// Version is the Argon2 version.
-	Version argon2.Version
-}
 
 // Driver implements [hash.Driver] with Argon2id by default and selectable
 // Argon2i for compatibility. Both variants use Argon2 version 19 (0x13).
@@ -62,117 +39,38 @@ type Driver struct {
 
 var _ hash.Driver = (*Driver)(nil)
 
-// defaultConfig returns the default Argon2 hasher configuration.
-func defaultConfig() config {
-	native := argon2.DefaultConfig()
-
-	return config{
-		HashLength:  native.HashLength,
-		SaltLength:  native.SaltLength,
-		TimeCost:    native.TimeCost,
-		MemoryCost:  native.MemoryCost,
-		Parallelism: native.Parallelism,
-		Mode:        native.Mode,
-		Version:     native.Version,
-	}
-}
-
-// New creates an Argon2 driver from ordered construction callbacks. Defaults
-// come from argon2.DefaultConfig; zero settings restore their library defaults
-// after all callbacks. Construction does not validate nonzero native parameters.
-// Hash rejects configured versions other than argon2.Version13 before computing
-// a digest; New never rewrites an unsupported nonzero version to a supported one.
-// Callbacks run directly once, synchronously on one fresh draft; nil entries
-// panic and expanded nil/empty slices omit callbacks. Callback panics propagate.
-// Retaining the draft cannot change the published driver.
+// New creates an Argon2 driver from trailing [Options] literals. Defaults come
+// from argon2.DefaultConfig; zero fields keep them, and the completed settings
+// are copied, so the literals are not retained. Construction does not validate
+// nonzero native parameters. Hash rejects configured versions other than
+// argon2.Version13 before computing a digest; New never rewrites an unsupported
+// nonzero version to a supported one.
 //
 // Example:
 //
-//	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-//		hasher.TimeCost(3)
+//	hasher := argon2hash.New({
+//		TimeCost: 3,
 //	})
 //	stored, err := hasher.Hash([]byte("password"))
 //	if err != nil {
 //		return err
 //	}
 //	_ = stored
-func New(configure ...BuilderFunc) *Driver {
-	hasher := &Builder{
-		config: defaultConfig(),
-	}
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers)
+	native := argon2.DefaultConfig()
 
-	for _, configure := range configure {
-		configure(hasher)
-	}
+	native.HashLength = cmp.Or(settings.HashLength, native.HashLength)
+	native.SaltLength = cmp.Or(settings.SaltLength, native.SaltLength)
+	native.TimeCost = cmp.Or(settings.TimeCost, native.TimeCost)
+	native.MemoryCost = cmp.Or(settings.MemoryCost, native.MemoryCost)
+	native.Parallelism = cmp.Or(settings.Parallelism, native.Parallelism)
+	native.Mode = cmp.Or(settings.Mode, native.Mode)
+	native.Version = cmp.Or(settings.Version, native.Version)
 
 	return &Driver{
-		config: hasher.config.withDefaults().native(),
+		config: native,
 	}
-}
-
-// native converts config to the argon2 library configuration.
-func (config config) native() argon2.Config {
-	return argon2.Config{
-		HashLength:  config.HashLength,
-		SaltLength:  config.SaltLength,
-		TimeCost:    config.TimeCost,
-		MemoryCost:  config.MemoryCost,
-		Parallelism: config.Parallelism,
-		Mode:        config.Mode,
-		Version:     config.Version,
-	}
-}
-
-// withDefaults fills unset configuration fields from the defaults.
-func (config config) withDefaults() config {
-	defaults := defaultConfig()
-	config = config.withDefaultEncoding(defaults)
-	config = config.withDefaultParameters(defaults)
-
-	return config.withDefaultAlgorithm(defaults)
-}
-
-// withDefaultEncoding fills unset encoded-hash parameters from defaults.
-func (config config) withDefaultEncoding(defaults config) config {
-	if config.HashLength == 0 {
-		config.HashLength = defaults.HashLength
-	}
-
-	if config.SaltLength == 0 {
-		config.SaltLength = defaults.SaltLength
-	}
-
-	return config
-}
-
-// withDefaultParameters fills unset resource parameters from defaults.
-func (config config) withDefaultParameters(defaults config) config {
-	if config.TimeCost == 0 {
-		config.TimeCost = defaults.TimeCost
-	}
-
-	if config.MemoryCost == 0 {
-		config.MemoryCost = defaults.MemoryCost
-	}
-
-	if config.Parallelism == 0 {
-		config.Parallelism = defaults.Parallelism
-	}
-
-	return config
-}
-
-// withDefaultAlgorithm fills unset Argon2 algorithm parameters from defaults.
-func (config config) withDefaultAlgorithm(defaults config) config {
-	if config.Mode == 0 {
-		config.Mode = defaults.Mode
-	}
-
-	if config.Version == 0 {
-		config.Version = defaults.Version
-	}
-
-	return config
 }
 
 // Hash produces a version-19 encoded hash using the configured Argon2 variant

@@ -5,15 +5,15 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.1.0
+	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
 	arkoren.dev/foundation/collection v0.1.0
-	arkoren.dev/foundation/problem v0.1.0
+	arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
 )
 
 require (
-	arkoren.dev/foundation/validate v0.1.0 // indirect
+	arkoren.dev/foundation/validate v0.1.1-0.20261222012102-c9ad7dc9e139 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect

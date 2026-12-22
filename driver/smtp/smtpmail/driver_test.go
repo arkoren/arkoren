@@ -19,47 +19,25 @@ import (
 	"arkoren.dev/core/service/mail/mailtest"
 )
 
-// TestConstructionCallbacksShareDraftOnce verifies order, receiver identity,
-// last-write behavior and publication isolation without opening a connection.
-func TestConstructionCallbacksShareDraftOnce(t *testing.T) {
+// TestConstructionLaterLiteralWins verifies each non-zero field of a later
+// literal replaces the earlier one, and the driver keeps a copy of the result.
+func TestConstructionLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
-
-	driver, err := New("smtp.example.test", 587, func(transport *Builder) {
-		calls++
-		retained = transport
-
-		if transport.Username("old").Password("secret") != transport {
-			t.Fatal("settings returned a different draft")
-		}
-
-		transport.TLSMode(TLSModeImplicit)
-	}, func(transport *Builder) {
-		calls++
-
-		if transport != retained || transport.config.Username != "old" {
-			t.Fatal("callbacks did not share ordered settings")
-		}
-
-		if transport.Username("user").Timeout(time.Second) != transport {
-			t.Fatal("settings returned a different draft")
-		}
+	driver, err := New("smtp.example.test", 587, {
+		Username: "old",
+		Password: "secret",
+		TLSMode:  TLSModeImplicit,
+	}, {
+		Username: "user",
+		Timeout:  time.Second,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if calls != 2 {
-		t.Fatalf("callbacks = %d, want 2", calls)
-	}
-
-	retained.Username("changed").Password("changed")
-	retained.TLSMode(TLSModeNone).Timeout(-1)
-
-	want := Config{
+	want := Options{
 		Username: "user",
 		Password: "secret",
 		TLSMode:  TLSModeImplicit,
@@ -71,116 +49,77 @@ func TestConstructionCallbacksShareDraftOnce(t *testing.T) {
 	}
 }
 
-// TestConstructionDefaultsAndEmptyCallbacks verifies omitted and expanded
-// empty policies select identical secure defaults and independent drafts.
-func TestConstructionDefaultsAndEmptyCallbacks(t *testing.T) {
+// TestConstructionDefaultsAndEmptyLiterals verifies omitted and empty literals
+// select identical secure defaults.
+func TestConstructionDefaultsAndEmptyLiterals(t *testing.T) {
 	t.Parallel()
 
-	var policies []func(*Builder)
+	var layers []Options
 
-	driver, err := New("smtp.example.test", 587, policies...)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	other, err := New("smtp.example.test", 587, []func(*Builder){}...)
+	driver, err := New("smtp.example.test", 587, layers...)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if driver.config != (Config{TLSMode: TLSModeStartTLS}) || other.config != driver.config {
-		t.Fatal("empty callbacks changed defaults")
+	other, err := New("smtp.example.test", 587, Options{})
+
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if driver.config.TLSMode != TLSModeStartTLS {
-		t.Fatal("default transport is not STARTTLS")
+	want := Options{
+		TLSMode: TLSModeStartTLS,
+		Timeout: DefaultTimeout,
+	}
+
+	if driver.config != want || other.config != want {
+		t.Fatalf("empty literals changed defaults: %s", driver.config)
 	}
 }
 
-// TestConstructionDraftsAreFresh verifies settings never leak between calls.
-func TestConstructionDraftsAreFresh(t *testing.T) {
+// TestConstructionTimeoutNegativeValues verifies exactly -1 removes the driver's
+// bound, while any other negative value keeps the default so a miscalculated
+// duration cannot remove it.
+func TestConstructionTimeoutNegativeValues(t *testing.T) {
 	t.Parallel()
 
-	var first *Builder
-
-	_, err := New("smtp.example.test", 587, func(transport *Builder) {
-		first = transport
-		transport.Timeout(-1)
+	disabled, err := New("smtp.example.test", 587, {
+		Timeout: -1,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = New("smtp.example.test", 587, func(transport *Builder) {
-		if transport == first || transport.config != (Config{}) {
-			t.Fatal("draft reused")
+	if disabled.config.Timeout != -1 {
+		t.Fatalf("timeout = %s, want disabled", disabled.config.Timeout)
+	}
+
+	for _, timeout := range []time.Duration{-2, -time.Second, -time.Hour} {
+		driver, err := New("smtp.example.test", 587, {
+			Timeout: timeout,
+		})
+
+		if err != nil {
+			t.Fatal(err)
 		}
-	})
 
-	if err != nil {
-		t.Fatal(err)
+		if driver.config.Timeout != DefaultTimeout {
+			t.Fatalf("timeout %s resolved to %s, want the default", timeout, driver.config.Timeout)
+		}
 	}
 }
 
-// TestConstructionNilCallbackPanics verifies nil misuse is not filtered out,
-// even when the required connection settings are invalid.
-func TestConstructionNilCallbackPanics(t *testing.T) {
+// TestConstructionValidatesCompletedLiterals verifies an invalid TLS mode of an
+// earlier literal is replaced before the merged settings are validated.
+func TestConstructionValidatesCompletedLiterals(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = New("", 0, nil)
-}
-
-// TestConstructionCallbackPanicPropagates verifies application panics are not
-// recovered or converted into configuration errors.
-func TestConstructionCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "policy panic" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-
-	_, _ = New("", 0, func(transport *Builder) {
-		panic("policy panic")
-	})
-}
-
-// TestConstructionCallbacksPrecedeValidation verifies invalid required input
-// does not skip construction policies.
-func TestConstructionCallbacksPrecedeValidation(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-
-	_, err := New("", 0, func(transport *Builder) {
-		calls++
-		transport.Timeout(time.Second)
-	})
-
-	if err == nil || calls != 1 {
-		t.Fatalf("err = %v, callbacks = %d", err, calls)
-	}
-}
-
-// TestConstructionValidatesCompletedDraft preserves final-state validation:
-// later policies can replace an invalid optional TLS mode before publication.
-func TestConstructionValidatesCompletedDraft(t *testing.T) {
-	t.Parallel()
-
-	driver, err := New("smtp.example.test", 587, func(transport *Builder) {
-		transport.TLSMode(TLSMode("unknown"))
-	}, func(transport *Builder) {
-		transport.TLSMode(TLSModeStartTLS)
+	driver, err := New("smtp.example.test", 587, {
+		TLSMode: TLSMode("unknown"),
+	}, {
+		TLSMode: TLSModeStartTLS,
 	})
 
 	if err != nil {
@@ -188,7 +127,7 @@ func TestConstructionValidatesCompletedDraft(t *testing.T) {
 	}
 
 	if driver.config.TLSMode != TLSModeStartTLS {
-		t.Fatal("completed draft was not published")
+		t.Fatal("completed settings were not published")
 	}
 }
 
@@ -200,8 +139,8 @@ func TestDriverConformance(t *testing.T) {
 	}
 
 	mailtest.Run(t, func(t *testing.T) mail.Driver {
-		driver, err := New(mailpitHost, mailpitPort, func(transport *Builder) {
-			transport.TLSMode(TLSModeNone)
+		driver, err := New(mailpitHost, mailpitPort, {
+			TLSMode: TLSModeNone,
 		})
 
 		if err != nil {
@@ -209,7 +148,9 @@ func TestDriverConformance(t *testing.T) {
 		}
 
 		return driver
-	}, mailtest.WithConcurrency(2))
+	}, {
+		Concurrency: 2,
+	})
 }
 
 // TestTLSModeJSONUsesNames guards the public configuration representation of
@@ -243,8 +184,8 @@ func TestTLSModeJSONUsesNames(t *testing.T) {
 func TestEmptyTLSModeRequiresStartTLS(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New("smtp.example.test", 587, func(transport *Builder) {
-		transport.TLSMode("")
+	driver, err := New("smtp.example.test", 587, {
+		TLSMode: "",
 	})
 
 	if err != nil {
@@ -330,8 +271,8 @@ func testMailpitDelivery(t *testing.T) {
 func newMailpitClient(t *testing.T) *Driver {
 	t.Helper()
 
-	client, err := New(mailpitHost, mailpitPort, func(transport *Builder) {
-		transport.TLSMode(TLSModeNone)
+	client, err := New(mailpitHost, mailpitPort, {
+		TLSMode: TLSModeNone,
 	})
 
 	if err != nil {
@@ -349,14 +290,18 @@ func sendMailpitMessage(t *testing.T, client *Driver, ctx context.Context, subje
 		To: []mail.Address{{
 			Email: fmt.Sprintf("recipient-%s@example.test", name),
 		}},
-	}, mail.Body{Text: text}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: fmt.Sprintf("sender-%s@example.test", name)})
-		letter.Subject(subject)
-		letter.Attachments(mail.Attachment{
-			Filename:    "report.txt",
-			ContentType: "text/plain",
-			Data:        attachment,
-		})
+	}, mail.Body{Text: text}, {
+		From: {
+			Email: fmt.Sprintf("sender-%s@example.test", name),
+		},
+		Subject: subject,
+		Attachments: {
+			{
+				Filename:    "report.txt",
+				ContentType: "text/plain",
+				Data:        attachment,
+			},
+		},
 	}))
 
 	if err != nil {
@@ -512,8 +457,8 @@ func TestNewRejectsMissingPort(t *testing.T) {
 func TestNewRejectsInvalidTLSMode(t *testing.T) {
 	t.Parallel()
 
-	_, err := New("smtp.example.test", 25, func(transport *Builder) {
-		transport.TLSMode(TLSMode("unknown"))
+	_, err := New("smtp.example.test", 25, {
+		TLSMode: TLSMode("unknown"),
 	})
 
 	if err == nil {
@@ -526,8 +471,8 @@ func TestNewRejectsInvalidTLSMode(t *testing.T) {
 func TestNewRejectsPartialAuthentication(t *testing.T) {
 	t.Parallel()
 
-	_, err := New("smtp.example.test", 25, func(transport *Builder) {
-		transport.Username("user")
+	_, err := New("smtp.example.test", 25, {
+		Username: "user",
 	})
 
 	if err == nil {
@@ -540,10 +485,10 @@ func TestNewRejectsPartialAuthentication(t *testing.T) {
 func TestNewRejectsPlaintextAuthentication(t *testing.T) {
 	t.Parallel()
 
-	_, err := New("smtp.example.test", 25, func(transport *Builder) {
-		transport.Username("user")
-		transport.Password("password")
-		transport.TLSMode(TLSModeNone)
+	_, err := New("smtp.example.test", 25, {
+		Username: "user",
+		Password: "password",
+		TLSMode:  TLSModeNone,
 	})
 
 	if err == nil {
@@ -556,8 +501,8 @@ func TestNewRejectsPlaintextAuthentication(t *testing.T) {
 func TestNewAllowsUnauthenticatedPlaintext(t *testing.T) {
 	t.Parallel()
 
-	client, err := New("smtp.example.test", 25, func(transport *Builder) {
-		transport.TLSMode(TLSModeNone)
+	client, err := New("smtp.example.test", 25, {
+		TLSMode: TLSModeNone,
 	})
 
 	if err != nil {
@@ -599,7 +544,7 @@ func TestSendRequiresStartTLSByDefault(t *testing.T) {
 	}
 }
 
-// TestSendTimesOutWithoutContextDeadline verifies Config.Timeout bounds a
+// TestSendTimesOutWithoutContextDeadline verifies Options.Timeout bounds a
 // server that accepts the connection but never answers.
 func TestSendTimesOutWithoutContextDeadline(t *testing.T) {
 	t.Parallel()
@@ -624,8 +569,8 @@ func TestSendTimesOutWithoutContextDeadline(t *testing.T) {
 	}()
 
 	port := uint16(listener.Addr().(*net.TCPAddr).Port)
-	client, err := New("127.0.0.1", port, func(transport *Builder) {
-		transport.Timeout(50 * time.Millisecond)
+	client, err := New("127.0.0.1", port, {
+		Timeout: 50 * time.Millisecond,
 	})
 
 	if err != nil {
@@ -675,9 +620,11 @@ func testMessage() mail.Message {
 		To: []mail.Address{{
 			Email: "to@example.test",
 		}},
-	}, mail.Body{Text: "body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.test"})
-		letter.Subject("subject")
+	}, mail.Body{Text: "body"}, {
+		From: {
+			Email: "sender@example.test",
+		},
+		Subject: "subject",
 	})
 }
 

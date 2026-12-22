@@ -32,12 +32,14 @@ func receive(
 	})
 
 	var observed webhook.Delivery[payment.Observation]
-	endpoint, err := webhook.Handler(source, func(listener *webhook.Builder[paypalwebhook.Envelope]) {
-		listener.Handle(event, func(_ context.Context, delivery webhook.Delivery[payment.Observation]) error {
-			observed = delivery
+	endpoint, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(event, func(_ context.Context, delivery webhook.Delivery[payment.Observation]) error {
+				observed = delivery
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {

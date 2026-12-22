@@ -36,8 +36,8 @@ key before dispatch; an uncertain result is not permission to create a fresh key
 ```go
 checkout, err := client.CreateCheckout(ctx, payment.NewCheckoutRequest(
     payment.Money{Amount: 1250, Currency: "USD"}, "https://shop.example/paid", "create-order-123",
-    func(details *payment.CheckoutRequestBuilder) {
-        details.Reference("order-123")
+    {
+        Reference: "order-123",
     }))
 _ = checkout.ApprovalURL // Redirect the buyer; do not log this sensitive URL.
 ```
@@ -65,17 +65,19 @@ captures, fetches or retries the order automatically.
 
 ## Production and HTTP ownership
 
-Use `Builder.Live(true)` only with production credentials:
+Set `Options.Live` only with production credentials. The zero value is the
+sandbox, and a later `Options` literal cannot switch an earlier `Live: true`
+back:
 
 ```go
-backend, err := paypalpayment.New(clientID, clientSecret, func(merchant *paypalpayment.Builder) {
-    merchant.Live(true)
+backend, err := paypalpayment.New(clientID, clientSecret, {
+    Live: true,
 })
 ```
 
 The only API origins are `https://api-m.sandbox.paypal.com` and
-`https://api-m.paypal.com`. `Builder.HTTPClient` supplies a borrowed transport,
-jar and timeout; the client value is copied and redirects are disabled. A nonpositive
+`https://api-m.paypal.com`. `Options.HTTPClient` supplies a borrowed transport,
+jar and timeout; the client value is copied and redirects are disabled. A zero or negative
 timeout becomes 30 seconds. `Driver.HTTPClient()` exposes the actual HTTP client,
 not an SDK. Treat it as read-only during use. The driver never closes a borrowed
 transport and needs no start/stop lifecycle.

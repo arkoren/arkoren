@@ -75,7 +75,7 @@ type Movement struct {
 	// Example: _ = paypal.Movement{Amount: paypal.Amount{Value: "1.00", CurrencyCode: "USD"}}
 	Amount Amount `json:"amount"`
 	// Links contain observed relationships, never additional fetch instructions.
-	// Example: _ = paypal.Movement{Links: []paypal.Link{{Rel: "up"}}}
+	// Example: _ = paypal.Movement{Links: links} // Links holds []paypal.Link values.
 	Links []Link `json:"links"`
 	// BillingAgreementID optionally links a sale to a native subscription.
 	// Example: _ = paypal.Movement{BillingAgreementID: "I-ABC"}
@@ -316,7 +316,7 @@ func (subscription Subscription) Checkout() (payment.Checkout, error) {
 
 // ApprovalURL prefers approve links and otherwise accepts payer-action. URLs
 // are returned for the caller's customer redirect only, never used for API I/O.
-// Example: _ = paypal.ApprovalURL([]paypal.Link{{Rel: "approve", Href: "https://www.paypal.com/"}})
+// Example: _ = paypal.ApprovalURL(links) // links holds a "approve" Link.
 func ApprovalURL(links []Link) string {
 	fallback := ""
 

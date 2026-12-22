@@ -6,55 +6,42 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// TestBuilderCallbacksShareOneDraft verifies policies run once in order and
-// publication detaches the root without cloning the caller's registry.
-func TestBuilderCallbacksShareOneDraft(t *testing.T) {
+// TestOptionsLaterLiteralWins verifies each non-zero field of a later literal
+// replaces the earlier value without cloning the caller's registry.
+func TestOptionsLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		calls++
-		retained = metrics
-		metrics.Registry(registry)
-		metrics.Namespace("first")
-	}, func(metrics *Builder) {
-		calls++
-
-		if metrics != retained || metrics.config.Namespace != "first" {
-			t.Fatal("callbacks did not share the ordered draft")
-		}
-
-		metrics.Namespace("final")
+	driver := New({
+		Registerer: registry,
+		Namespace:  "first",
+	}, {
+		Namespace: "final",
 	})
 
-	retained.Namespace("later")
-	retained.Registry(prometheus.NewRegistry())
-
-	if calls != 2 || driver.config.Namespace != "final" {
-		t.Fatalf("calls = %d, namespace = %q", calls, driver.config.Namespace)
+	if driver.config.Namespace != "final" {
+		t.Fatalf("namespace = %q", driver.config.Namespace)
 	}
 
 	if driver.config.Registerer != registry || driver.config.Gatherer != registry {
-		t.Fatal("native registry was cloned or root was retained")
+		t.Fatal("native registry was cloned or replaced")
 	}
 }
 
-// TestBuilderExplicitOffSurvivesLimitNormalization distinguishes initial
-// recommendations from final zero-limit normalization.
-func TestBuilderExplicitOffSurvivesLimitNormalization(t *testing.T) {
+// TestOptionsExplicitOffSurvivesLimitNormalization distinguishes the initial
+// recommendations from the final zero-limit normalization.
+func TestOptionsExplicitOffSurvivesLimitNormalization(t *testing.T) {
 	t.Parallel()
 
-	driver := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-		metrics.TargetInfo(false)
-		metrics.MaxSeries(0)
-		metrics.MaxInstruments(0)
+	driver := New({
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
+		MaxSeries:             0,
+		MaxInstruments:        0,
 	})
 
-	if driver.config.RuntimeMetrics || driver.config.TargetInfo {
-		t.Fatal("explicit false was overwritten")
+	if !driver.config.DisableRuntimeMetrics || !driver.config.DisableTargetInfo {
+		t.Fatal("explicit disable was overwritten")
 	}
 
 	if driver.config.MaxSeries != 1000 || driver.config.MaxInstruments != 1000 {
@@ -62,16 +49,17 @@ func TestBuilderExplicitOffSurvivesLimitNormalization(t *testing.T) {
 	}
 }
 
-// TestBuilderEmptyExpansionsPublishFreshDefaults checks nil and empty callback
-// slices omit edits and each construction owns an isolated default registry.
-func TestBuilderEmptyExpansionsPublishFreshDefaults(t *testing.T) {
+// TestOptionsEmptyExpansionsPublishFreshDefaults checks zero literals keep the
+// recommended built-ins on and each construction owns an isolated default
+// registry.
+func TestOptionsEmptyExpansionsPublishFreshDefaults(t *testing.T) {
 	t.Parallel()
 
-	var callbacks []func(*Builder)
-	first := New(callbacks...)
-	second := New([]func(*Builder){}...)
+	var layers []Options
+	first := New(layers...)
+	second := New(Options{})
 
-	if !first.config.RuntimeMetrics || !second.config.TargetInfo {
+	if first.config.DisableRuntimeMetrics || second.config.DisableTargetInfo {
 		t.Fatal("recommended defaults are disabled")
 	}
 
@@ -80,44 +68,17 @@ func TestBuilderEmptyExpansionsPublishFreshDefaults(t *testing.T) {
 	}
 }
 
-// TestBuilderNilCallbackPanics verifies a nil entry is ordinary callback misuse,
-// not an instruction to omit construction settings.
-func TestBuilderNilCallbackPanics(t *testing.T) {
+// TestOptionsTypedNilRegistryIsPreserved keeps the native interface contract: a
+// typed-nil registry is stored as given, not treated as an omitted registerer,
+// so Start and Handler can reject it.
+func TestOptionsTypedNilRegistryIsPreserved(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
+	var missing *prometheus.Registry
 
-	New(nil)
-}
-
-// TestBuilderCallbackPanicPropagates ensures application failures are not
-// recovered or confused with registry resolution during publication.
-func TestBuilderCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recovered := recover(); recovered != "policy failed" {
-			t.Fatalf("panic = %v, want policy failed", recovered)
-		}
-	}()
-
-	New(func(metrics *Builder) {
-		metrics.Namespace("unused")
-		panic("policy failed")
-	})
-}
-
-// TestBuilderRegistryNilPreservesNativeTypedNil keeps the old SDK interface
-// contract: Registry(nil) stores a typed nil, not an omitted registerer.
-func TestBuilderRegistryNilPreservesNativeTypedNil(t *testing.T) {
-	t.Parallel()
-
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(nil)
+	driver := New({
+		Registerer: missing,
+		Gatherer:   missing,
 	})
 
 	registry, ok := driver.config.Registerer.(*prometheus.Registry)
@@ -130,24 +91,5 @@ func TestBuilderRegistryNilPreservesNativeTypedNil(t *testing.T) {
 
 	if !ok || gatherer != nil {
 		t.Fatal("typed-nil gatherer was normalized or replaced")
-	}
-}
-
-// TestBuilderSettingsReturnReceiver checks every native setting edits and
-// returns the same draft, including nil SDK handles and negative limits.
-func TestBuilderSettingsReturnReceiver(t *testing.T) {
-	t.Parallel()
-
-	metrics := &Builder{}
-	results := []*Builder{
-		metrics.Registry(nil), metrics.Registerer(nil), metrics.Gatherer(nil),
-		metrics.Namespace(""), metrics.RuntimeMetrics(false), metrics.TargetInfo(false),
-		metrics.MaxSeries(-1), metrics.MaxInstruments(-1),
-	}
-
-	for _, result := range results {
-		if result != metrics {
-			t.Fatal("setting did not return the same receiver")
-		}
 	}
 }

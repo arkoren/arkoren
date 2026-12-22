@@ -16,20 +16,18 @@ the driver with `application` from `arkoren.dev/core/application`:
 
 ```go
 err := app.Run(ctx, func(compose *application.Composer) {
-	driver := compose.Must(aescrypto.New(ring, func(encrypter *aescrypto.Builder) {
-		encrypter.AdditionalData([]byte("user-42"))
+	driver := compose.Must(aescrypto.New(ring, {
+		AdditionalData: []byte("user-42"),
 	}))
 	compose.Cleanup(driver.Stop)
 	// Pass driver to your crypto facade here.
 })
 ```
 
-Keys are copied. No callbacks means no AAD. Callbacks run directly once in
-order on one fresh draft before ring validation; supplied nil entries panic,
-expanded nil/empty slices omit callbacks. AdditionalData returns the same draft
-and replaces/copies the context immediately; nil or empty clears it. Publication
-copies AAD again, so retained drafts cannot alter a driver. Reusable callback
-policies create independent drafts.
+Keys are copied. Omitting `AdditionalData` binds no AAD. `New` copies the bytes,
+so changing the slice later cannot alter a driver. When several `Options`
+literals are passed, each non-empty field of a later one replaces the earlier
+value; an empty slice never clears AAD that an earlier literal set.
 
 Encryption and decryption must use the same AAD. To rotate, put the new key first and
 keep the old key after it: `Decrypt` returns `previous=true` for values the old key

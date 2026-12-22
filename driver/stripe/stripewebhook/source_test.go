@@ -52,8 +52,10 @@ func newHandler(
 		t.Fatal(err)
 	}
 
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[stripewebhook.Envelope]) {
-		receiver.Handle(event, accept)
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(event, accept),
+		},
 	})
 
 	if err != nil {
@@ -113,12 +115,14 @@ func TestAuthenticatedEnvelopePreservesCreatedWireTimestamp(t *testing.T) {
 		return envelope.CreatedAt, nil
 	})
 	var occurredAt int64
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[stripewebhook.Envelope]) {
-		receiver.Handle(timestamp, func(_ context.Context, delivery webhook.Delivery[int64]) error {
-			occurredAt = delivery.Payload
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(timestamp, func(_ context.Context, delivery webhook.Delivery[int64]) error {
+				occurredAt = delivery.Payload
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -279,12 +283,14 @@ func TestEventMapConvertsAfterVerification(t *testing.T) {
 		return string(observation.PaymentID), nil
 	})
 	var received string
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[stripewebhook.Envelope]) {
-		receiver.Handle(mapped, func(_ context.Context, delivery webhook.Delivery[string]) error {
-			received = delivery.Payload
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(mapped, func(_ context.Context, delivery webhook.Delivery[string]) error {
+				received = delivery.Payload
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -310,8 +316,8 @@ func TestConstructionRejectsBadSecretAndTolerance(t *testing.T) {
 		t.Fatalf("secret error: %v", err)
 	}
 
-	_, err = stripewebhook.New("whsec_fixture", func(signature *stripewebhook.Builder) {
-		signature.Tolerance(-time.Second)
+	_, err = stripewebhook.New("whsec_fixture", {
+		Tolerance: -time.Second,
 	})
 
 	if !errors.Is(err, webhook.ErrInvalid) {
@@ -319,30 +325,16 @@ func TestConstructionRejectsBadSecretAndTolerance(t *testing.T) {
 	}
 }
 
-// TestInvalidSecretSkipsConstructionCallbacks preserves credential validation
-// before policy execution, including a supplied nil policy entry.
-func TestInvalidSecretSkipsConstructionCallbacks(t *testing.T) {
+// TestInvalidSecretIsRejected verifies an empty signing secret is classified as
+// invalid configuration.
+func TestInvalidSecretIsRejected(t *testing.T) {
 	t.Parallel()
 
-	_, err := stripewebhook.New("", nil)
+	_, err := stripewebhook.New("")
 
 	if !errors.Is(err, webhook.ErrInvalid) {
 		t.Fatalf("invalid signing secret classification = %v", err)
 	}
-}
-
-// TestValidSecretPropagatesNilConstructionCallback verifies that valid signing
-// credentials do not hide application misuse of the construction policy.
-func TestValidSecretPropagatesNilConstructionCallback(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_, _ = stripewebhook.New("whsec_fixture", nil)
 }
 
 func TestHandlerRequiresApplicationBinding(t *testing.T) {

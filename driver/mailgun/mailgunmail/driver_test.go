@@ -26,8 +26,8 @@ func TestClientSendPostsDocumentedMultipartFields(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := mailgunmail.New("example.com", "key", func(transport *mailgunmail.Builder) {
-		transport.Endpoint(server.URL)
+	client, err := mailgunmail.New("example.com", "key", {
+		Endpoint: server.URL,
 	})
 
 	if err != nil {
@@ -62,19 +62,22 @@ func documentedMailgunMessage() mail.Message {
 			Name:  `Hidden "Bob"`,
 			Email: "hidden@example.com",
 		}},
-	}, mail.Body{Text: "Text body", HTML: "<p>HTML body</p>"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Name: `Sender, "Primary"`, Email: "sender@example.com"})
-		letter.Subject("Hello")
-		letter.ReplyTo(
-			mail.Address{
+	}, mail.Body{Text: "Text body", HTML: "<p>HTML body</p>"}, {
+		From: {
+			Name:  `Sender, "Primary"`,
+			Email: "sender@example.com",
+		},
+		Subject: "Hello",
+		ReplyTo: {
+			{
 				Name:  "Reply, Rachel",
 				Email: "reply@example.com",
 			},
-			mail.Address{
+			{
 				Name:  `Reply "Second"`,
 				Email: "second-reply@example.com",
 			},
-		)
+		},
 	})
 }
 
@@ -194,8 +197,8 @@ func TestClientSendDocumentsMailgunInlineLimitations(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := mailgunmail.New("example.com", "key", func(transport *mailgunmail.Builder) {
-		transport.Endpoint(server.URL)
+	client, err := mailgunmail.New("example.com", "key", {
+		Endpoint: server.URL,
 	})
 
 	if err != nil {
@@ -309,23 +312,25 @@ func sendMailgunAttachments(t *testing.T, client *mailgunmail.Driver) {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Subject("Hello")
-		letter.Attachments(
-			mail.Attachment{
+	}, mail.Body{Text: "Body"}, {
+		From: {
+			Email: "sender@example.com",
+		},
+		Subject: "Hello",
+		Attachments: {
+			{
 				Filename:    "report.txt",
 				ContentType: "text/plain",
 				Data:        []byte("report contents"),
 			},
-			mail.Attachment{
+			{
 				Filename:    "logo.png",
 				ContentType: "image/png",
 				Data:        []byte("inline image contents"),
 				Disposition: mail.AttachmentDispositionInline,
 				ContentID:   "logo.png",
 			},
-		)
+		},
 	}))
 
 	if err != nil {
@@ -343,8 +348,8 @@ func TestClientSendParsesMailgunReceipt(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := mailgunmail.New("example.com", "key", func(transport *mailgunmail.Builder) {
-		transport.Endpoint(server.URL)
+	client, err := mailgunmail.New("example.com", "key", {
+		Endpoint: server.URL,
 	})
 
 	if err != nil {
@@ -355,9 +360,11 @@ func TestClientSendParsesMailgunReceipt(t *testing.T) {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Subject("Hello")
+	}, mail.Body{Text: "Body"}, {
+		From: {
+			Email: "sender@example.com",
+		},
+		Subject: "Hello",
 	}))
 
 	if err != nil {
@@ -380,8 +387,8 @@ func TestClientSendReturnsMailgunError(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := mailgunmail.New("example.com", "key", func(transport *mailgunmail.Builder) {
-		transport.Endpoint(server.URL)
+	client, err := mailgunmail.New("example.com", "key", {
+		Endpoint: server.URL,
 	})
 
 	if err != nil {
@@ -392,9 +399,11 @@ func TestClientSendReturnsMailgunError(t *testing.T) {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Subject("Hello")
+	}, mail.Body{Text: "Body"}, {
+		From: {
+			Email: "sender@example.com",
+		},
+		Subject: "Hello",
 	}))
 
 	assertMailgunError(t, err)
@@ -431,15 +440,19 @@ func TestClientSendRejectsMismatchedInlineContentID(t *testing.T) {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Attachments(mail.Attachment{
-			Filename:    "logo.png",
-			ContentType: "image/png",
-			Data:        []byte("image"),
-			Disposition: mail.AttachmentDispositionInline,
-			ContentID:   "logo",
-		})
+	}, mail.Body{Text: "Body"}, {
+		From: {
+			Email: "sender@example.com",
+		},
+		Attachments: {
+			{
+				Filename:    "logo.png",
+				ContentType: "image/png",
+				Data:        []byte("image"),
+				Disposition: mail.AttachmentDispositionInline,
+				ContentID:   "logo",
+			},
+		},
 	}))
 
 	if err == nil || !strings.Contains(err.Error(), "content ID must equal filename") {
@@ -456,8 +469,8 @@ func TestDriverConformance(t *testing.T) {
 		}))
 		t.Cleanup(server.Close)
 
-		driver, err := mailgunmail.New("example.com", "key", func(transport *mailgunmail.Builder) {
-			transport.Endpoint(server.URL)
+		driver, err := mailgunmail.New("example.com", "key", {
+			Endpoint: server.URL,
 		})
 
 		if err != nil {
@@ -474,8 +487,8 @@ func TestDriverConformance(t *testing.T) {
 func TestMalformedEndpointFailsAtSend(t *testing.T) {
 	t.Parallel()
 
-	driver, err := mailgunmail.New("mg.example.com", "synthetic-key", func(transport *mailgunmail.Builder) {
-		transport.Endpoint("://invalid")
+	driver, err := mailgunmail.New("mg.example.com", "synthetic-key", {
+		Endpoint: "://invalid",
 	})
 
 	if err != nil {
@@ -483,9 +496,15 @@ func TestMalformedEndpointFailsAtSend(t *testing.T) {
 	}
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "synthetic message"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		To: []mail.Address{
+			{
+				Email: "person@example.com",
+			},
+		},
+	}, mail.Body{Text: "synthetic message"}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	})
 
 	receipt, err := driver.Send(t.Context(), message)
@@ -514,14 +533,14 @@ func TestDriverFormattingDoesNotExposeAPIKey(t *testing.T) {
 	}
 }
 
-// ExampleBuilderFunc demonstrates reusable endpoint policy and native HTTP
+// ExampleOptions demonstrates a reusable endpoint policy and native HTTP
 // configuration without sending a request or transferring transport ownership.
-func ExampleBuilderFunc() {
-	policies := []mailgunmail.BuilderFunc{func(transport *mailgunmail.Builder) {
-		transport.Endpoint("https://api.eu.mailgun.net")
-	}}
+func ExampleOptions() {
+	europe := mailgunmail.Options{
+		Endpoint: "https://api.eu.mailgun.net",
+	}
 
-	driver, err := mailgunmail.New("mg.example.com", "private-key", policies...)
+	driver, err := mailgunmail.New("mg.example.com", "private-key", europe)
 
 	if err != nil {
 		fmt.Println(err)

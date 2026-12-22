@@ -34,7 +34,15 @@ func TestProviderRateLimit(t *testing.T) {
 	driver.client = doFunc(func(*http.Request) (*http.Response, error) {
 		calls++
 
-		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"120"}}, Body: http.NoBody}, nil
+		return &http.Response{
+			StatusCode: 429,
+			Header: http.Header{
+				"Retry-After": {
+					"120",
+				},
+			},
+			Body: http.NoBody,
+		}, nil
 	})
 
 	_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})
@@ -121,7 +129,15 @@ func TestProviderRedirectDoesNotRepeat(t *testing.T) {
 	driver.client = doFunc(func(*http.Request) (*http.Response, error) {
 		calls++
 
-		return &http.Response{StatusCode: 307, Header: http.Header{"Location": {"https://127.0.0.1/secret"}}, Body: http.NoBody}, nil
+		return &http.Response{
+			StatusCode: 307,
+			Header: http.Header{
+				"Location": {
+					"https://127.0.0.1/secret",
+				},
+			},
+			Body: http.NoBody,
+		}, nil
 	})
 
 	_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})

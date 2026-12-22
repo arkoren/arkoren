@@ -6,56 +6,42 @@ import (
 	"github.com/mailgun/mailgun-go/v5"
 )
 
-// TestConstructionCallbacksShareDraftOnce verifies order, same-draft returns,
-// last-write replacement and isolation from retained construction pointers.
-func TestConstructionCallbacksShareDraftOnce(t *testing.T) {
+// TestConstructionLaterLiteralWins verifies a later literal's endpoint
+// replaces the earlier one and an empty endpoint keeps it.
+func TestConstructionLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
-
-	driver, err := New("mg.example.com", "key", func(transport *Builder) {
-		calls++
-		retained = transport
-
-		if transport.Endpoint("https://old.example.com") != transport {
-			t.Fatal("Endpoint returned a different draft")
-		}
-	}, func(transport *Builder) {
-		calls++
-
-		if transport != retained || transport.config.endpoint != "https://old.example.com" {
-			t.Fatal("callbacks did not share ordered settings")
-		}
-
-		transport.Endpoint("https://api.eu.mailgun.net")
+	driver, err := New("mg.example.com", "key", {
+		Endpoint: "https://old.example.com",
+	}, {
+		Endpoint: "https://api.eu.mailgun.net",
+	}, {
+		Endpoint: "",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Endpoint("https://changed.example.com")
-
-	if calls != 2 || driver.Client().APIBase() != "https://api.eu.mailgun.net" {
-		t.Fatalf("callbacks = %d, endpoint = %s", calls, driver.Client().APIBase())
+	if driver.Client().APIBase() != "https://api.eu.mailgun.net" {
+		t.Fatalf("endpoint = %s", driver.Client().APIBase())
 	}
 }
 
-// TestConstructionEmptyCallbacksKeepSDKDefaults verifies nil and empty slice
-// expansion both omit edits without changing the SDK's default endpoint.
-func TestConstructionEmptyCallbacksKeepSDKDefaults(t *testing.T) {
+// TestConstructionEmptyLiteralsKeepSDKDefaults verifies absent and empty
+// literals keep the SDK's default endpoint.
+func TestConstructionEmptyLiteralsKeepSDKDefaults(t *testing.T) {
 	t.Parallel()
 
-	var policies []func(*Builder)
+	var layers []Options
 
-	driver, err := New("mg.example.com", "key", policies...)
+	driver, err := New("mg.example.com", "key", layers...)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	other, err := New("mg.example.com", "key", []func(*Builder){}...)
+	other, err := New("mg.example.com", "key", Options{})
 
 	if err != nil {
 		t.Fatal(err)
@@ -64,81 +50,18 @@ func TestConstructionEmptyCallbacksKeepSDKDefaults(t *testing.T) {
 	want := mailgun.NewMailgun("key").APIBase()
 
 	if driver.Client().APIBase() != want || other.Client().APIBase() != want {
-		t.Fatal("empty callbacks changed SDK defaults")
+		t.Fatal("empty literals changed SDK defaults")
 	}
 }
 
-// TestConstructionDraftsAreFresh verifies one constructor never reuses another
-// constructor's draft or endpoint override.
-func TestConstructionDraftsAreFresh(t *testing.T) {
+// TestConstructionRejectsEmptyDomain preserves required domain validation.
+func TestConstructionRejectsEmptyDomain(t *testing.T) {
 	t.Parallel()
 
-	var first *Builder
-
-	_, err := New("mg.example.com", "key", func(transport *Builder) {
-		first = transport
-		transport.Endpoint("https://api.eu.mailgun.net")
-	})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, err = New("mg.example.com", "key", func(transport *Builder) {
-		if transport == first || transport.config.endpoint != "" {
-			t.Fatal("draft reused")
-		}
-	})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-// TestConstructionNilCallbackPanics verifies nil entries are invoked directly
-// before checking even invalid required arguments.
-func TestConstructionNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = New("", "", nil)
-}
-
-// TestConstructionCallbackPanicPropagates verifies application panics are not
-// converted into constructor errors.
-func TestConstructionCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "policy panic" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-
-	_, _ = New("", "", func(transport *Builder) {
-		panic("policy panic")
-	})
-}
-
-// TestConstructionCallbacksPrecedeValidation verifies every callback runs once
-// even when the positional sending domain is invalid.
-func TestConstructionCallbacksPrecedeValidation(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-
-	_, err := New("", "key", func(transport *Builder) {
-		calls++
-		transport.Endpoint("https://api.eu.mailgun.net")
-	})
-
-	if err == nil || calls != 1 {
-		t.Fatalf("err = %v, callbacks = %d", err, calls)
+	if _, err := New("", "key", {
+		Endpoint: "https://api.eu.mailgun.net",
+	}); err == nil {
+		t.Fatal("empty domain accepted")
 	}
 }
 
@@ -156,8 +79,8 @@ func TestConstructionRejectsEmptyAPIKey(t *testing.T) {
 func TestConstructionRejectsInvalidEndpoint(t *testing.T) {
 	t.Parallel()
 
-	_, err := New("mg.example.com", "key", func(transport *Builder) {
-		transport.Endpoint("https://api.mailgun.net/v3")
+	_, err := New("mg.example.com", "key", {
+		Endpoint: "https://api.mailgun.net/v3",
 	})
 
 	if err == nil {
@@ -203,25 +126,5 @@ func TestNewFromRejectsEmptyDomain(t *testing.T) {
 
 	if _, err := NewFrom(mailgun.NewMailgun("key"), ""); err == nil {
 		t.Fatal("empty domain accepted")
-	}
-}
-
-// TestConstructionValidatesCompletedDraft verifies an invalid early endpoint
-// can be replaced before the SDK validates the completed construction state.
-func TestConstructionValidatesCompletedDraft(t *testing.T) {
-	t.Parallel()
-
-	driver, err := New("mg.example.com", "key", func(transport *Builder) {
-		transport.Endpoint("https://api.mailgun.net/v3")
-	}, func(transport *Builder) {
-		transport.Endpoint("")
-	})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if driver.Client().APIBase() != mailgun.NewMailgun("key").APIBase() {
-		t.Fatal("empty replacement did not restore SDK default")
 	}
 }

@@ -130,20 +130,12 @@ func TestCollectorReceivesFacadeTelemetry(t *testing.T) {
 	// A unique service name tells this run's data from earlier runs in the log.
 	service := "collector-test-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 
-	facade := telemetry.New(New(
-		func(instrumentation *Builder) {
-			instrumentation.Endpoint(collectorEndpoint)
-		},
-		func(instrumentation *Builder) {
-			instrumentation.Protocol(ProtocolGRPC)
-		},
-		func(instrumentation *Builder) {
-			instrumentation.Insecure(true)
-		},
-		func(instrumentation *Builder) {
-			instrumentation.RuntimeMetrics(false)
-		},
-	))
+	facade := telemetry.New(New({
+		Endpoint:              collectorEndpoint,
+		Protocol:              ProtocolGRPC,
+		Insecure:              true,
+		DisableRuntimeMetrics: true,
+	}))
 
 	if err := facade.Start(ctx, telemetry.Setup{
 		Resource: telemetry.Resource{
@@ -237,6 +229,8 @@ func collectorLogHas(path, service, fragment string) bool {
 		}
 	}
 
+	_ = scanner.Err() // A log that cannot be read to the end counts as empty, so polling continues.
+
 	return false
 }
 
@@ -288,7 +282,17 @@ type harness struct {
 
 // newHarness returns an unstarted harness. Runtime metrics are off so the
 // readers only see what a test records; callbacks can turn them on again.
-func newHarness(configure ...func(*Builder)) *harness {
+func newHarness(layers ...Options) *harness {
+	return buildHarness(Options{
+		DisableRuntimeMetrics: true,
+	}, layers...)
+}
+
+// buildHarness returns an unstarted harness whose in-memory providers are merged
+// under base and then the caller's layers. A later layer cannot re-enable what
+// base disabled, so a test that needs runtime metrics passes a base without
+// DisableRuntimeMetrics.
+func buildHarness(base Options, layers ...Options) *harness {
 	spans := tracetest.NewInMemoryExporter()
 	reader := sdkmetric.NewManualReader()
 	logs := &logRecorder{}
@@ -301,22 +305,11 @@ func newHarness(configure ...func(*Builder)) *harness {
 		specs:          map[string]telemetry.InstrumentSpec{},
 	}
 
-	defaults := []func(*Builder){
-		func(instrumentation *Builder) {
-			instrumentation.TracerProvider(harness.tracerProvider)
-		},
-		func(instrumentation *Builder) {
-			instrumentation.MeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
-		},
-		func(instrumentation *Builder) {
-			instrumentation.LoggerProvider(sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(logs))))
-		},
-		func(instrumentation *Builder) {
-			instrumentation.RuntimeMetrics(false)
-		},
-	}
+	base.TracerProvider = harness.tracerProvider
+	base.MeterProvider = sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	base.LoggerProvider = sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(logs)))
 
-	harness.Driver = New(append(defaults, configure...)...)
+	harness.Driver = New(append([]Options{base}, layers...)...)
 
 	return harness
 }
@@ -547,11 +540,13 @@ func TestConformance(t *testing.T) {
 		func(*testing.T) telemetry.Lifecycle {
 			return newHarness()
 		},
-		telemetrytest.WithReader(func(driver telemetry.Lifecycle) telemetrytest.Reader {
-			reader, _ := driver.(*harness)
+		telemetrytest.Options{
+			Reader: func(driver telemetry.Lifecycle) telemetrytest.Reader {
+				reader, _ := driver.(*harness)
 
-			return reader
-		}),
+				return reader
+			},
+		},
 	)
 }
 
@@ -588,10 +583,10 @@ func testSetup() telemetry.Setup {
 }
 
 // startHarness starts a harness and shuts it down when the test ends.
-func startHarness(t *testing.T, configure ...func(*Builder)) *harness {
+func startHarness(t *testing.T, layers ...Options) *harness {
 	t.Helper()
 
-	harness := newHarness(configure...)
+	harness := newHarness(layers...)
 
 	if err := harness.Start(t.Context(), testSetup()); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -665,7 +660,7 @@ func TestResourceFallsBackToEnvironmentAndDefault(t *testing.T) {
 
 // requireProtocol sets env, resolves the traces protocol for config and
 // verifies the result and whether it failed.
-func requireProtocol(t *testing.T, config settings, env map[string]string, want Protocol, wantErr bool) {
+func requireProtocol(t *testing.T, config Options, env map[string]string, want Protocol, wantErr bool) {
 	t.Helper()
 
 	for key, value := range env {
@@ -683,13 +678,13 @@ func requireProtocol(t *testing.T, config settings, env map[string]string, want 
 // TestResolveProtocolDefault protects the HTTP/protobuf fallback when neither
 // construction settings nor protocol environment variables select a transport.
 func TestResolveProtocolDefault(t *testing.T) {
-	requireProtocol(t, settings{}, nil, ProtocolHTTP, false)
+	requireProtocol(t, Options{}, nil, ProtocolHTTP, false)
 }
 
 // TestResolveProtocolConfigWins gives the explicit transport precedence over
 // the generic OTLP environment variable, keeping construction deterministic.
 func TestResolveProtocolConfigWins(t *testing.T) {
-	requireProtocol(t, settings{
+	requireProtocol(t, Options{
 		Protocol: ProtocolGRPC,
 	}, map[string]string{envProtocol: "http/protobuf"}, ProtocolGRPC, false)
 }
@@ -697,31 +692,31 @@ func TestResolveProtocolConfigWins(t *testing.T) {
 // TestResolveProtocolSignalEnv checks a signal-specific protocol overrides the
 // generic OTLP protocol without requiring an exporter connection.
 func TestResolveProtocolSignalEnv(t *testing.T) {
-	requireProtocol(t, settings{}, map[string]string{envTracesProtocol: "grpc", envProtocol: "http/protobuf"}, ProtocolGRPC, false)
+	requireProtocol(t, Options{}, map[string]string{envTracesProtocol: "grpc", envProtocol: "http/protobuf"}, ProtocolGRPC, false)
 }
 
 // TestResolveProtocolGenericEnv uses the generic OTLP setting when no explicit
 // or signal-specific protocol has been supplied.
 func TestResolveProtocolGenericEnv(t *testing.T) {
-	requireProtocol(t, settings{}, map[string]string{envProtocol: "grpc"}, ProtocolGRPC, false)
+	requireProtocol(t, Options{}, map[string]string{envProtocol: "grpc"}, ProtocolGRPC, false)
 }
 
 // TestResolveProtocolUnsupported rejects an unsupported encoding instead of
 // silently choosing another transport for the caller's telemetry.
 func TestResolveProtocolUnsupported(t *testing.T) {
-	requireProtocol(t, settings{}, map[string]string{envProtocol: "http/json"}, "", true)
+	requireProtocol(t, Options{}, map[string]string{envProtocol: "http/json"}, "", true)
 }
 
-// requireStartRejected sets env, starts a driver built with callbacks and verifies
+// requireStartRejected sets env, starts a driver built with layers and verifies
 // Start fails and leaves the driver inactive.
-func requireStartRejected(t *testing.T, configure []func(*Builder), env map[string]string) {
+func requireStartRejected(t *testing.T, layers []Options, env map[string]string) {
 	t.Helper()
 
 	for key, value := range env {
 		t.Setenv(key, value)
 	}
 
-	driver := New(configure...)
+	driver := New(layers...)
 
 	if err := driver.Start(t.Context(), testSetup()); err == nil {
 		_ = driver.Stop(t.Context())
@@ -739,9 +734,11 @@ func requireStartRejected(t *testing.T, configure []func(*Builder), env map[stri
 // TestStartRejectsUnsupportedProtocol reports invalid explicit configuration at
 // startup, before any usable exporter state is published.
 func TestStartRejectsUnsupportedProtocol(t *testing.T) {
-	requireStartRejected(t, []func(*Builder){func(instrumentation *Builder) {
-		instrumentation.Protocol("carrier-pigeon")
-	}}, nil)
+	requireStartRejected(t, []Options{
+		{
+			Protocol: "carrier-pigeon",
+		},
+	}, nil)
 }
 
 // TestStartRejectsConsoleExporter rejects a non-OTLP trace exporter requested
@@ -919,9 +916,7 @@ func TestInstrumentRejectsUnknownKind(t *testing.T) {
 // TestRuntimeMetricsAreOnByDefault checks both recommended configuration and
 // actual SDK collection, so a default flag alone cannot satisfy the test.
 func TestRuntimeMetricsAreOnByDefault(t *testing.T) {
-	harness := newHarness(func(instrumentation *Builder) {
-		instrumentation.RuntimeMetrics(true)
-	})
+	harness := buildHarness(Options{})
 
 	if err := harness.Start(t.Context(), testSetup()); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -931,8 +926,8 @@ func TestRuntimeMetricsAreOnByDefault(t *testing.T) {
 		_ = harness.Stop(t.Context())
 	})
 
-	if !newConfig().RuntimeMetrics {
-		t.Errorf("newConfig().RuntimeMetrics = false, want true")
+	if New().config.DisableRuntimeMetrics || New().config.DisableGlobalErrorHandler {
+		t.Errorf("the zero Options disables a recommended behavior")
 	}
 
 	var collected metricdata.ResourceMetrics
@@ -1181,12 +1176,12 @@ func TestStopFlushesCallerProvidersWithoutStoppingThem(t *testing.T) {
 	exporter := &spyExporter{}
 	provider := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exporter, sdktrace.WithBatchTimeout(startTimeout)))
 
-	driver := New(func(instrumentation *Builder) {
-		instrumentation.TracerProvider(provider)
-	}, func(instrumentation *Builder) {
-		instrumentation.MeterProvider(sdkmetric.NewMeterProvider())
-	}, func(instrumentation *Builder) {
-		instrumentation.RuntimeMetrics(false)
+	driver := New({
+		TracerProvider: provider,
+	}, {
+		MeterProvider: sdkmetric.NewMeterProvider(),
+	}, {
+		DisableRuntimeMetrics: true,
 	})
 
 	if err := driver.Start(t.Context(), testSetup()); err != nil {
@@ -1289,17 +1284,13 @@ func TestOwnedProvidersExportOverOTLPHTTPOnStop(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	driver := New(
-		func(instrumentation *Builder) {
-			instrumentation.Endpoint(server.URL)
+	driver := New({
+		Endpoint: server.URL,
+		Headers: map[string]string{
+			"X-Api-Key": "secret",
 		},
-		func(instrumentation *Builder) {
-			instrumentation.Headers(map[string]string{"X-Api-Key": "secret"})
-		},
-		func(instrumentation *Builder) {
-			instrumentation.RuntimeMetrics(false)
-		},
-	)
+		DisableRuntimeMetrics: true,
+	})
 
 	if err := driver.Start(t.Context(), testSetup()); err != nil {
 		t.Fatalf("Start: %v", err)

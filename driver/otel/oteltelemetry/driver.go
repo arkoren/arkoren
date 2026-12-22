@@ -4,6 +4,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/driver/otel/oteltelemetry/internal/sdk"
 )
 
@@ -11,7 +12,7 @@ import (
 // MetricDriver, and LogDriver. Create it with [New]; it does nothing until the
 // application starts it.
 //
-// Without construction callbacks, Start uses the standard variables:
+// Without options, Start uses the standard variables:
 //
 //   - OTEL_SDK_DISABLED=true turns every signal into a no-op.
 //   - OTEL_EXPORTER_OTLP_PROTOCOL (and the _TRACES_, _METRICS_, _LOGS_
@@ -26,22 +27,22 @@ import (
 //   - OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG choose the sampler.
 //
 // The driver shuts down only what it created. Providers passed through
-// [Builder.TracerProvider], [Builder.MeterProvider], and [Builder.LoggerProvider] belong to
+// [Options.TracerProvider], [Options.MeterProvider], and [Options.LoggerProvider] belong to
 // the caller: Stop flushes them when they support it and leaves them
 // running. The driver never calls [go.opentelemetry.io/otel.SetTracerProvider]
 // or the other global setters. The one global it touches is the SDK error handler, see
-// [Builder.GlobalErrorHandler].
+// [Options.DisableGlobalErrorHandler].
 //
 // A Driver is safe for concurrent use.
 //
-//	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-//		instrumentation.GlobalErrorHandler(false)
+//	driver := oteltelemetry.New({
+//		DisableGlobalErrorHandler: true,
 //	})
 //	service := telemetry.New(driver)
 //	_ = service
 type Driver struct {
 	// config is the configuration given to New.
-	config settings
+	config Options
 
 	// mutex serializes Start and Stop.
 	mutex sync.Mutex
@@ -53,22 +54,21 @@ type Driver struct {
 	state atomic.Pointer[sdk.State]
 }
 
-// New returns a Driver that applies configure. It only stores the configuration; no
-// exporter is created and nothing is validated until Start.
-// Callbacks run directly once, synchronously in order on one fresh draft. Nil
-// entries panic; nil or empty expansions supply no edits. Recommended runtime
-// metrics and global error handling are enabled before callbacks, so false wins.
-// Headers are copied on input and publication; native providers remain shared.
+// New returns a Driver that applies the trailing [Options] literals. It only
+// stores the merged configuration; no exporter is created and nothing is
+// validated until Start. Each non-zero field of a later literal replaces the
+// earlier value, and a zero [Options] enables runtime metrics and the global
+// error handler. Headers are copied; native providers remain shared.
 //
-//	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-//		instrumentation.Endpoint("collector:4317")
-//		instrumentation.Protocol(oteltelemetry.ProtocolGRPC)
-//		instrumentation.Insecure(true)
+//	driver := oteltelemetry.New({
+//		Endpoint: "collector:4317",
+//		Protocol: oteltelemetry.ProtocolGRPC,
+//		Insecure: true,
 //	})
 //	service := telemetry.New(driver)
 //	_ = service
-func New(configure ...BuilderFunc) *Driver {
+func New(layers ...Options) *Driver {
 	return &Driver{
-		config: newConfig(configure...),
+		config: options.Merge(layers),
 	}
 }

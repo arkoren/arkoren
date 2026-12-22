@@ -15,7 +15,7 @@ import (
 )
 
 // newEncryptionDriver provisions typed material for the existing raw fixtures.
-func newEncryptionDriver(raw []byte, configure ...aescrypto.BuilderFunc) (*aescrypto.Driver, error) {
+func newEncryptionDriver(raw []byte, layers ...aescrypto.Options) (*aescrypto.Driver, error) {
 	material, err := key.NewShared(raw)
 
 	if err != nil {
@@ -28,7 +28,7 @@ func newEncryptionDriver(raw []byte, configure ...aescrypto.BuilderFunc) (*aescr
 		return nil, err
 	}
 
-	return aescrypto.New(ring, configure...)
+	return aescrypto.New(ring, layers...)
 }
 
 // TestNewRejectsZeroKey verifies the typed boundary remains fail-closed.
@@ -79,9 +79,12 @@ func newRingDriver(t *testing.T, ring key.Ring[key.Shared]) crypto.Driver {
 func TestDriverConformance(t *testing.T) {
 	cryptotest.Run(t, func(t *testing.T) crypto.Driver {
 		return newDriver(t, 1)
-	}, cryptotest.WithForeignDriver(func(t *testing.T) crypto.Driver {
-		return newDriver(t, 2)
-	}), cryptotest.WithRing(newRingDriver))
+	}, {
+		ForeignDriver: func(t *testing.T) crypto.Driver {
+			return newDriver(t, 2)
+		},
+		Ring: newRingDriver,
+	})
 }
 
 // TestDecryptReportsPreviousKey verifies a value written under an old key
@@ -361,8 +364,8 @@ func TestAESAdditionalDataMustMatchForDecrypt(t *testing.T) {
 	t.Parallel()
 
 	key := []byte("12345678901234567890123456789012")
-	encrypter, err := newEncryptionDriver(key, func(encrypter *aescrypto.Builder) {
-		encrypter.AdditionalData([]byte("context-v1"))
+	encrypter, err := newEncryptionDriver(key, {
+		AdditionalData: []byte("context-v1"),
 	})
 
 	if err != nil {
@@ -376,8 +379,8 @@ func TestAESAdditionalDataMustMatchForDecrypt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	decrypter, err := newEncryptionDriver(key, func(encrypter *aescrypto.Builder) {
-		encrypter.AdditionalData([]byte("context-v2"))
+	decrypter, err := newEncryptionDriver(key, {
+		AdditionalData: []byte("context-v2"),
 	})
 
 	if err != nil {
@@ -396,8 +399,8 @@ func TestAESAdditionalDataRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	key := []byte("12345678901234567890123456789012")
-	encrypter, err := newEncryptionDriver(key, func(encrypter *aescrypto.Builder) {
-		encrypter.AdditionalData([]byte("user-42"))
+	encrypter, err := newEncryptionDriver(key, {
+		AdditionalData: []byte("user-42"),
 	})
 
 	if err != nil {
@@ -557,8 +560,8 @@ func TestAESAdditionalDataIsCopied(t *testing.T) {
 
 	key := []byte("12345678901234567890123456789012")
 	data := []byte("user-42")
-	driver, err := newEncryptionDriver(key, func(encrypter *aescrypto.Builder) {
-		encrypter.AdditionalData(data)
+	driver, err := newEncryptionDriver(key, {
+		AdditionalData: data,
 	})
 
 	if err != nil {

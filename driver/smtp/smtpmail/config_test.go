@@ -8,14 +8,14 @@ import (
 	"arkoren.dev/driver/smtp/smtpmail"
 )
 
-// ExampleBuilderFunc constructs an SMTP mailer without connecting to a server.
+// ExampleOptions constructs an SMTP mailer without connecting to a server.
 // The default timeout policy is reusable and is applied only at construction.
-func ExampleBuilderFunc() {
-	policies := []smtpmail.BuilderFunc{func(transport *smtpmail.Builder) {
-		transport.Timeout(smtpmail.DefaultTimeout)
-	}}
+func ExampleOptions() {
+	policy := smtpmail.Options{
+		Timeout: smtpmail.DefaultTimeout,
+	}
 
-	driver, err := smtpmail.New("smtp.example.com", 587, policies...)
+	driver, err := smtpmail.New("smtp.example.com", 587, policy)
 
 	if err != nil {
 		fmt.Println(err)
@@ -27,10 +27,10 @@ func ExampleBuilderFunc() {
 	// Output: true
 }
 
-// ExampleConfig demonstrates all reporting fields and the three safe formatting
-// protocols without using the record as constructor input or sending mail.
-func ExampleConfig() {
-	config := smtpmail.Config{
+// ExampleOptions_String demonstrates all option fields and the three safe
+// formatting protocols without constructing a driver or sending mail.
+func ExampleOptions_String() {
+	config := smtpmail.Options{
 		Username: "user",
 		Password: "secret",
 		TLSMode:  smtpmail.TLSModeStartTLS,

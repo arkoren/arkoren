@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"testing"
+	"time"
 
 	"arkoren.dev/core/service/push"
 )
@@ -38,7 +39,7 @@ func TestEndpointProviderBoundary(t *testing.T) {
 }
 
 // TestAllowedOriginsReplaceAndSnapshot proves overrides replace rather than
-// extend defaults, and neither source slices nor retained drafts remain live.
+// extend defaults, and the caller's source slice stays detached.
 func TestAllowedOriginsReplaceAndSnapshot(t *testing.T) {
 	t.Parallel()
 
@@ -49,11 +50,8 @@ func TestAllowedOriginsReplaceAndSnapshot(t *testing.T) {
 	}
 
 	origins := []string{"https://push.example.com"}
-	var retained *Builder
-
-	driver, err := newFixtureDriver(key, "https://example.com/contact", func(connection *Builder) {
-		retained = connection
-		connection.AllowedOrigins(origins...)
+	driver, err := newFixtureDriver(key, "https://example.com/contact", {
+		AllowedOrigins: origins,
 	})
 
 	if err != nil {
@@ -61,7 +59,6 @@ func TestAllowedOriginsReplaceAndSnapshot(t *testing.T) {
 	}
 
 	origins[0] = "https://evil.example"
-	retained.origins[0] = "https://evil.example"
 
 	if _, err := driver.checkEndpoint("https://push.example.com/opaque"); err != nil {
 		t.Fatal(err)
@@ -69,6 +66,47 @@ func TestAllowedOriginsReplaceAndSnapshot(t *testing.T) {
 
 	if _, err := driver.checkEndpoint("https://fcm.googleapis.com/opaque"); err == nil {
 		t.Fatal("defaults survived replacement")
+	}
+}
+
+// TestAllowedOriginsLastListWins verifies a later empty list replaces an
+// earlier one and denies everything, while a later literal without a list
+// keeps it.
+func TestAllowedOriginsLastListWins(t *testing.T) {
+	t.Parallel()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	denied, err := newFixtureDriver(key, "mailto:push@example.com", {
+		AllowedOrigins: []string{"https://push.example.com"},
+	}, {
+		AllowedOrigins: []string{},
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := denied.checkEndpoint("https://push.example.com/path"); err == nil {
+		t.Fatal("later empty list did not deny every origin")
+	}
+
+	kept, err := newFixtureDriver(key, "mailto:push@example.com", {
+		AllowedOrigins: []string{"https://push.example.com"},
+	}, {
+		Timeout: time.Second,
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := kept.checkEndpoint("https://push.example.com/path"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -83,8 +121,8 @@ func TestAllowedOriginsEmptyDeniesAll(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	driver, err := newFixtureDriver(key, "mailto:push@example.com", func(connection *Builder) {
-		connection.AllowedOrigins()
+	driver, err := newFixtureDriver(key, "mailto:push@example.com", {
+		AllowedOrigins: []string{},
 	})
 
 	if err != nil {

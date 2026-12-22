@@ -11,15 +11,17 @@ import (
 
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/driver/prometheus/prometheustelemetry"
+
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // Example demonstrates the README's construction and HTTP seam using an
 // in-process request, so the example needs no listener, service, or credentials.
 func Example() {
-	policy := prometheustelemetry.BuilderFunc(func(metrics *prometheustelemetry.Builder) {
-		metrics.Namespace("billing")
-		metrics.RuntimeMetrics(false)
-	})
+	policy := prometheustelemetry.Options{
+		Namespace:             "billing",
+		DisableRuntimeMetrics: true,
+	}
 	driver := prometheustelemetry.New(policy)
 	service := telemetry.New(driver)
 	ctx := context.Background()
@@ -48,8 +50,8 @@ func Example() {
 func TestStartRejectsInvalidResourceLabels(t *testing.T) {
 	t.Parallel()
 
-	driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-		metrics.RuntimeMetrics(false)
+	driver := prometheustelemetry.New({
+		DisableRuntimeMetrics: true,
 	})
 	t.Cleanup(func() {
 		_ = driver.Stop(context.WithoutCancel(t.Context()))
@@ -76,8 +78,11 @@ func TestStartRejectsInvalidResourceLabels(t *testing.T) {
 func TestStartRejectsTypedNilRegistry(t *testing.T) {
 	t.Parallel()
 
-	driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-		metrics.Registry(nil)
+	var missing *prometheus.Registry
+
+	driver := prometheustelemetry.New({
+		Registerer: missing,
+		Gatherer:   missing,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err == nil {
@@ -90,8 +95,11 @@ func TestStartRejectsTypedNilRegistry(t *testing.T) {
 func TestHandlerRejectsTypedNilRegistry(t *testing.T) {
 	t.Parallel()
 
-	driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-		metrics.Registry(nil)
+	var missing *prometheus.Registry
+
+	driver := prometheustelemetry.New({
+		Registerer: missing,
+		Gatherer:   missing,
 	})
 	response := httptest.NewRecorder()
 	driver.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -110,9 +118,9 @@ func TestHandlerRejectsTypedNilRegistry(t *testing.T) {
 func startMetricsDriver(t *testing.T) *prometheustelemetry.Driver {
 	t.Helper()
 
-	driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-		metrics.RuntimeMetrics(false)
-		metrics.TargetInfo(false)
+	driver := prometheustelemetry.New({
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err != nil {
@@ -247,9 +255,9 @@ func TestCanceledStartDoesNotRegisterCollectors(t *testing.T) {
 func TestMeterLabelCollisionDoesNotDisableOtherMetrics(t *testing.T) {
 	t.Parallel()
 
-	driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-		metrics.RuntimeMetrics(false)
-		metrics.TargetInfo(false)
+	driver := prometheustelemetry.New({
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	service := telemetry.New(driver)
 
@@ -262,7 +270,12 @@ func TestMeterLabelCollisionDoesNotDisableOtherMetrics(t *testing.T) {
 	})
 
 	meter := service.Meter("example.com/billing")
-	meter.Gauge("rejected", telemetry.Keys("a.b", "a_b")).Set(t.Context(), 1,
+	meter.Gauge("rejected", {
+		Keys: {
+			"a.b",
+			"a_b",
+		},
+	}).Set(t.Context(), 1,
 		telemetry.String("a.b", "one"), telemetry.String("a_b", "two"))
 	meter.Counter("accepted").Add(t.Context(), 3)
 
@@ -279,30 +292,17 @@ func TestMeterLabelCollisionDoesNotDisableOtherMetrics(t *testing.T) {
 }
 
 // TestConstructionKeepsPublishedSettingsAndExplicitOff observes publication
-// through the HTTP result: retained drafts cannot change names or reenable
-// recommended built-ins that the construction callbacks explicitly disabled.
+// through the HTTP result: literals merge into one published configuration and
+// explicitly disabled built-ins stay off.
 func TestConstructionKeepsPublishedSettingsAndExplicitOff(t *testing.T) {
 	t.Parallel()
 
-	var retained *prometheustelemetry.Builder
-	calls := 0
-	driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-		retained = metrics
-		calls++
-		metrics.Namespace("first")
-	}, func(metrics *prometheustelemetry.Builder) {
-		if metrics != retained || calls != 1 {
-			t.Fatal("callbacks did not share one ordered draft")
-		}
-
-		calls++
-		metrics.RuntimeMetrics(false)
-		metrics.TargetInfo(false)
+	driver := prometheustelemetry.New({
+		Namespace: "first",
+	}, {
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
-
-	retained.Namespace("changed")
-	retained.RuntimeMetrics(true)
-	retained.TargetInfo(true)
 
 	if err := driver.Start(t.Context(), telemetry.Setup{Resource: telemetry.Resource{Service: "billing"}}); err != nil {
 		t.Fatal(err)
@@ -323,8 +323,8 @@ func TestConstructionKeepsPublishedSettingsAndExplicitOff(t *testing.T) {
 	response := httptest.NewRecorder()
 	driver.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 
-	if calls != 2 || !strings.Contains(response.Body.String(), "first_jobs_total 3") {
-		t.Fatalf("published settings changed or callbacks replayed: %s", response.Body)
+	if !strings.Contains(response.Body.String(), "first_jobs_total 3") {
+		t.Fatalf("published settings changed: %s", response.Body)
 	}
 
 	if strings.Contains(response.Body.String(), "target_info") || strings.Contains(response.Body.String(), "go_goroutines") {

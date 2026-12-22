@@ -133,8 +133,8 @@ func TestSendKeepsReceiptAfterAcknowledgedData(t *testing.T) {
 		cancel()
 	})
 
-	driver, err := smtpmail.New("127.0.0.1", uint16(listener.Addr().(*net.TCPAddr).Port), func(transport *smtpmail.Builder) {
-		transport.TLSMode(smtpmail.TLSModeNone)
+	driver, err := smtpmail.New("127.0.0.1", uint16(listener.Addr().(*net.TCPAddr).Port), {
+		TLSMode: smtpmail.TLSModeNone,
 	})
 
 	if err != nil {
@@ -142,9 +142,15 @@ func TestSendKeepsReceiptAfterAcknowledgedData(t *testing.T) {
 	}
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "synthetic message"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		To: []mail.Address{
+			{
+				Email: "person@example.com",
+			},
+		},
+	}, mail.Body{Text: "synthetic message"}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	})
 
 	receipt, err := driver.Send(ctx, message)
@@ -198,9 +204,9 @@ func assertSMTPCancellation(t *testing.T, mode smtpmail.TLSMode, dialog func(*te
 		<-release
 	})
 
-	driver, err := smtpmail.New("127.0.0.1", uint16(listener.Addr().(*net.TCPAddr).Port), func(transport *smtpmail.Builder) {
-		transport.TLSMode(mode)
-		transport.Timeout(-1)
+	driver, err := smtpmail.New("127.0.0.1", uint16(listener.Addr().(*net.TCPAddr).Port), {
+		TLSMode: mode,
+		Timeout: -1,
 	})
 
 	if err != nil {
@@ -208,9 +214,15 @@ func assertSMTPCancellation(t *testing.T, mode smtpmail.TLSMode, dialog func(*te
 	}
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "synthetic message"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		To: []mail.Address{
+			{
+				Email: "person@example.com",
+			},
+		},
+	}, mail.Body{Text: "synthetic message"}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	})
 
 	workers.Go(func() {

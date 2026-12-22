@@ -11,39 +11,29 @@ import (
 	"arkoren.dev/driver/mollie/molliepayment"
 )
 
-// TestConstructionPoliciesAreOnceOrderedAndDetached checks callback timing,
-// borrowed-client ownership and publication independently of native HTTP I/O.
-func TestConstructionPoliciesAreOnceOrderedAndDetached(t *testing.T) {
+// TestConstructionLaterLiteralWins checks later literals replace earlier fields
+// and the driver copies the borrowed client, so changing it afterwards cannot
+// alter the published driver.
+func TestConstructionLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
-	var retained *molliepayment.Builder
-	var order []int
 	client := &http.Client{Timeout: time.Second}
 
-	driver, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-		order = append(order, 1)
-		retained = merchant
-		merchant.HTTPClient(client)
-		merchant.WebhookURL("https://shop.example/first")
-	}, func(merchant *molliepayment.Builder) {
-		order = append(order, 2)
-		merchant.WebhookURL("https://shop.example/final")
+	driver, err := molliepayment.New("test_example", {
+		HTTPClient: client,
+		WebhookURL: "https://shop.example/first",
+	}, {
+		WebhookURL: "https://shop.example/final",
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.HTTPClient(&http.Client{Timeout: time.Hour})
-	retained.WebhookURL("https://shop.example/changed")
 	client.Timeout = time.Minute
 
-	if len(order) != 2 || order[0] != 1 || order[1] != 2 {
-		t.Fatal("construction policies were not once in order")
-	}
-
 	if driver.HTTPClient() == client || driver.HTTPClient().Timeout != time.Second {
-		t.Fatal("retained client or draft changed published settings")
+		t.Fatal("retained client changed published settings")
 	}
 
 	driver.HTTPClient().Transport = roundTrip(func(request *http.Request) (*http.Response, error) {
@@ -54,7 +44,7 @@ func TestConstructionPoliciesAreOnceOrderedAndDetached(t *testing.T) {
 		}
 
 		if body["webhookUrl"] != "https://shop.example/final" {
-			t.Fatal("retained draft changed callback URL")
+			t.Fatal("later literal did not replace callback URL")
 		}
 
 		return response(201, `{"id":"tr_example","status":"pending","amount":{"currency":"EUR","value":"12.00"}}`), nil
@@ -65,23 +55,22 @@ func TestConstructionPoliciesAreOnceOrderedAndDetached(t *testing.T) {
 	}
 }
 
-// TestConstructorNeverDispatches verifies credential validation and callback
-// application are entirely local, even with a transport that cannot be used.
+// TestConstructorNeverDispatches verifies credential validation and option
+// handling are entirely local, even with a transport that cannot be used.
 func TestConstructorNeverDispatches(t *testing.T) {
 	t.Parallel()
 
-	called := 0
+	_, err := molliepayment.New("invalid-secret", {
+		HTTPClient: &http.Client{
+			Transport: roundTrip(func(_ *http.Request) (*http.Response, error) {
+				t.Fatal("constructor performed HTTP")
 
-	_, err := molliepayment.New("invalid-secret", func(merchant *molliepayment.Builder) {
-		called++
-		merchant.HTTPClient(&http.Client{Transport: roundTrip(func(_ *http.Request) (*http.Response, error) {
-			t.Fatal("constructor performed HTTP")
-
-			return nil, io.EOF
-		})})
+				return nil, io.EOF
+			}),
+		},
 	})
 
-	if err == nil || called != 1 || strings.Contains(err.Error(), "invalid-secret") {
+	if err == nil || strings.Contains(err.Error(), "invalid-secret") {
 		t.Fatal("invalid credentials changed construction boundary or leaked")
 	}
 }
@@ -93,8 +82,8 @@ func TestConstructorRejectsUnsafeCallbackURLs(t *testing.T) {
 
 	for _, destination := range []string{"http://shop.example/callback", "https://secret@shop.example/callback",
 		"https://shop.example/callback#secret", "/callback", "https:///callback"} {
-		_, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-			merchant.WebhookURL(destination)
+		_, err := molliepayment.New("test_example", {
+			WebhookURL: destination,
 		})
 
 		if err == nil || strings.Contains(err.Error(), "secret") {
@@ -110,8 +99,8 @@ func TestConstructorDefaultsTimeoutAndDoesNotMutateRedirectPolicy(t *testing.T) 
 
 	client := &http.Client{}
 
-	driver, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-		merchant.HTTPClient(client)
+	driver, err := molliepayment.New("test_example", {
+		HTTPClient: client,
 	})
 
 	if err != nil {

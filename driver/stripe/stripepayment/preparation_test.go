@@ -22,15 +22,15 @@ import (
 
 // preparationRequest supplies a server-owned attempt with no card details. Each
 // test receives an immutable value, with optional construction edits for its case.
-func preparationRequest(configure ...payment.PreparePaymentRequestBuilderFunc) payment.PreparePaymentRequest {
-	policies := []payment.PreparePaymentRequestBuilderFunc{func(details *payment.PreparePaymentRequestBuilder) {
-		details.Reference("order-123")
-		details.Description("Order 123")
-	}}
-	policies = append(policies, configure...)
+func preparationRequest(layers ...payment.PreparePaymentRequestOptions) payment.PreparePaymentRequest {
+	defaults := payment.PreparePaymentRequestOptions{
+		Reference:   "order-123",
+		Description: "Order 123",
+	}
+	layers = append([]payment.PreparePaymentRequestOptions{defaults}, layers...)
 
 	return payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 2500, Currency: "USD"}, "mobile-order-123", policies...,
+		payment.Money{Amount: 2500, Currency: "USD"}, "mobile-order-123", layers...,
 	)
 }
 
@@ -53,9 +53,27 @@ func TestPreparePaymentSendsOnlyNativeInitializationRequest(t *testing.T) {
 		}
 
 		want := url.Values{
-			"amount": {"2500"}, "currency": {"usd"}, "capture_method": {"automatic"},
-			"confirmation_method": {"automatic"}, "allowed_payment_method_types[0]": {"card"},
-			"metadata[reference]": {"order-123"}, "description": {"Order 123"},
+			"amount": {
+				"2500",
+			},
+			"currency": {
+				"usd",
+			},
+			"capture_method": {
+				"automatic",
+			},
+			"confirmation_method": {
+				"automatic",
+			},
+			"allowed_payment_method_types[0]": {
+				"card",
+			},
+			"metadata[reference]": {
+				"order-123",
+			},
+			"description": {
+				"Order 123",
+			},
 		}
 
 		if got := form(t, request); !reflect.DeepEqual(got, want) {
@@ -99,8 +117,21 @@ func TestPreparePaymentZeroDecimalAndEmptyOptionalText(t *testing.T) {
 
 	backend := newBackend(t, func(request *http.Request) (*http.Response, error) {
 		want := url.Values{
-			"amount": {"1000"}, "currency": {"jpy"}, "capture_method": {"automatic"},
-			"confirmation_method": {"automatic"}, "allowed_payment_method_types[0]": {"card"},
+			"amount": {
+				"1000",
+			},
+			"currency": {
+				"jpy",
+			},
+			"capture_method": {
+				"automatic",
+			},
+			"confirmation_method": {
+				"automatic",
+			},
+			"allowed_payment_method_types[0]": {
+				"card",
+			},
 		}
 
 		if got := form(t, request); !reflect.DeepEqual(got, want) {
@@ -338,8 +369,8 @@ func TestPreparationInvalidReferenceNeverDispatches(t *testing.T) {
 	})
 
 	for _, reference := range []string{"sensitive\x00", "\xff", strings.Repeat("界", 128)} {
-		request := preparationRequest(func(details *payment.PreparePaymentRequestBuilder) {
-			details.Reference(reference)
+		request := preparationRequest({
+			Reference: reference,
 		})
 
 		_, err := payment.New(backend).PreparePayment(t.Context(), request)
@@ -362,8 +393,8 @@ func TestPreparationInvalidDescriptionNeverDispatches(t *testing.T) {
 	})
 
 	for _, description := range []string{"sensitive\n", "\xff", strings.Repeat("界", 128)} {
-		request := preparationRequest(func(details *payment.PreparePaymentRequestBuilder) {
-			details.Description(description)
+		request := preparationRequest({
+			Description: description,
 		})
 
 		_, err := payment.New(backend).PreparePayment(t.Context(), request)
@@ -655,9 +686,9 @@ func TestPreparationEmptySuccessIsUnknown(t *testing.T) {
 func TestPreparationAcceptsUnicodeTextAtLimitWithoutNormalization(t *testing.T) {
 	t.Parallel()
 
-	request := preparationRequest(func(details *payment.PreparePaymentRequestBuilder) {
-		details.Reference(strings.Repeat("界", 127))
-		details.Description("Native payment – 商品")
+	request := preparationRequest({
+		Reference:   strings.Repeat("界", 127),
+		Description: "Native payment – 商品",
 	})
 	before := request
 
@@ -739,8 +770,21 @@ func TestPreparationSupportedChannelsKeepGuestIntentProtocol(t *testing.T) {
 			attempts++
 			expectRequest(t, request, http.MethodPost, "/v1/payment_intents")
 			want := url.Values{
-				"amount": {"2500"}, "currency": {"usd"}, "capture_method": {"automatic"},
-				"confirmation_method": {"automatic"}, "allowed_payment_method_types[0]": {"card"},
+				"amount": {
+					"2500",
+				},
+				"currency": {
+					"usd",
+				},
+				"capture_method": {
+					"automatic",
+				},
+				"confirmation_method": {
+					"automatic",
+				},
+				"allowed_payment_method_types[0]": {
+					"card",
+				},
 			}
 
 			if got := form(t, request); !reflect.DeepEqual(got, want) {
@@ -750,8 +794,8 @@ func TestPreparationSupportedChannelsKeepGuestIntentProtocol(t *testing.T) {
 			return response(http.StatusOK, `{"id":"pi_native","object":"payment_intent","client_secret":"pi_native_secret_fixture"}`), nil
 		})
 		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 2500, Currency: "USD"}, "order-123",
-			func(details *payment.PreparePaymentRequestBuilder) {
-				details.Channel(channel)
+			{
+				Channel: channel,
 			},
 		)
 
@@ -773,8 +817,8 @@ func TestPreparationUnknownChannelNeverDispatches(t *testing.T) {
 
 		return nil, errors.New("unexpected dispatch")
 	})
-	request := preparationRequest(func(details *payment.PreparePaymentRequestBuilder) {
-		details.Channel(payment.ClientChannel("unknown"))
+	request := preparationRequest({
+		Channel: payment.ClientChannel("unknown"),
 	})
 
 	_, err := payment.New(backend).PreparePayment(t.Context(), request)
@@ -794,8 +838,8 @@ func TestPreparationReturnURLNeverDispatches(t *testing.T) {
 
 		return nil, errors.New("unexpected dispatch")
 	})
-	request := preparationRequest(func(details *payment.PreparePaymentRequestBuilder) {
-		details.ReturnURL("https://shop.example/return")
+	request := preparationRequest({
+		ReturnURL: "https://shop.example/return",
 	})
 
 	_, err := payment.New(backend).PreparePayment(t.Context(), request)
@@ -815,8 +859,8 @@ func TestPreparationDeviceReferenceNeverDispatches(t *testing.T) {
 
 		return nil, errors.New("unexpected dispatch")
 	})
-	request := preparationRequest(func(details *payment.PreparePaymentRequestBuilder) {
-		details.DeviceReference("device-risk-123")
+	request := preparationRequest({
+		DeviceReference: "device-risk-123",
 	})
 
 	_, err := payment.New(backend).PreparePayment(t.Context(), request)
@@ -836,8 +880,8 @@ func TestPreparationFacadeRecordsCommonOperationWithoutSecrets(t *testing.T) {
 		return response(http.StatusOK, `{"id":"pi_native","object":"payment_intent","client_secret":"pi_native_secret_fixture"}`), nil
 	})
 	observation := telemetrytest.New()
-	client := payment.New(backend, func(checkout *payment.Builder) {
-		checkout.Telemetry(observation.Telemetry(t))
+	client := payment.New(backend, {
+		Telemetry: observation.Telemetry(t),
 	})
 
 	if _, err := client.PreparePayment(t.Context(), preparationRequest()); err != nil {

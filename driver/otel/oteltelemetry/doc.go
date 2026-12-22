@@ -6,11 +6,11 @@
 //
 //	import "arkoren.dev/driver/otel/oteltelemetry"
 //
-//	app := application.New(func(app *application.Builder) {
-//		app.Telemetry(telemetry.New(oteltelemetry.New()))
+//	app := application.New({
+//		Telemetry: telemetry.New(oteltelemetry.New()),
 //	})
 //
-// With no construction callbacks the driver uses the standard OTEL_*
+// With no options the driver uses the standard OTEL_*
 // environment variables when the application starts. See [Driver] for the
 // variables it honors.
 //

@@ -5,15 +5,15 @@ import (
 	"log/slog"
 )
 
-// redacted replaces non-empty secrets when a [Config] is formatted.
+// redacted replaces non-empty secrets when an [Options] record is formatted.
 const redacted = "[REDACTED]"
 
-// plainConfig has the fields of [Config] but none of its methods, so
-// formatting it cannot call [Config.String] again.
-type plainConfig Config
+// plainOptions has the fields of [Options] but none of its methods, so
+// formatting it cannot call [Options.String] again.
+type plainOptions Options
 
 // Format replaces fmt's value output with a fixed driver type label, ignoring
-// the verb and flags passed to it. Reflection into a Driver would bypass Config's
+// the verb and flags passed to it. Reflection into a Driver would bypass Options'
 // formatting methods and expose its password. The value receiver protects both
 // driver pointers and copied driver values.
 // The formatter has no error return, so errors from the fmt-owned writer cannot
@@ -32,48 +32,57 @@ func (driver Driver) Format(state fmt.State, _ rune) {
 	_, _ = fmt.Fprint(state, "smtpmail.Driver") // fmt.Formatter cannot return writer errors.
 }
 
-// redact returns a copy of config in which each secret field (Password) that
+// redact returns a copy of options in which each secret field (Password) that
 // is set is replaced by a placeholder. Empty secrets stay empty.
-func (config Config) redact() plainConfig {
-	if config.Password != "" {
-		config.Password = redacted
+func (options Options) redact() plainOptions {
+	if options.Password != "" {
+		options.Password = redacted
 	}
 
-	return plainConfig(config)
+	return plainOptions(options)
 }
 
-// String formats config with its password replaced by "[REDACTED]" when set,
-// so %v and %+v never print it. An empty password stays empty; other reporting
-// fields, including Username, remain visible and may contain personal information.
+// String formats options with its password replaced by "[REDACTED]" when set,
+// so %v and %+v never print it. An empty password stays empty; other fields,
+// including Username, remain visible and may contain personal information.
 //
 // Example:
 //
-//	text := (smtpmail.Config{Password: "secret"}).String()
+//	options := smtpmail.Options{
+//		Password: "secret",
+//	}
+//	text := options.String()
 //	_ = strings.Contains(text, "[REDACTED]") // true
-func (config Config) String() string {
-	return fmt.Sprintf("%+v", config.redact())
+func (options Options) String() string {
+	return fmt.Sprintf("%+v", options.redact())
 }
 
 // GoString supplies Go-syntax formatting for %#v with the same password
-// redaction as String. This protects the reporting record, not provider errors,
+// redaction as String. This protects the options record, not provider errors,
 // native SMTP clients, or arbitrary message contents.
 //
 // Example:
 //
-//	text := fmt.Sprintf("%#v", smtpmail.Config{Password: "secret"})
+//	options := smtpmail.Options{
+//		Password: "secret",
+//	}
+//	text := fmt.Sprintf("%#v", options)
 //	_ = strings.Contains(text, "[REDACTED]") // true
-func (config Config) GoString() string {
-	return fmt.Sprintf("%#v", config.redact())
+func (options Options) GoString() string {
+	return fmt.Sprintf("%#v", options.redact())
 }
 
 // LogValue implements [slog.LogValuer] as a redacted string, preventing a
 // structured logger from serializing the raw password. Username and other
-// non-secret reporting fields remain visible, as with String.
+// non-secret fields remain visible, as with String.
 //
 // Example:
 //
-//	value := (smtpmail.Config{Password: "secret"}).LogValue()
+//	options := smtpmail.Options{
+//		Password: "secret",
+//	}
+//	value := options.LogValue()
 //	_ = strings.Contains(value.String(), "[REDACTED]") // true
-func (config Config) LogValue() slog.Value {
-	return slog.StringValue(config.String())
+func (options Options) LogValue() slog.Value {
+	return slog.StringValue(options.String())
 }

@@ -8,7 +8,7 @@ import (
 	"arkoren.dev/foundation/key"
 )
 
-// encryptionFixture creates a deterministic one-key ring for builder checks.
+// encryptionFixture creates a deterministic one-key ring for construction checks.
 func encryptionFixture(t *testing.T) key.Ring[key.Shared] {
 	t.Helper()
 
@@ -27,91 +27,55 @@ func encryptionFixture(t *testing.T) key.Ring[key.Shared] {
 	return ring
 }
 
-// TestConstructionCallbacksOrderedAndDetached verifies once-only ordered edits,
-// immediate AAD capture, detached publication, and reusable callback policies.
-func TestConstructionCallbacksOrderedAndDetached(t *testing.T) {
+// TestOptionsLaterLiteralReplacesAdditionalData verifies the last non-empty
+// literal wins and that an empty one neither replaces nor clears it.
+func TestOptionsLaterLiteralReplacesAdditionalData(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
-	data := []byte("context")
-	policy := func(encrypter *Builder) {
-		calls++
-		retained = encrypter
-
-		if encrypter.AdditionalData(data) != encrypter {
-			t.Fatal("setting returned a different draft")
-		}
-	}
-
-	first, err := New(encryptionFixture(t), policy, func(encrypter *Builder) {
-		if encrypter != retained || calls != 1 {
-			t.Fatal("callbacks did not share one ordered draft")
-		}
-
-		calls++
-		data[0] = 'X'
+	driver, err := New(encryptionFixture(t), {
+		AdditionalData: []byte("first"),
+	}, {
+		AdditionalData: []byte("second"),
+	}, {
+		AdditionalData: []byte{},
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.additionalData[0] = 'Y'
-	retained.AdditionalData([]byte("replacement"))
-	firstDraft := retained
+	if string(driver.additionalData) != "second" {
+		t.Fatalf("AAD = %q", driver.additionalData)
+	}
+}
 
-	second, err := New(encryptionFixture(t), policy)
+// TestOptionsAdditionalDataDetached verifies the driver owns its AAD copy.
+func TestOptionsAdditionalDataDetached(t *testing.T) {
+	t.Parallel()
+
+	data := []byte("context")
+	driver, err := New(encryptionFixture(t), {
+		AdditionalData: data,
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if retained == firstDraft || calls != 3 {
-		t.Fatal("policy was replayed or draft was reused")
-	}
+	data[0] = 'X'
 
-	if string(first.additionalData) != "context" || string(second.additionalData) != "Xontext" {
-		t.Fatal("AAD aliased caller data or retained draft")
+	if string(driver.additionalData) != "context" {
+		t.Fatal("AAD aliased caller data")
 	}
 }
 
-// TestAdditionalDataReplacesAndClears verifies repeated calls replace rather
-// than append context, with nil explicitly restoring the no-AAD default.
-func TestAdditionalDataReplacesAndClears(t *testing.T) {
-	t.Parallel()
-
-	crypto := &Builder{}
-	crypto.AdditionalData([]byte("first"))
-	crypto.AdditionalData([]byte("second"))
-
-	if string(crypto.additionalData) != "second" {
-		t.Fatal("AAD was not replaced")
-	}
-
-	crypto.AdditionalData(nil)
-
-	if len(crypto.additionalData) != 0 {
-		t.Fatal("nil did not clear AAD")
-	}
-
-	crypto.AdditionalData([]byte("third"))
-	crypto.AdditionalData([]byte{})
-
-	if len(crypto.additionalData) != 0 {
-		t.Fatal("empty input did not clear AAD")
-	}
-}
-
-// TestConstructionOmissionDefaults verifies zero callbacks, including expanded
-// nil and empty slices, preserve the key and default empty AAD.
+// TestConstructionOmissionDefaults verifies zero literals preserve the key and
+// default to empty AAD.
 func TestConstructionOmissionDefaults(t *testing.T) {
 	t.Parallel()
 
-	var policies []func(*Builder)
-
-	for _, configure := range [][]func(*Builder){nil, policies, {}} {
-		driver, err := New(encryptionFixture(t), configure...)
+	for _, layers := range [][]Options{nil, {}} {
+		driver, err := New(encryptionFixture(t), layers...)
 
 		if err != nil {
 			t.Fatal(err)
@@ -123,51 +87,15 @@ func TestConstructionOmissionDefaults(t *testing.T) {
 	}
 }
 
-// TestConstructionValidatesKeyAfterCallbacks verifies invalid required inputs
-// still invoke each callback once before returning the original key error.
-func TestConstructionValidatesKeyAfterCallbacks(t *testing.T) {
+// TestConstructionValidatesKey verifies a zero ring is rejected.
+func TestConstructionValidatesKey(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	_, err := New(key.Ring[key.Shared]{}, func(*Builder) {
-		calls++
-	}, func(*Builder) {
-		calls++
-	})
-
-	if err == nil || calls != 2 {
-		t.Fatalf("New = %v, callbacks = %d", err, calls)
+	if _, err := New(key.Ring[key.Shared]{}, {
+		AdditionalData: []byte("context"),
+	}); err == nil {
+		t.Fatal("zero ring accepted")
 	}
-}
-
-// TestConstructionNilCallbackPanics verifies nil entries remain ordinary
-// function-call misuse, even when the required key would be invalid.
-func TestConstructionNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	_, _ = New(key.Ring[key.Shared]{}, nil)
-}
-
-// TestConstructionCallbackPanicPropagates verifies the constructor does not
-// translate application callback panics into key validation errors.
-func TestConstructionCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recovered := recover(); recovered != "policy" {
-			t.Fatalf("panic = %v", recovered)
-		}
-	}()
-
-	_, _ = New(key.Ring[key.Shared]{}, func(*Builder) {
-		panic("policy")
-	})
 }
 
 // TestConstructionKeyOwnershipAndZeroing verifies input keys are copied before

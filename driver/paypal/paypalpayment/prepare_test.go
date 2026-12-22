@@ -51,11 +51,11 @@ func TestPreparePaymentFacadeWire(t *testing.T) {
 	client := payment.New(backend)
 
 	prepared, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", func(details *payment.PreparePaymentRequestBuilder) {
-			details.Channel(payment.ClientChannelAndroid)
-			details.DeviceReference("sdk-risk-123")
-			details.Reference("order-123")
-			details.Description("Book")
+		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
+			Channel:         payment.ClientChannelAndroid,
+			DeviceReference: "sdk-risk-123",
+			Reference:       "order-123",
+			Description:     "Book",
 		}))
 
 	if err != nil {
@@ -97,8 +97,8 @@ func TestPreparePaymentNativeChannelsShareProfile(t *testing.T) {
 
 	for _, channel := range []payment.ClientChannel{"", payment.ClientChannelIOS, payment.ClientChannelAndroid} {
 		_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-			payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", func(details *payment.PreparePaymentRequestBuilder) {
-				details.Channel(channel)
+			payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
+				Channel: channel,
 			}))
 
 		if err != nil {
@@ -124,8 +124,8 @@ func TestPreparedOrderRequiresObservedApproval(t *testing.T) {
 	client := payment.New(backend)
 
 	prepared, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", func(details *payment.PreparePaymentRequestBuilder) {
-			details.DeviceReference("sdk-risk-123")
+		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
+			DeviceReference: "sdk-risk-123",
 		}))
 
 	if err != nil {
@@ -156,8 +156,8 @@ func TestPreparedOrderCapturesOnlyAfterApproval(t *testing.T) {
 	client := payment.New(backend)
 
 	prepared, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", func(details *payment.PreparePaymentRequestBuilder) {
-			details.DeviceReference("sdk-risk-123")
+		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
+			DeviceReference: "sdk-risk-123",
 		}))
 
 	if err != nil {
@@ -198,8 +198,8 @@ func TestPreparePaymentWebRejectedBeforeIO(t *testing.T) {
 	provider, backend := newMerchant(t)
 
 	_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", func(details *payment.PreparePaymentRequestBuilder) {
-			details.Channel(payment.ClientChannelWeb)
+		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
+			Channel: payment.ClientChannelWeb,
 		}))
 
 	if !errors.Is(err, payment.ErrUnsupported) || len(provider.calls("/v1/oauth2/token")) != 0 {
@@ -215,8 +215,8 @@ func TestPreparePaymentCallbackRejectedBeforeIO(t *testing.T) {
 	provider, backend := newMerchant(t)
 
 	_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", func(details *payment.PreparePaymentRequestBuilder) {
-			details.ReturnURL("shopapp://paypal/return")
+		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
+			ReturnURL: "shopapp://paypal/return",
 		}))
 
 	if !errors.Is(err, payment.ErrUnsupported) || len(provider.calls("/v1/oauth2/token")) != 0 {
@@ -259,8 +259,20 @@ func TestPreparePaymentInvalidAmountsNeverDispatch(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	for _, amount := range []payment.Money{{Amount: 0, Currency: "USD"}, {Amount: -1, Currency: "USD"},
-		{Amount: 1234, Currency: "HUF"}} {
+	for _, amount := range []payment.Money{
+		{
+			Amount:   0,
+			Currency: "USD",
+		},
+		{
+			Amount:   -1,
+			Currency: "USD",
+		},
+		{
+			Amount:   1234,
+			Currency: "HUF",
+		},
+	} {
 		_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(amount, "prepare-123"))
 
 		if !errors.Is(err, payment.ErrInvalidRequest) {
@@ -299,8 +311,8 @@ func TestPreparePaymentUnsafeRiskDataNeverDispatch(t *testing.T) {
 		"private\r\nInjected: secret", "private value", "private-☃", strings.Repeat("x", 256),
 	} {
 		_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-			payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", func(details *payment.PreparePaymentRequestBuilder) {
-				details.DeviceReference(reference)
+			payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
+				DeviceReference: reference,
 			}))
 
 		if !errors.Is(err, payment.ErrInvalidRequest) || strings.Contains(err.Error(), "private") {
@@ -355,8 +367,8 @@ func TestPreparePaymentServerFailureIsSafeAndNeverRetried(t *testing.T) {
 	}))
 
 	_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", func(details *payment.PreparePaymentRequestBuilder) {
-			details.DeviceReference("private-risk-secret")
+		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
+			DeviceReference: "private-risk-secret",
 		}))
 
 	if !errors.Is(err, payment.ErrOutcomeUnknown) || attempts != 1 {

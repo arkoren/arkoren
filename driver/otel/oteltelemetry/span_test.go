@@ -25,12 +25,12 @@ import (
 func ExampleDriver_StartSpan() {
 	ctx := context.Background()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.NeverSample()))
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.TracerProvider(provider)
-		instrumentation.MeterProvider(metricnoop.NewMeterProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		TracerProvider:            provider,
+		MeterProvider:             metricnoop.NewMeterProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	if err := driver.Start(ctx, telemetry.Setup{}); err != nil {
@@ -81,12 +81,12 @@ func TestSpanKeepsNativeParentAndExplicitError(t *testing.T) {
 		_ = provider.Shutdown(context.WithoutCancel(t.Context()))
 	})
 
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.TracerProvider(provider)
-		instrumentation.MeterProvider(sdkmetric.NewMeterProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		TracerProvider:            provider,
+		MeterProvider:             sdkmetric.NewMeterProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	service := telemetry.New(driver)

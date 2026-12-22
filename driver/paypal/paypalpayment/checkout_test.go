@@ -20,9 +20,9 @@ func TestCreateCheckoutWire(t *testing.T) {
 
 	_, err := backend.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
 		payment.Money{Amount: 1200, Currency: "USD"}, "https://shop.example/paid", "create-123",
-		func(details *payment.CheckoutRequestBuilder) {
-			details.Reference("order-123")
-			details.Description("Book")
+		{
+			Reference:   "order-123",
+			Description: "Book",
 		}))
 
 	if err != nil {
@@ -223,8 +223,8 @@ func TestSubscriptionCreationReturnsNativeIdentity(t *testing.T) {
 
 	checkout, err := backend.CreateSubscriptionCheckout(t.Context(), payment.NewSubscriptionCheckoutRequest(
 		"P-MONTHLY", "https://shop.example/account", "subscribe-123",
-		func(details *payment.SubscriptionCheckoutRequestBuilder) {
-			details.Reference("signup-123")
+		{
+			Reference: "signup-123",
 		}))
 
 	if err != nil {

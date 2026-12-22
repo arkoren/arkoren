@@ -52,8 +52,8 @@ func TestDriverDiagnosticsRedactOwnedCredentials(t *testing.T) {
 // Example demonstrates construction without credentials loading or network
 // access. Real requests require your own profile's test_ or live_ API key.
 func Example() {
-	backend, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-		merchant.WebhookURL("https://shop.example/mollie")
+	backend, err := molliepayment.New("test_example", {
+		WebhookURL: "https://shop.example/mollie",
 	})
 
 	if err != nil {
@@ -89,8 +89,8 @@ func response(status int, body string) *http.Response {
 func newDriver(t *testing.T, transport roundTrip) *molliepayment.Driver {
 	t.Helper()
 
-	driver, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-		merchant.HTTPClient(&http.Client{Transport: transport})
+	driver, err := molliepayment.New("test_example", {
+		HTTPClient: &http.Client{Transport: transport},
 	})
 
 	if err != nil {
@@ -222,5 +222,9 @@ func TestConformance(t *testing.T) {
 				return nil
 			},
 		}
-	}, paymenttest.WithoutCompletion(), paymenttest.WithoutSubscriptions(), paymenttest.WithoutPreparation())
+	}, {
+		DisableCompletion:    true,
+		DisableSubscriptions: true,
+		DisablePreparation:   true,
+	})
 }

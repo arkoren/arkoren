@@ -5,116 +5,6 @@ import (
 	"time"
 )
 
-// BuilderFunc edits one SMTP construction draft. New runs supplied callbacks
-// once in order before validation; nil entries panic. The alias accepts ordinary
-// functions and function slices without conversion and transfers no draft ownership.
-//
-// Example:
-//
-//	var local smtpmail.BuilderFunc = func(transport *smtpmail.Builder) {
-//		transport.TLSMode(smtpmail.TLSModeNone)
-//	}
-//	driver, err := smtpmail.New("localhost", 1025, local)
-//	if err != nil {
-//		panic(err)
-//	}
-//	_ = mail.New(driver)
-type BuilderFunc = func(*Builder)
-
-// Builder edits one SMTP construction draft. Its zero value selects STARTTLS
-// without authentication. New copies its settings after all callbacks complete;
-// retaining this draft does not grant access to the published driver.
-//
-// Example:
-//
-//	driver, err := smtpmail.New("smtp.example.com", 587, func(transport *smtpmail.Builder) {
-//		transport.Username("user").Password("secret")
-//	})
-//	if err != nil {
-//		panic(err)
-//	}
-//	_ = driver
-type Builder struct {
-	// config owns the draft's scalar settings, copied at publication.
-	config Config
-}
-
-// Username replaces the authentication username and returns the same draft.
-// Empty disables authentication only when Password is also empty. Credentials
-// require encrypted transport; New checks the completed pair after callbacks.
-//
-// Example:
-//
-//	driver, err := smtpmail.New("smtp.example.com", 587, func(transport *smtpmail.Builder) {
-//		transport.Username("user").Password("secret")
-//	})
-//	if err != nil {
-//		panic(err)
-//	}
-//	_ = driver
-func (transport *Builder) Username(username string) *Builder {
-	transport.config.Username = username
-
-	return transport
-}
-
-// Password replaces the authentication password and returns the same draft.
-// Empty requires an empty Username. New rejects incomplete credentials and
-// plaintext authentication; passwords are never included in Config formatting.
-//
-// Example:
-//
-//	driver, err := smtpmail.New("smtp.example.com", 587, func(transport *smtpmail.Builder) {
-//		transport.Username("user").Password("secret")
-//	})
-//	if err != nil {
-//		panic(err)
-//	}
-//	_ = driver
-func (transport *Builder) Password(password string) *Builder {
-	transport.config.Password = password
-
-	return transport
-}
-
-// TLSMode replaces the connection encryption policy and returns the same draft.
-// Zero requires STARTTLS. TLSModeNone is only for unauthenticated trusted-local
-// delivery; New rejects unknown modes and credentials with plaintext delivery.
-//
-// Example:
-//
-//	driver, err := smtpmail.New("localhost", 1025, func(transport *smtpmail.Builder) {
-//		transport.TLSMode(smtpmail.TLSModeNone)
-//	})
-//	if err != nil {
-//		panic(err)
-//	}
-//	_ = driver
-func (transport *Builder) TLSMode(mode TLSMode) *Builder {
-	transport.config.TLSMode = mode
-
-	return transport
-}
-
-// Timeout replaces the bound on dialing and the whole SMTP exchange, returning
-// the same draft. Zero uses DefaultTimeout; negative disables this bound.
-// An earlier context deadline still takes precedence during Send.
-//
-// Example:
-//
-//	driver, err := smtpmail.New("smtp.example.com", 587, func(transport *smtpmail.Builder) {
-//		transport.Timeout(10 * time.Second)
-//	})
-//	if err != nil {
-//		panic(err)
-//	}
-//	_ = driver
-func (transport *Builder) Timeout(timeout time.Duration) *Builder {
-	transport.config.Timeout = timeout
-
-	return transport
-}
-
 // TLSMode determines how [Driver] secures an SMTP connection. String values
 // are suitable for configuration and JSON; empty selects [TLSModeStartTLS].
 //
@@ -155,13 +45,13 @@ const (
 )
 
 // DefaultTimeout bounds an SMTP exchange when the configured Timeout is zero.
-// Zero selects this default; a negative configured value disables the driver's
-// limit, but context cancellation and any context deadline still apply.
+// Zero selects this default; exactly -1 disables the driver's limit, but
+// context cancellation and any context deadline still apply.
 //
 // Example:
 //
-//	driver, err := smtpmail.New("smtp.example.com", 587, func(transport *smtpmail.Builder) {
-//		transport.Timeout(smtpmail.DefaultTimeout)
+//	driver, err := smtpmail.New("smtp.example.com", 587, {
+//		Timeout: smtpmail.DefaultTimeout,
 //	})
 //	if err != nil {
 //		panic(err)
@@ -169,39 +59,79 @@ const (
 //	_ = mail.New(driver)
 const DefaultTimeout = 30 * time.Second
 
-// Config is a reporting record for SMTP settings, not a constructor input.
-// Configure [New] through [Builder]; its password remains redacted when printed.
+// Options configures [New]. Every field is optional and its zero value selects
+// the default documented on the field. When [New] receives several literals,
+// each non-zero field of a later one replaces the earlier value (see
+// [options.Merge]). The record holds a password: its String, GoString and
+// LogValue methods and fmt verbs dispatched to them print "[REDACTED]" in its
+// place, while the field keeps the raw value. Reading the field or converting
+// the record to a method-free type does not redact. Prefer loading the password
+// from the environment or a secret manager.
 //
 // Example:
 //
-//	text := (smtpmail.Config{Username: "user", Password: "secret"}).String()
-//	_ = text
-type Config struct {
+//	driver, err := smtpmail.New("smtp.example.com", 587, {
+//		Username: "user",
+//		Password: os.Getenv("SMTP_PASSWORD"),
+//	})
+//	if err != nil {
+//		panic(err)
+//	}
+//	_ = driver
+type Options struct {
 	// Username is the optional SMTP authentication username. It requires
-	// encrypted transport. The default is empty, meaning no authentication.
-	// Example: _ = smtpmail.Config{Username: "smtp-user"}.Username
+	// encrypted transport and a Password. The default, empty with an empty
+	// Password, means no authentication.
+	//
+	// Example:
+	//
+	//	options := smtpmail.Options{
+	//		Username: "smtp-user",
+	//	}
+	//	_ = options
 	Username string
 
 	// Password is the optional SMTP authentication password. It requires
-	// encrypted transport. The default is empty, meaning no authentication.
-	// Example: _ = smtpmail.Config{Password: "secret"}.String() // Redacted.
+	// encrypted transport and a Username. The default, empty with an empty
+	// Username, means no authentication. New rejects exactly one of the two.
+	//
+	// Example:
+	//
+	//	options := smtpmail.Options{
+	//		Password: "secret",
+	//	}
+	//	_ = options.String() // Redacted.
 	Password string
 
-	// TLSMode determines the required transport encryption mode. The default is
-	// [TLSModeStartTLS]; plaintext needs an explicit [TLSModeNone], which
-	// permits only unauthenticated trusted-local delivery.
-	// Example: _ = smtpmail.Config{TLSMode: smtpmail.TLSModeStartTLS}.TLSMode
+	// TLSMode determines the required transport encryption mode. The default,
+	// empty, is [TLSModeStartTLS]; plaintext needs an explicit [TLSModeNone],
+	// which permits only unauthenticated trusted-local delivery. New rejects
+	// unknown modes and credentials with [TLSModeNone].
+	//
+	// Example:
+	//
+	//	options := smtpmail.Options{
+	//		TLSMode: smtpmail.TLSModeStartTLS,
+	//	}
+	//	_ = options
 	TLSMode TLSMode
 
-	// Timeout bounds dialing and the whole SMTP exchange when the context
-	// has no earlier deadline. Zero uses [DefaultTimeout]; a negative value
-	// disables the limit.
-	// Example: _ = smtpmail.Config{Timeout: 10 * time.Second}.Timeout
+	// Timeout bounds dialing and the whole SMTP exchange when the context has no
+	// earlier deadline. Zero uses [DefaultTimeout]; exactly -1 disables the
+	// limit; any other negative value keeps the default, so a miscalculated
+	// duration never removes the bound.
+	//
+	// Example:
+	//
+	//	options := smtpmail.Options{
+	//		Timeout: 10 * time.Second,
+	//	}
+	//	_ = options
 	Timeout time.Duration
 }
 
 // validateConnectionConfig verifies the SMTP connection settings.
-func validateConnectionConfig(host string, port uint16, config Config) error {
+func validateConnectionConfig(host string, port uint16, settings Options) error {
 	if host == "" {
 		return errors.New("smtp host is required")
 	}
@@ -210,7 +140,7 @@ func validateConnectionConfig(host string, port uint16, config Config) error {
 		return errors.New("smtp port is required")
 	}
 
-	switch config.TLSMode {
+	switch settings.TLSMode {
 	case TLSModeStartTLS, TLSModeImplicit, TLSModeNone:
 	default:
 		return errors.New("smtp tls mode is invalid")
@@ -220,12 +150,12 @@ func validateConnectionConfig(host string, port uint16, config Config) error {
 }
 
 // validateCredentials verifies SMTP authentication settings are complete and secure.
-func validateCredentials(config Config) error {
-	if (config.Username == "") != (config.Password == "") {
+func validateCredentials(settings Options) error {
+	if (settings.Username == "") != (settings.Password == "") {
 		return errors.New("smtp username and password must both be set")
 	}
 
-	if config.Username != "" && config.TLSMode == TLSModeNone {
+	if settings.Username != "" && settings.TLSMode == TLSModeNone {
 		return errors.New("smtp authentication requires encrypted transport")
 	}
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/payment"
 	"arkoren.dev/driver/mollie/molliepayment/internal/resource"
 )
@@ -88,8 +89,8 @@ type Driver struct {
 // New validates a profile API key and settings without contacting Mollie.
 // Keys must have a test_ or live_ prefix and an alphanumeric suffix; their
 // prefix selects test or live mode at Mollie's single fixed API origin.
-// Callbacks run once in order, including for invalid keys; nil callbacks panic.
-// Never use a live key in tests. OAuth and organization credentials are outside
+// The trailing [Options] literals are merged, a later non-zero field replacing
+// an earlier one. Never use a live key in tests. OAuth and organization credentials are outside
 // this driver's scope.
 //
 // Example:
@@ -99,25 +100,21 @@ type Driver struct {
 //		return err
 //	}
 //	_ = payment.New(backend)
-func New(apiKey string, configure ...BuilderFunc) (*Driver, error) {
-	merchant := &Builder{}
-
-	for _, policy := range configure {
-		policy(merchant)
-	}
+func New(apiKey string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if !validKey(apiKey) {
 		return nil, errors.New("mollie profile API key is required")
 	}
 
-	if merchant.webhookURL != "" && !resource.ValidHTTPS(merchant.webhookURL) {
+	if settings.WebhookURL != "" && !resource.ValidHTTPS(settings.WebhookURL) {
 		return nil, errors.New("mollie webhook URL must be absolute HTTPS")
 	}
 
 	client := &http.Client{Timeout: defaultTimeout}
 
-	if merchant.client != nil {
-		*client = *merchant.client
+	if settings.HTTPClient != nil {
+		*client = *settings.HTTPClient
 	}
 
 	if client.Timeout <= 0 {
@@ -128,7 +125,7 @@ func New(apiKey string, configure ...BuilderFunc) (*Driver, error) {
 		return http.ErrUseLastResponse
 	}
 
-	return &Driver{apiKey: apiKey, http: client, webhookURL: merchant.webhookURL}, nil
+	return &Driver{apiKey: apiKey, http: client, webhookURL: settings.WebhookURL}, nil
 }
 
 // HTTPClient returns the actual client used for requests. It is owned by the

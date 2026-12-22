@@ -1,7 +1,6 @@
 package smtpmail
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,9 +21,15 @@ import (
 // Example using a configured driver and request context:
 //
 //	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-//		letter.From(mail.Address{Email: "sender@example.com"})
+//		To: []mail.Address{
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}, mail.Body{Text: "Hello."}, {
+//		From: {
+//			Email: "sender@example.com",
+//		},
 //	})
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {
@@ -39,7 +44,7 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 	}
 
 	// timeout bounds the complete network exchange, not just server setup.
-	timeout := cmp.Or(driver.config.Timeout, DefaultTimeout)
+	timeout := driver.config.Timeout
 
 	if timeout > 0 {
 		var cancel context.CancelFunc

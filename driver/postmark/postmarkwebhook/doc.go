@@ -19,10 +19,12 @@
 //	if err != nil {
 //		return err
 //	}
-//	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[postmarkwebhook.Envelope]) {
-//		receiver.Handle(postmarkwebhook.Delivered, func(ctx context.Context, delivery webhook.Delivery[postmarkwebhook.Delivery]) error {
-//			return nil // Persist or durably enqueue before returning nil.
-//		})
+//	handler, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Handle(postmarkwebhook.Delivered, func(ctx context.Context, delivery webhook.Delivery[postmarkwebhook.Delivery]) error {
+//				return nil // Persist or durably enqueue before returning nil.
+//			}),
+//		},
 //	})
 //	if err != nil {
 //		return err

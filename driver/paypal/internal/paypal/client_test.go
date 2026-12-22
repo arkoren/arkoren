@@ -34,8 +34,16 @@ func TestDeviceReferenceCannotReachOtherEndpoints(t *testing.T) {
 	}
 
 	for _, operation := range []paypal.Request{
-		{Method: http.MethodPost, Path: "/v2/checkout/orders/ORDER/capture", DeviceReference: "private-risk"},
-		{Method: http.MethodGet, Path: "/v2/checkout/orders", DeviceReference: "private-risk"},
+		{
+			Method:          http.MethodPost,
+			Path:            "/v2/checkout/orders/ORDER/capture",
+			DeviceReference: "private-risk",
+		},
+		{
+			Method:          http.MethodGet,
+			Path:            "/v2/checkout/orders",
+			DeviceReference: "private-risk",
+		},
 	} {
 		err := client.Call(t.Context(), operation, nil)
 

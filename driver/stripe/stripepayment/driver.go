@@ -7,6 +7,7 @@ import (
 
 	"github.com/stripe/stripe-go/v87"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/payment"
 	"arkoren.dev/driver/stripe/stripepayment/internal/protocol"
 )
@@ -31,31 +32,25 @@ type Driver struct {
 // credentials to another origin. Custom transports must not replay independently.
 // Keys must be nonempty and contain no whitespace or controls. Nothing is closed
 // by the driver; a supplied HTTP client remains caller-owned.
-// Invalid keys return before callbacks. With a valid key, callbacks run directly
-// once, synchronously in order on one draft; nil entries and panics propagate.
-// HTTP settings are validated afterwards, and completed settings are detached
-// from the draft without copying the borrowed transport or jar.
+// The trailing [Options] literals are merged, a later non-zero field replacing
+// an earlier one; the HTTP settings are validated after the key. The borrowed
+// transport and jar are shared, not copied.
 //
 // Example:
 //
 //	backend, err := stripepayment.New("sk_test_example")
 //	if err != nil { return err }
 //	_ = payment.New(backend)
-func New(key string, configure ...BuilderFunc) (*Driver, error) {
+func New(key string, layers ...Options) (*Driver, error) {
 	if key == "" || strings.ContainsFunc(key, protocol.CredentialSpace) {
 		return nil, fmt.Errorf("stripe payment: %w: api key", payment.ErrInvalidRequest)
 	}
 
-	connection := &Builder{}
-
-	for _, apply := range configure {
-		apply(connection)
-	}
-
+	settings := options.Merge(layers)
 	client := http.Client{Timeout: defaultTimeout}
 
-	if connection.client != nil {
-		client = *connection.client
+	if settings.HTTPClient != nil {
+		client = *settings.HTTPClient
 	}
 
 	if client.Timeout < 0 {

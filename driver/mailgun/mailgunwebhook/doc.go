@@ -18,8 +18,10 @@
 //	if err != nil {
 //		return err
 //	}
-//	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[mailgunwebhook.Envelope]) {
-//		receiver.Handle(mailgunwebhook.Delivered, acceptDelivered)
+//	handler, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Handle(mailgunwebhook.Delivered, acceptDelivered),
+//		},
 //	})
 //	if err != nil {
 //		return err

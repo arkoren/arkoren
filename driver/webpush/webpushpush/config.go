@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/driver/webpush/webpushpush/internal/network"
 	"arkoren.dev/foundation/key"
 )
@@ -18,71 +19,35 @@ import (
 // or explicitly reset to zero. Shorter caller deadlines take precedence.
 const defaultTimeout = 10 * time.Second
 
-// Builder holds construction-only settings. New detaches its owned slices,
-// so retaining a draft cannot change a published driver.
+// Options configures [New]. Every field is optional. When [New] receives
+// several literals, each non-zero field of a later one replaces the earlier
+// value (see [options.Merge]), except AllowedOrigins, whose last non-nil list
+// wins even when empty.
 //
 // Example:
 //
-//	_, err := webpushpush.New(identity, "mailto:push@example.com", func(connection *webpushpush.Builder) {
-//		connection.Timeout(5 * time.Second)
+//	_, err := webpushpush.New(identity, "mailto:push@example.com", {
+//		Timeout: 5 * time.Second,
 //	})
 //	_ = err
-type Builder struct {
-	// timeout bounds a send; zero selects the finite default.
-	timeout time.Duration
-	// origins replaces curated defaults when non-nil, including an empty list.
-	origins []string
-}
+type Options struct {
+	// Timeout bounds the complete send. Zero uses ten seconds; negative values
+	// fail New. A shorter caller context deadline always wins.
+	Timeout time.Duration
 
-// BuilderFunc edits one fresh construction draft, synchronously and in order.
-// Nil callbacks panic; empty callback slices leave defaults unchanged.
-//
-// Example:
-//
-//	var policy webpushpush.BuilderFunc = func(connection *webpushpush.Builder) {
-//		connection.Timeout(time.Second)
-//	}
-//	_, err := webpushpush.New(identity, "mailto:push@example.com", policy)
-//	_ = err
-type BuilderFunc = func(*Builder)
-
-// Timeout bounds the complete send. Zero restores ten seconds; negative
-// values fail New. A shorter caller context deadline always wins.
-//
-// Example:
-//
-//	_, err := webpushpush.New(identity, "mailto:push@example.com", func(connection *webpushpush.Builder) {
-//		connection.Timeout(3 * time.Second)
-//	})
-//	_ = err
-func (connection *Builder) Timeout(timeout time.Duration) *Builder {
-	connection.timeout = timeout
-
-	return connection
-}
-
-// AllowedOrigins replaces the curated provider policy with exact HTTPS
-// origins, without paths, queries or wildcards. Empty input denies all.
-// This is trusted deployment configuration, never subscription input.
-// Addresses resolved at connection time must still be public.
-//
-// Example:
-//
-//	_, err := webpushpush.New(identity, "mailto:push@example.com", func(connection *webpushpush.Builder) {
-//		connection.AllowedOrigins("https://fcm.googleapis.com")
-//	})
-//	_ = err
-func (connection *Builder) AllowedOrigins(origins ...string) *Builder {
-	connection.origins = append([]string{}, origins...)
-
-	return connection
+	// AllowedOrigins replaces the curated provider policy with exact HTTPS
+	// origins, without paths, queries or wildcards. A nil list, the default,
+	// keeps the curated policy (Google FCM, Mozilla autopush and Apple push
+	// subdomains); a non-nil empty list denies every origin. This is trusted
+	// deployment configuration, never subscription input. Addresses resolved at
+	// connection time must still be public. New copies the list.
+	AllowedOrigins []string
 }
 
 // New validates configuration and snapshots key material without network I/O.
 // identity must be a validated key.Signing value; contact must be
 // a mailto address or an HTTPS URI. Invalid settings return a redacted error.
-// Callbacks run once in order even for invalid required inputs. The returned
-// driver is safe for concurrent use and requires no shutdown operation.
+// The returned driver is safe for concurrent use and requires no shutdown operation.
 //
 // Example:
 //
@@ -95,11 +60,15 @@ func (connection *Builder) AllowedOrigins(origins ...string) *Builder {
 //		return err
 //	}
 //	_ = driver
-func New(identity key.Signing, contact string, configure ...BuilderFunc) (*Driver, error) {
-	connection := &Builder{}
+func New(identity key.Signing, contact string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
-	for _, configure := range configure {
-		configure(connection)
+	// An explicitly empty list is stricter than an omitted one, which options.Merge
+	// cannot tell apart, so the last list that was set wins here.
+	for _, layer := range layers {
+		if layer.AllowedOrigins != nil {
+			settings.AllowedOrigins = slices.Clone(layer.AllowedOrigins)
+		}
 	}
 
 	if err := identity.Err(); err != nil {
@@ -117,19 +86,19 @@ func New(identity key.Signing, contact string, configure ...BuilderFunc) (*Drive
 		return nil, err
 	}
 
-	if connection.timeout < 0 {
+	if settings.Timeout < 0 {
 		return nil, errors.New("web push timeout must not be negative")
 	}
 
-	if err := network.ValidateOrigins(connection.origins); err != nil {
+	if err := network.ValidateOrigins(settings.AllowedOrigins); err != nil {
 		return nil, err
 	}
 
-	timeout := cmp.Or(connection.timeout, defaultTimeout)
+	timeout := cmp.Or(settings.Timeout, defaultTimeout)
 
 	return &Driver{
 		private: private, public: public, contact: contact,
-		origins: slices.Clone(connection.origins), timeout: timeout,
+		origins: slices.Clone(settings.AllowedOrigins), timeout: timeout,
 		client: newClient(timeout), authorizations: make(map[string]authorization),
 	}, nil
 }

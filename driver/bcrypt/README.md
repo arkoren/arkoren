@@ -8,20 +8,16 @@ Install `go get arkoren.dev/driver/bcrypt` and import `bcrypthash` from
 longer than 72 bytes, hash it before storage:
 
 ```go
-driver := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-	hasher.Cost(12)
+driver := bcrypthash.New({
+	Cost: 12,
 })
 encoded, err := driver.Hash([]byte(password))
 // Store encoded unchanged: it contains the salt and cost.
 ```
 
-Callbacks run directly once in order on one fresh draft; supplied nil entries
-panic, expanded nil/empty slices omit callbacks. Cost replaces the previous
-value and returns the same draft. After all callbacks, zero selects DefaultCost
-(12); other values are clamped to bcrypt.MinCost through bcrypt.MaxCost.
-
-Publication copies the scalar cost. Retained drafts cannot change a driver,
-and callback policies can be reused without sharing drafts. Hash and Check do
+`Options.Cost` zero selects DefaultCost (12); other values are clamped to
+bcrypt.MinCost through bcrypt.MaxCost. A later literal's non-zero cost replaces
+an earlier one. `New` copies the scalar cost. Hash and Check do
 not change input passwords. Hash rejects passwords longer than 72 bytes.
 Rate-limit password endpoints: hashing deliberately consumes CPU. No Start or
 Stop hook is needed.

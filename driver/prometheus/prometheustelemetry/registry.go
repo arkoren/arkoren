@@ -13,13 +13,13 @@ import (
 
 // registerBuiltins registers the runtime collectors and target_info.
 func (driver *Driver) registerBuiltins(resource telemetry.Resource) error {
-	if driver.config.RuntimeMetrics {
+	if !driver.config.DisableRuntimeMetrics {
 		if err := driver.registerRuntimeMetrics(); err != nil {
 			return err
 		}
 	}
 
-	if !driver.config.TargetInfo {
+	if driver.config.DisableTargetInfo {
 		return nil
 	}
 

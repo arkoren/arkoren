@@ -14,8 +14,8 @@ func TestNegativeTimeoutUsesFiniteDefault(t *testing.T) {
 
 	client := &http.Client{Timeout: -time.Second}
 
-	backend, err := paypalpayment.New("id", "secret", func(merchant *paypalpayment.Builder) {
-		merchant.HTTPClient(client)
+	backend, err := paypalpayment.New("id", "secret", {
+		HTTPClient: client,
 	})
 
 	if err != nil {
@@ -37,8 +37,8 @@ func TestPositiveTimeoutIsPreserved(t *testing.T) {
 
 	client := &http.Client{Timeout: time.Second}
 
-	backend, err := paypalpayment.New("id", "secret", func(merchant *paypalpayment.Builder) {
-		merchant.HTTPClient(client)
+	backend, err := paypalpayment.New("id", "secret", {
+		HTTPClient: client,
 	})
 
 	if err != nil {

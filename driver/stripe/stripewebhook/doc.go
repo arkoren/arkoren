@@ -6,8 +6,10 @@
 //
 //	source, err := stripewebhook.New("whsec_example")
 //	if err != nil { return err }
-//	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[stripewebhook.Envelope]) {
-//		receiver.Handle(stripewebhook.PaymentIntentSucceeded, accept)
+//	handler, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Handle(stripewebhook.PaymentIntentSucceeded, accept),
+//		},
 //	})
 //	if err != nil { return err }
 //	_ = handler

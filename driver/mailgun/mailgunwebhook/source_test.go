@@ -67,8 +67,10 @@ func handlerFor[T any](t *testing.T, definition webhook.Event[mailgunwebhook.Env
 		t.Fatal(err)
 	}
 
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[mailgunwebhook.Envelope]) {
-		receiver.Handle(definition, accept)
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(definition, accept),
+		},
 	})
 
 	if err != nil {
@@ -355,15 +357,20 @@ func TestEventDeduplicationUsesEventDayNotSignatureToken(t *testing.T) {
 	store := cache.New(memorycache.New())
 	calls := 0
 
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[mailgunwebhook.Envelope]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("mailgun-account", func(space *cache.NamespaceBuilder) {
-			space.TTL(time.Hour)
-		}))
-		receiver.Handle(mailgunwebhook.Delivered, func(context.Context, webhook.Delivery[events.Delivered]) error {
-			calls++
+	handler, err := webhook.Handler(source, {
+		Deduplicate: {
+			Cache: store,
+			Namespace: cache.NewNamespace[bool]("mailgun-account", {
+				TTL: time.Hour,
+			}),
+		},
+		Bindings: {
+			webhook.Handle(mailgunwebhook.Delivered, func(context.Context, webhook.Delivery[events.Delivered]) error {
+				calls++
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -396,8 +403,8 @@ func TestConstructionRejectsEmptyKeyAndNegativeTolerance(t *testing.T) {
 		t.Fatalf("empty key: %v", err)
 	}
 
-	_, err = mailgunwebhook.New("fixture-signing-key", func(signature *mailgunwebhook.Builder) {
-		signature.Tolerance(-time.Second)
+	_, err = mailgunwebhook.New("fixture-signing-key", {
+		Tolerance: -time.Second,
 	})
 
 	if !errors.Is(err, webhook.ErrInvalid) {
@@ -529,26 +536,25 @@ func TestFailureCarriesPermanentSeverity(t *testing.T) {
 	}
 }
 
-func TestCustomToleranceIsSnapshotted(t *testing.T) {
+func TestCustomToleranceApplies(t *testing.T) {
 	t.Parallel()
 
-	var retained *mailgunwebhook.Builder
-
-	source, err := mailgunwebhook.New("fixture-signing-key", func(signature *mailgunwebhook.Builder) {
-		retained = signature
-		signature.Tolerance(2 * time.Hour)
+	source, err := mailgunwebhook.New("fixture-signing-key", {
+		Tolerance: time.Minute,
+	}, {
+		Tolerance: 2 * time.Hour,
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Tolerance(time.Second)
-
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[mailgunwebhook.Envelope]) {
-		receiver.Handle(mailgunwebhook.Delivered, func(context.Context, webhook.Delivery[events.Delivered]) error {
-			return nil
-		})
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(mailgunwebhook.Delivered, func(context.Context, webhook.Delivery[events.Delivered]) error {
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {

@@ -1,6 +1,7 @@
 package mailgunwebhook
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 	"unicode"
 
 	"arkoren.dev/core/http/webhook"
+	"arkoren.dev/core/options"
 )
 
 // Envelope retains event-data after verifying the signature token. It excludes
@@ -34,50 +36,24 @@ type Envelope struct {
 	Data jsontext.Value `json:"event-data"`
 }
 
-// Builder sets local signature freshness policy. New snapshots its duration;
-// retaining this draft cannot change an already published source.
+// Options sets the local signature freshness policy of [New]. When [New]
+// receives several literals, each non-zero field of a later one replaces the
+// earlier value (see [options.Merge]).
 //
 // Example:
 //
-//	_, err := mailgunwebhook.New(signingKey, func(signature *mailgunwebhook.Builder) {
-//		signature.Tolerance(time.Hour)
+//	_, err := mailgunwebhook.New(signingKey, {
+//		Tolerance: time.Hour,
 //	})
 //	if err != nil {
 //		return err
 //	}
-type Builder struct {
-	// tolerance bounds both old and future signature timestamps, not event age.
-	tolerance time.Duration
-}
-
-// BuilderFunc configures one draft synchronously in order. Nil callbacks panic;
-// omitting callbacks retains the thirty-minute local freshness policy.
-//
-// Example:
-//
-//	var policy mailgunwebhook.BuilderFunc = func(signature *mailgunwebhook.Builder) {
-//		signature.Tolerance(time.Hour)
-//	}
-//	_, err := mailgunwebhook.New(signingKey, policy)
-//	if err != nil {
-//		return err
-//	}
-type BuilderFunc = func(*Builder)
-
-// Tolerance bounds timestamp distance from receipt time in both directions.
-// Zero restores thirty minutes; negative values make New fail. Delayed provider
-// deliveries outside the window are rejected; increase it if needed for retries.
-//
-// Example:
-//
-//	policy := func(signature *mailgunwebhook.Builder) {
-//		signature.Tolerance(time.Hour)
-//	}
-//	_ = policy
-func (signature *Builder) Tolerance(tolerance time.Duration) *Builder {
-	signature.tolerance = tolerance
-
-	return signature
+type Options struct {
+	// Tolerance bounds timestamp distance from receipt time in both directions,
+	// not event age. Zero uses thirty minutes and never disables the check;
+	// negative values make New fail. Delayed provider deliveries outside the
+	// window are rejected, so increase it if retries need it.
+	Tolerance time.Duration
 }
 
 // ErrInvalidSignature marks malformed signature material, mismatched HMACs and
@@ -124,28 +100,20 @@ type signatureFields struct {
 //		return err
 //	}
 //	_ = source.Err()
-func New(signingKey string, configure ...BuilderFunc) (webhook.Source[Envelope], error) {
+func New(signingKey string, layers ...Options) (webhook.Source[Envelope], error) {
 	if signingKey == "" || strings.ContainsFunc(signingKey, func(character rune) bool {
 		return unicode.IsSpace(character) || unicode.IsControl(character)
 	}) {
 		return webhook.Source[Envelope]{}, fmt.Errorf("%w: mailgun signing key", webhook.ErrInvalid)
 	}
 
-	signature := &Builder{}
+	settings := options.Merge(layers)
 
-	for _, apply := range configure {
-		apply(signature)
-	}
-
-	if signature.tolerance < 0 {
+	if settings.Tolerance < 0 {
 		return webhook.Source[Envelope]{}, fmt.Errorf("%w: mailgun signature tolerance", webhook.ErrInvalid)
 	}
 
-	if signature.tolerance == 0 {
-		signature.tolerance = defaultTolerance
-	}
-
-	tolerance := signature.tolerance
+	tolerance := cmp.Or(settings.Tolerance, defaultTolerance)
 
 	return webhook.NewSource(func(_ *http.Request, body []byte) (webhook.Delivery[Envelope], error) {
 		return verify(body, signingKey, tolerance)

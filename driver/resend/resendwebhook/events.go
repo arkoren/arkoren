@@ -83,7 +83,7 @@ type Bounce struct {
 //
 // Example:
 //
-//	receiver.Handle(resendwebhook.EmailSent, accept)
+//	webhook.Handle(resendwebhook.EmailSent, accept)
 var EmailSent = webhook.NewEvent("email.sent", decodeEmail)
 
 // EmailDelivered reports acceptance by the recipient's mail server, not that
@@ -91,7 +91,7 @@ var EmailSent = webhook.NewEvent("email.sent", decodeEmail)
 //
 // Example:
 //
-//	receiver.Handle(resendwebhook.EmailDelivered, accept)
+//	webhook.Handle(resendwebhook.EmailDelivered, accept)
 var EmailDelivered = webhook.NewEvent("email.delivered", decodeEmail)
 
 // EmailBounced reports a delivery rejection and includes typed Bounce details.
@@ -99,7 +99,7 @@ var EmailDelivered = webhook.NewEvent("email.delivered", decodeEmail)
 //
 // Example:
 //
-//	receiver.Handle(resendwebhook.EmailBounced, accept)
+//	webhook.Handle(resendwebhook.EmailBounced, accept)
 var EmailBounced = webhook.NewEvent("email.bounced", decodeEmail)
 
 // EmailComplained reports a spam complaint with the impacted email metadata.
@@ -107,7 +107,7 @@ var EmailBounced = webhook.NewEvent("email.bounced", decodeEmail)
 //
 // Example:
 //
-//	receiver.Handle(resendwebhook.EmailComplained, accept)
+//	webhook.Handle(resendwebhook.EmailComplained, accept)
 var EmailComplained = webhook.NewEvent("email.complained", decodeEmail)
 
 // EmailReceived reports receipt of an inbound email's metadata. Email bodies,
@@ -116,7 +116,7 @@ var EmailComplained = webhook.NewEvent("email.complained", decodeEmail)
 //
 // Example:
 //
-//	receiver.Handle(resendwebhook.EmailReceived, accept)
+//	webhook.Handle(resendwebhook.EmailReceived, accept)
 var EmailReceived = webhook.NewEvent("email.received", decodeEmail)
 
 // decodeEmail validates only bound email notifications. Unknown fields remain

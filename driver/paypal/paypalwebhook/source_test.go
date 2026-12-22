@@ -48,8 +48,8 @@ func sourceWith(t *testing.T, verify transportFunc) webhook.Source[paypalwebhook
 		return verify(request)
 	})
 
-	source, err := paypalwebhook.New("client", "secret", "HOOK-ID", func(listener *paypalwebhook.Builder) {
-		listener.HTTPClient(&http.Client{Transport: transport})
+	source, err := paypalwebhook.New("client", "secret", "HOOK-ID", {
+		HTTPClient: &http.Client{Transport: transport},
 	})
 
 	if err != nil {
@@ -64,12 +64,14 @@ func sourceWith(t *testing.T, verify transportFunc) webhook.Source[paypalwebhook
 func captureHandler(t *testing.T, source webhook.Source[paypalwebhook.Envelope]) router.Handler {
 	t.Helper()
 
-	endpoint, err := webhook.Handler(source, func(listener *webhook.Builder[paypalwebhook.Envelope]) {
-		listener.Handle(paypalwebhook.PaymentCaptureCompleted, func(
-			_ context.Context, _ webhook.Delivery[payment.Observation],
-		) error {
-			return errors.New("unexpected capture acceptance")
-		})
+	endpoint, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(paypalwebhook.PaymentCaptureCompleted, func(
+				_ context.Context, _ webhook.Delivery[payment.Observation],
+			) error {
+				return errors.New("unexpected capture acceptance")
+			}),
+		},
 	})
 
 	if err != nil {
@@ -99,12 +101,12 @@ func TestSourceConstructionDoesNoIO(t *testing.T) {
 
 	calls := 0
 
-	_, err := paypalwebhook.New("client", "secret", "HOOK-ID", func(listener *paypalwebhook.Builder) {
-		listener.HTTPClient(&http.Client{Transport: transportFunc(func(_ *http.Request) (*http.Response, error) {
+	_, err := paypalwebhook.New("client", "secret", "HOOK-ID", {
+		HTTPClient: &http.Client{Transport: transportFunc(func(_ *http.Request) (*http.Response, error) {
 			calls++
 
 			return nil, errors.New("constructor must not use transport")
-		})})
+		})},
 	})
 
 	if err != nil || calls != 0 {
@@ -137,12 +139,14 @@ func TestVerificationPreservesExactEventBytes(t *testing.T) {
 		return response(200, `{"verification_status":"SUCCESS"}`), err
 	})
 
-	endpoint, err := webhook.Handler(source, func(listener *webhook.Builder[paypalwebhook.Envelope]) {
-		listener.Handle(paypalwebhook.PaymentCaptureCompleted, func(
-			_ context.Context, _ webhook.Delivery[payment.Observation],
-		) error {
-			return nil
-		})
+	endpoint, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(paypalwebhook.PaymentCaptureCompleted, func(
+				_ context.Context, _ webhook.Delivery[payment.Observation],
+			) error {
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -223,14 +227,16 @@ func TestBadSignatureRejectsBeforeRouting(t *testing.T) {
 	})
 
 	accepted := false
-	endpoint, err := webhook.Handler(source, func(listener *webhook.Builder[paypalwebhook.Envelope]) {
-		listener.Handle(paypalwebhook.PaymentCaptureCompleted, func(
-			_ context.Context, _ webhook.Delivery[payment.Observation],
-		) error {
-			accepted = true
+	endpoint, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(paypalwebhook.PaymentCaptureCompleted, func(
+				_ context.Context, _ webhook.Delivery[payment.Observation],
+			) error {
+				accepted = true
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -297,12 +303,12 @@ func TestMissingSignatureMetadataRejectsWithoutIO(t *testing.T) {
 	t.Parallel()
 
 	calls := 0
-	source, err := paypalwebhook.New("client", "secret", "HOOK-ID", func(listener *paypalwebhook.Builder) {
-		listener.HTTPClient(&http.Client{Transport: transportFunc(func(_ *http.Request) (*http.Response, error) {
+	source, err := paypalwebhook.New("client", "secret", "HOOK-ID", {
+		HTTPClient: &http.Client{Transport: transportFunc(func(_ *http.Request) (*http.Response, error) {
 			calls++
 
 			return nil, errors.New("missing metadata must not use transport")
-		})})
+		})},
 	})
 
 	if err != nil {

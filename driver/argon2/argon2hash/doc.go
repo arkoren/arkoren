@@ -1,16 +1,16 @@
 // Package argon2hash implements [hash.Driver] with Argon2id by default and
 // selectable Argon2i. Both hashing and verification support version 19 (0x13).
 //
-// New runs ordered Builder callbacks and publishes copied scalar settings,
-// without lifecycle I/O. Zero settings restore the native library's defaults:
+// New takes trailing [Options] literals and publishes copied scalar settings,
+// without lifecycle I/O. Zero fields keep the native library's defaults:
 // Argon2id, version 19, three iterations, 64 MiB, four lanes, a 16-byte random salt
 // and a 32-byte digest. Bound concurrency and rate-limit password endpoints;
 // these costs are intentional. No Start or Stop hook is needed.
 //
 // Example:
 //
-//	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-//		hasher.MemoryCost(64 * 1024)
+//	hasher := argon2hash.New({
+//		MemoryCost: 64 * 1024,
 //	})
 //	stored, err := hasher.Hash([]byte("password"))
 //	if err != nil {

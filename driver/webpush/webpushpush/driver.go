@@ -145,9 +145,14 @@ func (driver *Driver) Send(ctx context.Context, message push.Message, config pus
 	}
 
 	response, err := webpush.SendNotificationWithContext(ctx, encoded, native, &webpush.Options{
-		AuthScheme: webpush.Vapid, HTTPClient: submission,
-		Subscriber: driver.contact, VAPIDPrivateKey: driver.private, VAPIDPublicKey: driver.public,
-		TTL: int(config.TTL / time.Second), RecordSize: recordSize, VapidExpiration: expiresAt,
+		AuthScheme:      webpush.Vapid,
+		HTTPClient:      submission,
+		Subscriber:      driver.contact,
+		VAPIDPrivateKey: driver.private,
+		VAPIDPublicKey:  driver.public,
+		TTL:             int(config.TTL / time.Second),
+		RecordSize:      recordSize,
+		VapidExpiration: expiresAt,
 	})
 
 	if err != nil {
@@ -238,7 +243,9 @@ type delivery struct {
 // Example:
 //
 //	pending := &delivery{driver: driver, expiresAt: expiresAt}
-//	options := &webpush.Options{HTTPClient: pending}
+//	options := &webpush.Options{
+//		HTTPClient: pending,
+//	}
 //	_ = options // The library invokes pending.Do after signing/encryption.
 func (delivery *delivery) Do(message *http.Request) (*http.Response, error) {
 	if err := message.Context().Err(); err != nil {

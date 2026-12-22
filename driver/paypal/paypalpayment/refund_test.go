@@ -215,7 +215,12 @@ func readRefundLink(t *testing.T, relation, href string) payment.Refund {
 	body, err := json.Marshal(map[string]any{
 		"id": "REFUND", "status": "PENDING",
 		"amount": map[string]string{"currency_code": "USD", "value": "1.00"},
-		"links":  []map[string]string{{"rel": relation, "href": href}},
+		"links": []map[string]string{
+			{
+				"rel":  relation,
+				"href": href,
+			},
+		},
 	})
 
 	if err != nil {

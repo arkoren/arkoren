@@ -10,8 +10,8 @@
 //
 // Create a test-mode backend and use the portable facade:
 //
-//	backend, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-//		merchant.WebhookURL("https://shop.example/mollie")
+//	backend, err := molliepayment.New("test_example", {
+//		WebhookURL: "https://shop.example/mollie",
 //	})
 //	if err != nil {
 //		return err

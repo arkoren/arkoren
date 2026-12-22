@@ -134,8 +134,8 @@ func TestBcryptRejectsSignedCost(t *testing.T) {
 func requireInvalidRecord(t *testing.T, stored []byte) {
 	t.Helper()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(4)
+	hasher := bcrypthash.New({
+		Cost: 4,
 	})
 
 	for _, password := range []string{"password", "wrong-password"} {
@@ -156,8 +156,8 @@ func requireInvalidRecord(t *testing.T, stored []byte) {
 func TestBcryptPreservesMinorlessRecord(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(4)
+	hasher := bcrypthash.New({
+		Cost: 4,
 	})
 	stored := []byte("$2" + storedPassword[3:])
 
@@ -177,8 +177,8 @@ func TestBcryptPreservesMinorlessRecord(t *testing.T) {
 func TestBcryptMinorlessPasswordMismatchIsNotMalformed(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(4)
+	hasher := bcrypthash.New({
+		Cost: 4,
 	})
 	stored := []byte("$2" + storedPassword[3:])
 
@@ -199,8 +199,8 @@ func TestBcryptMinorlessPasswordMismatchIsNotMalformed(t *testing.T) {
 func TestBcryptPreservesNativeMinorVersions(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(4)
+	hasher := bcrypthash.New({
+		Cost: 4,
 	})
 
 	for _, minor := range []byte{'a', 'b', 'x', 'y', 'z'} {
@@ -224,8 +224,8 @@ func TestBcryptPreservesNativeMinorVersions(t *testing.T) {
 func TestBcryptValidDigestMismatchIsNotMalformed(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(4)
+	hasher := bcrypthash.New({
+		Cost: 4,
 	})
 	stored := []byte(storedPassword)
 	stored[29] = 'M'
@@ -246,8 +246,8 @@ func TestBcryptValidDigestMismatchIsNotMalformed(t *testing.T) {
 func TestBcryptValidSaltMismatchIsNotMalformed(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(4)
+	hasher := bcrypthash.New({
+		Cost: 4,
 	})
 	stored := []byte(storedPassword)
 	stored[7] = '/'

@@ -16,11 +16,11 @@ import (
 
 // minimalPolicy keeps Argon2 cheap enough for the conformance suite while
 // preserving distinct time costs for its rehash checks.
-func minimalPolicy(timeCost uint32) argon2hash.BuilderFunc {
-	return func(hasher *argon2hash.Builder) {
-		hasher.TimeCost(timeCost)
-		hasher.MemoryCost(8)
-		hasher.Parallelism(1)
+func minimalPolicy(timeCost uint32) argon2hash.Options {
+	return argon2hash.Options{
+		TimeCost:    timeCost,
+		MemoryCost:  8,
+		Parallelism: 1,
 	}
 }
 
@@ -28,21 +28,19 @@ func minimalPolicy(timeCost uint32) argon2hash.BuilderFunc {
 func TestDriverConformance(t *testing.T) {
 	hashtest.Run(t, func(*testing.T) hash.Driver {
 		return argon2hash.New(minimalPolicy(1))
-	}, hashtest.WithOtherParameters(func(*testing.T) hash.Driver {
-		return argon2hash.New(minimalPolicy(2))
-	}))
+	}, {
+		OtherParameters: func(*testing.T) hash.Driver {
+			return argon2hash.New(minimalPolicy(2))
+		},
+	})
 }
 
 // Example demonstrates retaining the complete encoded record and permitting
 // authentication only after Check succeeds, before considering policy renewal.
 func Example() {
-	policies := []argon2hash.BuilderFunc{
-		func(hasher *argon2hash.Builder) {
-			hasher.TimeCost(3)
-		},
-	}
-
-	driver := argon2hash.New(policies...)
+	driver := argon2hash.New({
+		TimeCost: 3,
+	})
 
 	stored, err := driver.Hash([]byte("password"))
 
@@ -72,8 +70,8 @@ func Example() {
 func TestHashRejectsUnsupportedConfiguredVersion(t *testing.T) {
 	t.Parallel()
 
-	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-		hasher.Version(argon2.Version10)
+	hasher := argon2hash.New({
+		Version: argon2.Version10,
 	})
 
 	stored, err := hasher.Hash([]byte("password"))
@@ -109,10 +107,10 @@ func TestNeedsRehashRejectsUnsupportedStoredVersion(t *testing.T) {
 
 	stored := nativeArgon2Record(t, argon2.ModeArgon2id)
 	stored = bytes.Replace(stored, []byte("$v=19$"), []byte("$v=16$"), 1)
-	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-		hasher.Version(argon2.Version10)
-		hasher.MemoryCost(32)
-		hasher.Parallelism(1)
+	hasher := argon2hash.New({
+		Version:     argon2.Version10,
+		MemoryCost:  32,
+		Parallelism: 1,
 	})
 
 	if !hasher.NeedsRehash(stored) {
@@ -168,9 +166,9 @@ func TestNeedsRehashAcceptsNativeVersion19Policy(t *testing.T) {
 	t.Parallel()
 
 	stored := nativeArgon2Record(t, argon2.ModeArgon2id)
-	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-		hasher.MemoryCost(32)
-		hasher.Parallelism(1)
+	hasher := argon2hash.New({
+		MemoryCost:  32,
+		Parallelism: 1,
 	})
 
 	if hasher.NeedsRehash(stored) {
@@ -183,8 +181,8 @@ func TestNeedsRehashAcceptsNativeVersion19Policy(t *testing.T) {
 func TestHashRejectsUnknownConfiguredVersion(t *testing.T) {
 	t.Parallel()
 
-	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-		hasher.Version(argon2.Version(32))
+	hasher := argon2hash.New({
+		Version: argon2.Version(32),
 	})
 
 	stored, err := hasher.Hash([]byte("password"))
@@ -229,12 +227,12 @@ func TestCheckRejectsArgon2iVersion16Record(t *testing.T) {
 func TestNewAllowsSupportedVersionOverride(t *testing.T) {
 	t.Parallel()
 
-	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-		hasher.Version(argon2.Version10)
-	}, func(hasher *argon2hash.Builder) {
-		hasher.Version(argon2.Version13)
-		hasher.MemoryCost(32)
-		hasher.Parallelism(1)
+	hasher := argon2hash.New({
+		Version: argon2.Version10,
+	}, {
+		Version:     argon2.Version13,
+		MemoryCost:  32,
+		Parallelism: 1,
 	})
 
 	stored, err := hasher.Hash([]byte("password"))
@@ -253,10 +251,10 @@ func TestNewAllowsSupportedVersionOverride(t *testing.T) {
 func TestHashArgon2iProducesVersion19Record(t *testing.T) {
 	t.Parallel()
 
-	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-		hasher.Mode(argon2.ModeArgon2i)
-		hasher.MemoryCost(32)
-		hasher.Parallelism(1)
+	hasher := argon2hash.New({
+		Mode:        argon2.ModeArgon2i,
+		MemoryCost:  32,
+		Parallelism: 1,
 	})
 
 	stored, err := hasher.Hash([]byte("password"))
@@ -346,8 +344,8 @@ func TestNewDefaultsZeroConfiguration(t *testing.T) {
 func TestNewPreservesConfiguredValues(t *testing.T) {
 	t.Parallel()
 
-	hasher := argon2hash.New(func(hasher *argon2hash.Builder) {
-		hasher.TimeCost(1)
+	hasher := argon2hash.New({
+		TimeCost: 1,
 	})
 
 	hashed, err := hasher.Hash([]byte("hello, world"))
@@ -602,16 +600,16 @@ func TestArgon2NeedsRehashReturnsFalseForSameParams(t *testing.T) {
 }
 
 // argon2TestPolicy captures test parameters by value so variants can reuse a
-// policy without sharing drafts or changing previously constructed drivers.
-func argon2TestPolicy(config argon2.Config) argon2hash.BuilderFunc {
-	return func(hasher *argon2hash.Builder) {
-		hasher.HashLength(config.HashLength)
-		hasher.SaltLength(config.SaltLength)
-		hasher.TimeCost(config.TimeCost)
-		hasher.MemoryCost(config.MemoryCost)
-		hasher.Parallelism(config.Parallelism)
-		hasher.Mode(config.Mode)
-		hasher.Version(config.Version)
+// policy without changing previously constructed drivers.
+func argon2TestPolicy(config argon2.Config) argon2hash.Options {
+	return argon2hash.Options{
+		HashLength:  config.HashLength,
+		SaltLength:  config.SaltLength,
+		TimeCost:    config.TimeCost,
+		MemoryCost:  config.MemoryCost,
+		Parallelism: config.Parallelism,
+		Mode:        config.Mode,
+		Version:     config.Version,
 	}
 }
 

@@ -106,19 +106,22 @@ func resendJSONMessage() mail.Message {
 			Name:  `Hidden "Bob"`,
 			Email: "blind@example.com",
 		}},
-	}, mail.Body{Text: "Plain text.", HTML: "<p>HTML</p>"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Name: `Sender, "Primary"`, Email: "sender@example.com"})
-		letter.Subject("Resend contract")
-		letter.ReplyTo(
-			mail.Address{
+	}, mail.Body{Text: "Plain text.", HTML: "<p>HTML</p>"}, {
+		From: {
+			Name:  `Sender, "Primary"`,
+			Email: "sender@example.com",
+		},
+		Subject: "Resend contract",
+		ReplyTo: {
+			{
 				Name:  "Reply, Rachel",
 				Email: "reply@example.com",
 			},
-			mail.Address{
+			{
 				Name:  `Reply "Second"`,
 				Email: "second-reply@example.com",
 			},
-		)
+		},
 	})
 }
 
@@ -275,22 +278,24 @@ func resendAttachmentMessage() mail.Message {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Attachments(
-			mail.Attachment{
+	}, mail.Body{Text: "Body"}, {
+		From: {
+			Email: "sender@example.com",
+		},
+		Attachments: {
+			{
 				Filename:    "report.txt",
 				ContentType: "text/plain",
 				Data:        []byte("report"),
 			},
-			mail.Attachment{
+			{
 				Filename:    "logo.png",
 				ContentType: "image/png",
 				Data:        []byte("image"),
 				Disposition: mail.AttachmentDispositionInline,
 				ContentID:   "logo",
 			},
-		)
+		},
 	})
 }
 
@@ -320,8 +325,10 @@ func TestClientSendParsesResendReceipt(t *testing.T) {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+	}, mail.Body{Text: "Body"}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	}))
 
 	if err != nil {
@@ -360,8 +367,10 @@ func TestClientSendReturnsResendError(t *testing.T) {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+	}, mail.Body{Text: "Body"}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	}))
 
 	if err == nil {

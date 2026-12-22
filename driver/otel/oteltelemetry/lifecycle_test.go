@@ -28,13 +28,13 @@ func Example() {
 	ctx := context.Background()
 	reader := sdkmetric.NewManualReader()
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	policy := oteltelemetry.BuilderFunc(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.MeterProvider(provider)
-		instrumentation.TracerProvider(tracenoop.NewTracerProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
-	})
+	policy := oteltelemetry.Options{
+		MeterProvider:             provider,
+		TracerProvider:            tracenoop.NewTracerProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
+	}
 
 	driver := oteltelemetry.New(policy)
 
@@ -96,11 +96,11 @@ func TestStopCanceledContextReleasesOwnedPipelines(t *testing.T) {
 		writer.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(collector.Close)
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.Endpoint(collector.URL)
-		instrumentation.Protocol(oteltelemetry.ProtocolHTTP)
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		Endpoint:                  collector.URL,
+		Protocol:                  oteltelemetry.ProtocolHTTP,
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err != nil {
@@ -143,11 +143,11 @@ func TestStopUnregistersRuntimeMetricsFromBorrowedProvider(t *testing.T) {
 		_ = provider.Shutdown(context.WithoutCancel(t.Context()))
 	})
 
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.MeterProvider(provider)
-		instrumentation.TracerProvider(tracenoop.NewTracerProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		MeterProvider:             provider,
+		TracerProvider:            tracenoop.NewTracerProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableGlobalErrorHandler: true,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err != nil {
@@ -188,12 +188,12 @@ func TestStopUnregistersRuntimeMetricsFromBorrowedProvider(t *testing.T) {
 func TestStartCanceledContextLeavesDriverRetryable(t *testing.T) {
 	t.Parallel()
 
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.MeterProvider(sdkmetric.NewMeterProvider())
-		instrumentation.TracerProvider(tracenoop.NewTracerProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		MeterProvider:             sdkmetric.NewMeterProvider(),
+		TracerProvider:            tracenoop.NewTracerProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	t.Cleanup(func() {
@@ -218,12 +218,12 @@ func TestStartRejectsTypedNilNativeProvider(t *testing.T) {
 	t.Parallel()
 
 	var provider *sdktrace.TracerProvider
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.TracerProvider(provider)
-		instrumentation.MeterProvider(sdkmetric.NewMeterProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		TracerProvider:            provider,
+		MeterProvider:             sdkmetric.NewMeterProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err == nil {
@@ -261,11 +261,11 @@ func TestCanceledStartupUnregistersAcquiredRuntimeCallbacks(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.MeterProvider(provider)
-		instrumentation.TracerProvider(tracenoop.NewTracerProvider())
-		instrumentation.LoggerProvider(cancelingLoggerProvider{LoggerProvider: lognoop.NewLoggerProvider(), cancel: cancel})
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		MeterProvider:             provider,
+		TracerProvider:            tracenoop.NewTracerProvider(),
+		LoggerProvider:            cancelingLoggerProvider{LoggerProvider: lognoop.NewLoggerProvider(), cancel: cancel},
+		DisableGlobalErrorHandler: true,
 	})
 
 	t.Cleanup(func() {
@@ -302,15 +302,15 @@ func TestBorrowedTracerIgnoresUnusedSamplerAndConnectionSettings(t *testing.T) {
 		sdktrace.Sampler
 	}
 
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.TracerProvider(tracenoop.NewTracerProvider())
-		instrumentation.MeterProvider(sdkmetric.NewMeterProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.Endpoint("not/a/collector")
-		instrumentation.Protocol("unsupported")
-		instrumentation.Sampler(unused)
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		TracerProvider:            tracenoop.NewTracerProvider(),
+		MeterProvider:             sdkmetric.NewMeterProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		Endpoint:                  "not/a/collector",
+		Protocol:                  "unsupported",
+		Sampler:                   unused,
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	t.Cleanup(func() {

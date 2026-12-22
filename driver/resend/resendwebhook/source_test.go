@@ -71,8 +71,10 @@ func newHandler(t *testing.T, event webhook.Event[resendwebhook.Envelope, resend
 		t.Fatal(err)
 	}
 
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-		receiver.Handle(event, accept)
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(event, accept),
+		},
 	})
 
 	if err != nil {
@@ -325,15 +327,20 @@ func TestDeduplicationUsesMessageIDNotEmailID(t *testing.T) {
 	}
 
 	calls := 0
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-		receiver.Deduplicate(cache.New(memorycache.New()), cache.NewNamespace[bool]("resend-fixture", func(space *cache.NamespaceBuilder) {
-			space.TTL(time.Hour)
-		}))
-		receiver.Handle(resendwebhook.EmailDelivered, func(context.Context, webhook.Delivery[resendwebhook.Email]) error {
-			calls++
+	handler, err := webhook.Handler(source, {
+		Deduplicate: {
+			Cache: cache.New(memorycache.New()),
+			Namespace: cache.NewNamespace[bool]("resend-fixture", {
+				TTL: time.Hour,
+			}),
+		},
+		Bindings: {
+			webhook.Handle(resendwebhook.EmailDelivered, func(context.Context, webhook.Delivery[resendwebhook.Email]) error {
+				calls++
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {
@@ -472,12 +479,14 @@ func TestSentMapsToApplicationPayload(t *testing.T) {
 		return email.EmailID, nil
 	})
 	var received string
-	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-		receiver.Handle(mapped, func(_ context.Context, delivery webhook.Delivery[string]) error {
-			received = delivery.Payload
+	handler, err := webhook.Handler(source, {
+		Bindings: {
+			webhook.Handle(mapped, func(_ context.Context, delivery webhook.Delivery[string]) error {
+				received = delivery.Payload
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if err != nil {

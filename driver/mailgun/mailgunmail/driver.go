@@ -10,16 +10,9 @@ import (
 
 	"github.com/mailgun/mailgun-go/v5"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/mail"
 )
-
-// settings holds the completed optional Mailgun construction state. It remains
-// private because configuration is accepted only through Builder callbacks.
-type settings struct {
-	// endpoint overrides Mailgun's API base URL. The default is empty, which
-	// uses the US endpoint; set the EU endpoint for EU-region accounts.
-	endpoint string
-}
 
 // Driver submits [mail.Message] values through the Mailgun Go SDK. It borrows
 // the SDK client without closing it; configure native settings before concurrent
@@ -44,12 +37,8 @@ type Driver struct {
 // with apiKey.
 //
 // domain is the verified Mailgun sending domain and apiKey is the private API
-// key. Callbacks apply [Builder.Endpoint]. No request is made until
-// [Driver.Send].
-//
-// Callbacks run directly once, synchronously in order on one fresh draft before
-// validation. Nil entries panic; expanded nil or empty slices omit edits.
-// Retaining the draft cannot change the published driver's endpoint.
+// key. Later [Options] literals replace earlier fields. No request is made
+// until [Driver.Send].
 //
 // New returns an error when domain or apiKey is empty (naming the missing
 // setting) or the SDK rejects an endpoint containing an API-version path
@@ -58,21 +47,15 @@ type Driver struct {
 //
 // Example:
 //
-//	driver, err := mailgunmail.New("mg.example.com", "private-key", func(transport *mailgunmail.Builder) {
-//		transport.Endpoint("https://api.eu.mailgun.net")
+//	driver, err := mailgunmail.New("mg.example.com", "private-key", {
+//		Endpoint: "https://api.eu.mailgun.net",
 //	})
 //	if err != nil {
 //		panic(err)
 //	}
 //	_ = driver
-func New(domain, apiKey string, configure ...BuilderFunc) (*Driver, error) {
-	transport := &Builder{}
-
-	for _, configure := range configure {
-		configure(transport)
-	}
-
-	config := transport.config
+func New(domain, apiKey string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
 	if domain == "" {
 		return nil, errors.New("mailgun domain is required")
@@ -84,7 +67,7 @@ func New(domain, apiKey string, configure ...BuilderFunc) (*Driver, error) {
 
 	client := mailgun.NewMailgun(apiKey)
 
-	if err := configureEndpoint(client, config.endpoint); err != nil {
+	if err := configureEndpoint(client, settings.Endpoint); err != nil {
 		return nil, err
 	}
 
@@ -145,9 +128,15 @@ func NewFrom(client *mailgun.Client, domain string) (*Driver, error) {
 // Example using a configured driver and request context:
 //
 //	message := mail.NewMessage(mail.Recipients{
-//		To: []mail.Address{{Email: "person@example.com"}},
-//	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-//		letter.From(mail.Address{Email: "sender@example.com"})
+//		To: []mail.Address{
+//			{
+//				Email: "person@example.com",
+//			},
+//		},
+//	}, mail.Body{Text: "Hello."}, {
+//		From: {
+//			Email: "sender@example.com",
+//		},
 //	})
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {

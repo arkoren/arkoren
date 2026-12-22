@@ -36,8 +36,8 @@ import (
 )
 
 func main() {
-    backend, err := molliepayment.New("test_example", func(merchant *molliepayment.Builder) {
-        merchant.WebhookURL("https://shop.example/mollie")
+    backend, err := molliepayment.New("test_example", {
+        WebhookURL: "https://shop.example/mollie",
     })
     if err != nil {
         fmt.Println(err)
@@ -49,9 +49,9 @@ func main() {
 ```
 
 The program prints `true 30s`. `WebhookURL` is optional; without it, your
-application must arrange status reconciliation through reads. Construction
-callbacks run once in order. Retaining a builder cannot change a published
-driver. `HTTPClient` copies supplied client policy, borrows its transport and
+application must arrange status reconciliation through reads. When several
+`Options` literals are passed, each non-zero field of a later one replaces the
+earlier value. `HTTPClient` copies supplied client policy, borrows its transport and
 jar, disables redirects and defaults nonpositive timeouts to thirty seconds.
 The driver never closes borrowed resources. Do not change the returned client
 concurrently or weaken redirect safety. Custom transports must not retry POSTs
@@ -69,9 +69,9 @@ one checkout. Persist the request and its stable idempotency key before calling:
 ```go
 checkout, err := client.CreateCheckout(ctx, payment.NewCheckoutRequest(
     payment.Money{Amount: 1200, Currency: "EUR"}, "https://shop.example/paid", "order-123",
-    func(details *payment.CheckoutRequestBuilder) {
-        details.Description("Book order")
-        details.Reference("order-123")
+    {
+        Description: "Book order",
+        Reference:   "order-123",
     }))
 // Persist checkout.ID and checkout.PaymentID, then redirect to checkout.ApprovalURL.
 ```
@@ -153,8 +153,8 @@ outside this driver. Valid preparation, completion and subscription operations r
 operation sends HTTP.
 
 Protocol tests run the portable payment conformance suite, including approval,
-settlement and partial refunds, with `WithoutPreparation`, `WithoutCompletion`
-and `WithoutSubscriptions`. These deterministic fixtures are not live provider
+settlement and partial refunds, with `DisablePreparation`, `DisableCompletion`
+and `DisableSubscriptions`. These deterministic fixtures are not live provider
 verification. For contributors, run from this module:
 
 ```sh

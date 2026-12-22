@@ -3,6 +3,7 @@ package paypalpayment
 import (
 	"net/http"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/driver/paypal/internal/paypal"
 )
 
@@ -34,10 +35,11 @@ type Driver struct {
 //	}
 type Error = paypal.Error
 
-// New validates nonblank client credentials after applying callbacks exactly
-// once, in order. It performs no I/O. Nil callbacks panic; empty slices do not.
-// Sandbox is the default; use Builder.Live for production. HTTP clients are
+// New validates nonblank client credentials and merges the trailing [Options]
+// literals, a later non-zero field replacing an earlier one. It performs no I/O.
+// Sandbox is the default; set [Options.Live] for production. HTTP clients are
 // copied, not closed, and redirect following is disabled even when injected.
+//
 // Example:
 //
 //	backend, err := paypalpayment.New("client-id", "client-secret")
@@ -45,14 +47,13 @@ type Error = paypal.Error
 //		return err
 //	}
 //	_ = payment.New(backend)
-func New(clientID, clientSecret string, configure ...BuilderFunc) (*Driver, error) {
-	merchant := &Builder{}
+func New(clientID, clientSecret string, layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
 
-	for _, configure := range configure {
-		configure(merchant)
-	}
-
-	client, err := paypal.New(clientID, clientSecret, merchant.settings)
+	client, err := paypal.New(clientID, clientSecret, paypal.Settings{
+		Live:       settings.Live,
+		HTTPClient: settings.HTTPClient,
+	})
 
 	if err != nil {
 		return nil, err

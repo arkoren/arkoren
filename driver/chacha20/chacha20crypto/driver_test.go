@@ -14,7 +14,7 @@ import (
 )
 
 // newEncryptionDriver provisions typed material for the existing raw fixtures.
-func newEncryptionDriver(raw []byte, configure ...chacha20crypto.BuilderFunc) (*chacha20crypto.Driver, error) {
+func newEncryptionDriver(raw []byte, layers ...chacha20crypto.Options) (*chacha20crypto.Driver, error) {
 	material, err := key.NewShared(raw)
 
 	if err != nil {
@@ -27,7 +27,7 @@ func newEncryptionDriver(raw []byte, configure ...chacha20crypto.BuilderFunc) (*
 		return nil, err
 	}
 
-	return chacha20crypto.New(ring, configure...)
+	return chacha20crypto.New(ring, layers...)
 }
 
 // TestNewRejectsZeroKey verifies the typed boundary remains fail-closed.
@@ -87,9 +87,12 @@ func newRingDriver(t *testing.T, ring key.Ring[key.Shared]) crypto.Driver {
 func TestDriverConformance(t *testing.T) {
 	cryptotest.Run(t, func(t *testing.T) crypto.Driver {
 		return newDriver(t, 1)
-	}, cryptotest.WithForeignDriver(func(t *testing.T) crypto.Driver {
-		return newDriver(t, 2)
-	}), cryptotest.WithRing(newRingDriver))
+	}, {
+		ForeignDriver: func(t *testing.T) crypto.Driver {
+			return newDriver(t, 2)
+		},
+		Ring: newRingDriver,
+	})
 }
 
 // TestDecryptReportsPreviousKey verifies a value written under an old key
@@ -328,8 +331,8 @@ func TestChaCha20AdditionalDataMustMatchForDecrypt(t *testing.T) {
 	t.Parallel()
 
 	key := []byte("12345678901234567890123456789012")
-	encrypter, err := newEncryptionDriver(key, func(encrypter *chacha20crypto.Builder) {
-		encrypter.AdditionalData([]byte("context-v1"))
+	encrypter, err := newEncryptionDriver(key, {
+		AdditionalData: []byte("context-v1"),
 	})
 
 	if err != nil {
@@ -343,8 +346,8 @@ func TestChaCha20AdditionalDataMustMatchForDecrypt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	decrypter, err := newEncryptionDriver(key, func(encrypter *chacha20crypto.Builder) {
-		encrypter.AdditionalData([]byte("context-v2"))
+	decrypter, err := newEncryptionDriver(key, {
+		AdditionalData: []byte("context-v2"),
 	})
 
 	if err != nil {
@@ -363,8 +366,8 @@ func TestChaCha20AdditionalDataRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	key := []byte("12345678901234567890123456789012")
-	encrypter, err := newEncryptionDriver(key, func(encrypter *chacha20crypto.Builder) {
-		encrypter.AdditionalData([]byte("user-42"))
+	encrypter, err := newEncryptionDriver(key, {
+		AdditionalData: []byte("user-42"),
 	})
 
 	if err != nil {
@@ -502,8 +505,8 @@ func TestChaCha20AdditionalDataIsCopied(t *testing.T) {
 
 	key := []byte("12345678901234567890123456789012")
 	data := []byte("user-42")
-	driver, err := newEncryptionDriver(key, func(encrypter *chacha20crypto.Builder) {
-		encrypter.AdditionalData(data)
+	driver, err := newEncryptionDriver(key, {
+		AdditionalData: data,
 	})
 
 	if err != nil {

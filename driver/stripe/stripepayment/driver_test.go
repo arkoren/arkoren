@@ -226,8 +226,8 @@ func (transport transportFunc) RoundTrip(request *http.Request) (*http.Response,
 func newBackend(t *testing.T, exchange transportFunc) *stripepayment.Driver {
 	t.Helper()
 
-	backend, err := stripepayment.New("sk_test_fixture", func(connection *stripepayment.Builder) {
-		connection.HTTPClient(&http.Client{Transport: transportFunc(func(request *http.Request) (*http.Response, error) {
+	backend, err := stripepayment.New("sk_test_fixture", {
+		HTTPClient: &http.Client{Transport: transportFunc(func(request *http.Request) (*http.Response, error) {
 			if request.URL.Host != "api.stripe.com" || request.URL.Scheme != "https" {
 				t.Fatalf("unexpected origin: %s", request.URL.Host)
 			}
@@ -241,7 +241,7 @@ func newBackend(t *testing.T, exchange transportFunc) *stripepayment.Driver {
 			}
 
 			return exchange(request)
-		})})
+		})},
 	})
 
 	if err != nil {
@@ -295,17 +295,13 @@ func TestNewNetworkFreeAndNativeOwnership(t *testing.T) {
 
 		return nil, errors.New("unexpected request")
 	})}
-	var retained *stripepayment.Builder
-	backend, err := stripepayment.New("sk_test_fixture", func(connection *stripepayment.Builder) {
-		retained = connection
-		connection.HTTPClient(client)
+	backend, err := stripepayment.New("sk_test_fixture", {
+		HTTPClient: client,
 	})
 
 	if err != nil || backend.Client() == nil {
 		t.Fatalf("New: %v", err)
 	}
-
-	retained.HTTPClient(nil)
 
 	if client.Timeout != 2*time.Second {
 		t.Fatal("New modified caller HTTP client")
@@ -338,8 +334,8 @@ func TestNewRejectsInvalidConfiguration(t *testing.T) {
 		t.Fatalf("nil client: %v", err)
 	}
 
-	_, err = stripepayment.New("sk_test_fixture", func(connection *stripepayment.Builder) {
-		connection.HTTPClient(&http.Client{Timeout: -time.Second})
+	_, err = stripepayment.New("sk_test_fixture", {
+		HTTPClient: &http.Client{Timeout: -time.Second},
 	})
 
 	if !errors.Is(err, payment.ErrInvalidRequest) {
@@ -347,30 +343,16 @@ func TestNewRejectsInvalidConfiguration(t *testing.T) {
 	}
 }
 
-// TestInvalidKeySkipsConstructionCallbacks characterizes the credential guard:
-// a supplied nil policy is not invoked until the required key is valid.
-func TestInvalidKeySkipsConstructionCallbacks(t *testing.T) {
+// TestInvalidKeyIsRejected characterizes the credential guard: an empty key is
+// refused with the portable invalid-request classification.
+func TestInvalidKeyIsRejected(t *testing.T) {
 	t.Parallel()
 
-	_, err := stripepayment.New("", nil)
+	_, err := stripepayment.New("")
 
 	if !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("invalid key classification = %v", err)
 	}
-}
-
-// TestValidKeyPropagatesNilConstructionCallback keeps callback misuse distinct
-// from a normal configuration error once the credential guard succeeds.
-func TestValidKeyPropagatesNilConstructionCallback(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-
-	_, _ = stripepayment.New("sk_test_fixture", nil)
 }
 
 func TestNewFromPreservesCallerRetryPolicy(t *testing.T) {
@@ -425,8 +407,8 @@ func TestZeroTimeoutGetsFiniteCopyWithoutChangingCaller(t *testing.T) {
 		return response(http.StatusOK, `{"id":"pi_native","object":"payment_intent","status":"processing","amount":2500,"currency":"usd"}`), nil
 	})}
 
-	backend, err := stripepayment.New("sk_test_fixture", func(connection *stripepayment.Builder) {
-		connection.HTTPClient(client)
+	backend, err := stripepayment.New("sk_test_fixture", {
+		HTTPClient: client,
 	})
 
 	if err != nil {
@@ -470,8 +452,8 @@ func TestNewRefusesRedirectWithoutChangingCallerClient(t *testing.T) {
 		}),
 	}
 
-	backend, err := stripepayment.New("sk_test_fixture", func(connection *stripepayment.Builder) {
-		connection.HTTPClient(client)
+	backend, err := stripepayment.New("sk_test_fixture", {
+		HTTPClient: client,
 	})
 
 	if err != nil {
@@ -596,8 +578,8 @@ func TestNewHTTP1PreparationMutationLostResponseNeverReplayed(t *testing.T) {
 	fixture := &lostResponseFixture{testing: t}
 	client := localHTTP1Client(t, fixture)
 
-	backend, err := stripepayment.New("sk_test_fixture", func(connection *stripepayment.Builder) {
-		connection.HTTPClient(client)
+	backend, err := stripepayment.New("sk_test_fixture", {
+		HTTPClient: client,
 	})
 
 	if err != nil {
@@ -628,8 +610,8 @@ func TestNewHTTP1EmptyMutationLostResponseNeverReplayed(t *testing.T) {
 	fixture := &lostResponseFixture{testing: t}
 	client := localHTTP1Client(t, fixture)
 
-	backend, err := stripepayment.New("sk_test_fixture", func(connection *stripepayment.Builder) {
-		connection.HTTPClient(client)
+	backend, err := stripepayment.New("sk_test_fixture", {
+		HTTPClient: client,
 	})
 
 	if err != nil {

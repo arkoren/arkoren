@@ -55,7 +55,14 @@ func TestRefundPreflightThenOneMutationWithoutHydration(t *testing.T) {
 			t.Fatal("wrong refund key")
 		}
 
-		if got := form(t, request); !reflect.DeepEqual(got, url.Values{"payment_intent": {"pi_native"}, "amount": {"500"}}) {
+		if got := form(t, request); !reflect.DeepEqual(got, url.Values{
+			"payment_intent": {
+				"pi_native",
+			},
+			"amount": {
+				"500",
+			},
+		}) {
 			t.Fatalf("refund form: %v", got)
 		}
 

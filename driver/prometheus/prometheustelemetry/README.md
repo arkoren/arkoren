@@ -14,7 +14,7 @@ mux.Handle("/metrics", driver.Handler())
 
 Start `service` through the application's lifecycle. No collectors are registered
 during construction. Runtime/process collectors and `target_info` start enabled;
-explicit builder `false` values remain off. The default private registry retains
+set `DisableRuntimeMetrics` or `DisableTargetInfo` to turn one off. The default private registry retains
 at most 1,000 instrument definitions and 1,000 label tuples per instrument. Zero
 limits select these finite defaults; negative limits disable admission rather
 than remove the bound. Keep names, keys, buckets, and label sizes trusted and
@@ -24,8 +24,8 @@ to its readers.
 If your metrics need an application prefix, replace the constructor with:
 
 ```go
-driver := prometheustelemetry.New(func(metrics *prometheustelemetry.Builder) {
-	metrics.Namespace("billing")
+driver := prometheustelemetry.New({
+	Namespace: "billing",
 })
 ```
 
@@ -63,4 +63,4 @@ handler answer the fixed 503 problem ErrInvalidRegistry, including before Start.
 nil-interface default resolution unchanged.
 
 See the [package API](https://pkg.go.dev/arkoren.dev/driver/prometheus/prometheustelemetry)
-for builders, mapping rules, and examples.
+for options, mapping rules, and examples.

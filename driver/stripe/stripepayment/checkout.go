@@ -83,7 +83,8 @@ func (driver *Driver) CreateSubscriptionCheckout(
 		Metadata: map[string]string{"reference": request.Reference()},
 	}
 	params.LineItems = []*stripe.CheckoutSessionCreateLineItemParams{{
-		Price: stripe.String(request.PlanReference()), Quantity: stripe.Int64(1),
+		Price:    stripe.String(request.PlanReference()),
+		Quantity: stripe.Int64(1),
 	}}
 
 	session, err := driver.client.V1CheckoutSessions.Create(ctx, params)

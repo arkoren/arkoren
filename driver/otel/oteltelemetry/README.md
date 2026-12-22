@@ -4,8 +4,8 @@ Use this driver to export Arkoren traces, metrics, and logs over OTLP. Import
 `arkoren.dev/driver/otel/oteltelemetry` alongside `arkoren.dev/core/service/telemetry`.
 
 ```go
-driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-	instrumentation.Endpoint("https://collector.example.com:4318")
+driver := oteltelemetry.New({
+	Endpoint: "https://collector.example.com:4318",
 })
 service := telemetry.New(driver)
 ```
@@ -17,18 +17,21 @@ transport is HTTP/protobuf; omitted connection settings retain the native
 nonempty query strings, or fragments. Set authentication through `Headers`, not
 URL user information. Protect credentials in environment variables and headers.
 
-Construction callbacks run once, synchronously in order. Headers are copied on
-input and publication; retained drafts cannot reconfigure a driver. Runtime
-metrics and the process-wide SDK error handler start enabled. Explicit
-`RuntimeMetrics(false)` and `GlobalErrorHandler(false)` remain off.
+When several `Options` literals are passed, each non-zero field of a later one
+replaces the earlier value. Headers are copied when the literals are merged.
+Runtime metrics and the process-wide SDK error handler are on by default; set
+`DisableRuntimeMetrics` or `DisableGlobalErrorHandler` to turn one off. A later
+literal cannot switch a disabled behavior back on. Formatting `Options` (`%v`,
+`%+v`, `%#v`, `slog`) replaces every header value with `[REDACTED]`; the field
+itself keeps the raw values.
 The installed SDK error handler is not restored on Stop or failed startup. If
-your application owns that process-wide policy, explicitly disable installation.
+your application owns that process-wide policy, set `DisableGlobalErrorHandler`.
 
 ## Native providers and shutdown
 
-If you supply native providers through the builder, you own their final
+If you supply native providers through `Options`, you own their final
 shutdown. They remain shared, not cloned. Connection settings are ignored for
-those signals. Nil interfaces restore native defaults; typed-nil native pointers
+those signals. Nil interfaces keep the native defaults; typed-nil native pointers
 fail at Start. Driver-installed runtime callbacks are removed on Stop and failed
 startup, including on a borrowed meter provider.
 

@@ -9,150 +9,107 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-// TestBuilderCallbacksShareOneDraft verifies ordered, once-only execution and
-// replacement without replaying policies during publication.
-func TestBuilderCallbacksShareOneDraft(t *testing.T) {
+// TestOptionsLaterLiteralWins verifies each non-zero field of a later literal
+// replaces the earlier value while untouched fields survive.
+func TestOptionsLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	calls := 0
-	driver := New(func(instrumentation *Builder) {
-		calls++
-		retained = instrumentation
-		instrumentation.Endpoint("first")
-	}, func(instrumentation *Builder) {
-		calls++
-
-		if instrumentation != retained || instrumentation.config.Endpoint != "first" {
-			t.Fatal("callbacks did not share the ordered draft")
-		}
-
-		instrumentation.Endpoint("final")
+	driver := New({
+		Endpoint: "first",
+		Protocol: ProtocolGRPC,
+	}, {
+		Endpoint: "final",
 	})
 
-	if calls != 2 || driver.config.Endpoint != "final" {
-		t.Fatalf("calls = %d, endpoint = %q", calls, driver.config.Endpoint)
-	}
-
-	retained.Endpoint("later")
-
-	if driver.config.Endpoint != "final" {
-		t.Fatal("retained root changed driver")
+	if driver.config.Endpoint != "final" || driver.config.Protocol != ProtocolGRPC {
+		t.Fatalf("endpoint = %q, protocol = %q", driver.config.Endpoint, driver.config.Protocol)
 	}
 }
 
-// TestBuilderCopiesHeadersAtBothBoundaries checks input capture separately
-// from publication, including direct mutation of the retained draft's map.
-func TestBuilderCopiesHeadersAtBothBoundaries(t *testing.T) {
+// TestOptionsCopyHeaders checks the merged driver does not alias the caller's
+// header map, so a later edit to it cannot change exporter credentials.
+func TestOptionsCopyHeaders(t *testing.T) {
 	t.Parallel()
 
-	headers := map[string]string{"X-Tenant": "original"}
-	var retained *Builder
-	driver := New(func(instrumentation *Builder) {
-		retained = instrumentation
-		instrumentation.Headers(headers)
-		headers["X-Tenant"] = "input-mutated"
+	headers := map[string]string{
+		"X-Tenant": "original",
+	}
+	driver := New({
+		Headers: headers,
 	})
+
+	headers["X-Tenant"] = "mutated"
 
 	if driver.config.Headers["X-Tenant"] != "original" {
-		t.Fatal("input headers were retained")
-	}
-
-	retained.config.Headers["X-Tenant"] = "draft-mutated"
-
-	if driver.config.Headers["X-Tenant"] != "original" {
-		t.Fatal("draft headers were published without copying")
+		t.Fatal("driver aliases the caller's header map")
 	}
 }
 
-// TestBuilderDefaultsAndExplicitOff separates recommended initial booleans
-// from caller edits; publication must not restore disabled instrumentation.
-func TestBuilderDefaultsAndExplicitOff(t *testing.T) {
+// TestOptionsDefaultsAndDisable separates the recommended defaults from the
+// explicit switches: the zero Options keeps runtime metrics and the global error
+// handler on in the pipeline configuration, and each Disable field turns exactly
+// its own behavior off.
+func TestOptionsDefaultsAndDisable(t *testing.T) {
 	t.Parallel()
 
-	defaults := New()
+	defaults := New().config.native()
 
-	if !defaults.config.RuntimeMetrics || !defaults.config.GlobalErrorHandler {
-		t.Fatal("recommended defaults are disabled")
+	if !defaults.RuntimeMetrics || !defaults.GlobalErrorHandler {
+		t.Fatal("recommended defaults are not enabled")
 	}
 
-	driver := New(func(instrumentation *Builder) {
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	runtime := New({
+		DisableRuntimeMetrics: true,
+	}).config.native()
+
+	if runtime.RuntimeMetrics || !runtime.GlobalErrorHandler {
+		t.Fatalf("DisableRuntimeMetrics: runtime = %v, handler = %v", runtime.RuntimeMetrics, runtime.GlobalErrorHandler)
+	}
+
+	handler := New({
+		DisableGlobalErrorHandler: true,
+	}).config.native()
+
+	if !handler.RuntimeMetrics || handler.GlobalErrorHandler {
+		t.Fatalf("DisableGlobalErrorHandler: runtime = %v, handler = %v", handler.RuntimeMetrics, handler.GlobalErrorHandler)
+	}
+}
+
+// TestOptionsDisableIsSticky documents that a later literal cannot switch a
+// disabled behavior back on, because false is the zero value and never replaces.
+func TestOptionsDisableIsSticky(t *testing.T) {
+	t.Parallel()
+
+	driver := New({
+		DisableRuntimeMetrics: true,
+	}, {
+		Endpoint: "collector:4318",
 	})
 
-	if driver.config.RuntimeMetrics || driver.config.GlobalErrorHandler {
-		t.Fatal("explicit false was overwritten")
+	if !driver.config.DisableRuntimeMetrics {
+		t.Fatal("a later literal re-enabled runtime metrics")
 	}
 }
 
-// TestBuilderEmptyExpansionsUseFreshDefaults verifies zero edits for expanded
-// nil and empty callback slices without sharing a mutable root across calls.
-func TestBuilderEmptyExpansionsUseFreshDefaults(t *testing.T) {
+// TestOptionsEmptyExpansionsUseFreshDefaults verifies zero literals publish
+// independent defaults.
+func TestOptionsEmptyExpansionsUseFreshDefaults(t *testing.T) {
 	t.Parallel()
 
-	var callbacks []func(*Builder)
-	first := New(callbacks...)
-	second := New([]func(*Builder){}...)
+	var layers []Options
+
+	first := New(layers...)
+	second := New(Options{})
 	first.config.Endpoint = "changed"
 
-	if second.config.Endpoint != "" || !second.config.RuntimeMetrics {
-		t.Fatal("zero-callback constructors did not publish fresh defaults")
+	if second.config.Endpoint != "" || second.config.DisableRuntimeMetrics {
+		t.Fatal("zero-literal constructors did not publish fresh defaults")
 	}
 }
 
-// TestBuilderNilCallbackPanics distinguishes misuse from a zero-callback
-// expansion; callback invocation must not filter nil entries.
-func TestBuilderNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-
-	New(nil)
-}
-
-// TestBuilderCallbackPanicPropagates checks application failures are not caught
-// or converted into configuration errors during direct callback execution.
-func TestBuilderCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recovered := recover(); recovered != "policy failed" {
-			t.Fatalf("panic = %v, want policy failed", recovered)
-		}
-	}()
-
-	New(func(instrumentation *Builder) {
-		instrumentation.Endpoint("unused")
-		panic("policy failed")
-	})
-}
-
-// TestBuilderNilNativeSettingsRestoreFallbacks verifies nil SDK settings clear
-// earlier edits without being treated as nil construction callbacks.
-func TestBuilderNilNativeSettingsRestoreFallbacks(t *testing.T) {
-	t.Parallel()
-
-	driver := New(func(instrumentation *Builder) {
-		instrumentation.TracerProvider(sdktrace.NewTracerProvider())
-		instrumentation.Headers(map[string]string{"X-Tenant": "temporary"})
-	}, func(instrumentation *Builder) {
-		instrumentation.TracerProvider(nil)
-		instrumentation.Headers(nil)
-	})
-
-	if driver.config.TracerProvider != nil || driver.config.Headers != nil {
-		t.Fatal("nil native settings did not clear previous edits")
-	}
-}
-
-// TestBuilderNativeHandlesRemainShared verifies native providers and hooks are
+// TestOptionsNativeHandlesRemainShared verifies native providers and hooks are
 // retained, not invoked or recursively cloned during construction.
-func TestBuilderNativeHandlesRemainShared(t *testing.T) {
+func TestOptionsNativeHandlesRemainShared(t *testing.T) {
 	t.Parallel()
 
 	traces := sdktrace.NewTracerProvider()
@@ -160,12 +117,12 @@ func TestBuilderNativeHandlesRemainShared(t *testing.T) {
 	logs := sdklog.NewLoggerProvider()
 	propagator := &propagation.TraceContext{}
 	sampler := sdktrace.AlwaysSample()
-	driver := New(func(instrumentation *Builder) {
-		instrumentation.TracerProvider(traces)
-		instrumentation.MeterProvider(metrics)
-		instrumentation.LoggerProvider(logs)
-		instrumentation.Propagator(propagator)
-		instrumentation.Sampler(sampler)
+	driver := New({
+		TracerProvider: traces,
+		MeterProvider:  metrics,
+		LoggerProvider: logs,
+		Propagator:     propagator,
+		Sampler:        sampler,
 	})
 
 	if driver.config.TracerProvider != traces || driver.config.MeterProvider != metrics {
@@ -178,25 +135,5 @@ func TestBuilderNativeHandlesRemainShared(t *testing.T) {
 
 	if driver.config.Sampler != sampler {
 		t.Fatal("sampler was replaced")
-	}
-}
-
-// TestBuilderSettingsReturnReceiver checks fluent edits stay on one draft.
-// Methods neither validate early nor return a published driver.
-func TestBuilderSettingsReturnReceiver(t *testing.T) {
-	t.Parallel()
-
-	telemetry := &Builder{}
-	results := []*Builder{
-		telemetry.Endpoint(""), telemetry.Protocol(""), telemetry.Insecure(false),
-		telemetry.Headers(nil), telemetry.Sampler(nil), telemetry.TracerProvider(nil),
-		telemetry.MeterProvider(nil), telemetry.LoggerProvider(nil), telemetry.Propagator(nil),
-		telemetry.RuntimeMetrics(false), telemetry.GlobalErrorHandler(false),
-	}
-
-	for _, result := range results {
-		if result != telemetry {
-			t.Fatal("setting did not return the same receiver")
-		}
 	}
 }

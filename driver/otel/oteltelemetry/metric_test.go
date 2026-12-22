@@ -26,12 +26,12 @@ func TestMeterPreservesNULTuples(t *testing.T) {
 		_ = provider.Shutdown(context.WithoutCancel(t.Context()))
 	})
 
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.MeterProvider(provider)
-		instrumentation.TracerProvider(tracenoop.NewTracerProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		MeterProvider:             provider,
+		TracerProvider:            tracenoop.NewTracerProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	service := telemetry.New(driver)
@@ -44,7 +44,12 @@ func TestMeterPreservesNULTuples(t *testing.T) {
 		_ = service.Stop(context.WithoutCancel(t.Context()))
 	})
 
-	counter := service.Meter("example.com/billing").Counter("tuple", telemetry.Keys("first", "second"))
+	counter := service.Meter("example.com/billing").Counter("tuple", {
+		Keys: {
+			"first",
+			"second",
+		},
+	})
 	counter.Add(t.Context(), 7, telemetry.String("first", "a\x00b"), telemetry.String("second", "c"))
 	counter.Add(t.Context(), 11, telemetry.String("first", "a"), telemetry.String("second", "b\x00c"))
 	var collected metricdata.ResourceMetrics
@@ -78,7 +83,12 @@ func TestTupleIdentityOTELLabelsRemainDistinct(t *testing.T) {
 	t.Parallel()
 
 	reader, service := startTupleIdentityMetrics(t)
-	counter := service.Meter("checkout").Counter("requests", telemetry.Keys("region", "result"))
+	counter := service.Meter("checkout").Counter("requests", {
+		Keys: {
+			"region",
+			"result",
+		},
+	})
 	counter.Add(t.Context(), 2, telemetry.String("region", "west\x00api"), telemetry.String("result", "ok"))
 	counter.Add(t.Context(), 3, telemetry.String("region", "west"), telemetry.String("result", "api\x00ok"))
 	counter.Add(t.Context(), 5, telemetry.String("region", "west\x00api"), telemetry.String("result", "ok"))
@@ -104,7 +114,7 @@ func TestTupleIdentityOTELLabelsRemainDistinct(t *testing.T) {
 }
 
 // startTupleIdentityMetrics supplies only in-process SDK providers through the
-// public Builder seam. Disabling runtime metrics isolates test recordings and
+// public Options seam. Disabling runtime metrics isolates test recordings and
 // prevents exporter network I/O. Cleanup stops the facade before shutting down
 // the caller-owned meter provider; neither changes process-global providers.
 func startTupleIdentityMetrics(t *testing.T) (*sdkmetric.ManualReader, *telemetry.Telemetry) {
@@ -118,12 +128,12 @@ func startTupleIdentityMetrics(t *testing.T) (*sdkmetric.ManualReader, *telemetr
 		}
 	})
 
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.TracerProvider(tracenoop.NewTracerProvider())
-		instrumentation.MeterProvider(provider)
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		TracerProvider:            tracenoop.NewTracerProvider(),
+		MeterProvider:             provider,
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	service := telemetry.New(driver)

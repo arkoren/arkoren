@@ -14,21 +14,21 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// ExampleBuilder_MaxSeries changes only the per-instrument child budget while
+// ExampleOptions_maxSeries changes only the per-instrument child budget while
 // retaining the safe default bound on the number of instrument definitions.
-func ExampleBuilder_MaxSeries() {
-	driver := New(func(metrics *Builder) {
-		metrics.MaxSeries(200)
+func ExampleOptions_maxSeries() {
+	driver := New({
+		MaxSeries: 200,
 	})
 	// The driver retains at most 200 label combinations per instrument.
 	_ = driver
 }
 
-// ExampleBuilder_MaxInstruments bounds collector definitions independently of the
+// ExampleOptions_maxInstruments bounds collector definitions independently of the
 // child budget, which still applies separately to every admitted instrument.
-func ExampleBuilder_MaxInstruments() {
-	driver := New(func(metrics *Builder) {
-		metrics.MaxInstruments(100)
+func ExampleOptions_maxInstruments() {
+	driver := New({
+		MaxInstruments: 100,
 	})
 	// The driver admits at most 100 instrument definitions.
 	_ = driver
@@ -41,12 +41,10 @@ func TestPrometheusSeriesLimitBoundsRetainedChildren(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -92,12 +90,10 @@ func TestConcurrentSeriesAdmissionBoundsRetainedChildren(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -151,14 +147,11 @@ func TestSeriesLimitPreservesValuesAndExemplars(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
-	}, func(metrics *Builder) {
-		metrics.MaxSeries(1)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
+		MaxSeries:             1,
 	})
 	facade := telemetry.New(telemetry.Compose(telemetry.Traces(memorytelemetry.New()), telemetry.Metrics(driver)))
 
@@ -174,8 +167,20 @@ func TestSeriesLimitPreservesValuesAndExemplars(t *testing.T) {
 	t.Cleanup(span.End)
 
 	meter := facade.Meter("test")
-	counter := meter.Counter("events", telemetry.Keys("destination"))
-	histogram := meter.Histogram("duration", telemetry.Keys("destination"), telemetry.Buckets(1, 2))
+	counter := meter.Counter("events", {
+		Keys: {
+			"destination",
+		},
+	})
+	histogram := meter.Histogram("duration", {
+		Keys: {
+			"destination",
+		},
+		Buckets: {
+			1,
+			2,
+		},
+	})
 
 	counter.Add(ctx, 2, telemetry.String("destination", "kept"))
 	histogram.Record(ctx, 0.5, telemetry.String("destination", "kept"))
@@ -229,14 +234,11 @@ func TestSeriesLimitSeparatesLabelTuples(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
-	}, func(metrics *Builder) {
-		metrics.MaxSeries(1)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
+		MaxSeries:             1,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -267,14 +269,11 @@ func TestSeriesLimitInvalidRecordsDoNotConsumeCapacity(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
-	}, func(metrics *Builder) {
-		metrics.MaxSeries(1)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
+		MaxSeries:             1,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -306,14 +305,11 @@ func TestNegativeSeriesLimitsDisableRecording(t *testing.T) {
 
 	for _, limit := range []int{-1, -10} {
 		registry := prometheus.NewRegistry()
-		driver := New(func(metrics *Builder) {
-			metrics.Registry(registry)
-		}, func(metrics *Builder) {
-			metrics.RuntimeMetrics(false)
-		}, func(metrics *Builder) {
-			metrics.TargetInfo(false)
-		}, func(metrics *Builder) {
-			metrics.MaxSeries(limit)
+		driver := New({
+			Registerer:            registry,
+			DisableRuntimeMetrics: true,
+			DisableTargetInfo:     true,
+			MaxSeries:             limit,
 		})
 		startDriver(t, driver, telemetry.Setup{})
 
@@ -347,14 +343,11 @@ func TestInstrumentLimitBoundsVariableNamesAndKeys(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
-	}, func(metrics *Builder) {
-		metrics.MaxInstruments(1)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
+		MaxInstruments:        1,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -405,8 +398,8 @@ func TestNegativeInstrumentLimitsDisableAdmission(t *testing.T) {
 	t.Parallel()
 
 	for _, limit := range []int{-1, -10} {
-		driver := New(func(metrics *Builder) {
-			metrics.MaxInstruments(limit)
+		driver := New({
+			MaxInstruments: limit,
 		})
 		startDriver(t, driver, telemetry.Setup{})
 
@@ -419,31 +412,44 @@ func TestNegativeInstrumentLimitsDisableAdmission(t *testing.T) {
 	}
 }
 
-// TestConstructionNormalizesZeroLimits verifies callbacks publish the finite
-// limits the driver actually uses. Normalizing after all callbacks preserves
-// their order while treating zero as the safe default.
+// TestConstructionNormalizesZeroLimits verifies the merged settings publish the
+// finite limits the driver actually uses: zero is the safe default, never
+// unlimited.
 func TestConstructionNormalizesZeroLimits(t *testing.T) {
 	t.Parallel()
 
-	for _, config := range []settings{
-		newConfig(func(metrics *Builder) {
-			metrics.MaxSeries(0)
-		}, func(metrics *Builder) {
-			metrics.MaxInstruments(0)
-		}),
+	for _, config := range []Options{
+		newConfig(Options{}),
 		newConfig(),
-		newConfig(func(metrics *Builder) {
-			metrics.MaxSeries(-1)
-			metrics.MaxInstruments(-1)
-		}, func(metrics *Builder) {
-			metrics.MaxSeries(0)
-		}, func(metrics *Builder) {
-			metrics.MaxInstruments(0)
+		newConfig({
+			MaxSeries: 0,
+		}, {
+			MaxInstruments: 0,
 		}),
 	} {
 		if config.MaxSeries != 1000 || config.MaxInstruments != 1000 {
 			t.Fatalf("zero limits resolved to %d series and %d instruments, want 1000 each", config.MaxSeries, config.MaxInstruments)
 		}
+	}
+}
+
+// TestConstructionNegativeLimitsAreKept verifies a negative limit stays negative,
+// so it disables admission, and a later zero literal cannot reset it to the
+// default.
+func TestConstructionNegativeLimitsAreKept(t *testing.T) {
+	t.Parallel()
+
+	config := newConfig({
+		MaxSeries:      -1,
+		MaxInstruments: -1,
+	}, {
+		MaxSeries: 0,
+	}, {
+		MaxInstruments: 0,
+	})
+
+	if config.MaxSeries != -1 || config.MaxInstruments != -1 {
+		t.Fatalf("negative limits resolved to %d series and %d instruments, want -1 each", config.MaxSeries, config.MaxInstruments)
 	}
 }
 
@@ -454,8 +460,8 @@ func TestRegistryWithOmittedLimitsRecordsMetrics(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registerer(registry)
+	driver := New({
+		Registerer: registry,
 	})
 	facade := telemetry.New(driver)
 
@@ -483,18 +489,13 @@ func TestExplicitZeroLimitsBoundRetainedState(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
-	},
-		func(metrics *Builder) {
-			metrics.MaxSeries(0)
-		}, func(metrics *Builder) {
-			metrics.MaxInstruments(0)
-		})
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
+		MaxSeries:             0,
+		MaxInstruments:        0,
+	})
 	startDriver(t, driver, telemetry.Setup{})
 
 	recorder, err := driver.Instrument(telemetry.InstrumentSpec{
@@ -540,12 +541,10 @@ func TestConcurrentInstrumentAdmissionBoundsCollectors(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -586,10 +585,9 @@ func TestConcurrentInstrumentAdmissionBoundsCollectors(t *testing.T) {
 func TestStoppedRecordersDoNotAllocateChildren(t *testing.T) {
 	t.Parallel()
 
-	driver := New(func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 	startDriver(t, driver, telemetry.Setup{})
 
@@ -686,14 +684,11 @@ func TestMetricsOnlyBroadcastConsumerBoundsDestinations(t *testing.T) {
 
 	for _, pattern := range []string{"users.created", "#"} {
 		registry := prometheus.NewRegistry()
-		driver := New(func(metrics *Builder) {
-			metrics.Registry(registry)
-		}, func(metrics *Builder) {
-			metrics.RuntimeMetrics(false)
-		}, func(metrics *Builder) {
-			metrics.TargetInfo(false)
-		}, func(metrics *Builder) {
-			metrics.MaxSeries(3)
+		driver := New({
+			Registerer:            registry,
+			DisableRuntimeMetrics: true,
+			DisableTargetInfo:     true,
+			MaxSeries:             3,
 		})
 		facade := telemetry.New(driver)
 
@@ -717,8 +712,8 @@ func TestMetricsOnlyBroadcastConsumerBoundsDestinations(t *testing.T) {
 			})
 		}
 
-		consumer := broadcast.NewConsumer(messages, func(consumer *broadcast.ConsumerBuilder) {
-			consumer.Telemetry(facade)
+		consumer := broadcast.NewConsumer(messages, {
+			Telemetry: facade,
 		})
 
 		if _, err := consumer.ListenPattern(pattern, func(context.Context, broadcast.Message) error {
@@ -778,12 +773,10 @@ func benchmarkSeriesLimit(b *testing.B, kind telemetry.InstrumentKind) {
 	b.Helper()
 
 	registry := prometheus.NewRegistry()
-	driver := New(func(metrics *Builder) {
-		metrics.Registry(registry)
-	}, func(metrics *Builder) {
-		metrics.RuntimeMetrics(false)
-	}, func(metrics *Builder) {
-		metrics.TargetInfo(false)
+	driver := New({
+		Registerer:            registry,
+		DisableRuntimeMetrics: true,
+		DisableTargetInfo:     true,
 	})
 
 	if err := driver.Start(b.Context(), telemetry.Setup{}); err != nil {

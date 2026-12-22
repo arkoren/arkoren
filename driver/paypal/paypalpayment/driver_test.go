@@ -574,8 +574,8 @@ func newMerchant(t *testing.T) (*merchant, *paypalpayment.Driver) {
 	t.Helper()
 
 	provider := &merchant{orderStatus: "CREATED", captureStatus: "PENDING", subscriptionStatus: "APPROVAL_PENDING"}
-	backend, err := paypalpayment.New("client", "secret", func(account *paypalpayment.Builder) {
-		account.HTTPClient(&http.Client{Transport: provider})
+	backend, err := paypalpayment.New("client", "secret", {
+		HTTPClient: &http.Client{Transport: provider},
 	})
 
 	if err != nil {
@@ -766,8 +766,8 @@ func TestDriverConformance(t *testing.T) {
 func backendWith(t *testing.T, transport http.RoundTripper) *paypalpayment.Driver {
 	t.Helper()
 
-	backend, err := paypalpayment.New("client", "secret", func(account *paypalpayment.Builder) {
-		account.HTTPClient(&http.Client{Transport: transport})
+	backend, err := paypalpayment.New("client", "secret", {
+		HTTPClient: &http.Client{Transport: transport},
 	})
 
 	if err != nil {
@@ -789,12 +789,11 @@ func authenticated(business transportFunc) transportFunc {
 	}
 }
 
-// TestLiveSelectionAndDraftSnapshot ensures environment choice is explicit and
-// publication detaches the retained construction draft from the live client.
-func TestLiveSelectionAndDraftSnapshot(t *testing.T) {
+// TestLiveSelection ensures environment choice is explicit: production needs
+// Live, and a later literal without it cannot return to the sandbox.
+func TestLiveSelection(t *testing.T) {
 	t.Parallel()
 
-	var retained *paypalpayment.Builder
 	var hosts []string
 	transport := transportFunc(func(request *http.Request) (*http.Response, error) {
 		hosts = append(hosts, request.URL.Host)
@@ -806,25 +805,28 @@ func TestLiveSelectionAndDraftSnapshot(t *testing.T) {
 		return response(200, `{"id":"CAPTURE","status":"COMPLETED","amount":{"currency_code":"USD","value":"12.50"}}`), nil
 	})
 
-	backend, err := paypalpayment.New("client", "secret", func(account *paypalpayment.Builder) {
-		retained = account
-		account.Live(true)
-		account.HTTPClient(&http.Client{Transport: transport})
+	backend, err := paypalpayment.New("client", "secret", {
+		Live:       true,
+		HTTPClient: &http.Client{Transport: transport},
+	}, {
+		HTTPClient: &http.Client{Transport: transport},
 	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	retained.Live(false)
-
 	if _, err := backend.GetPayment(t.Context(), "capture:CAPTURE"); err != nil {
 		t.Fatal(err)
 	}
 
+	if len(hosts) == 0 {
+		t.Fatal("no request reached the transport")
+	}
+
 	for _, host := range hosts {
 		if host != "api-m.paypal.com" {
-			t.Fatal("retained draft changed published production origin")
+			t.Fatalf("host = %s, want the production origin", host)
 		}
 	}
 }

@@ -14,14 +14,16 @@ import (
 // TestDriverConformance verifies the driver passes the hash conformance suite.
 func TestDriverConformance(t *testing.T) {
 	hashtest.Run(t, func(*testing.T) hash.Driver {
-		return bcrypthash.New(func(hasher *bcrypthash.Builder) {
-			hasher.Cost(4)
+		return bcrypthash.New({
+			Cost: 4,
 		})
-	}, hashtest.WithOtherParameters(func(*testing.T) hash.Driver {
-		return bcrypthash.New(func(hasher *bcrypthash.Builder) {
-			hasher.Cost(5)
-		})
-	}))
+	}, {
+		OtherParameters: func(*testing.T) hash.Driver {
+			return bcrypthash.New({
+				Cost: 5,
+			})
+		},
+	})
 }
 
 // TestCheckPreservesDocumentedNativeOverlengthPolicy characterizes the legacy
@@ -30,8 +32,8 @@ func TestDriverConformance(t *testing.T) {
 func TestCheckPreservesDocumentedNativeOverlengthPolicy(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(4)
+	hasher := bcrypthash.New({
+		Cost: 4,
 	})
 	password := bytes.Repeat([]byte{'p'}, 72)
 
@@ -99,8 +101,8 @@ func TestBcryptCheckMatchesCorrectPassword(t *testing.T) {
 func TestBcryptWithDefaultConfig(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(0)
+	hasher := bcrypthash.New({
+		Cost: 0,
 	})
 
 	hashed := hashDefaultConfigValue(t, hasher)
@@ -242,8 +244,8 @@ func TestBcryptCheckThenRehashKeepsPassword(t *testing.T) {
 func TestNewWithCustomCost(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(14)
+	hasher := bcrypthash.New({
+		Cost: 14,
 	})
 
 	hashed, err := hasher.Hash([]byte("hello, world"))
@@ -267,11 +269,11 @@ func TestNewWithCustomCost(t *testing.T) {
 func TestBcryptNeedsRehashReturnsTrueForDifferentCost(t *testing.T) {
 	t.Parallel()
 
-	hasher12 := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(12)
+	hasher12 := bcrypthash.New({
+		Cost: 12,
 	})
-	hasher14 := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(14)
+	hasher14 := bcrypthash.New({
+		Cost: 14,
 	})
 
 	hashed, err := hasher12.Hash([]byte("hello, world"))
@@ -289,8 +291,8 @@ func TestBcryptNeedsRehashReturnsTrueForDifferentCost(t *testing.T) {
 func TestBcryptNeedsRehashReturnsFalseForSameCost(t *testing.T) {
 	t.Parallel()
 
-	hasher := bcrypthash.New(func(hasher *bcrypthash.Builder) {
-		hasher.Cost(12)
+	hasher := bcrypthash.New({
+		Cost: 12,
 	})
 
 	hashed, err := hasher.Hash([]byte("hello, world"))

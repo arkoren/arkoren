@@ -20,13 +20,13 @@ import (
 func TestMalformedEndpointDoesNotDiscloseCredentials(t *testing.T) {
 	t.Parallel()
 
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		instrumentation.Endpoint("https://user:private-token@[malformed")
-		instrumentation.Protocol(oteltelemetry.ProtocolHTTP)
-		instrumentation.MeterProvider(sdkmetric.NewMeterProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	driver := oteltelemetry.New({
+		Endpoint:                  "https://user:private-token@[malformed",
+		Protocol:                  oteltelemetry.ProtocolHTTP,
+		MeterProvider:             sdkmetric.NewMeterProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
 	t.Cleanup(func() {
@@ -55,30 +55,20 @@ func TestConstructionSnapshotsExporterHeadersAndDraft(t *testing.T) {
 		writer.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(collector.Close)
-	headers := map[string]string{"X-Tenant": "original"}
-	var retained *oteltelemetry.Builder
-	calls := 0
-	driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-		calls++
-		retained = instrumentation
-		instrumentation.Headers(headers)
-		headers["X-Tenant"] = "input-mutated"
-	}, func(instrumentation *oteltelemetry.Builder) {
-		if calls != 1 || instrumentation != retained {
-			t.Fatal("construction callbacks did not share one ordered draft")
-		}
-
-		calls++
-		instrumentation.Endpoint(collector.URL)
-		instrumentation.Protocol(oteltelemetry.ProtocolHTTP)
-		instrumentation.MeterProvider(sdkmetric.NewMeterProvider())
-		instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-		instrumentation.RuntimeMetrics(false)
-		instrumentation.GlobalErrorHandler(false)
+	headers := map[string]string{
+		"X-Tenant": "original",
+	}
+	driver := oteltelemetry.New({
+		Headers:                   headers,
+		Endpoint:                  collector.URL,
+		Protocol:                  oteltelemetry.ProtocolHTTP,
+		MeterProvider:             sdkmetric.NewMeterProvider(),
+		LoggerProvider:            lognoop.NewLoggerProvider(),
+		DisableRuntimeMetrics:     true,
+		DisableGlobalErrorHandler: true,
 	})
 
-	retained.Headers(map[string]string{"X-Tenant": "draft-mutated"})
-	retained.Endpoint("not/a/collector")
+	headers["X-Tenant"] = "input-mutated"
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err != nil {
 		t.Fatal(err)
@@ -95,8 +85,8 @@ func TestConstructionSnapshotsExporterHeadersAndDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if calls != 2 || header.Load() != "original" {
-		t.Fatalf("callbacks = %d, exported header = %v", calls, header.Load())
+	if header.Load() != "original" {
+		t.Fatalf("exported header = %v", header.Load())
 	}
 }
 
@@ -109,11 +99,11 @@ func TestUnsupportedEndpointPartsAreRejected(t *testing.T) {
 		"ftp://collector.example.com", "https://user:secret@collector.example.com",
 		"https://collector.example.com?token=secret", "https://collector.example.com#secret",
 	} {
-		driver := oteltelemetry.New(func(instrumentation *oteltelemetry.Builder) {
-			instrumentation.Endpoint(endpoint)
-			instrumentation.MeterProvider(sdkmetric.NewMeterProvider())
-			instrumentation.LoggerProvider(lognoop.NewLoggerProvider())
-			instrumentation.GlobalErrorHandler(false)
+		driver := oteltelemetry.New({
+			Endpoint:                  endpoint,
+			MeterProvider:             sdkmetric.NewMeterProvider(),
+			LoggerProvider:            lognoop.NewLoggerProvider(),
+			DisableGlobalErrorHandler: true,
 		})
 
 		if err := driver.Start(t.Context(), telemetry.Setup{}); err == nil {

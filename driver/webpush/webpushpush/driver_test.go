@@ -62,8 +62,8 @@ func TestNewRejectsInvalidSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = newFixtureDriver(key, "mailto:push@example.com", func(connection *Builder) {
-		connection.Timeout(-time.Second)
+	_, err = newFixtureDriver(key, "mailto:push@example.com", {
+		Timeout: -time.Second,
 	})
 
 	if err == nil {
@@ -72,8 +72,10 @@ func TestNewRejectsInvalidSettings(t *testing.T) {
 
 	for _, origin := range []string{"https://fcm.googleapis.com/secret", "https://*.push.apple.com",
 		"https://127.0.0.1", "https://fcm.googleapis.com?secret", "https://fcm.googleapis.com/"} {
-		_, err := newFixtureDriver(key, "mailto:push@example.com", func(connection *Builder) {
-			connection.AllowedOrigins(origin)
+		_, err := newFixtureDriver(key, "mailto:push@example.com", {
+			AllowedOrigins: []string{
+				origin,
+			},
 		})
 
 		if err == nil || strings.Contains(err.Error(), "secret") {
@@ -101,14 +103,14 @@ func TestSendTTLOverflow(t *testing.T) {
 type doFunc func(*http.Request) (*http.Response, error)
 
 // newFixtureDriver validates native fixtures through the shared key boundary.
-func newFixtureDriver(private *ecdsa.PrivateKey, contact string, configure ...BuilderFunc) (*Driver, error) {
+func newFixtureDriver(private *ecdsa.PrivateKey, contact string, layers ...Options) (*Driver, error) {
 	identity, err := key.NewSigning(private)
 
 	if err != nil {
 		return nil, err
 	}
 
-	return New(identity, contact, configure...)
+	return New(identity, contact, layers...)
 }
 
 // TestNewRejectsZeroIdentity checks the public constructor's zero-value guard.
@@ -278,11 +280,22 @@ func TestSendWire(t *testing.T) {
 
 		verifyAuthorization(t, request, driver.public)
 
-		return &http.Response{StatusCode: 201, Header: http.Header{"Location": {"https://secret.invalid/receipt"}}, Body: http.NoBody}, nil
+		return &http.Response{
+			StatusCode: 201,
+			Header: http.Header{
+				"Location": {
+					"https://secret.invalid/receipt",
+				},
+			},
+			Body: http.NoBody,
+		}, nil
 	})
 
-	message := push.NewMessage(subscription, "Ready", func(notification *push.MessageBuilder) {
-		notification.Body("Collect now").Data(map[string]string{"order": "42"})
+	message := push.NewMessage(subscription, "Ready", {
+		Body: "Collect now",
+		Data: {
+			"order": "42",
+		},
 	})
 
 	receipt, err := driver.Send(t.Context(), message, push.SendConfig{TTL: 1900 * time.Millisecond})
@@ -794,9 +807,22 @@ func TestNewRejectsMalformedKeys(t *testing.T) {
 	key.PublicKey = other.PublicKey
 
 	for _, key := range []*ecdsa.PrivateKey{
-		nil, {}, {PublicKey: ecdsa.PublicKey{Curve: elliptic.P384()}},
-		{PublicKey: ecdsa.PublicKey{Curve: elliptic.P256()}},
-		{PublicKey: other.PublicKey}, key,
+		nil,
+		{},
+		{
+			PublicKey: ecdsa.PublicKey{
+				Curve: elliptic.P384(),
+			},
+		},
+		{
+			PublicKey: ecdsa.PublicKey{
+				Curve: elliptic.P256(),
+			},
+		},
+		{
+			PublicKey: other.PublicKey,
+		},
+		key,
 	} {
 		if _, err := newFixtureDriver(key, "mailto:push@example.com"); err == nil {
 			t.Fatal("accepted malformed key")

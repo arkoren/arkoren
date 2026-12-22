@@ -19,8 +19,8 @@ func TestSandboxPrepareAndRead(t *testing.T) {
 
 	result, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
 		payment.Money{Amount: 100, Currency: "USD"}, "prepare-"+rand.Text(),
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Reference("arkoren-sandbox")
+		{
+			Reference: "arkoren-sandbox",
 		},
 	))
 
@@ -50,8 +50,8 @@ func TestSandboxPreparedTestCardPaymentAndRefund(t *testing.T) {
 
 	result, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
 		payment.Money{Amount: 100, Currency: "USD"}, "prepare-"+rand.Text(),
-		func(details *payment.PreparePaymentRequestBuilder) {
-			details.Reference("arkoren-sandbox-refund")
+		{
+			Reference: "arkoren-sandbox-refund",
 		},
 	))
 

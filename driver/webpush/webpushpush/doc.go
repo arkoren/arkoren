@@ -25,7 +25,8 @@
 //
 // Defaults permit Google's fcm.googleapis.com, Mozilla's
 // updates.push.services.mozilla.com, and subdomains of push.apple.com.
-// AllowedOrigins replaces these defaults with exact HTTPS origins. All
+// Options.AllowedOrigins replaces these defaults with exact HTTPS origins; an
+// explicitly empty list denies every origin. All
 // connections still require public DNS addresses, verified TLS and port 443.
 // Environment proxies, redirects, connection reuse and transparent retries
 // are disabled. An operation has a finite ten-second default timeout.

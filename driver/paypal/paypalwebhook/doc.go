@@ -10,8 +10,10 @@
 //	if err != nil {
 //		return err
 //	}
-//	endpoint, err := webhook.Handler(source, func(listener *webhook.Builder[paypalwebhook.Envelope]) {
-//		listener.Handle(paypalwebhook.PaymentCaptureCompleted, accept)
+//	endpoint, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Handle(paypalwebhook.PaymentCaptureCompleted, accept),
+//		},
 //	})
 //	if err != nil {
 //		return err

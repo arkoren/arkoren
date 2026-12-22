@@ -11,26 +11,26 @@ and import `argon2hash` from `arkoren.dev/driver/argon2/argon2hash`.
 Given the validated password string from your registration form, hash it:
 
 ```go
-driver := argon2hash.New(func(hasher *argon2hash.Builder) {
-	hasher.MemoryCost(64 * 1024) // KiB
+driver := argon2hash.New({
+	MemoryCost: 64 * 1024, // KiB
 })
 encoded, err := driver.Hash([]byte(password))
 // Store encoded unchanged: it contains the salt and parameters.
 ```
 
-Callbacks run directly once in order on one fresh draft; supplied nil entries
-panic, expanded nil/empty slices omit callbacks. HashLength, SaltLength,
-TimeCost, MemoryCost, Parallelism, Mode and Version replace their previous
-values and return the same draft. Zero settings restore library defaults after
-all callbacks; Mode zero is not a request for Argon2d. `New` retains nonzero
+`Options` has the fields HashLength, SaltLength, TimeCost, MemoryCost,
+Parallelism, Mode and Version. A zero field keeps the library default, so no
+zero value can weaken the policy; Mode zero is not a request for Argon2d. When
+several literals are passed, each non-zero field of a later one replaces the
+earlier value. `New` retains nonzero
 settings without eager validation. `Hash` rejects unsupported versions before
 computation and returns no record; other native parameters remain your
 responsibility. Use `argon2.ModeArgon2id` for new passwords. If compatibility
 requires `argon2.ModeArgon2i`, retain at least three iterations to resist
 time-memory tradeoffs. Both variants require `argon2.Version13` (decimal 19).
 
-Publication copies all scalar settings. Retained drafts cannot change a driver,
-and callback policies can be reused without sharing drafts. Hash and Check do
+`New` copies all scalar settings, so changing a literal afterwards cannot change
+a driver. Hash and Check do
 not change input passwords. Rate-limit password endpoints: hashing deliberately
 consumes CPU and memory. No Start or Stop hook is needed.
 

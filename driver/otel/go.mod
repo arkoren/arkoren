@@ -5,7 +5,7 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.1.0
+	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
 	arkoren.dev/foundation/collection v0.1.0
 	go.opentelemetry.io/contrib/instrumentation/runtime v0.72.0
 	go.opentelemetry.io/otel v1.47.0
@@ -24,8 +24,8 @@ require (
 )
 
 require (
-	arkoren.dev/foundation/problem v0.1.0 // indirect
-	arkoren.dev/foundation/validate v0.1.0 // indirect
+	arkoren.dev/foundation/problem v0.1.1-0.20261222012926-dceb6506bdc8 // indirect
+	arkoren.dev/foundation/validate v0.1.1-0.20261222012102-c9ad7dc9e139 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

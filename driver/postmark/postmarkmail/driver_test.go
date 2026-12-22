@@ -22,8 +22,8 @@ import (
 func TestConstructionDefersMalformedURLToSend(t *testing.T) {
 	t.Parallel()
 
-	driver, err := postmarkmail.New("token", func(transport *postmarkmail.Builder) {
-		transport.Endpoint("://invalid")
+	driver, err := postmarkmail.New("token", {
+		Endpoint: "://invalid",
 	})
 
 	if err != nil {
@@ -55,8 +55,8 @@ func newPostmarkTestClient(t *testing.T, verify func(*testing.T, *http.Request))
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := postmarkmail.New("postmark-token", func(transport *postmarkmail.Builder) {
-		transport.Endpoint(server.URL + "/email")
+	client, err := postmarkmail.New("postmark-token", {
+		Endpoint: server.URL + "/email",
 	})
 
 	if err != nil {
@@ -107,19 +107,22 @@ func documentedPostmarkMessage() mail.Message {
 			Name:  `Hidden "Bob"`,
 			Email: "hidden@example.com",
 		}},
-	}, mail.Body{Text: "Hello.", HTML: "<strong>Hello.</strong>"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Name: `Sender, "Primary"`, Email: "sender@example.com"})
-		letter.Subject("Postmark contract")
-		letter.ReplyTo(
-			mail.Address{
+	}, mail.Body{Text: "Hello.", HTML: "<strong>Hello.</strong>"}, {
+		From: {
+			Name:  `Sender, "Primary"`,
+			Email: "sender@example.com",
+		},
+		Subject: "Postmark contract",
+		ReplyTo: {
+			{
 				Name:  "Reply, Rachel",
 				Email: "reply@example.com",
 			},
-			mail.Address{
+			{
 				Name:  `Reply "Second"`,
 				Email: "second-reply@example.com",
 			},
-		)
+		},
 	})
 }
 
@@ -212,13 +215,17 @@ func postmarkAttachmentMessage() mail.Message {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Attachments(mail.Attachment{
-			Filename:    "report.txt",
-			ContentType: "text/plain",
-			Data:        []byte("report"),
-		})
+	}, mail.Body{Text: "Hello."}, {
+		From: {
+			Email: "sender@example.com",
+		},
+		Attachments: {
+			{
+				Filename:    "report.txt",
+				ContentType: "text/plain",
+				Data:        []byte("report"),
+			},
+		},
 	})
 }
 
@@ -245,15 +252,19 @@ func postmarkInlineAttachmentMessage() mail.Message {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Attachments(mail.Attachment{
-			Filename:    "logo.png",
-			ContentType: "image/png",
-			Data:        []byte("image"),
-			Disposition: mail.AttachmentDispositionInline,
-			ContentID:   "logo",
-		})
+	}, mail.Body{Text: "Hello."}, {
+		From: {
+			Email: "sender@example.com",
+		},
+		Attachments: {
+			{
+				Filename:    "logo.png",
+				ContentType: "image/png",
+				Data:        []byte("image"),
+				Disposition: mail.AttachmentDispositionInline,
+				ContentID:   "logo",
+			},
+		},
 	})
 }
 
@@ -343,8 +354,8 @@ func TestClientSendParsesPostmarkReceipt(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := postmarkmail.New("postmark-token", func(transport *postmarkmail.Builder) {
-		transport.Endpoint(server.URL + "/email")
+	client, err := postmarkmail.New("postmark-token", {
+		Endpoint: server.URL + "/email",
 	})
 
 	if err != nil {
@@ -358,8 +369,10 @@ func TestClientSendParsesPostmarkReceipt(t *testing.T) {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+	}, mail.Body{Text: "Hello."}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	}))
 
 	if err != nil {
@@ -381,8 +394,8 @@ func TestClientSendReturnsPostmarkError(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := postmarkmail.New("postmark-token", func(transport *postmarkmail.Builder) {
-		transport.Endpoint(server.URL + "/email")
+	client, err := postmarkmail.New("postmark-token", {
+		Endpoint: server.URL + "/email",
 	})
 
 	if err != nil {
@@ -396,8 +409,10 @@ func TestClientSendReturnsPostmarkError(t *testing.T) {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+	}, mail.Body{Text: "Hello."}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	}))
 
 	assertPostmarkError(t, receipt, err)
@@ -428,8 +443,8 @@ func TestDriverConformance(t *testing.T) {
 		}))
 		t.Cleanup(server.Close)
 
-		driver, err := postmarkmail.New("token", func(transport *postmarkmail.Builder) {
-			transport.Endpoint(server.URL + "/email")
+		driver, err := postmarkmail.New("token", {
+			Endpoint: server.URL + "/email",
 		})
 
 		if err != nil {
@@ -480,8 +495,8 @@ func TestSendPrefixesPostmarkInlineCID(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	driver, err := postmarkmail.New("synthetic-token", func(transport *postmarkmail.Builder) {
-		transport.Endpoint(server.URL + "/email")
+	driver, err := postmarkmail.New("synthetic-token", {
+		Endpoint: server.URL + "/email",
 	})
 
 	if err != nil {
@@ -489,16 +504,29 @@ func TestSendPrefixesPostmarkInlineCID(t *testing.T) {
 	}
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{HTML: `<img src="cid:logo">`}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
-		letter.Attachments(
-			mail.Attachment{
-				Filename: "logo.png", ContentType: "image/png", Data: []byte("image"),
-				Disposition: mail.AttachmentDispositionInline, ContentID: "logo",
+		To: []mail.Address{
+			{
+				Email: "person@example.com",
 			},
-			mail.Attachment{Filename: "report.txt", ContentType: "text/plain", Data: []byte("report")},
-		)
+		},
+	}, mail.Body{HTML: `<img src="cid:logo">`}, {
+		From: {
+			Email: "sender@example.com",
+		},
+		Attachments: {
+			{
+				Filename:    "logo.png",
+				ContentType: "image/png",
+				Data:        []byte("image"),
+				Disposition: mail.AttachmentDispositionInline,
+				ContentID:   "logo",
+			},
+			{
+				Filename:    "report.txt",
+				ContentType: "text/plain",
+				Data:        []byte("report"),
+			},
+		},
 	})
 
 	receipt, err := driver.Send(t.Context(), message)
@@ -604,8 +632,8 @@ func TestSendRejectsSameOriginRedirect(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	driver, err := postmarkmail.New("synthetic-server-token", func(transport *postmarkmail.Builder) {
-		transport.Endpoint(server.URL + "/email")
+	driver, err := postmarkmail.New("synthetic-server-token", {
+		Endpoint: server.URL + "/email",
 	})
 
 	if err != nil {
@@ -613,9 +641,15 @@ func TestSendRejectsSameOriginRedirect(t *testing.T) {
 	}
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "private synthetic message"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		To: []mail.Address{
+			{
+				Email: "person@example.com",
+			},
+		},
+	}, mail.Body{Text: "private synthetic message"}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	})
 
 	receipt, err := driver.Send(t.Context(), message)
@@ -666,9 +700,9 @@ func assertSendRejectsRedirect(t *testing.T, status int, client *http.Client) {
 	}))
 	t.Cleanup(origin.Close)
 
-	driver, err := postmarkmail.New("synthetic-server-token", func(transport *postmarkmail.Builder) {
-		transport.Endpoint(origin.URL + "/custom-email")
-		transport.HTTPClient(client)
+	driver, err := postmarkmail.New("synthetic-server-token", {
+		Endpoint:   origin.URL + "/custom-email",
+		HTTPClient: client,
 	})
 
 	if err != nil {
@@ -676,9 +710,15 @@ func assertSendRejectsRedirect(t *testing.T, status int, client *http.Client) {
 	}
 
 	message := mail.NewMessage(mail.Recipients{
-		To: []mail.Address{{Email: "person@example.com"}},
-	}, mail.Body{Text: "private synthetic message"}, func(letter *mail.MessageBuilder) {
-		letter.From(mail.Address{Email: "sender@example.com"})
+		To: []mail.Address{
+			{
+				Email: "person@example.com",
+			},
+		},
+	}, mail.Body{Text: "private synthetic message"}, {
+		From: {
+			Email: "sender@example.com",
+		},
 	})
 
 	receipt, err := driver.Send(t.Context(), message)

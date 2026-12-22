@@ -14,8 +14,10 @@
 //	accept := func(ctx context.Context, delivery webhook.Delivery[resendwebhook.Email]) error {
 //		return emails.RecordDelivery(ctx, delivery.Payload.EmailID)
 //	}
-//	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[resendwebhook.Envelope]) {
-//		receiver.Handle(resendwebhook.EmailDelivered, accept)
+//	handler, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Handle(resendwebhook.EmailDelivered, accept),
+//		},
 //	})
 //	if err != nil {
 //		return err
