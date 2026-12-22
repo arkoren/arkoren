@@ -227,7 +227,7 @@ package's `ErrInvalidConfig`.
 - Low-level driver records that already end in `Options` give up the name:
   `workflow.StartOptions`, `StepOptions` and `WorkflowOptions` become `StartSpec`,
   `StepSpec` and `WorkflowSpec`; `storage.ListOptions` and `SignOptions` become call
-  literals if the facade takes them, otherwise `ListSpec` and `SignSpec`.
+  literals on the facade, and drivers receive `ListSpec` and `SignSpec`.
 - `iam.Provider`, the interface that OAuth clients satisfy, becomes
   `iam.ProviderClient`; `iam.NewProvider` returns `*iam.Provider`.
 - A route's documentation is a `router.Operation` literal. Exported `XOperation`
@@ -264,6 +264,21 @@ package's `ErrInvalidConfig`.
   policy must never return a nil function.
 - `llm.RunOption` functions are the `llm.RunOptions` literal, last on `Run` and
   `RunStream`.
+
+- `search.Condition` is the fluent condition; the driver record is `ConditionSpec`.
+- `storage.SignURL` and `Sign` take the lifetime as an argument, since it has no default.
+- A negative cache TTL stays an error and never means "no expiry".
+
+### Contract changes for drivers
+
+Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,
+`WithoutX()` is `DisableX: true`.
+
+| Contract | Old | New |
+|---|---|---|
+| search | `Condition` in `Spec.Where` and `Group` | `ConditionSpec` |
+| storage | `List(ctx, ListOptions)`, `SignURL(ctx, key, SignOptions)` | `ListSpec`, `SignSpec` (TTL always positive, method already defaulted) |
+| migrate, query | callbacks in tests | step lists and fluent queries |
 
 Add a decision here when a task needs one that this document does not cover. Raise it
 with the coordinator first if it changes a public API.
@@ -327,10 +342,11 @@ can restore it.
 | problem | `foundation/problem`, `certificate`, `totp` | infra | done |
 | core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | done |
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | done |
-| core-http | `problem`, `router`, `request`, `response`, `swagger`, `asyncapi`, `client`, `link`, `middleware`, `server`, `session`, `webhook` | problem, core-schema | todo |
+| core-http | Adopt the new `problem` in all of `core`; `router`, `request`, `response`, `swagger`, `server`, `asyncapi` | problem, core-schema | todo |
+| core-web | `client`, `link`, `middleware`, `session`, `webhook` | core-http | todo |
 | core-app | `application`, `event`, `auth`, `auth/gate`, `telemetry` | core-data | todo |
 | core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | todo |
-| core-services | `cache`, `crypto`, `hash`, `mail`, `payment`, `push`, `secret`, `storage`, `feature`, `search` | core-data | todo |
+| core-services | `cache`, `crypto`, `hash`, `mail`, `payment`, `push`, `secret`, `storage`, `feature`, `search` | core-data | done |
 | driver-data | `sqlite`, `mysql`, `postgres`, `redis`, `meilisearch`, `opensearch` | all core | todo |
 | driver-async | `nats`, `rabbitmq`, `mqtt`, `temporal`, `restate` | all core | todo |
 | driver-cloud | `aws`, `azure`, `gcp`, `cloudflare`, `vault`, `filesystem`, `launchdarkly`, `openfeature`, `openai` | all core | todo |
