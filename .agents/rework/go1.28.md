@@ -282,7 +282,11 @@ can restore it.
 
 | Tool | Problem | On the branch |
 |---|---|---|
-| golangci-lint v2.14.0 | Built with Go 1.27 it refuses `go 1.28`; rebuilt with rc1 it cannot read export data | Decided by the infra task |
+| golangci-lint v2.14.0 | Built with Go 1.27 it refuses `go 1.28`; rebuilt with rc1 it cannot read export data (`could not load export data`). v2.16.0 built with rc1 fails the same way (`unstable iexport format version 6`). v2.16.0 built with rc1 and `golang.org/x/tools@master` (`go get golang.org/x/tools@master` in a clone, then `go build ./cmd/golangci-lint`) lints `core` and `foundation/*` cleanly, but needs a source build in CI and flags one new `errcheck` finding (`core/http/server/lifecycle.go`, discarded `<-served`) that v2.14.0 did not | `make lint` is `gofmt -l` from the module's own rc1 toolchain (must print nothing), `go vet`, then `make style`. `.golangci.yml` is untouched and the CI `golangci-lint-action` install step is kept but unused. Restore: put the one-line `golangci-lint run` recipe (kept in the comment above `lint` in the `Makefile`) back and delete the comment, once a release builds with Go 1.28 |
+| gofmt | The Go 1.27 `gofmt` cannot parse elided literals | The lint recipe uses `$(go env GOROOT)/bin/gofmt` inside the module, which is the rc1 one. Never use the global `gofmt` |
+| `actions/setup-go` v7 | None. It reads the `toolchain go1.28rc1` line of `go.mod` and installs `1.28.0-rc.1` from go.dev | Nothing to restore. When rc1 becomes 1.28.0 the manifests change, not the workflows |
+| nektos `act` 0.2.99 | Not a Go 1.28 problem. Runs on `linux/arm64` only when the host is arm64; `amd64`-only behaviour is not covered. Not run: the `website` workflow and the `gate` job. Always reports run 1 attempt 1, so the Compose project is `ci-1-1-<module>`. Writes its cache to `~/.cache/act` and `~/.cache/actcache` (outside the checkout) | `make act MODULE=<module>`; see `scripts/act.sh --help` |
+| `make style` | New check, no upstream tool | Enforced per module through `.github/style-modules.txt`; each task adds its module. Remove the file and the `style` call from `lint` in the final task only if rule 3 is dropped |
 
 ## Tasks
 
