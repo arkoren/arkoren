@@ -269,6 +269,10 @@ package's `ErrInvalidConfig`.
 - `storage.SignURL` and `Sign` take the lifetime as an argument, since it has no default.
 - A negative cache TTL stays an error and never means "no expiry".
 
+- `schedule.NewEntry(name, when, fn, options)`: timing is required, so it is an argument.
+- Workflow step durations use `-1` for no delay, no cap or no limit, since zero now
+  means the default. A constant backoff is `Factor: 1`. There is no named constant.
+
 ### Contract changes for drivers
 
 Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,
@@ -278,6 +282,7 @@ Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is fie
 |---|---|---|
 | search | `Condition` in `Spec.Where` and `Group` | `ConditionSpec` |
 | storage | `List(ctx, ListOptions)`, `SignURL(ctx, key, SignOptions)` | `ListSpec`, `SignSpec` (TTL always positive, method already defaulted) |
+| workflow | `StartOptions`, `StepOptions`, `WorkflowOptions`; field `Options` on `WorkflowHandler`, `StepHandler`, `StartCall` | `StartSpec`, `StepSpec`, `WorkflowSpec`; field `Spec`. In a raw `StepSpec` zero still means no delay, cap or limit |
 | migrate, query | callbacks in tests | step lists and fluent queries |
 
 Add a decision here when a task needs one that this document does not cover. Raise it
@@ -343,9 +348,9 @@ can restore it.
 | core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | done |
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | done |
 | core-http | Adopt the new `problem` in all of `core`; `router`, `request`, `response`, `swagger`, `server`, `asyncapi` | problem, core-schema | todo |
-| core-web | `client`, `link`, `middleware`, `session`, `webhook` | core-http | todo |
-| core-app | `application`, `event`, `auth`, `auth/gate`, `telemetry` | core-data | todo |
-| core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | todo |
+| core-web | `client`, `link`, `middleware`, `session`, `webhook`, `auth`, `auth/gate` | core-http | todo |
+| core-app | `application`, `event`, `telemetry` | core-data | todo |
+| core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | done |
 | core-services | `cache`, `crypto`, `hash`, `mail`, `payment`, `push`, `secret`, `storage`, `feature`, `search` | core-data | done |
 | driver-data | `sqlite`, `mysql`, `postgres`, `redis`, `meilisearch`, `opensearch` | all core | todo |
 | driver-async | `nats`, `rabbitmq`, `mqtt`, `temporal`, `restate` | all core | todo |
