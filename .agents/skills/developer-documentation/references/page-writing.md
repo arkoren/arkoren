@@ -111,7 +111,7 @@ Each teaching unit follows **situation → action → small snippet → result**
 - Prefer a small named struct for a typed application input, such as a validated
   HTTP request, rather than an ad hoc `map[string]any` literal. Use the actual
   public adapter required by the API: `query.Values(input)` converts a struct for
-  `Builder.Update`; the builder does not accept that struct directly. Maps remain
+  `Update`; the query does not accept that struct directly. Maps remain
   appropriate when dynamic keys or a map contract are the subject.
 - Distinguish JSON decoding tags from database mapping tags. State when decoding
   and validation already happened; do not imply that an update identifies or

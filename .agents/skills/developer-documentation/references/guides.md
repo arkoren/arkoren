@@ -281,8 +281,8 @@ section, shift provider and subsection headings down one level, staying within H
    defaults and effects. Cover required versus optional settings, timeouts,
    retry policies, and native-client configuration/ownership when relevant.
    If a driver has no optional settings, omit the configuration subsection;
-   state that fact beside construction when useful. Do not invent builder
-   methods or a native-client escape hatch.
+   state that fact beside construction when useful. Do not invent options
+   fields or a native-client escape hatch.
 5. **Task examples:** use an action heading such as `Sending mail`, `Creating a
    checkout`, or `Receiving notifications`, not a generic `Examples` dump.
    Establish the situation, show the smallest useful operation, and explain the

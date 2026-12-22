@@ -11,13 +11,17 @@ description: >
 
 These are the project's choices on top of idiomatic Go. Formatting, imports,
 and most lint rules are enforced by tools (the goimports hook and
-`golangci-lint`), so they are not repeated here. Review builder aliases, stable
-problem identities, and module boundaries explicitly; no repository AST gate
-enforces these conventions.
+`golangci-lint`), so they are not repeated here. Review stable problem
+identities and module boundaries explicitly; no repository AST gate enforces
+these conventions.
+
+While `.agents/rework/go1.28.md` exists, code not yet reworked still uses callback
+builders and `BuilderFunc` aliases. Write new and changed code to the rules below
+and follow that document for the task's order of work.
 
 ## Package organization
 
-`cmd/arkoren-ci` is an independent development-only Go 1.27 module. Keep it
+`cmd/arkoren-ci` is an independent development-only Go 1.28 module. Keep it
 stdlib-only and independent of core, foundation, drivers and `cmd/arkoren`.
 Use standard flags and focused internal packages for implemented maintenance
 operations, not plugin registries or empty future-port packages. It is not a
@@ -51,24 +55,23 @@ No linter enforces these limits, so check them before reporting a change.
 - **Complexity:** keep cyclomatic complexity at 10 or less per function, and
   ideally under 8. Count one for the function, plus each `if`, `for`, `case`,
   `&&` and `||`.
-- **Wiring several features:** a constructor or `build` that wires several
-  optional features gets one method per feature. Each method starts with a
-  guard clause for the disabled case, so the top-level function reads as plain
-  sequential calls.
+- **Wiring several features:** a constructor that wires several optional
+  features gets one method per feature. Each method starts with a guard clause
+  for the disabled case, so the top-level function reads as plain sequential
+  calls.
 - **File size:** keep each production file under about 600 lines. A longer
   file splits by role into single-word files:
-  - `builder.go` holds the Builder, its setters and `validate()`;
+  - `options.go` holds the `Options` struct, its field docs and `validate()`;
   - the main type keeps its own file;
   - each flow gets one file, such as `reset.go`, `bearer.go` or `resolve.go`.
 
   Move each test into the `_test.go` file paired with the code it exercises.
-- **Validation and defaults:** construction validation lives in
-  `Builder.validate()`, which the constructor calls after the callbacks. Zero
-  numbers and durations then default through `cmp.Or`.
-- **Option closures and hooks:** an inline option closure that holds logic
-  becomes a named method. A hook that needs a component built later is a method
-  on the owner that reads the field when it runs; never capture that component
-  while building.
+- **Validation and defaults:** construction validation lives in `validate()`,
+  which the constructor calls after merging the literals with `options.Merge`.
+  Zero numbers and durations then default through `cmp.Or`.
+- **Hooks:** a hook that needs a component built later is a method on the owner
+  that reads the field when it runs; never capture that component while
+  building.
 - **When to extract:** extract a step the caller reads as one action, such as a
   transaction body, a validation, or a lookup with its error mapping. Do not add:
   - single-use wrappers that only move a branch;
@@ -100,47 +103,362 @@ rather than an import alias introduced only to avoid a helper-name collision.
 
 ## API shapes
 
-Builder method receivers and construction, declaration, and Derive callback
-parameters use descriptive role names different from the imported package.
-Prefer a natural noun (`details`, `statement`, `definition`, `job`, `consumer`,
-`table`, `predicate`, `object`). Use single words, not composites: a server
-draft is `listener`, a database draft is `connection`, and middleware settings
-are `policy`. The type already identifies a builder. Never use initials or the
-generic `builder`.
-For example, `func(details *problem.Builder)`, `func(statement *query.Builder)`,
-`func(migration *migrate.MigrationBuilder)`, `func(action *mcp.ToolBuilder[In, Out])`,
-`func(definition *workflow.Builder)`, `func(step *workflow.StepBuilder)`, and
-`func(agent *llm.AgentBuilder[Out])`.
-Keep normal imports and name the value for its role, even when the body does not
-yet use the package. Use `object *validate.StructBuilder[User]`, `mailer *mail.Builder`,
-`encrypter *crypto.Builder`, `access *gate.Builder`, and
-`cookies *session.Builder`. Use `connection *database.Builder`,
-`policy *cors.Builder`, and `language *locale.Builder`. Broadcast facades
-use `publisher` and `consumer`; a driver serving both roles uses `broker`.
-Published locals and ordinary parameters must
-also leave imported package names available. If cache and storage share a scope,
-use `store` and `files`. Keep legitimate native SDK aliases and aliases
-that distinguish two imported packages with the same declared name; remove an
-alias used only to work around a local name. Same-package receivers do not shadow
-an import of their own package, but builder receivers keep the callback's role.
-Apply this rule to source, tests, comments, skills, guides, and standalone website
-examples. Do not add forwarding APIs or compatibility aliases for naming.
+The shapes below follow `.agents/rework/go1.28.md`. Go 1.28 lets a composite
+literal omit its type when the context supplies it, so options read as
+`New(routes, {Addr: ":8080"})` once formatted as rule 3 requires.
 
-The main concrete builder is `Builder` when a prefix merely repeats its declared
-package name (`workflow.Builder`, not `workflow.WorkflowBuilder`). Keep distinct
-roles such as `workflow.ClientBuilder`, `search.QueryBuilder`,
-`application.MCPToolsBuilder`, and
-`migrate.MigrationBuilder`; related domain words are not exact package stutter.
+### 1. Required values are arguments, optional values are one literal
 
-Examples put every named function and function-literal body on a new line and
-its closing brace on its own line, including collection-operation callbacks.
-Omit generic type arguments when Go can infer them from the arguments or
-callbacks; keep explicit types when inference cannot determine them.
-Prefer fluent chains on one line, regardless of call count.
-Wrap only when length or complexity makes the example harder to read; keep
-related calls together rather than putting every call on its own line.
-A multiline callback body does not require a break before its method call.
-Ordinary mutable builders prefer one setting action per line.
+```go
+uploads := server.New(routes, {
+	Addr:        "127.0.0.1:8081",
+	ReadTimeout: 2 * time.Minute,
+})
+
+store := cache.New(driver)
+```
+
+- Signature: `func New(required..., options ...Options) T`. The variadic makes the
+  literal optional.
+- Values the caller already has (driver, handler, client) come first. A value is
+  required when it has no safe default and no environment or default-chain
+  fallback (secret, key, DSN, host, bucket, queue map, API key). Order required
+  arguments as the vendor SDK does (`sql.Open(driverName, dsn)`); the constructor
+  still validates the content and names it in the error. Everything else is an
+  optional field, even when essential (a Redis address, a token from the
+  environment).
+- Per-call variation is a literal on the call, named after it:
+  `client.Start(ctx, flow, id, input, {Delay: time.Hour})`.
+- A function passed to arkoren is code that runs later (handlers, loaders, hooks,
+  key functions), never configuration. The exceptions are table definitions
+  (rule 7) and `routes.Group` callbacks.
+
+### 2. Names predict each other
+
+- Field `X` takes `pkg.NewX(...)`, which returns `pkg.X` and accepts `pkg.XOptions`.
+  A list field is the plural: `Providers` holds `iam.NewProvider(...)` values.
+- The package's main constructor is `pkg.New` with `pkg.Options`. A separate role
+  constructor takes its own `<Role>Options` (`NewConsumer`, `NewDispatcher`,
+  `NewJob`).
+- Calls without `New` are rules and behaviour, not things you build:
+  `cors.Middleware`, `validate.String`, `schedule.Daily`.
+- A part always uses its constructor, even with nothing required:
+  `Tokens: iam.NewTokens()`, never `Tokens: {}`. A feature is on when its field
+  is set and off when it is not.
+- Plain groups of values are nested literals: `Backoff: {Initial: ...}`.
+- A constructor that accepts parts rejects one its own constructor did not build
+  (`Password: {}` compiles for a pointer field) with the package's
+  `ErrInvalidConfig`.
+- No `Builder`, `BuilderFunc` or `XBuilder` types exist. Low-level driver records
+  that would end in `Options` are named `...Spec` (`workflow.StartSpec`).
+
+### 3. Literals are always multi-line
+
+Every non-empty literal without a type name, and every `...Options` literal even
+with its type name, opens on its own line and puts one element per line. This
+holds for a single field, a list of values and nested literals. Only an empty
+`{}` stays on one line. It applies to Go source, tests, doc comments, templates,
+guides, READMEs and website examples.
+
+```go
+var admin = gate.NewRole("admin", {
+	Grants: {
+		manage,
+	},
+})
+```
+
+Never `gate.NewRole("admin", {Grants: {manage}})`, and never
+`queue.JobOptions{Queue: "reports"}`. Ordinary typed lists such as
+`[]string{"a", "b"}` keep their normal formatting.
+
+### 4. The zero value is the default
+
+- A switch that is on by default is named for the off state: `DisableDevices`,
+  `DisableRuntimeMetrics`, `DisableTransaction`, `DisableWorker`,
+  `DisableReconnect`. A switch that is off by default keeps a positive name:
+  `Registration`, `SignUp`. A flag that describes a declaration (`Deprecated`,
+  `Hidden`) is a plain field. MCP hints that default to true are `ClosedWorld`
+  and `NonDestructive`.
+- Where `0` already means the default, `-1` means off or unlimited (retention,
+  retries, timeouts, limits). A negative value where "unlimited" makes no sense
+  is invalid.
+- Defaults themselves do not change.
+- A feature whose dependency is off counts as off, with one `slog.Warn` at
+  construction naming the setting and the reason. Missing required components,
+  invalid values, contradictions and anything where ignoring would weaken a
+  protection (fail open) fail with the package's `ErrInvalidConfig`.
+- Configuration of something that always exists (`Directory`) and additive lists
+  (`SecondFactor`, `StepUp`, `Authenticator`, `KeepClaims`) are plain fields, not
+  switches.
+- Configuration that depends on a flag is a plain `if` around the field or a
+  conditional literal, never a callback.
+
+### 5. Later literals win
+
+```go
+var reports = queue.JobOptions{
+	Queue:   "reports",
+	Timeout: 45 * time.Second,
+}
+
+var ExportReport = queue.NewJob[Export]("export-report", reports, {
+	Timeout: 10 * time.Minute,
+})
+```
+
+- Each non-zero field of a later literal replaces the earlier one. Lists, maps and
+  nested groups are replaced whole, never joined. A field cannot be reset to zero.
+- `core/options.Merge` implements this and copies top-level slices and maps, so a
+  caller cannot change published values afterwards. Foundation modules cannot
+  import core; the few that need it keep a small private merge. Detach deeper
+  owned containers at publication as well, not arbitrary `any` values, functions,
+  closure captures, clients or service pointers.
+- Options structs have only exported fields, each documented with its default.
+- `Derive` keeps its name where a definition has variants (`problem.Details`,
+  `cache.Key`, `workflow.Step`, cache and other `Namespace` values) and takes
+  literals. Elsewhere share a literal, as above; there is no other `Derive`.
+- Constructors validate after the merge; a definition keeps the first invalid
+  input and reports it from `Err()`.
+
+### 6. Queries are fluent and immutable
+
+```go
+orders := query.Table("orders").
+	Select("id", "total").
+	Where("tenant_id", tenant).
+	When(status != "", query.Where("status", status)).
+	WhereGroup(query.Where("paid", true).OrWhere("total", 0)).
+	OrderBy("id").
+	Limit(20)
+
+rename := query.Table("users").Where("id", 7).Update({
+	"name": "Ada",
+})
+```
+
+- Every method returns a new query and leaves the receiver unchanged.
+- `query.Where`, `query.WhereNull` and so on start a `Condition` value.
+  `WhereGroup`, `When` and scopes take conditions, never callbacks.
+- `When(ok, condition)` adds the condition as its own group, so an "or" inside it
+  cannot widen the query. A scope is protected by AND against the whole user
+  expression and other scopes, so a later `OrWhere` cannot bypass it. Empty scopes
+  add nothing. Ordinary groups must end non-empty.
+- Select replaces and AddSelect appends; Update replaces map values but retains
+  computed assignments; Returning replaces. Keep typed bulk maps and Values
+  options. `Count` and `Seek` stay immutable transformations; EXISTS accepts a
+  published `Query` only. `OnConflict` configuration ends in `DoUpdate` or
+  `DoNothing`.
+- Only `Query` and raw statements compile or execute. Publication detaches owned
+  containers, not arbitrary SQL argument objects. Derived queries keep inherited
+  errors.
+- `core/service/search` queries follow the same shape: a published `Query` has no
+  setters, `WhereGroup` takes conditions and exposes no ordering and no
+  `OrWhereGroup`; keep typed memberships, scalar/time normalization, finite-number
+  checks and copies of nested and value-list inputs.
+
+### 7. Tables keep their callback
+
+`schema.Create`, `CreateIfNotExists` and `Alter` take `func(table *schema.Table)`
+with chained columns. Validate the table name before invoking the callback and the
+whole declaration after it; an omitted callback yields the normal invalid operation
+for missing columns or actions. Snapshot the root, actions and children before
+lazy SQL rendering, so a retained `*schema.Table` cannot change a published
+operation. Nil callbacks and panics propagate. Arbitrary column defaults are not
+recursively cloned.
+
+### 8. Migrations are forward-only
+
+```go
+var AddSlug = migrate.NewMigration("add-slug", {
+	schema.Alter("posts", func(table *schema.Table) {
+		table.String("slug", 255).Nullable()
+	}),
+	query.Raw("UPDATE posts SET slug = LOWER(title)"),
+	migrate.Run(backfillSlugs),
+})
+```
+
+- `NewMigration(id string, steps []Step, options ...MigrationOptions)`. A
+  `migrate.Step` is an interface satisfied by schema operations, queries and raw
+  statements; `migrate.Run` wraps a Go function. Options carry
+  `DisableTransaction` and a dialect restriction `Only`; an empty `Only` list is an
+  error.
+- Construction copies owned step and dialect slices without invoking migration
+  functions and rejects empty or nil steps as domain errors; the application's
+  migrator stays the only DDL executor. Published definitions keep their getters
+  and grouping behavior.
+- There is no `Down`, rollback or reversibility. The ledger table, its batch
+  column, group names and shipped migration IDs never change.
+- `NewGroup`/`Migrations` remain; the migrator takes a role-specific options literal.
+
+### 9. Validation is a field map with typed chains
+
+```go
+var checkout = validate.Struct[Checkout]({
+	"Email": validate.String().Trim().Required().Email(),
+	"Lines": validate.Slice(validate.Struct[Line]({
+		"SKU": validate.String().Required(),
+	})).Required().Max(50),
+}).Check(withinCreditLimit)
+```
+
+- `Struct[T](fields Fields)`, with `Fields` a `map[string]Rule` keyed by Go field
+  names. Every chain method returns a changed copy, so a stored rule can be
+  extended safely, and a chain is itself the published schema: it parses,
+  validates and exports.
+- `String()` is for `string`, `StringOf[S]()` for named string types; numbers
+  follow with `Int()` and `IntOf[N]()`. `Ptr` is the explicit pointee adapter.
+- Conditions are values (`Eq`, `NotEq`, `In`, `NotIn`, `Present`, `Absent`, `And`,
+  `Or`, `Not`); `When(condition, rule)` takes a rule of the same type. Conditions
+  are observations: they neither normalize input nor emit violations; collection
+  predicates keep their index/value or key/value arguments. Collection
+  assertions stay separate from transformations; derived-count constraints are
+  validation-only. Rules refer to Go field paths relative to the enclosing struct.
+- Unknown fields, wrong types and conflicting rules panic together, aggregated,
+  when the schema is built (startup or tests). Fields still run in Go struct
+  order; error text, paths and exported JSON Schema do not change. Schemas stay
+  safe for concurrent reuse; publication detaches owned rules and children. See
+  the validation guides for presence, nil traversal, grouping and ordering.
+
+### 10. Generic constructors
+
+Go cannot infer a literal's type when the parameter mentions a type parameter
+inferred from another argument. With explicit type arguments (`llm.NewAgent[Out]`)
+generic options work. Otherwise keep the options type non-generic and give a typed
+value a non-generic interface field that is checked at construction. `mcp.NewTool`
+and `llm.NewTool` share one shape: name and handler positional, `Description`,
+`Input` (schema), `ReadOnly`, `ClosedWorld` and the other hints as fields. A
+schema of the wrong type is reported by `Err()` naming both types; without
+`Input` the schema is inferred from the Go type.
+
+### Components, definitions and messages
+
+**Components** (drivers, facades, anything with `Start`, `Stop` or `Run`) are
+configured once, at construction, and have no setters afterwards. Constructors do
+no lifecycle I/O and validate configuration after the merge.
+
+- `NewFrom(client, <required settings the client lacks>..., options...)` wraps a
+  native client. Its doc states which settings apply and who closes the client;
+  some conversions take ownership. A conversion with nothing to configure takes no
+  options. There is no `NewWith` or runtime struct.
+- Middleware is `<pkg>.Middleware(required..., options ...Options)`.
+
+**Definitions** (jobs, tasks, entries, steps, workflows, migrations, schemas,
+queries) are immutable values, usually package-level variables.
+
+- `New<Noun>(identity[, fn], options...)`; the function only when the definition
+  carries code. Published definitions expose getters (existing `X()` or
+  `XValue()` names), not setters.
+- The first invalid input is kept and reported by `Err()`; registration (`Handle`,
+  `Add`, `Handlers`) and use (`Dispatch`) return it wrapped with the package
+  sentinel. Only `workflow.NewSignal` panics for domain validation.
+- A handler belongs in the definition only when an engine replays it
+  (`workflow.New`, `workflow.NewStep`); otherwise register it separately
+  (`consumer.Handle(job, fn)`), so dispatch-only processes skip its imports.
+- A zero `queue.Job[T]` is invalid: `Err` detects the missing identity, and
+  `Handle` and `Dispatch` reject it with `ErrInvalidName` before registration or
+  encoding.
+
+**Outbound messages** are immutable values without a registration name:
+`mail.NewMessage(recipients, body, options)` and
+`push.NewMessage(recipient, title, options)`. Options set optional values only;
+published messages expose getters and `Err`, not fields. Capture and publish owned
+containers independently; mail attachments also detach their bytes. Invalid
+messages still apply all options. An omitted mail From can come from Mailer
+defaults, and full validation runs after the defaults without changing the
+original message. Push retention is per-call: the facade zero selects its default
+and `-1` disables retention; the completed driver `SendConfig` uses zero for no
+retention.
+
+**Workflows and steps** keep positional names and typed handlers, then options. A
+nil handler is an `ErrNilFunc` domain error. Set `MaxDuration` before registration
+(`Handlers` still reports its absence). Registration snapshots handlers.
+`Step.Derive` copies name, function, policy and first error before applying a
+literal, without reapplying defaults; use it for a local `Context.Step` policy.
+Keep pointer handles, replay semantics, signals, runtime records and per-start and
+per-wait options. `Child` acquires cancellation ownership only when it atomically
+creates the run; joining preserves the existing run's owner and replay retains
+that decision. Drivers lacking the guarantee return `ErrUnsupported` before
+submission; Restate and Hatchet reject `Child`, and `Spawn` is detached work, not
+a lifetime-equivalent fallback.
+
+**LLM agents** use `NewAgent[Out](name, options)`. Any output type other than exact
+`string` (including a named string) requires `Output`; validation runs after the
+merge. Detach owned tool containers and rendered schema bytes at input and
+publication, not schema implementations or captures. Keep typed `NewTool`, raw
+driver records, separate model and embedder construction roles, `Run`/`RunStream`
+options, fake APIs and conformance-suite options.
+
+**LLM tools** keep positional name and typed handler, with `Description` and
+`Input` as options (rule 10). Render and clone schema bytes before options apply.
+Keep positional validation precedence and sticky errors. An `Available` of nil is
+invalid; omission allows use. Availability has no cache: filter advertised tools
+once per `Run`/`RunStream` and recheck after the concurrency slot, before
+decode/Parse/handler; retain hidden tools guarded. Denial is the model-safe
+`ErrToolUnavailable`; policy errors preserve causes under `ErrToolAvailability`
+(execution also `ErrPermanent`) and never expose policy text. Resource
+authorization stays in application handlers. Share schema, handler and policy with
+MCP rather than writing tool converters.
+
+**MCP tools** use `NewTool(name, typedHandler, options)`. Publish immutable
+heterogeneous `Tool` values; handlers are positional and shared. Input parsing runs
+once. Output rules describe the emitted object; adapters validate exact encoded
+bytes rather than normalize output. Managed MCP uses
+`validate.FromJSONSchemaStrict` for exact numeric comparisons; only
+`validate.Errors` denotes a schema mismatch, while cancellation, malformed JSON and
+validator resource refusals remain internal failures, never repair advice.
+Annotations are hints, not policy. Preserve error identity in core and redact
+internal failures at the adapter; only `ToolError` messages are client-safe. Keep
+the SDK in the driver module. See the shipped MCP guide for wiring and security.
+
+**Search definitions** use `NewIndex(name, key, options)` and
+`NewQuery(index, text, options)`, both non-generic. Index lists are
+copied at capture and publication; getters and `Schema` sort and deduplicate.
+`Index.Err` is computed from the completed schema and key. `Query` keeps its first
+error and copies owned containers. Custom `Indexer` implementations expose `Err`
+as well as `Schema`; validate `Err` before capturing the schema. Raw `Schema` and
+`Spec` records stay unchanged. The engine's `Indexes` lists every registration.
+
+**Schedule entries** keep positional names and execution functions, then options.
+A nil execution function is `ErrInvalidEntry`. `When` is required after the merge;
+an invalid spec keeps the first error. Publication copies entry settings and the
+immutable `Spec`, not execution functions, captures or `time.Location`. Overlap is
+enabled by default (`DisableOverlap`); zero timeout is unlimited and a negative
+timeout is invalid. Keep `Add` atomicity, registration order, `ErrRunning`,
+Spec/DST/Next behavior and deferred jobs unchanged.
+
+**Problem details** use `problem.New({...})` and `Details.Derive`. New defaults zero
+status to 500, empty type to `about:blank`, then an empty title from the final
+status. Derive preserves stored members, including inherited titles and decoded
+absent status. Standard members have read-only accessors; `Extension` returns
+value and presence and `Extensions` copies the outer map. Detach outer extension
+maps and header slices on input and publication, not nested `any` values. Headers and extensions are replaced whole by a later literal (rule 5); to drop a
+cause or a header, derive from a base that never had it. Plain JSON omits zero
+status; HTTP completes it. Decode fresh state and assign only on success, clearing
+unrelated old cause and headers. Matching is the stored Type/Status/Title tuple,
+with normal `Unwrap`/`As` pointer and value behavior. HTTP status helpers use `New`,
+so they store `about:blank` and match equivalent `New` constructions. Keep the
+explicit 422 "Unprocessable Content" title. Raw zero and decoded absent members
+retain absence; `Is` performs no normalization.
+
+### Naming locals and formatting examples
+
+Name published locals and ordinary parameters so imported package names stay
+available: `store` and `files` when cache and storage share a scope, `app` for
+application values (see [Application role](#application-role)), `table` for a
+schema callback. Keep legitimate native SDK aliases and aliases that distinguish
+two imported packages with the same declared name; remove an alias used only to
+work around a local name. Apply this to source, tests, comments, skills, guides
+and standalone website examples. Add no forwarding APIs or compatibility aliases
+for naming.
+
+Examples put every named function and function-literal body on a new line and its
+closing brace on its own line, including collection-operation callbacks. Omit
+generic type arguments Go can infer; keep them when inference cannot determine
+them. Wrap a long fluent chain one call per line with the dot at the end of the
+line, as in rule 6; keep short chains on one line. A multiline callback body does
+not require a break before its method call.
 
 **Package routes.** Every package that serves HTTP registers its routes on a
 router: one `XHandler()` method per route, where custom paths make sense, plus
@@ -159,7 +477,7 @@ values, with `router.HTTP` (plus `http.StripPrefix` on a catch-all route when
 the handler needs its prefix removed). There is no `Mount`.
 
 **Handler operations.** Every exported handler (`XHandler()`, a `router.Handler`
-value) ships an exported `XOperation func(*router.OperationBuilder)` in its own
+value) ships an exported `XOperation` variable of type `router.Operation` in its own
 package, written like `application.LiveOperation`: summary, description, tags,
 every path/query parameter, the body schema, each response with its schema
 (cookies and `Location` as response headers), and every problem the handler
@@ -168,277 +486,14 @@ as the last argument: `Register*` functions, templates, doc examples and guides.
 A type that offers only `Register` (`swagger.Viewer`) passes unexported operations
 inside it. Multi-method registrations carry no operation ID. A catch-all
 (`{path...}`, `Any`) cannot export: avoid one, or pass an operation that sets
-`Hidden(true)`.
-A module uses only operations and builder methods of the core it requires.
+`Hidden: true`. Joining lists with a shipped operation is the caller's job, for
+example with `slices.Concat`.
+A module uses only operations and options of the core it requires.
 Name path wildcards once per template: OpenAPI export rejects `/x/{id}` beside
 `/x/{name}`. Document auth in the description and its 401/403 problems; `Security`
 needs schemes the application declares. Test that the registered routes export
 with no errors and that each operation has a summary and its statuses.
 
-Every public API takes one of three shapes.
-
-Every exported construction draft has a matching function alias:
-`type BuilderFunc = func(*Builder)`. Distinct roles append `Func` to the
-draft name (`MCPToolsBuilderFunc`, `StepBuilderFunc`); generic drafts preserve
-their type parameters (`AgentBuilderFunc[Out any] = func(*AgentBuilder[Out])`).
-Use these aliases in callback parameter, slice, and return types. Function
-literals still name their concrete draft parameter. Aliases preserve identity
-with ordinary function types, including slices; they are not defined types.
-Settings-free APIs, execution handlers, native SDK hooks, and per-call options
-retain their separate types.
-
-Go 1.27.1 cannot import cycles through generic builder callback aliases. At an
-affected method boundary, spell the identical function type directly, such as
-`When(condition ConditionBuilderFunc, configure ...func(*StringBuilder[S]))`.
-Keep the matching exported alias and constructor alias parameters; ordinary
-callback functions, alias slices, and method values retain the same types.
-Use this exception only to break a demonstrated compiler alias cycle.
-
-**Components** (drivers, facades, anything with `Start`, `Stop`, or `Run`) are
-configured once, at construction, and have no setters afterwards:
-
-- Configurable core, in-process and vendor construction takes role-specific
-  callbacks: `New(<values you have>..., <required settings>..., configure ...BuilderFunc)`.
-  Constructors do no lifecycle I/O and validate ordinary configuration;
-  supplied construction-callback panics and nil-entry misuse propagate.
-- `NewFrom(client, <required settings the client lacks>..., configure...)` wraps
-  a native client. Its doc states which settings apply and who closes the client;
-  some conversions take ownership. Settings-free conversions have no callback.
-  There is no `NewWith` or runtime struct.
-- Values the caller already has (driver, handler, client) come first. A
-  required setting is one with no safe default and no environment or
-  default-chain fallback (secret, key, DSN, host, bucket, queue map, API key),
-  ordered as the vendor SDK does (`sql.Open(driverName, dsn)`); the
-  constructor still validates its content and names it in the error.
-  Everything else is an optional builder setting, even when essential (a Redis address, a token
-  from the environment).
-- Middleware is `<pkg>.Middleware(required..., configure...)`.
-
-**Definitions** (jobs, tasks, entries, steps, workflows, migrations, schemas,
-queries) are immutable values, usually package-level variables. Queue jobs, SQL
-queries, migrations, MCP tools, workflows/steps, LLM agents, search
-indexes/queries, and schedule entries use the builder publication rules below.
-Timing Spec operations stay immutable; validation schemas use the construction
-drafts specified below:
-
-- `New<Noun>(identity[, fn])`; the function only when the definition carries code.
-- Settings belong to the construction draft in callback families and return that
-  same draft. Published definitions expose getters, not configuration setters.
-  Getters retain their existing `X()` or `XValue()` names.
-- The first invalid input is kept and reported by `Err()`; registration
-  (`Handle`, `Add`, `Handlers`) and use (`Dispatch`) return it wrapped with the
-  package sentinel. Only `workflow.NewSignal` panics for domain validation;
-  supplied callback panics and nil-callback misuse propagate as documented.
-- A handler belongs in the definition only when an engine replays it
-  (`workflow.New`, `workflow.NewStep`); otherwise register it separately
-  (`consumer.Handle(job, fn)`), so dispatch-only processes skip its imports.
-- A zero `queue.Job[T]` is invalid: construct it with `queue.NewJob`.
-  `Err` detects the missing identity even after builder settings; `Handle` and
-  `Dispatch` reject it with `ErrInvalidName` before registration or encoding.
-
-**Outbound messages** use immutable construction without a registration name.
-Pass mandatory inputs positionally: `mail.NewMessage(recipients, body, configure...)`
-and `push.NewMessage(recipient, title, configure...)`. MessageBuilder methods set
-optional values only; published Message values expose getters and Err, not fields
-or setters. Capture and publish owned containers independently; mail attachments
-also detach their bytes. Callbacks run once in order even for invalid messages.
-Omitted mail From can be supplied by Mailer defaults; full validation happens
-after those defaults are applied without changing the original message.
-Push retention is per-call policy: facade zero selects its default and negative
-disables retention; completed driver SendConfig uses zero for no retention.
-
-**Migration definitions** use `NewMigration(id, configure ...MigrationBuilderFunc)`.
-Callbacks run directly once, synchronously in order on one fresh draft, including
-invalid declarations; nil entries panic, expanded nil/empty slices omit edits.
-Up/Down copy their step slices and reject duplicate calls, empty input, and nil
-steps as domain errors, without invoking steps. Up is required; Err and Add
-report its absence. Only replaces the dialect restriction; an empty list is an
-error. Publication detaches step/dialect slices, not functions or their captures.
-NewGroup/Migrations and Exec/Schema remain; migrator construction uses Builder
-callbacks, while per-call rollback options remain unchanged.
-There is no Definition.Derive.
-
-**Workflows and steps** keep positional names and typed handlers, followed by
-Builder or StepBuilder callbacks. Callbacks run directly once,
-synchronously in order on one fresh draft, even for invalid declarations; nil
-entries panic, expanded nil/empty slices omit edits. Nil handlers remain
-ErrNilFunc domain errors. Set Builder.MaxDuration before registration;
-Handlers still reports its absence. Publish independent settings and snapshot
-registered handlers. Step.Derive copies name, function, policy, and first error
-before edits without reapplying defaults; use it for a local Context.Step policy.
-There is no Workflow.Derive. Keep pointer handles, replay semantics, signals,
-runtime records, and per-start/per-wait options.
-Child acquires cancellation ownership only when it atomically creates the run;
-joining preserves the existing run's owner. Replay retains that decision.
-Drivers lacking this guarantee return ErrUnsupported before submission. Restate
-and Hatchet reject Child; Spawn is detached work, not a lifetime-equivalent fallback.
-
-**LLM agents** use `NewAgent[Out](name, configure ...AgentBuilderFunc[Out])`.
-Callbacks run directly once, synchronously in order on one fresh draft; nil
-entries panic, expanded nil/empty slices omit edits. Final validation follows
-all callbacks; any output type other than exact string (including a named string)
-requires Output. Detach owned tool containers and rendered schema bytes at input
-and publication, not schema implementations or captures. No Agent.Derive is
-added. Keep typed NewTool, raw driver records, separate model/embedder
-construction roles, Run/RunStream options, fake APIs, and conformance-suite options.
-
-**LLM tools** retain positional name, description, typed input schema and handler,
-then optional nongeneric `ToolBuilderFunc` callbacks (`func(*ToolBuilder)`).
-Exact constructor function-type assignments must include the variadic callback
-parameter or use a forwarding wrapper. Render and clone
-schema bytes before callbacks. Preserve positional validation precedence and
-sticky errors; callbacks run even for invalid inputs. Available(nil) is invalid,
-omission allows use. Detach draft settings, not functions/captures. Availability
-has no cache: filter advertised tools once per Run/RunStream and recheck after
-the concurrency slot, before decode/Parse/handler; retain hidden tools guarded.
-Denial is model-safe ErrToolUnavailable; policy errors preserve causes under
-ErrToolAvailability (execution also ErrPermanent), never exposing policy text.
-Resource authorization stays in application handlers. No output schema or
-result-encoding change; share schema/handler/policy with MCP, not tool converters.
-
-**MCP tools** use `NewTool(name, typedHandler, configure ...ToolBuilderFunc[In, Out])`.
-Publish immutable heterogeneous `Tool` values from typed drafts; keep handlers
-positional and shared. Input parsing runs once. Output rules describe the emitted
-object; adapters validate exact encoded bytes rather than normalize output.
-Managed MCP uses validate.FromJSONSchemaStrict for exact numeric comparisons;
-only validate.Errors denotes a schema mismatch. Cancellation, malformed JSON,
-and validator resource refusals remain internal failures, never repair advice.
-Annotations are hints, not policy. Preserve error identity in core and redact
-internal failures at the adapter; only `ToolError` messages are client-safe.
-Follow the declaration callback/ownership rules above and keep the SDK in the
-driver module. See the shipped MCP guide for application wiring and security.
-
-**SQL queries** publish `Query` values from `Table(name, configure...)`,
-`FromRaw(source RawStatement, configure...)`, and `Query.Derive(configure...)`.
-Callbacks share one mutable `*Builder`, run directly once synchronously in order,
-and return no value. Nil entries panic; expanded nil/empty slices omit edits.
-Settings return the same draft. Publication detaches owned containers and retained
-root, predicate, and conflict drafts, not arbitrary SQL argument objects. Derive
-preserves inherited errors; no callbacks preserves the base. Only Query and raw
-statements compile or execute; drafts have no Statementer methods. Count and Seek
-remain immutable Query transformations. EXISTS accepts published Query only.
-Each Scope callback gets its own restricted `*PredicateBuilder`, protected by AND
-against the whole user expression and other scopes. Empty scopes add nothing.
-Ordinary groups accept variadic callbacks sharing one restricted predicate draft;
-their final expression must be nonempty. Predicate drafts expose no source,
-selection, joins, ordering, mutation, or compilation. OnConflict returns a
-parent-attached `*Conflict`; DoUpdate and DoNothing return the parent `*Builder`.
-Select replaces and AddSelect appends; Update replaces map values but retains
-computed assignments; Returning replaces. Keep typed bulk maps and Values options.
-
-**Search definitions** use `NewIndex(name, key, configure ...IndexBuilderFunc)`
-and `NewQuery(index, text, configure ...QueryBuilderFunc)`; both builders are
-nongeneric. Callbacks run directly once, synchronously in order on one fresh
-draft, even for invalid required inputs; nil entries panic and expanded nil/empty
-slices omit edits. Index lists accumulate and are copied at capture/publication;
-getters and Schema sort/deduplicate. Index.Err is computed from the completed
-schema/key, not a sticky missing-searchable-field error during construction.
-Query.Derive detaches owned containers and preserves the first error without
-reapplying defaults. WhereGroup callbacks share a restricted PredicateBuilder;
-the final expression must contain conditions. It exposes no ordering and no
-OrWhereGroup. Preserve typed memberships, scalar/time normalization, finite-number
-checks, and nested/value-list copies from Inspect. Published Index/Query values
-have no configuration setters. Custom Indexer implementations expose Err as well
-as Schema. Validate Err before capturing their schema. No Index.Derive is added.
-Raw Schema/Spec records remain unchanged. Engine Builder.Indexes appends
-registrations separately.
-
-**Schedule entries** keep positional names and execution functions, followed by
-`EntryBuilder` callbacks. Callbacks run directly once, synchronously in order on
-one fresh draft, even for invalid required inputs; nil entries panic and expanded
-nil/empty slices omit edits. A nil execution function remains ErrInvalidEntry,
-not callback misuse. When is required after all callbacks; invalid specs retain
-the first error even after a later replacement. Publication copies entry settings
-and immutable Spec, not execution functions, captures, or time.Location. Overlap
-is enabled by default; zero timeout is unlimited and negative timeout is invalid.
-No Entry.Derive is added. Keep Add atomicity, registration order, ErrRunning,
-Spec/DST/Next behavior and deferred jobs unchanged. Scheduler and memory driver
-construction use Builder callbacks; native drivers use their own builders.
-
-**SQL schema declarations** retain their existing `Table`/child DSL.
-`schema.Create`, `CreateIfNotExists`, and `Alter` accept zero or more
-`func(*schema.Table)` declarations. Validate the table name before invoking
-callbacks. Invoke each supplied callback directly, once, synchronously, in order
-on one draft; nil entries and application panics propagate. An expanded nil or
-empty slice supplies no callbacks. Validate the combined declaration after all
-callbacks; omission or empty callbacks produce the normal invalid operation for
-missing columns/actions. Snapshot the root, actions, and children before lazy SQL
-rendering, so retained declaration pointers cannot change published operations.
-
-**Per-call variation** is a variadic option on the call, `func(*<x>Config)`,
-named after the call (`StartOption`, `BodyOption`):
-`client.Start(ctx, w, id, in, workflow.Delay(d))`.
-
-**Validation schemas** publish immutable schemas from variadic typed construction
-callbacks. Infer constructor type arguments from concrete callbacks, including
-`validate.Struct(func(object *validate.StructBuilder[User]) { ... })`.
-Use explicit type arguments when callbacks provide no inference. Every draft
-has its matching `BuilderFunc` alias. Configure children directly through typed
-`Field`, `Keys`, and `Values` callbacks; slices and maps both use `Values`.
-`Field` selects Go field names and checks exact types at construction.
-Attach reusable published schemas through typed `Use` methods. `Ptr` remains an
-explicit pointee adapter; direct pointer drafts configure their pointee with
-`Value`. Settings return the same draft; published schemas expose execution and
-inspection rather than configuration setters.
-`Use` accepts same-role schema values or non-nil pointers. Schema-level rules
-accumulate; overlapping child imports and replacement of imported children are
-construction errors. Extend a shared child inside one child callback instead.
-Callbacks run directly once, synchronously in order on one fresh draft. Supplied
-nil callbacks panic; expanded nil/empty slices omit edits. Publication detaches
-owned registrations, rules, children, and condition expressions from retained
-drafts, not functions or arbitrary captured values. Preserve aggregated
-construction diagnostics and concurrent schema reuse.
-Cross-field conditional rules use one `ConditionBuilder` callback family.
-Conditions refer to Go field paths relative to the enclosing struct; resolve
-paths and check types at construction. Collection predicates retain index/value
-or key/value arguments. Conditions are observations, not schema executions:
-they neither normalize input nor emit violations. Keep collection assertions
-separate from transformations and derived-count constraints validation-only.
-See the validation guides for presence, nil traversal, grouping, and ordering.
-This API does not change MCP, LLM, query, or component construction.
-
-**Problem details** use `problem.New(configure ...problem.BuilderFunc)` and
-immutable `Details.Derive`. Call supplied callbacks directly once, synchronously,
-in order on one draft; nil entries panic, expanded nil/empty slices omit edits.
-Builder settings return that same draft. New defaults zero status to 500, empty
-type to about:blank, then empty title from the final status. Derive preserves
-stored members, including inherited titles and decoded absent status. Standard
-members have read-only accessors; Extension returns value/presence and Extensions
-copies the outer map. Detach outer extension maps and header slices on input and
-publication, not arbitrary nested any values. Error(nil) clears the cause;
-Header(name) removes a header. Plain JSON omits zero status; HTTP completes it.
-Decode fresh state and assign only on success, clearing unrelated old cause and
-headers. Details matching remains the stored Type/Status/Title tuple, with normal
-Unwrap/As pointer/value behavior. This rule does not migrate other constructors.
-HTTP status helpers use New, so they store about:blank and match equivalent
-New constructions. Preserve the explicit 422 "Unprocessable Content" title.
-Raw zero and decoded absent members retain absence; Is performs no normalization.
-
-## Feature switches
-
-A feature is turned on by calling its method. Not calling it leaves the feature
-off, so the call site states what is on and an upgrade cannot silently turn it
-off. Configuration that depends on a flag uses a plain `if` around the call.
-
-- **Feature method:** `Feature(required components..., configure ...BuilderFunc)`.
-  Calling it enables the feature and a later call replaces the earlier one.
-  Callbacks of a method that was never called never run.
-- **Toggle without settings:** `Feature(enabled bool)`, such as `Registration`,
-  `SelfService`, `PersonalTokens`, `DeviceTokens`, `SignUp` and the
-  `AccountBuilder` toggles.
-- **Banned:** `Enabled` methods, negative names (`NoX`, `WithoutX`,
-  `Disable...`) and Enable/Disable pairs. Flags that describe a declaration
-  (`Deprecated`, `Hidden`) are exempt. A package builder that is also used on
-  its own cannot be told to skip itself, and calling the method already
-  enables.
-- **Not features:** configuration of something that always exists
-  (`Directory`) and additive lists (`SecondFactor`, `StepUp`, `Authenticator`,
-  `KeepClaims`) keep their shape.
-- **Ignore or fail at construction:** a feature whose dependency is off counts
-  as off, with one `slog.Warn` at construction naming the setting and the
-  reason. Missing required components, invalid values, contradictions and
-  anything where ignoring would weaken a protection (fail open) still fail
-  with the package's `ErrInvalidConfig`.
 
 ## Collection results
 
@@ -465,7 +520,7 @@ delivery, and lifecycle protocols explicit.
   exact-type validation. Preserve custom-marshaler opacity unless the type
   explicitly declares its wire shape. Foundation modules remain stdlib-only.
   Eager collections declare `JSONSchemaType() reflect.Type`; lazy sources remain
-  opaque. Use the explicit `validate.Named`/`NamedBuilder` adapter for logical
+  opaque. Use the explicit `validate.Named` adapter for logical
   container rules. It preserves source exact-type requirements and does not
   turn logical byte-element constraints into a base64 wire schema.
 - Introduce collections to remove caller complexity, not to rewrite ordinary
@@ -473,181 +528,155 @@ delivery, and lifecycle protocols explicit.
   dispatch, lifecycle callbacks, and useful value-plus-error outcomes retain
   their specialized semantics.
 
+
 ## Configuration
 
-- Application, event, app-owned MCP capture, and memorytelemetry use
-  trailing role-specific callbacks. Invoke them directly once, synchronously
-  in order on one fresh draft; supplied nil entries panic, expanded nil/empty
-  slices omit edits. Settings return the same draft. Use domain parameters
-  `events`, `tools`, and `store`, and the [application role](#application-role)
-  for application construction; publication detaches owned
-  roots/containers, not service pointers, loggers, or closure captures.
-- `Composer.MCPTools(prefix, configure...)` returns native `[]mcp.Tool` and
-  attaches capture before startup. Its prefix must be nonempty and is used
-  directly for all app and telemetry names and CLI groups: `"app"` produces
-  `app.info`, `app.logs`, and `app.traces`. Empty prefix returns
-  `mcp.ErrInvalidTool` before callbacks or capture.
-  `MCPToolsBuilder.Limits(application.CaptureLimits)`
-  sizes new capture. Composition explicitly selects and registers returned tools;
-  apply `Tool.WithAvailability` to copies for capability policy, and keep resource
-  authorization in shared typed application handlers. Core remains SDK-free.
-  CLI metadata belongs to each tool, not a parallel catalog or protocol.
-  telemetrytest.New forwards memorytelemetry.Builder callbacks once; its suite
-  options remain separate.
-- Queue construction uses `NewJob[T](name, configure ...JobBuilderFunc)`,
-  `NewConsumer(driver, configure ...ConsumerBuilderFunc)`, and
-  `NewDispatcher(driver, configure ...DispatcherBuilderFunc)`. Supplied
-  callbacks run directly once, synchronously in order on one fresh draft; nil
-  entries panic, expanded nil/empty slices omit edits. Methods return the same
-  draft. Publish detached roots and owned containers; retained drafts cannot
-  change jobs or facades. Preserve the first job error and existing error timing.
-  Reconstruct job variants with a shared policy and later local override; no
-  Job.Derive. Keep TimeoutValue and DescriptionValue getters. Dispatcher exposes
-  only Telemetry/System, consumer additionally Queues/UnknownNameAttempts/Events.
-  No queue Config/Option/NewConfig/WithConfig or snapshot getter remains.
-- HTTP construction uses role-specific builders for auth/gate/client/link,
-  middleware, router.Recover, server and session, plus telemetry's HTTP roles.
-  Callbacks run directly once in order on one draft; nil entries panic and
-  expanded nil/empty slices omit edits. Publish detached owned settings, not
-  live services, native internals, or function captures. Preserve initial
-  recommended defaults versus later normalization, especially explicit empty
-  security headers. Store request hooks; do not invoke them during construction
-  or replay user callbacks through delegating constructors. Share immutable
-  one auth.NewGuard(provider, store) across Authenticator, Begin, Pending,
-  PendingHandler, ChallengeHandler, ConfirmHandler, Fresh, RecentLogin and Logout; guard.LogoutHandler(...LogoutBuilderFunc) is the logout handler (a method, following the XHandler convention; there is no package-level auth.Logout). Complete, Fail and Confirm are unexported: a module registers auth.Credential values and core's handlers verify them. Begin(r, subject, factors...) returns an Outcome (Complete, Methods, Challenge, Response); on a session already logged in as that subject it adds the factors and skips second-factor checks. Guard owns session state: one session
-  record under arkoren:auth:session, a pending login under arkoren:auth:pending,
-  every transition regenerating the ID, and the provider asked on every request
-  (not found or disabled is ErrNoCredentials, a changed UserRecord.Version too).
-  Credentials (Method, Kind, Enrolled, Verify with a jsontext.Value input) are
-  plain GuardBuilder.SecondFactor and StepUp values so core never imports an
-  ark; both registries keep registration order and reject duplicate methods.
-  The attempt counter is reserved atomically before Verify and shared across
-  methods; ErrInvalidCredential keeps the attempt, any other Verify error
-  refunds it. Factor time is the guard's clock unless the caller supplies an earlier
-  non-zero Factor.At, which is kept (a claim can age a factor, never refresh
-  it); factors replace by (Method, Kind). Fresh needs an enrolled StepUp method's factor (any recent factor when
-  the user has none); Identity.Session is set only by Guard.Authenticator and
-  RequireSession guards credential routes. Each login also creates a LoginRecord (random ID kept in
-  the session record's login_id) in one cache entry per subject under
-  arkoren:auth:logins, written under a per-subject cache lock with bounded
-  CompareAndPut and living for GuardBuilder.SessionLifetime, which must equal the
-  session middleware's MaxLifetime; records older than it are hidden and pruned.
-  The authenticator treats a missing record as ErrNoCredentials; Logins,
-  Revoke*, RevokeAll and the forget hook manage them. Records hold the user agent
-  and client address (Devices(false) drops both): personal data that never enters
-  telemetry or events. RequireLevel and Guard.RequireFresh read the Identity from the
-  context, so tokens with factors work; ErrStepUpRequired is 403. Authenticators,
-  Middleware, Require and Bearer are non-generic over auth.Identity; the
-  application user rides in Record().Value and is read with
-  auth.UserFromContext[U] or request.User[U]. Check mutation errors before
-  continuing; a request without a session returns session.ErrNoSession.
-  Default session wiring stays handle-free. Custom context slots share one
-  session.NewHandle() through session.Builder.Handle, auth.GuardBuilder.Handle,
-  and request.WithSessionHandle. Zero Handle restores the default slot; copies
-  keep identity, separate allocations differ. NewContextFor/FromContextFor are
-  typed low-level forms. Handles do not isolate cookies, storage, or authorization.
-  ark/oauth logs in through Guard.Begin with a federated factor:
-  CallbackHandler(guard, resolve) maps the verified auth.External to a subject
-  string (an auth.Resolver), NativeHandler does the same for a Google or Apple
-  ID token after NonceHandler, and guard.LogoutHandler() owns the logout route;
-  a second factor redirects to ClientBuilder.ChallengeURL or fails with
-  ErrNoChallengeURL.
-  ark/iam composes the guard, the packages and the routes: `iam.New(db, store,
-  func(identity *iam.Builder) { ... })` (variable `identity`, builder `identity`), `web.Group("/", identity.Register)`
-  and `identity.XHandler()` for custom paths. `Builder.ClientIP` optionally
-  overrides the direct-peer address for trusted proxy deployments. Registration (`password.Builder.Registration`) and
-  sign-up on a first provider login (`iam.ProviderBuilder.SignUp`, set per `identity.Provider(provider, configure...)` call) are off by default; the
-  token scope catalog comes with its grant ceiling (`apitoken.Builder.Grants(grantable,
-  scopes...)`, `GrantTTL`, `AnyScope`) and `apitoken.NewIssuer(provider, db, store, ...)`
-  takes the shared cache. Its packages (account, password, twofactor,
-  apitoken, federation, permission) take a `*auth.UserProvider` and never import each other;
-  `permission.NewStore(provider, db, store, ...)` stores core gate roles and
-  permissions, and with `identity.Permissions(...)` the facade wires `Store.Load`
-  as the guard's Grants and `Store.Permissions` as the token ceiling;
-  their handlers take `*auth.Guard`, require `Identity.Session()` and call
-  `guard.Fresh` themselves; problems are `tag:arkoren.dev,2026-11:ark/access:<package>:<name>`. Password reset and email verification are off until `password.Builder.Reset(signer, mailer, resetURL, configure...)` and `account.Builder.Verification(signer, mailer, verifyURL, configure...)` are given (the URLs are the app pages the links open, required, absolute, no fragment; `ResetBuilder.Email`/`VerificationBuilder.Email` replace the default plain-text email and are the only override). IAM queues its own jobs on the app's dispatcher and sends through the app's mailer, keeps no token tables and starts no goroutine: `identity.Queue(dispatcher)` (also `Queue` on the `password`/`account` builders for standalone use) is required with either feature or `New` fails with `ErrInvalidConfig`; the jobs are built per instance by `storage.NewJob` (names `iam-password-reset`/`iam-email-verification` plus `-<instance>` with `_` written `-`, queue `iam.QueueName`), the facade never exposes a job, handler or dispatch func, and `identity.RegisterJobs(consumer)` registers the handlers of the enabled features (`Verifier.RegisterJobs`, `Directory.RegisterJobs`; keep a new job's registration there) in the worker process. `RegisterJobs` cannot read the consumer's queue restriction until ark/iam requires a core with `Consumer.Queues()`; a restricted consumer must list `iam.QueueName`. Links are core `link.Signer` values bound to the password hash (reset) or to the email and verified flag (verification), so state changes kill them; a send may run more than once and an email the mailer rejects as `mail.ErrInvalidMessage` is `queue.Permanent`. Keep the forgot route storing the identifier as typed, and the conditional write that makes a reset single use. `IAM.Migrations()` returns every feature's group for the instance whatever is enabled (definitions live in `internal/migration`, the packages' `Migrations` methods delegate to them), omitting only the built-in users with `Builder.Users`; groups are append-only. `IAM.Ping` checks the enabled features only.
-- Webhook `Event.Map` returns a new credential-free definition with the same
-  provider key. Run the original decoder before pure, no-I/O conversion and
-  preserve the first definition error; nil conversion is a domain error, not
-  construction-callback misuse. Functions/captures stay shared. Conversion
-  errors follow decoder semantics (503 or authenticated ErrSkip), never accept
-  semantics (every error is 503). Prefer Map for application-owned queue DTOs
-  rather than duplicate envelope decoding or add a public Decode operation.
-- Broadcast publisher/consumer, cache, crypto, database/migrator, feature, hash,
-  mail, secret and storage facades use trailing role-specific callbacks. Configurable
-  memorybroadcast/cache/queue/secret/storage and slogmail use Builder callbacks.
-  Policies run directly once in order on one fresh draft; nil entries panic,
-  expanded nil/empty slices omit edits. Settings return the same draft. Detach
-  owned roots and containers at capture/publication, not live dependencies.
-  PublisherBuilder has only Telemetry/System; ConsumerBuilder adds Events.
-  Crypto Previous appends interface slices, not cloned drivers; mail ReplyTo
-  replaces and copies addresses. Mailer.Config remains a detached reporting
-  record, never an input escape hatch. Memorysecret copies map and byte slices.
-  Payment and push builders select Telemetry/Events; secret selects both for
-  facade provider operations and mutation notifications. Hash and crypto select
-  Telemetry for metrics only, without adding context-bearing operation methods.
-- LLM ModelBuilder and EmbedderBuilder expose only applicable settings: both
-  Telemetry/Events/Provider; model adds MaxTokens/MaxSteps, embedder adds
-  Dimensions/Purpose. Config remains a reporting record from both getters,
-  not a constructor input. Search Builder.Indexes appends copied registrations;
-  Name/Telemetry/Events replace. Schedule Builder sets Logger/Telemetry/Events;
-  workflow ClientBuilder sets Codec/Telemetry/Events, and RegistryBuilder sets
-  Codec/Telemetry through NewRegistry for independent worker configuration.
-  Memoryschedule/memoryworkflow Builder
-  sets Logger, preserving the workflow registry as the first required argument.
-  Callbacks run directly once in order on one fresh draft; nil entries panic,
-  nil/empty slice expansion omits edits, and publication detaches owned state.
-  Services, codecs and native objects remain shared; nil telemetry stays dynamic.
-- Configurable native drivers use trailing Builder callbacks too. Shared hosts
-  use Builder; workflow drivers/runners use DriverBuilder/RunnerBuilder;
-  AWS broadcast SQS uses SQSBuilder; OAuth uses ClientBuilder/GoogleBuilder.
-  Call policies directly once, synchronously in order on one fresh draft at the
-  constructor's documented validation boundary. Required nil host/registry guards
-  retain their original timing. Nil entries panic; nil/empty expansions omit edits.
-  Methods return the same draft. Publish private completed settings and detach
-  owned containers; delegating constructors never replay user policies.
-- Settings-free constructors stay settings-free, including Azure, filesystem,
-  Resend, SNS and the native conversions documented without callbacks.
-  PostgreSQL database NewFrom(pool) has no callbacks: configure pgxpool first.
-  MySQL/SQLite NewFrom take ownership and apply positive pool limits; Redis cache
-  conversion and GCP Stop also close supplied native clients. Other ownership
-  and applicability rules are package-specific, not inferred from NewFrom.
-- Native SDK records/hooks, runtime/per-call options and conformance-suite
-  options remain separate. LaunchDarkly SDK runs at Start. OpenSearch's Client
-  configuration hook runs once during New, never NewFrom; owned native creation
-  and SDK validation run at Start. Its Client accessor is nil before creation
-  and after Stop; borrowed access remains immediate. OpenAI hooks run per request.
-  Cloud SDK
-  credential/configuration loading keeps its context and fallback chain.
-  Native objects, providers, functions and captures remain shared. Retain
-  existing redacted Config records as reporting only, not constructor inputs;
-  do not add a universal settings getter or recursively sanitize native objects.
-- AES/ChaCha AdditionalData replaces and copies at input/publication; keys stay
-  privately owned. Argon2 zero settings restore native defaults; bcrypt zero
-  selects DefaultCost before clamping. OTEL/Prometheus recommended booleans
-  initialize before callbacks, so explicit false remains off. Temporal NewFrom
-  honors NoWorker and WorkerStopTimeout; a nonzero native worker timeout wins.
-- OpenAI NewFrom ignores connection settings but validates them as New does;
-  API/StrictSchemas/EmbedBatchSize and request hooks apply. OpenFeature and
-  LaunchDarkly NewFrom have no callbacks. OpenFeature ambient outer maps and
-  OAuth Scopes/Audiences copy at input and publication, not arbitrary nested
-  values. Explicit StrictSchemas(false), MaxRetries(0) and PKCE(false) retain
-  their meanings; PKCE initializes enabled. GoogleBuilder.HostedDomain checks
-  the verified hd claim, not only the chooser hint. Other OAuth presets have
-  no optional builders; OAuth Config remains redacted diagnostics only.
-- Zero numbers and durations use the default; negative means disabled or
-  unlimited where that makes sense. Where empty must mean "off" (security
-  headers), empty omits; construction begins with recommended values.
+Per-area behaviour on top of the shared rules in [API shapes](#api-shapes).
+Publication always detaches owned roots and containers, never live services,
+loggers, native objects, providers, functions or closure captures.
+
+- Zero numbers and durations use the default; `-1` means disabled or unlimited
+  where that makes sense. Where an empty value must mean "off" (security headers),
+  the zero value selects the recommended headers and a field named for the off
+  state expresses off.
 - Durations are `time.Duration`. Logging is `Logger *slog.Logger`, nil meaning
-  `slog.Default()`; services get the logger from `app.Logger()`, never
-  the `*application.Application`.
-- One builder setting name takes one type everywhere (`Telemetry(*telemetry.Telemetry)`,
-  `Logger(*slog.Logger)`).
-- Queue `ConsumerBuilder.Queues` snapshots its input and constructors detach the
-  completed restriction at publication. Each call replaces it; empty consumes
-  all handled queues. Telemetry and event buses remain shared services, and nil
-  telemetry resolves Default per operation. BackoffFunc(nil) is a valid setting,
-  distinct from a supplied nil construction callback. Handle captures policy.
+  `slog.Default()`; services get the logger from `app.Logger()`, never the
+  `*application.Application`. One option name takes one type everywhere
+  (`Telemetry *telemetry.Telemetry`, `Logger *slog.Logger`).
+- **Application, event, memorytelemetry and app-owned MCP capture.** Use the domain
+  parameter names `events`, `tools` and `store` and the
+  [application role](#application-role). `Composer.MCPTools(prefix, options)`
+  returns native `[]mcp.Tool` and attaches capture before startup. The prefix must
+  be nonempty and is used directly for all app and telemetry names and CLI groups:
+  `"app"` produces `app.info`, `app.logs` and `app.traces`; an empty prefix returns
+  `mcp.ErrInvalidTool` before options or capture. The `Limits` option
+  (`application.CaptureLimits`) sizes new capture. Composition explicitly selects
+  and registers the returned tools; apply `Tool.WithAvailability` to copies for
+  capability policy and keep resource authorization in shared typed application
+  handlers. Core stays SDK-free. CLI metadata belongs to each tool, not a parallel
+  catalog or protocol. `telemetrytest.New` forwards the memorytelemetry options
+  once; its suite options stay separate.
+- **Queue.** `NewJob[T](name, options)`, `NewConsumer(driver, options)` and
+  `NewDispatcher(driver, options)`. Build job variants from a shared policy literal
+  and a later local override (rule 5); there is no `Job.Derive`. Keep the
+  `TimeoutValue` and `DescriptionValue` getters and the first job error with its
+  existing timing. The dispatcher exposes only `Telemetry`/`System`; the consumer
+  adds `Queues`, `UnknownNameAttempts` and `Events`. The consumer snapshots
+  `Queues` and detaches the completed restriction at publication; empty consumes
+  all handled queues. A nil `BackoffFunc` is a valid setting. `Handle` captures
+  policy. Telemetry and event buses stay shared services, and nil telemetry
+  resolves `Default` per operation.
+- **HTTP construction** (auth, gate, client, link, middleware, `router.Recover`,
+  server, session and telemetry's HTTP roles). Keep recommended defaults distinct
+  from later normalization, especially explicit empty security headers. Store
+  request hooks; never invoke them during construction or replay user options
+  through delegating constructors. Webhook `Event.Map` returns a new
+  credential-free definition with the same provider key. Run the original decoder
+  before the pure, no-I/O conversion and preserve the first definition error; a
+  nil conversion is a domain error. Conversion errors follow decoder semantics
+  (503 or authenticated `ErrSkip`), never accept semantics (every error is 503).
+  Prefer `Map` for application-owned queue DTOs over duplicate envelope decoding
+  or a public Decode operation.
+- **Auth guard.** Share one immutable `auth.NewGuard(provider, store)` across
+  `Authenticator`, `Begin`, `Pending`, `PendingHandler`, `ChallengeHandler`,
+  `ConfirmHandler`, `Fresh`, `RecentLogin` and `Logout`; `guard.LogoutHandler(...)`
+  is the logout handler (a method, following the `XHandler` convention; there is no
+  package-level `auth.Logout`). `Complete`, `Fail` and `Confirm` are unexported: a
+  module registers `auth.Credential` values and core's handlers verify them.
+  `Begin(r, subject, factors...)` returns an `Outcome` (Complete, Methods,
+  Challenge, Response); on a session already logged in as that subject it adds the
+  factors and skips second-factor checks. The guard owns session state: one session
+  record under `arkoren:auth:session`, a pending login under `arkoren:auth:pending`,
+  every transition regenerating the ID, and the provider asked on every request
+  (not found or disabled is `ErrNoCredentials`, a changed `UserRecord.Version` too).
+  Credentials (Method, Kind, Enrolled, Verify with a `jsontext.Value` input) are
+  plain `SecondFactor` and `StepUp` list values so core never imports an ark; both
+  registries keep registration order and reject duplicate methods. The attempt
+  counter is reserved atomically before `Verify` and shared across methods;
+  `ErrInvalidCredential` keeps the attempt, any other Verify error refunds it.
+  Factor time is the guard's clock unless the caller supplies an earlier non-zero
+  `Factor.At`, which is kept (a claim can age a factor, never refresh it); factors
+  replace by (Method, Kind). `Fresh` needs an enrolled `StepUp` method's factor
+  (any recent factor when the user has none); `Identity.Session` is set only by
+  `Guard.Authenticator` and `RequireSession` guards credential routes. Each login
+  also creates a `LoginRecord` (random ID kept in the session record's `login_id`)
+  in one cache entry per subject under `arkoren:auth:logins`, written under a
+  per-subject cache lock with bounded `CompareAndPut` and living for the guard's
+  `SessionLifetime`, which must equal the session middleware's `MaxLifetime`;
+  older records are hidden and pruned. The authenticator treats a missing record as
+  `ErrNoCredentials`; `Logins`, `Revoke*`, `RevokeAll` and the forget hook manage
+  them. Records hold the user agent and client address (`DisableDevices: true`
+  drops both): personal data that never enters telemetry or events.
+  `RequireLevel` and `Guard.RequireFresh` read the `Identity` from the context, so
+  tokens with factors work; `ErrStepUpRequired` is 403. Authenticators,
+  `Middleware`, `Require` and `Bearer` are non-generic over `auth.Identity`; the
+  application user rides in `Record().Value` and is read with
+  `auth.UserFromContext[U]` or `request.User[U]`. Check mutation errors before
+  continuing; a request without a session returns `session.ErrNoSession`.
+  Default session wiring stays handle-free. Custom context slots share one
+  `session.NewHandle()` through the session options, the guard options and
+  `request.WithSessionHandle`. A zero `Handle` restores the default slot; copies
+  keep identity, separate allocations differ. `NewContextFor`/`FromContextFor` are
+  typed low-level forms. Handles do not isolate cookies, storage or authorization.
+- **ark/oauth and ark/iam.** `ark/oauth` logs in through `Guard.Begin` with a
+  federated factor: `CallbackHandler(guard, resolve)` maps the verified
+  `auth.External` to a subject string (an `auth.Resolver`), `NativeHandler` does the
+  same for a Google or Apple ID token after `NonceHandler`, `guard.LogoutHandler()`
+  owns the logout route, and a second factor redirects to the client's
+  `ChallengeURL` or fails with `ErrNoChallengeURL`. `ark/iam` composes the guard,
+  the packages and the routes (`web.Group("/", identity.Register)`, with
+  `identity.XHandler()` for custom paths); its facade rules live in the
+  `arkoren-codebase` skill. A client IP option overrides the direct-peer address
+  for trusted proxy deployments.
+- **Broadcast, cache, crypto, database/migrator, feature, hash, mail, payment,
+  push, secret, storage and the in-process drivers.** The broadcast publisher
+  options carry only `Telemetry`/`System`; the consumer adds `Events`. Crypto
+  `Previous` copies the interface slice, not the drivers; mail `ReplyTo` replaces
+  and copies addresses. `Mailer.Config` stays a detached reporting record, never an
+  input. `memorysecret` copies map and byte slices. Payment and push select
+  `Telemetry`/`Events`; secret selects both for facade provider operations and
+  mutation notifications. Hash and crypto select `Telemetry` for metrics only,
+  without context-bearing operation methods.
+- **LLM, search, schedule and workflow components.** LLM model options hold
+  `Telemetry`/`Events`/`Provider` plus `MaxTokens`/`MaxSteps`; embedder options
+  hold the same three plus `Dimensions`/`Purpose`. `Config` stays a reporting
+  record from both getters, not a constructor input. The search engine's `Indexes`
+  are copied registrations. The
+  scheduler sets `Logger`/`Telemetry`/`Events`; the workflow client sets
+  `Codec`/`Telemetry`/`Events`; `NewRegistry` sets `Codec`/`Telemetry` for
+  independent worker configuration. `memoryschedule` and `memoryworkflow` set
+  `Logger`, keeping the workflow registry as the first required argument. Nil
+  telemetry stays dynamic.
+- **Native drivers.** Shared hosts, workflow drivers and runners, AWS SQS broadcast
+  and OAuth clients each take their own role-specific options type, applied at the
+  constructor's documented validation boundary; required nil host or registry
+  guards keep their original timing. Settings-free constructors (Azure,
+  filesystem, Resend, SNS and the native conversions documented without options)
+  stay settings-free. PostgreSQL `NewFrom(pool)` takes no options: configure
+  `pgxpool` first. MySQL and SQLite `NewFrom` take ownership and apply positive
+  pool limits; Redis cache conversion and GCP `Stop` also close supplied native
+  clients; other ownership rules are package-specific, not inferred from `NewFrom`.
+  Native SDK records and hooks, runtime and per-call options, and conformance-suite
+  options stay separate. The LaunchDarkly SDK runs at `Start`. The OpenSearch
+  `Client` configuration hook runs once during `New`, never `NewFrom`; owned native
+  creation and SDK validation run at `Start`, and its `Client` accessor is nil
+  before creation and after `Stop` while borrowed access is immediate. OpenAI hooks
+  run per request, and OpenAI `NewFrom` ignores connection settings but validates
+  them as `New` does (API, strict schemas, embed batch size and request hooks
+  apply). OpenFeature and LaunchDarkly `NewFrom` take no options. Cloud SDK
+  credential and configuration loading keeps its context and fallback chain.
+  Redacted `Config` records stay reporting only; add no universal settings getter
+  and do not sanitize native objects recursively.
+- **Driver details.** AES and ChaCha `AdditionalData` replaces and copies at input
+  and publication; keys stay privately owned. Argon2 zero settings restore native
+  defaults and bcrypt zero selects `DefaultCost` before clamping. Strict schemas and
+  PKCE are on by default (`DisableStrictSchemas`, `DisablePKCE`) and OpenAI
+  `MaxRetries` uses `-1` for none. Temporal `NewFrom` honors `DisableWorker` and
+  `WorkerStopTimeout`; a nonzero native worker timeout wins. OpenFeature outer maps
+  and OAuth `Scopes`/`Audiences` copy at input and publication, not nested values.
+  The Google client's `HostedDomain` checks the verified `hd` claim, not only the
+  chooser hint. Other OAuth presets have no options, and OAuth `Config` is redacted
+  diagnostics only.
 
 ## Lifecycle and context
 
@@ -739,15 +768,14 @@ delivery, and lifecycle protocols explicit.
   parameters `config`. Receivers are full lowercase type names, never `c`.
 - Native accessors: `Client()`, `DB()`/`SQL()`, or `Connection()`. Facades
   expose `Driver()` and `DriverAs[T]()` methods.
-- Names never repeat the package (`cors.Builder`, `cache.ErrNotFound`).
+- Names never repeat the package (`cors.Options`, `cache.ErrNotFound`).
 - American spelling (`canceled`). Canonical initialisms (`ID`, `URL`, `HTTP`, `TTL`).
 
 ### Application role
 
 Import `arkoren.dev/core/application` with its declared package name. Outside
-that package, name application instances and construction callback parameters
-`app`, for example `app := application.New()` and
-`func(app *application.Builder)`. Same-package receivers may remain
+that package, name application instances `app`, for example
+`app := application.New()`. Same-package receivers may remain
 `application`: they do not shadow an import of their own package. Keep the
 general anti-shadowing and import-alias rules above for every other role.
 
@@ -768,7 +796,7 @@ material only during explicit provisioning, never to repair a missing startup ke
 
 TLS identities and public CA bundles use `foundation/certificate`, independently
 of application keys. Keep native `tls.Config` as the transport-policy interface:
-`server.Builder.TLS` enables HTTPS and `client.Transport(base)` preserves a native
+the server `TLS` option enables HTTPS and `client.Transport(base)` preserves a native
 transport's TLS settings. `client.NewTransport(config)` clones the current native
 default and shallow-clones the supplied TLS config; nil preserves default TLS.
 Retire its owned pool through `http.Client.CloseIdleConnections`.
@@ -784,8 +812,8 @@ trust are explicit CLI actions, never startup repair or a loader side effect.
   `ErrNotFound`.
 - Errors arkoren owns with HTTP meaning are `problem.Details` sentinels
   (`request.ErrInvalidJSON`), rendered by the router, and carry a string-literal
-  `Builder.Type("tag:arkoren.dev,2026-09:<module>:<package path in module>:<kebab name>")`
-  in their New callback, with directly inspectable explicit Title and Status calls
+  a string-literal `Type: "tag:arkoren.dev,2026-09:<module>:<package path in module>:<kebab name>"`
+  in their `problem.New` literal, with explicit `Title` and `Status` fields
   for review; the generic templates in `foundation/problem` stay
   `about:blank`. Domain and contract
   sentinels stay plain errors; applications map them with `http/middleware/errormap`.
@@ -816,7 +844,7 @@ trust are explicit CLI actions, never startup repair or a loader side effect.
   discounting reported attempts. Scheduler Run retains ownership through drain;
   detached executions must cooperate with their own deadlines and cancellation.
 - Only `application` publishes lifecycle events. Components that report what happened
-  take `Builder.Events(*event.Bus)` (nil publishes nothing), publish package-level
+  take an `Events *event.Bus` option (nil publishes nothing), publish package-level
   `event.NewTopic` topics (`event.NewSignal` without data) named
   `<area>.<noun>.<past-participle>` with `bus.Emit` (`bus.Signal`) after the
   outcome is known, and never let a listener change it.
@@ -836,11 +864,11 @@ does not establish trust in client-supplied trace headers. Secureheaders omits
 HSTS by default; applications or ingress operators explicitly choose a policy
 after establishing HTTPS. Keep the generated starter on these package defaults.
 
-Core facades doing I/O take `Builder.Telemetry` (role-specific for messaging and
+Core facades doing I/O take a `Telemetry` option (role-specific for messaging and
 LLM). Without an explicit service they follow
 `telemetry.Default()` per call and cost nothing when off. Never record
 payloads, keys, addresses, or secret values; personal identifiers are opt-in.
-Database query text is off by default. `QueryText(true)` exports compiled SQL
+Database query text is off by default. `QueryText: true` exports compiled SQL
 verbatim, including literals and comments; enable it only for SQL audited as safe
 to export. Separate bound arguments do not make SQL text itself private.
 
@@ -856,7 +884,7 @@ rather than infer the parent from the incoming facade context.
 
 Workflow client spans observe commands and result waiting; worker spans observe
 actual step attempts, not replayed orchestration or terminal execution. Configure
-both processes independently. StartOptions.Trace is a copied serialized carrier,
+both processes independently. `StartSpec.Trace` is a copied serialized carrier,
 separate from application Metadata; drivers forward it deterministically and
 Registry.NewTraceContext extracts it only at native attempt boundaries. Keep
 run IDs, payloads and metadata out of automatic telemetry. Upgrade Temporal
@@ -903,19 +931,19 @@ in attributes (`arkoren.<component>.<field>`).
 - Document every exported identifier and struct field; comments start with
   the name and are full sentences.
 - Packages and drivers that need tables ship `Migrations()` with short ids and
-  never run DDL; the rules (groups, `Builder.Instance`, tables, readiness check)
+  never run DDL; the rules (groups, the `Instance` option, tables, readiness check)
   are in the `arkoren-codebase` skill under Decisions.
 - Cache facades take immutable `cache.Key[T]` values. Prefer `NewKey[T]` with
   an exact name; use optional feature-owned `cache.Namespace[T]` definitions
   when related keys need a shared prefix and inherited TTL. Names are literal:
   the default `:` separator joins namespace and entry names without escaping
-  or normalization. Configure TTL and separator in construction callbacks;
+  or normalization. Set TTL and separator in the options literal;
   `Derive` publishes independent variants, and `Subnamespace` composes a child
   prefix. Zero TTL means no expiry; reads do not refresh it. Namespaces do not
   isolate storage or provide bulk operations. Counters take `Key[int64]`;
   counter-window and lock-lease durations retain their separate semantics.
   Dots within names and standalone NewKey bytes stay unchanged. Preserve deployed
-  dot-default joins with Separator("."); changing receipt names can admit replays,
+  dot-default joins with `Separator: "."`; changing receipt names can admit replays,
   and Remember leases must follow the same final key. Built-in session/rate-limit
   namespaces already select colon explicitly and need no migration. Raw
   drivers continue to accept opaque strings and bytes.
@@ -930,7 +958,7 @@ in attributes (`arkoren.<component>.<field>`).
 - Secrets are named by `scheme:name` references (no `?field`/`?version`).
   Readers share immutable `secret.NewSecret[T](reference)` or
   `secret.NewBinding[T](key)` definitions (a binding resolves through
-  `Builder.Bindings(lookup)` and is `ErrUnbound` when unset; no defaults) and
+  the `Bindings` option (a lookup) and is `ErrUnbound` when unset; no defaults) and
   call `store.Get(ctx, definition)`; the store never parses references, the
   `secretmux` driver routes on the scheme. Drivers carry bytes; decoding lives in
   the definition by `T`: string (UTF-8, one trailing newline dropped), `[]byte`,
@@ -960,16 +988,15 @@ Optional `secret.Namespace` (not generic: its `Secret[T]` method picks each leaf
 Prefer standalone definitions first. Secret requires positional prefix and
 separator (`NewNamespace("aws:tenants", "/")`; the prefix carries the scheme); feature takes
 prefix and exact inherited fallback; session takes prefix. Feature/session
-default to `:`. Nongeneric NamespaceBuilder/NamespaceBuilderFunc configure only
-Separator; Derive and Subnamespace publish detached variants. Parent separator
-joins the child prefix before callbacks change future joins. Callbacks run once
-in order even on invalid inputs; nil entries panic. Empty prefix/child and zero
+default to `:`. Their non-generic options configure only `Separator`; `Derive`
+and `Subnamespace` publish detached variants. The parent separator joins the
+child prefix before options change future joins. Empty prefix/child and zero
 namespaces are invalid; inherited errors reach leaves. Child Secret/Flag/Field
-has no callback; Flag has no fallback override. Names are literal, empty separator
+takes no options; Flag has no fallback override. Names are literal, empty separator
 concatenates, and numeric suffixes require explicit string conversion. Validate
 or encode untrusted components to avoid ambiguous joins; no escaping, provider
 registration/schema, isolation, or authorization is added. Session field
-namespaces differ from Builder.Namespace(cache.Namespace[jsontext.Value]) for
+namespaces differ from the session `Namespace` option (a `cache.Namespace[jsontext.Value]`) for
 whole records and never alter TTL, handles, identity APIs, or arkoren:auth:user.
 Check secret provider naming constraints and prefer feature subject targeting
 over dynamic keys unless those flags exist. See the corresponding consumer
@@ -1101,4 +1128,6 @@ description in the CLI guide under
   the typed handle, past-tense accessors (`Dispatched()`), `Drain`, `FailNext`,
   `FailWith`, `Reset`. `llm` has no memory driver; `llmtest.Fake` scripts replies
   (`Reply`, `ReplyToolCall`) and records `Generated()`/`Embedded()`. Use fakes or memory drivers; hand-roll only vendor SDK fakes.
+- Tests configure values with the same literals as production code (rule 3
+  applies); they may change how a value is configured, not what they assert.
 - HTTP: `httptest.NewRequest` with `handler.ServeHTTP`, or `router.Record(req)`.

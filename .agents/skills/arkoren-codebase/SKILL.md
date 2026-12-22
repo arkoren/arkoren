@@ -14,6 +14,9 @@ then read their source/tests or use `go doc` for a public contract. `AGENTS.md`
 defines shared verification commands; no generated package or contract map is
 maintained.
 
+While `.agents/rework/go1.28.md` exists, code not yet reworked still uses callback
+builders and `BuilderFunc` aliases; write new and changed code to the new rules.
+
 Before resuming unpublished Hatchet work, read the archived
 [development and recovery notes](references/hatchet-recovery.md). They are
 unverified contributor context, not consumer setup or a released API contract.
@@ -131,8 +134,8 @@ Paths below are relative to `core/` unless they start with `cmd/`, `driver/`,
 | File | Holds |
 |---|---|
 | `doc.go` | Package comment: what the contract promises and what telemetry it emits. |
-| `<contract>.go` | Sentinel errors, the `Driver` interface (or `PublisherDriver`, `ConsumerDriver`, ...) whose doc comments are the spec (every operation lives there; a vendor that cannot do one returns `ErrUnsupported`, and there are no optional capability interfaces), and the facade (`Cache`, `Storage`) built with `New(driver, configure...)`. |
-| `config.go` | Private settings and role-specific construction builders. Mail and LLM retain Config solely as reporting records. Configurable native vendors use construction builders too. |
+| `<contract>.go` | Sentinel errors, the `Driver` interface (or `PublisherDriver`, `ConsumerDriver`, ...) whose doc comments are the spec (every operation lives there; a vendor that cannot do one returns `ErrUnsupported`, and there are no optional capability interfaces), and the facade (`Cache`, `Storage`) built with `New(driver, options...)`. |
+| `options.go` | The exported `Options` type (documented fields, defaults) and private completed settings. Mail and LLM retain Config solely as reporting records. Configurable native vendors take their own options literals. |
 | `telemetry.go` | The facade's spans and metrics. |
 | `memory<contract>/` | In-process driver: standard library and core only. |
 | `<contract>test/` | `Run(t, newDriver, opts...)`, the conformance suite, and `Fake` when effects leave the process. |
@@ -162,7 +165,7 @@ and preserves ownership, schema fidelity, and execution protocols.
 Cache value operations use immutable `Key[T]` definitions, not independently
 typed string lookups. Start with `NewKey[T]` and an exact name. Optional
 `Namespace[T]` definitions share literal prefixes and inherited write TTL for
-related keys; they join names with `:` by default. Construction callbacks and
+related keys; they join names with `:` by default. Options literals and
 `Derive` publish detached settings; `Subnamespace` composes a child prefix.
 Namespaces do not isolate storage or provide bulk operations. Drivers remain
 string/byte based. HTTP consumers accept namespaces rather than literal prefix
@@ -175,24 +178,17 @@ compose ordinary Secret/Flag/Field leaves, with no driver-interface change.
 Keep these in their definition packages, not common provider plumbing. Secret
 requires a positional separator chosen for the provider; feature/session use
 colon by default. Feature children inherit the exact fallback. Session field
-namespaces prefix fields inside a record, unlike Builder.Namespace's cache
+namespaces prefix fields inside a record, unlike the session `Namespace` option's cache
 namespace for whole records. Preserve auth's fixed arkoren:auth:user entry.
 Namespace joining is literal, not isolation, authorization, provider registration,
-or schema enforcement. Preserve deployed cache dot joins with Separator(".")
+or schema enforcement. Preserve deployed cache dot joins with `Separator: "."`
 when upgrading: changing receipt identities can admit replays; Remember locks
 must keep the same final key identity. Built-in session/rate counters already
-choose colon explicitly. The arkoren-go skill records callback/error rules.
+choose colon explicitly. The arkoren-go skill records the options and error rules.
 
-Queue `NewJob`, `NewConsumer`, and `NewDispatcher` publish immutable settings
-from variadic role-specific callbacks. The consumer owns queue restriction
-copies; dispatcher builders expose no consumer-only settings. Retained drafts
-cannot change published values. Callback policies replace the former queue
-Config/Option family. Raw driver and delivery operations and conformance/drain
-options remain unchanged. Configurable
-memory and vendor drivers now use their own construction callbacks too.
 
 **Driver packages** live at `driver/<vendor>/<vendor><contract>/`. Prefer
-`config.go` for private settings, public builders, and their function aliases;
+`options.go` for the public options type and private completed settings;
 `driver.go` for the public driver, constructors, lifecycle, and native accessor;
 and focused single-word files for substantial operation families. Keep public
 declarations in their existing package. Extract cohesive private mechanisms into
@@ -214,7 +210,7 @@ errors centrally → `http/middleware/*` are `func(router.Handler) router.Handle
 → handlers use `request` and `response`; `auth` resolves who is acting as an
 `auth.Identity` (any `Authenticator` checked with `auth/authtest.Run`),
 `auth/gate` authorizes it, and `link` signs URLs. Pagination types (DTOs and small
-helpers shared by `service/database` and `request`) live in `pagination`; `request` reads their query parameters. `http/webhook` receives provider notifications: a `Source` (credentials, authentication) and credential-free `Event` definitions come from a vendor package, library or ark, and the application's `Builder` binds handlers and owns policy (deduplication scope, event bus, limits); it has no name, `Driver` or receiver object.
+helpers shared by `service/database` and `request`) live in `pagination`; `request` reads their query parameters. `http/webhook` receives provider notifications: a `Source` (credentials, authentication) and credential-free `Event` definitions come from a vendor package, library or ark, and the application's endpoint options bind handlers and own policy (deduplication scope, event bus, limits); it has no name, `Driver` or receiver object.
 `Event.Map` composes pure payload conversion with the original decoder for
 application-owned queue DTOs; it preserves the provider key and leaves the
 original definition reusable. Webhook receipts commit safe failures locally
@@ -267,7 +263,7 @@ middleware or prefix of their own. Protocol endpoints register exact methods
 after the next core release.
 
 **HTTP documentation** belongs to the router's actual registrations. Optional
-operation callbacks describe requests and responses; they do not change handler,
+`router.Operation` literals describe requests and responses; they do not change handler,
 validation, error-mapping, or authentication behavior. Keep the public route-list
 and MCP diagnostic wire shapes unchanged. OpenAPI JSON and Swagger UI handlers
 are explicitly registered by the application (`swagger.New(url)` returns a
@@ -293,7 +289,7 @@ are rejected) and once-cached JSON/Handler export, including errors. See
 typed definitions, with `ark/mcp/mcpserver` (an ark, not a driver) as the HTTP protocol adapter.
 Services may expose their own `[]mcp.Tool` methods; composition registers tools
 explicitly. Keep SDK dependencies out of core and do not add a contract-map row.
-Applications own `ToolBuilder.Available` capability policy; shared typed service
+Applications own the tool `Available` capability policy; shared typed service
 handlers own resource Gate checks for all transports. Policies filter complete,
 unpaginated discovery and guard calls before decode; failures fail closed even
 when wrapping `ToolError`. Keep SDK imports in adapter/composition and authenticate
@@ -316,15 +312,15 @@ meaning. `llm` has no memory driver: `llmtest.Fake` is its in-process driver, an
 its span and metric names are `gen_ai.*` constants in `core/internal/semconv`.
 
 Workflow clients and workers configure telemetry independently through
-ClientBuilder and NewRegistry/RegistryBuilder. Instrument only client calls and
-actual step-handler attempts, never replayed orchestration. StartOptions.Trace
+the client options and `NewRegistry` options. Instrument only client calls and
+actual step-handler attempts, never replayed orchestration. `StartSpec.Trace`
 is separate serialized propagation data; each workflow driver copies and
 forwards it to supported child/spawn and native attempt boundaries. Temporal
 traced envelopes require workers-first rollout. Local action events do not
 report authoritative engine completion.
 
 **Outbound messages** (`mail`, `push`) are immutable values built with positional
-mandatory inputs and optional MessageBuilder callbacks. Mail keeps recipients
+mandatory inputs and an optional options literal. Mail keeps recipients
 and text/HTML alternatives positional; From can come from facade defaults.
 Push keeps recipient and visible title positional, with retention in SendOption.
 Its driver receives completed SendConfig settings and submits one destination;
@@ -336,8 +332,8 @@ notifications report submission acceptance/failure, never device delivery.
 
 **Diagnostics** are native `core/mcp.Tool` definitions. Owners expose
 `MCPTools(prefix) []mcp.Tool` (`router`, `schedule`, `memorytelemetry`);
-`Composer.MCPTools(prefix, ...MCPToolsBuilderFunc) ([]mcp.Tool, error)`
-attaches capture before startup. `MCPToolsBuilder.Limits(application.CaptureLimits)`
+`Composer.MCPTools(prefix, options) ([]mcp.Tool, error)`
+attaches capture before startup. Its `Limits` option (`application.CaptureLimits`)
 sizes new capture. Composer requires a nonempty prefix and uses it directly for
 every app and telemetry tool: `MCPTools("app")` yields `app.info`, `app.logs`,
 and `app.traces`, all in CLI group `app`. The consumer explicitly selects tools, adds capability policy
@@ -357,19 +353,19 @@ Healthy/ready alone accept fail_fast with wait=true: fresh failed background pas
 (including cached ones) return safe tool failures with result and check details; pending/stale
 health keeps waiting. Default waits tolerate failures. Started has no fail_fast input.
 
-Application/event/memorytelemetry also publish copied roots from construction callbacks;
-telemetrytest.New forwards memorytelemetry.Builder callbacks once. Follow the
-[application role](../arkoren-go/SKILL.md#application-role) for application values
-and construction callbacks. Dependencies, loggers and closure
-captures remain shared. HTTP construction also uses dedicated builders, including
-telemetry's server middleware and outgoing transport. Client retry construction
-composes completed propagation settings through one internal telemetry callback,
-never replaying user policies. Session middleware owns cookie/persistence policy;
-auth.NewGuard owns the session login state machine (type Guard) and GuardBuilder.Handle;
+Application, event and memorytelemetry publish copied roots from their options;
+telemetrytest.New forwards the memorytelemetry options once. Follow the
+[application role](../arkoren-go/SKILL.md#application-role) for application values.
+Dependencies, loggers and closure captures remain shared. HTTP construction takes
+role-specific options too, including telemetry's server middleware and outgoing
+transport. Client retry construction composes completed propagation settings
+internally, never replaying user options. Session middleware owns
+cookie/persistence policy; auth.NewGuard owns the session login state machine
+(type Guard) and the guard's `Handle` option;
 request lookup owns per-call WithSessionHandle. Share one session.NewHandle()
 across those roles; zero selects the default context slot. Handles do not isolate
 cookies, cache records, or authorization. Core owns the auth seams, not the
-methods: auth.Credential registries (GuardBuilder.SecondFactor and StepUp),
+methods: auth.Credential registries (the guard's `SecondFactor` and `StepUp` lists),
 Guard.Begin returning an Outcome, one challenge and one confirm handler
 dispatched on the body's "method", Fresh/RequireFresh/RecentLogin freshness,
 the Identity.Session marker with RequireSession, and the auth.External and
@@ -379,12 +375,12 @@ provider interface in core. Authorization vocabulary is core too:
 gate.Permission and gate.Role (immutable values, no registry, Err not panic;
 the rule constructors HasPermission/HasAnyPermission/HasRole/HasAnyRole panic
 on none or invalid) check Identity.Scopes and Identity.Roles, which are opaque
-strings so auth never imports gate. GuardBuilder.Grants loads a session's roles
+strings so auth never imports gate. the guard's `Grants` option loads a session's roles
 (the expanded set) and scopes per request and an error fails it; tokens carry
 scopes only. A store assigns them; core ships none. ark/iam/permission is one:
-Store.Load is the guard's Grants (the facade wires it after Builder.Guard
-callbacks), Store.Permissions with Store.Catalog is the apitoken ceiling (set
-before Builder.Tokens callbacks, so an explicit Grants replaces it), KeepOne
+Store.Load is the guard's Grants (the facade wires it, and an explicit `Guard`
+option replaces it), Store.Permissions with Store.Catalog is the apitoken ceiling
+(an explicit `Grants` in the tokens options replaces it), KeepOne
 revokes and forgets lock the holders FOR UPDATE on PostgreSQL/MySQL, counting
 holders through including roles, Load bypasses the cache inside a transaction
 (detected through AfterCommit), granting a role needs its permissions and its
@@ -393,17 +389,17 @@ with Management) need a fresh session holding the management permission and
 refuse escalation. Begin never calls Grants (Guard.active is the login check).
 Roles precompute Expand/Permissions in NewRole; two different same-name roles
 in one hierarchy are ErrDuplicateName. ark/iam is the facade over
-these seams: iam.New(db, store, configure) builds the guard with the default
+these seams: iam.New(db, store, options) builds the guard with the default
 registries (second factor: otp then recovery; step up: pwd then otp; federated is
 no step-up method), Register registers the JSON routes of the enabled features, and
 every credential handler requires Identity.Session and guard.Fresh (a user with
-no step-up method is fresh after any login). Registration and sign-up on a first provider login are off by default (password.Builder.Registration,
-iam.ProviderBuilder.SignUp, per provider), and the token scope catalog takes its grant ceiling
-(apitoken.Builder.Grants, GrantTTL, AnyScope) with the shared cache given to NewIssuer. Handlers that read a body are wrapped in internal/web RequireJSON (core contenttype, application/json only, inside each handler constructor, never DELETE). A provider login whose email is verified takes over an unverified built-in user (federation.Builder.TakeOver, set only with the directory: delete password, purge, mark verified, rotate, link, in the login transaction), (it publishes federation.AccountClaimed and, after commit, calls guard.RevokeAll; a first sign-up needs a proven email, federation:email-unverified), and IAM.Prune (apitoken.Issuer.Prune) is the scheduled cleanup of idle device, expired and version-dead tokens (GET /tokens hides the version-dead ones). Registration with the built-in users needs password.Builder.Reset. The package hooks the facade sets (password AfterChange/Registered/Taken, twofactor OnEnable/Verified, apitoken Verified, federation Verified/Fallback/TakeOver/Create) add up with the application's callbacks through internal/web (Then, Both, All, Any, First) instead of replacing them: keep new hook setters composing. The facade exposes no federation callbacks: `Builder.Provider(provider, configure ...ProviderBuilderFunc)` takes one call per provider (a duplicate name is ErrInvalidConfig) with its own `SignUp(bool)` and `Create(fn)`; it keeps one `federation.Links` and gives each provider's handlers `Links.Resolver(configure...)`, whose Create runs before the facade's. `Builder.OnEmailProven` and the other hook and list setters add up; `Password`, `TwoFactor`, `Tokens` and `Permissions` replace their earlier call (a feature is on when its method is called, with no `enabled` argument; a setting whose feature is off is ignored with one `slog.Warn`; GET /account comes from `Builder.Account` (and `IAM.Account(ctx)`) and never encodes application data). AnyScope returns a private marker, so a literal "*" from a grant function is only a scope name; apitoken and the throttles use core ratelimit.AddressKey, not a local bucket. Packages account, password,
+no step-up method is fresh after any login). Registration and sign-up on a first provider login are off by default (the password part's `Registration`,
+the provider part's `SignUp`, per provider), and the token scope catalog takes its grant ceiling
+(the tokens part's `Grants`, `GrantTTL`, `AnyScope`) with the shared cache given to NewIssuer. Handlers that read a body are wrapped in internal/web RequireJSON (core contenttype, application/json only, inside each handler constructor, never DELETE). A provider login whose email is verified takes over an unverified built-in user (the federation part's `TakeOver`, set only with the directory: delete password, purge, mark verified, rotate, link, in the login transaction), (it publishes federation.AccountClaimed and, after commit, calls guard.RevokeAll; a first sign-up needs a proven email, federation:email-unverified), and IAM.Prune (apitoken.Issuer.Prune) is the scheduled cleanup of idle device, expired and version-dead tokens (GET /tokens hides the version-dead ones). Registration with the built-in users needs the password part's `Reset`. The package hooks the facade sets (password AfterChange/Registered/Taken, twofactor OnEnable/Verified, apitoken Verified, federation Verified/Fallback/TakeOver/Create) add up with the application's callbacks through internal/web (Then, Both, All, Any, First) instead of replacing them: keep new hook fields composing. The facade exposes no federation callbacks: its `Providers` list holds one `iam.NewProvider(...)` per provider (a duplicate name is ErrInvalidConfig), each with its own `SignUp` and `Create`; it keeps one `federation.Links` and gives each provider's handlers `Links.Resolver(...)`, whose Create runs before the facade's. `OnEmailProven` and the other hook and list fields add up; `Password`, `TwoFactor`, `Tokens` and `Permissions` are parts built by their constructors (a feature is on when its field is set; a setting whose feature is off is ignored with one `slog.Warn`; GET /account comes from the `Account` part (and `IAM.Account(ctx)`) and never encodes application data). The `ClientIP` option optionally overrides the direct-peer address for trusted proxy deployments; problems are `tag:arkoren.dev,2026-11:ark/access:<package>:<name>`; `permission.NewStore(provider, db, store, ...)` takes a `*auth.UserProvider` like the other packages, and its handlers take `*auth.Guard`. AnyScope returns a private marker, so a literal "*" from a grant function is only a scope name; apitoken and the throttles use core ratelimit.AddressKey, not a local bucket. Packages account, password,
 twofactor, apitoken, federation and permission never import each other; subjects are strings
 and cross-package writes join the context transaction of the one Database. A
 password reset calls Users.Rotate, which bumps UserRecord.Version and ends
-sessions, pending logins and API tokens; tokens never carry factors. Password reset and email verification are off until `password.Builder.Reset(signer, mailer, resetURL, configure...)` and `account.Builder.Verification(signer, mailer, verifyURL, configure...)` are given (the URLs are the app pages the links open, required, absolute, no fragment; `ResetBuilder.Email`/`VerificationBuilder.Email` replace the default plain-text email and are the only override). IAM queues its own jobs on the app's dispatcher and sends through the app's mailer, keeps no token tables and starts no goroutine: `identity.Queue(dispatcher)` (also `Queue` on the `password`/`account` builders for standalone use) is required with either feature or `New` fails with `ErrInvalidConfig`; the jobs are built per instance by `storage.NewJob` (names `iam-password-reset`/`iam-email-verification` plus `-<instance>` with `_` written `-`, queue `iam.QueueName`), the facade never exposes a job, handler or dispatch func, and `identity.RegisterJobs(consumer)` registers the handlers of the enabled features (`Verifier.RegisterJobs`, `Directory.RegisterJobs`; keep a new job's registration there) in the worker process. `RegisterJobs` cannot read the consumer's queue restriction until ark/iam requires a core with `Consumer.Queues()`; a restricted consumer must list `iam.QueueName`. Links are core `link.Signer` values bound to the password hash (reset) or to the email and verified flag (verification), so state changes kill them; a send may run more than once and an email the mailer rejects as `mail.ErrInvalidMessage` is `queue.Permanent`. Keep the forgot route storing the identifier as typed, and the conditional write that makes a reset single use. `IAM.Migrations()` returns every feature's group for the instance whatever is enabled (definitions live in `internal/migration`, the packages' `Migrations` methods delegate to them), omitting only the built-in users with `Builder.Users`; groups are append-only. `IAM.Ping` checks the enabled features only.
+sessions, pending logins and API tokens; tokens never carry factors. Password reset and email verification are off until the password part's `Reset` (signer, mailer, resetURL) and the account part's `Verification` (signer, mailer, verifyURL) are given (the URLs are the app pages the links open, required, absolute, no fragment; the `Email` field of each replaces the default plain-text email and is the only override). IAM queues its own jobs on the app's dispatcher and sends through the app's mailer, keeps no token tables and starts no goroutine: the `Queue` option (a dispatcher; also on the `password` and `account` parts for standalone use) is required with either feature or `New` fails with `ErrInvalidConfig`; the jobs are built per instance by `storage.NewJob` (names `iam-password-reset`/`iam-email-verification` plus `-<instance>` with `_` written `-`, queue `iam.QueueName`), the facade never exposes a job, handler or dispatch func, and `identity.RegisterJobs(consumer)` registers the handlers of the enabled features (`Verifier.RegisterJobs`, `Directory.RegisterJobs`; keep a new job's registration there) in the worker process. `RegisterJobs` cannot read the consumer's queue restriction until ark/iam requires a core with `Consumer.Queues()`; a restricted consumer must list `iam.QueueName`. Links are core `link.Signer` values bound to the password hash (reset) or to the email and verified flag (verification), so state changes kill them; a send may run more than once and an email the mailer rejects as `mail.ErrInvalidMessage` is `queue.Permanent`. Keep the forgot route storing the identifier as typed, and the conditional write that makes a reset single use. `IAM.Migrations()` returns every feature's group for the instance whatever is enabled (definitions live in `internal/migration`, the packages' `Migrations` methods delegate to them), omitting only the built-in users with the `Users` option; groups are append-only. `IAM.Ping` checks the enabled features only.
 
 In ark/oauth, Client.Name(),
 LoginHandler() and CallbackHandler(guard, auth.Resolver) (with NonceHandler() and
@@ -411,7 +407,7 @@ NativeHandler(guard, auth.Resolver) for Google and Apple ID tokens) match the
 Provider and NativeProvider interfaces that ark/iam declares, so Client
 satisfies them structurally. CallbackHandler passes the verified auth.External to
 the resolver and the returned subject to Guard.Begin with oauth.MethodFederated
-(the guard stamps the factor time, keeping an earlier provider auth_time, which can only make the factor older; fresh=1 is recorded in the sealed login state; a generic OIDC provider trusts no email_verified unless OIDCBuilder.TrustEmail(true), and a multi-audience ID token needs azp equal to the client ID; federated
+(the guard stamps the factor time, keeping an earlier provider auth_time, which can only make the factor older; fresh=1 is recorded in the sealed login state; a generic OIDC provider trusts no email_verified unless the OIDC client's `TrustEmail` option, and a multi-audience ID token needs azp equal to the client ID; federated
 is not a step-up method; ChallengeURL on a pending second factor), and
 guard.LogoutHandler() owns the logout route; Verify returns auth.External
 (scopes in Claims["scope"]), which the application maps for auth.Bearer. Session data uses
@@ -421,72 +417,13 @@ renewal and absolute lifetime. Guard keeps one session record (arkoren:auth:sess
 (arkoren:auth:pending), not separate stored identities: preserve their raw JSON.
 Login records (`core/auth/records.go`) keep one cache entry per subject under
 arkoren:auth:logins, independent of the session middleware's namespace, with
-`GuardBuilder.SessionLifetime` as TTL because session settings are not exposed.
+the guard's `SessionLifetime` as TTL because session settings are not exposed.
 Old arkoren:auth:user sessions are anonymous. Mutation success is not durable save.
-Broadcast, cache,
-crypto, database/migrator, feature, mail and storage facades and configurable
-memorybroadcast/cache/queue/secret/storage and slogmail use direct construction
-policies too. PublisherBuilder omits Events; consumer alone exposes it. Crypto
-Previous appends copied interfaces, mail ReplyTo replaces copied addresses,
-and memorysecret Values copies both map and byte slices. Mailer.Config remains
-a detached reporting record, not a constructor input. LLM ModelBuilder and
-EmbedderBuilder separate generation from embedding settings and preserve both
-Config reporting getters. Search Builder.Indexes appends copied registrations;
-schedule Builder sets Logger/Telemetry/Events, workflow ClientBuilder sets
-Codec/Events, and memoryschedule/memoryworkflow Builder sets Logger. Required
-workflow registry position stays unchanged. These constructors use direct ordered
-once-only callbacks and detached publication too.
+Every constructor takes its required values, then one `Options` literal. The
+options, merge, publication and per-package rules (native drivers, `NewFrom`
+ownership, definition families, hooks) live in the `arkoren-go` skill under API
+shapes and Configuration; keep them there.
 
-Configurable native vendors use the same direct, ordered once-only construction
-rule on fresh private drafts at the constructor's documented validation boundary.
-Required nil host/registry guards retain their original timing. Shared hosts use
-Builder; workflow components use DriverBuilder/RunnerBuilder; AWS SQS broadcast
-uses SQSBuilder; OAuth uses ClientBuilder/GoogleBuilder. Publish completed
-settings through private composition, never replay user callbacks. Copy owned
-maps/slices at input and publication; keep live clients/providers/hooks shared.
-Preserve SDK credential-loading contexts and environment chains, request-time
-OpenAI hooks, Start-time LaunchDarkly hooks and New-only OpenSearch hooks.
-OpenSearch defers owned native construction and SDK validation to Start; its
-Client accessor is nil before creation and after Stop. NewFrom keeps immediate
-borrowed access and never invokes the configuration hook.
-Existing redacted Config records stay reporting-only. Native SDK records and
-per-call/runtime/suite options remain unchanged. Settings-free Azure, filesystem,
-Resend, SNS and native conversions have no empty builders. NewFrom ownership and
-applicable settings are package-specific: SQL pools and Redis cache conversions
-are closed by Stop; borrowed S3 and shared-host clients remain caller-owned.
-Temporal NewFrom honors NoWorker and WorkerStopTimeout too; a nonzero native
-worker timeout takes precedence.
-
-OpenAI NewFrom ignores connection settings but validates them as New does;
-API/StrictSchemas/EmbedBatchSize and request hooks apply. OpenFeature and
-LaunchDarkly NewFrom have no callbacks. OpenFeature ambient outer maps and OAuth
-scope/audience slices copy at input and publication, not arbitrary nested values.
-Explicit StrictSchemas(false), MaxRetries(0) and PKCE(false) keep their meanings;
-PKCE starts enabled. GoogleBuilder.HostedDomain checks the verified hd claim,
-not only the chooser hint. Other OAuth presets have no optional builders; OAuth
-Config remains redacted diagnostics only. Only Temporal DriverBuilder exposes
-Registry; RunnerBuilder has none and NewRunner's positional registry supplies
-both runner and driver. SDK option records retain their native shallow ownership.
-
-Migration definitions, workflows/steps, and LLM agents also publish independent
-settings from declaration callbacks. Required execution functions remain stored,
-not invoked as construction policies. Workflow registration snapshots handlers
-and still requires MaxDuration; Step.Derive provides local policy variants without
-reapplying defaults. Search indexes and queries publish from nongeneric
-IndexBuilder/QueryBuilder callbacks; groups share a restricted PredicateBuilder
-with no ordering or OrWhereGroup. Query.Derive preserves inherited errors and
-detaches nested conditions/value lists. Index.Err validates the completed
-schema/key rather than storing an incomplete draft's missing-field error.
-Schedule entries publish from EntryBuilder callbacks, with required When checked
-after callbacks; nil execution functions remain domain errors. Entry settings
-copy immutable Spec, not execution functions or captures. All these callbacks
-run directly once, synchronously in order on one fresh draft; nil entries panic,
-expanded nil/empty slices omit edits, and retained drafts cannot change published
-definitions. No migration/workflow/agent/index/entry Derive is added. Engine
-and scheduler construction use their component Builder callbacks. Spec,
-scalar/composite/object-wide schemas, per-call options, SDK hooks, and
-conformance-suite options remain separate concerns.
-See the arkoren-go skill for each declaration family's validation and ownership.
 
 **Application keys** live in the stdlib-only `foundation/key` module. Immutable
 Shared (exactly 32 symmetric bytes), Signing (ECDSA P-256), and Exchange (X25519)
@@ -511,7 +448,7 @@ keys; Bundle values contain public certificates. Local root/server generation is
 separate from loading existing server or mTLS client identities. Native exports
 detach owned material. Parsing does not establish time, hostname, purpose, or trust
 validity. Keep OS trust operations in the offline CLI, not the library or server.
-`server.Builder.TLS(*tls.Config)` opts into HTTPS through the existing lifecycle;
+the server `TLS` option (`*tls.Config`) opts into HTTPS through the existing lifecycle;
 `client.NewTransport(*tls.Config)` clones the native default with retry/telemetry
 and standard client idle-pool cleanup; `client.Transport(base)` wraps custom
 transports. `Bundle.Pool` is private-only; `Bundle.SystemPool` adds system roots
@@ -523,33 +460,28 @@ Certificate Commands guides for supported formats, platforms, and recovery.
 
 **Foundation modules** (`foundation/certificate`, `collection`, `key`, `problem`, `query`,
 `validate`, `totp`) use the standard library only and know nothing of `arkoren.dev`.
-Query publishes immutable `Query` values from mutable root and restricted
-predicate callbacks; only published statements compile or execute. Keep concrete
-Query checks in database row-return guards, telemetry, and pagination in sync.
-Pagination derives local window settings, while Count and Seek remain immutable
-transformations. Scopes retain independent protected AND boundaries; ordinary
-groups share one restricted draft and reject a final empty expression. Raw source
-statements retain positional/named binding through the existing dialect compiler.
-SQL schema declarations in `foundation/query/schema` publish detached table,
-action, and child snapshots before lazy rendering. Their variadic callbacks
-share one draft; name validation precedes invocation and whole-declaration
-validation follows it. Keep this publication boundary when changing renderers;
-arbitrary default values are not recursively cloned.
+Query publishes immutable fluent `Query` values built from `Condition` values;
+only published statements compile or execute. Keep concrete Query checks in
+database row-return guards, telemetry, and pagination in sync. Pagination derives
+local window settings, while Count and Seek remain immutable transformations.
+Scopes retain independent protected AND boundaries; groups and `When` take
+conditions and reject a final empty expression. Raw source statements retain
+positional/named binding through the existing dialect compiler. SQL schema
+declarations in `foundation/query/schema` keep their `func(table *schema.Table)`
+callback and publish detached table, action, and child snapshots before lazy
+rendering; keep this publication boundary when changing renderers. Every
+migration step exposes `Statements()` so the migrator renders schema operations,
+queries and raw statements alike.
 
-Validation schemas in `foundation/validate` publish immutable definitions from
-variadic typed builder callbacks. `StructBuilder[T]` registers direct typed child
-callbacks with its generic `Field` method; composite drafts use `Keys`, `Values`,
-and pointer `Value`. Constructor types are inferred from typed callbacks.
-Registrations use Go names; duplicates are errors, not replacements. Typed `Use`
-attaches reusable published schemas. Follow the callback, publication, and
-condition rules in `arkoren-go`; consumers continue to accept `Schema[T]`.
-One `ConditionBuilder` composes cross-field and collection observations. Bind
-nested Go field paths at construction and keep pure predicate evaluation
-separate from violation reporting. Collection assertions never transform input.
-The module remains standard-library-only; reuse collection naming and callback
-conventions without importing `foundation/collection`. Preserve JSON error
-paths, input ownership, and deterministic diagnostics. This API does not alter
-MCP, LLM, query, or other construction APIs.
+Validation schemas in `foundation/validate` are immutable typed chains collected
+in a `Fields` map by `Struct[T]`; consumers continue to accept `Schema[T]`.
+Field names use Go names and are checked, with Go types and conflicting rules, when
+the schema is built. Conditions are values, and `When` takes a rule of the same
+type. Bind nested Go field paths at construction and keep pure predicate
+evaluation separate from violation reporting. Collection assertions never
+transform input. The module remains standard-library-only; reuse collection
+naming without importing `foundation/collection`. Preserve JSON error paths,
+input ownership, and deterministic diagnostics. See `arkoren-go` rules 6 and 9.
 Unprepared execution prepares each value once before entering prepared execution;
 prepared execution never repeats normalization or child preparation. Fatal state
 stops execution before another unprepared value is mutated. Preserve the existing
@@ -557,7 +489,7 @@ default, presence, rule, and child-check ordering when changing these paths.
 
 HTTP problem sentinels expose immutable standard-member accessors, not public
 wire fields. Construct with problem.New and derive occurrences with Details.Derive;
-keep literal toolkit Type/Title/Status settings directly in sentinel callbacks for
+keep literal toolkit Type/Title/Status fields directly in the sentinel's literal for
 review of stable identity and shared presentation. JSON v2 delegates to one
 private tagged representation; HTTP rendering and mutable ResponseContext remain
 runtime concerns. MCP metadata records retain their public fields.
@@ -628,9 +560,9 @@ internal/bootstrap/server (app.go: the `App` provider with the application setti
 list of what the process runs), go.mod, README, Makefile,
 Dockerfile, .dockerignore, .gitignore, .editorconfig, .env and .env.example.
 No application tests are generated. Every exported declaration of internal/bootstrap is an `application.Provide`
-variable that returns the component it makes live or a construction callback for one (a fragment provider such as
-`PasswordReset` returning `password.BuilderFunc`, resolved with `compose.Use` inside the facade's callback, which
-`arkoren check` treats as composition: a function literal taking `*pkg.XBuilder` of an `arkoren.dev` package); `arkoren add feature` writes `internal/bootstrap/<feature>.go`
+variable that returns the component it makes live or the options or a part for one (a fragment provider such as
+`PasswordReset` returning a password part, resolved with `compose.Use` while building the facade's options literal, which
+`arkoren check` treats as composition); `arkoren add feature` writes `internal/bootstrap/<feature>.go`
 with the store, service and surface providers, features never import `application` or bootstrap, and
 `arkoren check` enforces both (`feature-imports-application`, `bootstrap-action-func`) and `composer-supply-outside-tests`
 (`Composer.Supply` only in `_test.go`). `arkoren add ark iam --with ...` (features only; sign-in providers moved to `add ark oauth`) and `arkoren add ark oauth <provider>...` (google, github, microsoft, apple, oidc; inserts `identity.Provider` into an existing `iam.go`, and `add ark iam` wires declared clients) write the
@@ -667,7 +599,7 @@ links at the root route registered by the Router provider. Full application Info
 opt-in and unmounted; applications own access controls for its operational data.
 The unauthenticated endpoint selects read-only application, route, and telemetry
 tools. MCP registers `compose.Must(compose.MCPTools("app"))` and
-`routes.MCPTools("http")` with separate appending `listener.Tools` calls,
+`routes.MCPTools("http")` in one `Tools` list joined with `slices.Concat`,
 without a redundant read-only filter. Composer.MCPTools attaches bounded
 in-memory capture with no external export. Router registers the application's telemetry
 middleware before routes with the default TrustNone; without debug capture or a configured
@@ -791,24 +723,25 @@ Settled; reopen only with the owner.
   `Database[D]` type parameter and no ANSI fallback. Portable code compiles for
   whatever the driver reports, so the same app runs on SQLite in tests and
   PostgreSQL in production. Dialect-specific code checks at runtime
-  (`migrate.MigrationBuilder.Only`, `db.Dialect()` in a constructor).
+  (the migration's `Only` option, `db.Dialect()` in a constructor).
 
 - **Packages ship migrations; they never run DDL.** Drivers never run SQL
   DDL. A driver or package that needs tables exposes
   `Migrations() []migrate.Definition`, and the application adds it to its
   migrator.
-  Define each item with `migrate.NewMigration` and a callback whose parameter is
-  `migration *migrate.MigrationBuilder`; put Up/Down/Only settings in that callback.
-  Published definitions keep their
-  getters and grouping behavior, not fluent configuration setters. Construction
-  copies owned step/dialect slices without invoking migration functions; the
-  application's migrator remains the only DDL execution owner. Migrator and
-  driver construction use their role-specific callbacks; rollback options remain.
-  - Instances: optional `Builder.Instance(name)`; default `""`, otherwise
+  Define each item with `migrate.NewMigration(id, steps, options)`: a list of
+  steps (schema operations, queries, raw statements, `migrate.Run`) and optional
+  `MigrationOptions` (`DisableTransaction`, `Only`). Migrations are forward-only:
+  there is no `Down`, rollback or reversibility, and a shipped group's IDs, group
+  names and ledger layout never change. Published definitions keep their getters
+  and grouping behavior, not setters. Construction copies owned step/dialect
+  slices without invoking migration functions; the application's migrator remains
+  the only DDL execution owner.
+  - Instances: optional `Instance` option (a name); default `""`, otherwise
     `[a-z0-9_]`, 1-40 bytes.
   - Group: `arkoren.dev:<module>:<package>`, plus `:<instance>` when set
      (driver migration tests check the shipped group identities and behavior). Two instances without
-    `Builder.Instance` collide at `Add` with `ErrDuplicateID`.
+    the `Instance` option collide at `Add` with `ErrDuplicateID`.
   - Ids: short, stable step names (`documents-create-table`). `migrate`
     prefixes them with the group; never write `group/` by hand (a slash in a
     grouped id is `ErrInvalidMigration`).
@@ -1130,13 +1063,14 @@ on pkg.go.dev; the website's API catalog links modules rather than copying them.
 |---|---|
 | Fix a bug in one package | A test reproducing it, plus affected project-skill guides, API notes, and contributor instructions when documented behavior or safety constraints change. For driver/contract behavior changes, recheck the service's compatibility matrix under the developer-documentation matrix rules. |
 | Change a contract's interface or documented behavior | The `Driver` doc comments, `<contract>test` suite, memory implementation, every vendor implementation found through grep/Go tooling, relevant guides and the service drivers page's compatibility matrix. |
-| Add a driver to an existing vendor module | Copy a sibling's layout; package doc comments and examples, README discoverability, Choosing a Driver, and the provider section and compatibility-matrix row on the contract's drivers guide. |
+| Add a driver to an existing vendor module | Copy a sibling's layout (`New(required..., options ...Options)`, `NewFrom` documenting ownership); package doc comments and examples, README discoverability, Choosing a Driver, and the provider section and compatibility-matrix row on the contract's drivers guide. |
 | Add a vendor-local HTTP adapter without a service contract | Package doc comments/examples, the feature guide and Choosing a Driver's protocol-adapter catalog, and README discoverability. Update consumer safety rules; no memory driver is required. |
 | Add a vendor module | As above, plus `driver/<vendor>/go.mod` requiring a real core version, a relative `use` line in `go.work` for shared development, and `driver/<vendor>/compose.yaml` when tests need services (fixed `127.0.0.1` ports not used by another module). Verify with `GOWORK=off`; never require another driver module or add local replaces. |
-| Add a core package or middleware | Follow the boundary rules above; include `doc.go`, public examples and relevant consumer guides. Middleware takes `Middleware(required..., configure...)`. |
-| Change a public API | Update Go doc comments/examples, all callers, relevant consumer guides and affected contributor rules. Keep matching public `BuilderFunc` aliases consistent with drafts and callback signatures. |
+| Add a core package or middleware | Follow the boundary rules above; include `doc.go`, public examples and relevant consumer guides. Construct with `New(required..., options ...Options)`, with parts as `New<X>` returning `<X>` and taking `<X>Options` (rule 2), and an `options.go` documenting every field's default. Middleware takes `Middleware(required..., options ...Options)`. |
+| Change a public API | Update Go doc comments/examples, all callers, relevant consumer guides and affected contributor rules. Keep each `New<X>` constructor, its `<X>Options` type and the field name that holds it consistent (rule 2), with every options field documented with its default. |
 | Add an ark | `ark/<name>/go.mod` requiring a real core version, a relative `use` line in `go.work` for shared development, package docs/examples and relevant guides. Verify with `GOWORK=off`; use no local replaces. It may not import `core/internal` or another ark. Update the Arks guide's availability statement and the website module catalog when the first ark ships. |
-| Add a driver or package that needs tables | Ship `Migrations()` with stable groups and short ids; validate `Builder.Instance`; use read-only readiness checks returning `ErrNotFound` and naming `Migrations()`. Tests must execute migrations before use and exercise two instances. Document application-owned migration execution in package docs and driver guides. Preserve existing group identities and test actual behavior rather than just source spelling. |
+| Add a driver or package that needs tables | Ship `Migrations()` with stable groups and short ids; validate the `Instance` option; use read-only readiness checks returning `ErrNotFound` and naming `Migrations()`. Tests must execute migrations before use and exercise two instances. Document application-owned migration execution in package docs and driver guides. Preserve existing group identities and test actual behavior rather than just source spelling. |
+| Add or change a migration | Append a new `migrate.NewMigration(id, steps, options)` to the group; never edit a shipped step or ID and never add a rollback. Update the readiness check and the tests that execute migrations on all dialects. |
 | Add diagnostic MCP tools to a package | `MCPTools(prefix)` on the owner, direct tool/adapter tests, Go doc examples and diagnostic guides. Composition selects and authorizes tools. |
 | Change MCP CLI metadata or safe failures | The `cmd/arkoren` decoding and renderers, its end-to-end MCP tests, and the `guides/cli/` pages. |
 | Change a foundation module | The module's README, Go doc comments/examples and relevant guides; for `validate`, run `GOWORK=off go generate ./...` in it (a test fails on drift). |
@@ -1150,7 +1084,6 @@ make docs
 ```
 
 Generation uses the website's Node dependencies and shared navigation tree.
-The website build checks index freshness without writing. Review public builder
-aliases, stable problem identities and dependency boundaries explicitly; there
+The website build checks index freshness without writing. Review stable problem identities and dependency boundaries explicitly; there
 is no repository-wide AST policy suite. Module compilation and executable
 examples verify indirect callers, method values, generic inference and behavior.

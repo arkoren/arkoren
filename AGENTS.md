@@ -1,6 +1,6 @@
 # arkoren
 
-Modular Go 1.27 toolkit (`github.com/arkoren/arkoren`) with independent modules
+Modular Go 1.28 toolkit (`github.com/arkoren/arkoren`) with independent modules
 and no root module. `core/` is `arkoren.dev/core`: application lifecycle,
 `http/` request handling, and `service/` contracts, memory drivers and
 `<contract>test` conformance suites. `driver/<vendor>` holds modules that
@@ -32,6 +32,12 @@ immutable batches. Follow Publishing in `arkoren-codebase` for provenance,
 namespace policy, phased App credentials and same-SHA recovery. Preserve signed
 v1 batch bytes. Publication never adopts dependency pins. Administrative policy
 activation is separate from the publisher and requires explicit authorization.
+
+## Go 1.28 rework
+
+Work on `feat/go1.28` follows `.agents/rework/go1.28.md`: read it completely before
+starting a task. It wins over the skills until they say the same, and it is deleted
+before the branch merges into `main`. Code not yet reworked still uses the old API.
 
 ## Find code before reading it
 
@@ -68,9 +74,12 @@ Never read `go.sum`, `go.work.sum`, `website/package-lock.json`, or
   below `core/`. Drivers never run DDL: packages needing tables ship
   `Migrations()` for application-owned execution (see `arkoren-codebase`).
 - Public API changes update Go doc comments and relevant guides/examples.
-  Construction builders retain matching public `BuilderFunc` aliases. Preserve
-  stable problem identities and shipped migration groups. Review builder aliases,
-  problem conventions and module boundaries; there is no repository-wide AST gate.
+  Construction takes required arguments and one options literal (`New(required...,
+  options ...Options)`, parts as `pkg.NewX` with `pkg.XOptions`); no builders or
+  `BuilderFunc` aliases exist. Non-empty typeless and `...Options` literals are
+  always written on several lines. Migrations are forward-only. Preserve stable
+  problem identities and shipped migration groups. Review options naming, problem
+  conventions and module boundaries; there is no repository-wide AST gate.
 - Consumer documentation has one authored tree, `cmd/arkoren/skills/arkoren/`,
   directly embedded by the CLI and read by the website. Update relevant consumer
   rules and contributor skills (`.agents/skills/`, linked from `.claude/skills/`)

@@ -1,15 +1,28 @@
 # Examples and Reference Entries
 
-Arkoren builder examples use descriptive role names different from the imported
-package for receivers, callback parameters, and published locals. Prefer natural
-nouns (`details`, `statement`, `definition`, `table`, `predicate`, `object`,
-`listener`); use single words, not composites. The type already identifies the builder role. Use neither initials
-nor generic `builder`. Write `func(details *problem.Builder)` and
-`func(object *validate.StructBuilder[User])` with normal imports. Retain aliases for
-native SDKs and distinct same-name imports, not solely to accommodate a local
-name. Follow the contributor `arkoren-go` naming rule in source comments, shared
-documentation, and standalone website examples. Use `workflow.Builder` for the
-main declaration builder and keep distinct roles such as `workflow.ClientBuilder`.
+Arkoren examples configure values with option literals, never callbacks, and
+follow the contributor `arkoren-go` rules (API shapes, rules 1 to 10). Name
+published locals and parameters so imported package names stay available
+(`store` and `files` when cache and storage share a scope, `app` for application
+values, `table` for a schema callback). Retain aliases for native SDKs and
+distinct same-name imports, not solely to accommodate a local name. Apply these
+rules in source comments, shared documentation, READMEs and standalone website
+examples.
+
+**Literals are always multi-line.** A non-empty literal without a type name, and
+every `...Options` literal even with its type name, opens on its own line and
+puts one element per line, including a single field or a single list item. Only
+an empty `{}` stays on one line.
+
+```go
+store := cache.New(driver, {
+    Name: "sessions",
+})
+```
+
+Never write `cache.New(driver, {Name: "sessions"})` or
+`queue.JobOptions{Queue: "reports"}`, in code blocks or inline prose examples.
+Ordinary typed lists such as `[]string{"a", "b"}` keep their normal formatting.
 
 ## Contents
 
@@ -24,18 +37,18 @@ main declaration builder and keep distinct roles such as `workflow.ClientBuilder
 ## Function and Chain Formatting
 
 Put each example function's body on new lines, with the closing brace on its
-own line. This applies to named functions and callback literals in skills,
+own line. This applies to named functions and function literals in skills,
 guides, reference notes, README files, package examples, and website snippets.
 Collection callbacks follow the same format. Bodyless function signatures and
 function types are not function bodies. Omit generic type arguments that Go
-can infer from arguments or callbacks; retain them when inference needs them.
+can infer from arguments; retain them when inference needs them.
 
-Prefer fluent chains on one line, regardless of call count. Keep callback
-bodies multiline without moving their method call to a separate line:
+Keep short chains on one line. Wrap a long fluent query chain one call per line
+with the dot at the end of the line:
 
 ```go
-failure := problem.Conflict().Derive(func(details *problem.Builder) {
-    details.Detail("The record changed before this update.")
+failure := problem.Conflict().Derive({
+    Detail: "The record changed before this update.",
 })
 ```
 
@@ -47,19 +60,20 @@ deadline, bounded := incoming.Context().Deadline()
 
 Wrap only when length or complexity makes the example harder to read. Keep
 related calls together; in Go, leave the dot at the end of a wrapped line.
-Prefer independent, one-action-per-line statements for mutable builder settings.
-Preserve readable domain or role names when reformatting callbacks.
+Preserve readable domain or role names when reformatting examples.
 
 Separate operation handlers from constructor configuration when combining them
-hides the operation being taught. A named handler or policy can clarify a longer
-example; a short inline callback can remain beside its use. Apply the same
-judgment to index key functions, captured dependencies, and validation schemas:
-keep one clear teaching unit rather than requiring extra blocks or helper names.
+hides the operation being taught. A named handler or shared options literal can
+clarify a longer example; a short inline handler can remain beside its use. Apply
+the same judgment to index key functions, captured dependencies, and validation
+schemas: keep one clear teaching unit rather than requiring extra blocks or
+helper names. Table definitions keep `func(table *schema.Table)`; migrations are
+forward-only, so show a list of steps and never a `Down`.
 
-Validation examples configure typed drafts, not published schemas. Start with
-one small rule or child callback; introduce reusable policies only when reuse
-is the lesson. Put advanced conditions, nested paths, and collection predicates
-on their dedicated pages instead of expanding the first usable example.
+Validation examples are field maps with typed chains (`validate.Struct[T]({...})`).
+Start with one small rule; introduce reusable rules only when reuse is the lesson.
+Put advanced conditions, nested paths, and collection predicates on their
+dedicated pages instead of expanding the first usable example.
 
 ## The Example Unit
 
@@ -99,10 +113,9 @@ page uses that provider. Include only required arguments and settings needed for
 the stated goal. This lets the reader see the package's entry point without
 learning application composition at the same time.
 
-Teach optional builder settings in a later block or section, introduced by the
-reason to change the default. Builders are construction-only: show the relevant
-constructor with its callback, not a setter on the published value or an
-unexplained free-standing draft. For example, with the `cache` and `memorycache`
+Teach optional settings in a later block or section, introduced by the reason to
+change the default. Options are construction-only: show the relevant constructor
+with its options literal, not a setter on the published value. For example, with the `cache` and `memorycache`
 packages imported from `arkoren.dev/core/service/cache` and its `memorycache`
 subpackage, baseline construction is:
 
@@ -115,8 +128,8 @@ This creates a process-local cache. If metrics must distinguish it from other
 caches, the separate configuration example can reuse the existing `driver`:
 
 ```go
-store := cache.New(driver, func(store *cache.Builder) {
-    store.Name("sessions")
+store := cache.New(driver, {
+    Name: "sessions",
 })
 ```
 

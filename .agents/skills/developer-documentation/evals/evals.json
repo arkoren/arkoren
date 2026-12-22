@@ -94,8 +94,8 @@
       "files": ["../../../cmd/arkoren/skills/arkoren/references/guides/cache/overview.md"],
       "expected_output": "A minimal memory driver plus cache.New baseline, with optional naming taught separately and lifecycle requirements stated without unrelated composition scaffolding.",
       "expectations": [
-        "Baseline construction uses memorycache.New and cache.New without an optional builder callback.",
-        "Optional naming has a selection reason and a separate constructor callback; it does not mutate a published facade.",
+        "Baseline construction uses memorycache.New and cache.New without an options literal.",
+        "Optional naming has a selection reason and a separate constructor options literal; it does not mutate a published facade.",
         "Ordinary cache usage does not require a Compose function, application telemetry extraction, probes, or bootstrap wiring in its example.",
         "Expiry, ownership and any necessary lifecycle conditions remain accurate and adjacent to the affected operation.",
         "Snippets retain necessary imports or named assumptions and observable results without becoming a sliced-up application."
