@@ -1,0 +1,299 @@
+# Go 1.28 rework
+
+Shared instructions for the rework on `feat/go1.28`. Every coder reads this whole
+document before starting a task. Where it disagrees with a skill, this document
+wins until the skill is updated. It is deleted before the branch merges into `main`.
+
+The rework replaces callback builders with option literals, makes SQL queries and
+validation rules fluent values, and makes migrations forward-only. There is no
+compatibility layer: delete the old API in the same change that adds the new one.
+
+## API rules
+
+Go 1.28 lets a composite literal omit its type when the context supplies it:
+`New(routes, {Addr: ":8080"})` with formatting as below.
+
+### 1. Required values are arguments, optional values are one literal
+
+```go
+uploads := server.New(routes, {
+	Addr:        "127.0.0.1:8081",
+	ReadTimeout: 2 * time.Minute,
+})
+
+store := cache.New(driver)
+```
+
+- Signature: `func New(required..., options ...Options) T`. The variadic makes the
+  literal optional.
+- A value is required when it has no safe default and no environment fallback,
+  exactly as before. Required arguments keep their current order.
+- Per-call option functions (`workflow.Delay(d)`) become literals too:
+  `client.Start(ctx, flow, id, input, {Delay: time.Hour})`, formatted as below.
+- A function passed to arkoren is code that runs later, never configuration. The
+  only exceptions are table definitions (rule 7) and `routes.Group` callbacks.
+
+### 2. Names predict each other
+
+- Field `X` takes `pkg.NewX(...)`, which returns `pkg.X` and accepts `pkg.XOptions`.
+  A list field is the plural: `Providers` holds `iam.NewProvider(...)` values.
+- The package's main constructor is `pkg.New` with `pkg.Options`.
+- Calls without `New` are rules and behaviour, not things you build:
+  `cors.Middleware`, `validate.String`, `schedule.Daily`.
+- A part always uses its constructor, even with nothing required:
+  `Tokens: iam.NewTokens()`, never `Tokens: {}`.
+- Plain groups of values are nested literals: `Backoff: {Initial: ...}`.
+- `Builder`, `BuilderFunc` and every `XBuilder` type disappear.
+
+### 3. Literals are always multi-line
+
+Every non-empty literal without a type name, and every options literal with one,
+opens on its own line and has one element per line. This includes a single field,
+a list of values, and nested literals. Only an empty `{}` stays on one line.
+
+```go
+var admin = gate.NewRole("admin", {
+	Grants: {
+		manage,
+	},
+})
+```
+
+Never `{Grants: {manage}}`. Ordinary typed lists such as `[]string{"a", "b"}` keep
+their normal formatting. `make style` checks this in Go files; check Markdown by eye.
+
+### 4. The zero value is the default
+
+- A switch that is on by default is named for the off state: `DisableDevices`,
+  `DisableRuntimeMetrics`, `DisableTransaction`. One that is off by default keeps a
+  positive name: `Registration`, `SignUp`. This replaces the old ban on negative names.
+- Where `0` already means the default, `-1` means off or unlimited.
+- Rename `NoWorker` to `DisableWorker` and `NoReconnect` to `DisableReconnect`.
+  MCP hints that default to true become `ClosedWorld` and `NonDestructive`.
+- Defaults themselves do not change.
+
+### 5. Later literals win
+
+```go
+var reports = queue.JobOptions{
+	Queue:   "reports",
+	Timeout: 45 * time.Second,
+}
+
+var ExportReport = queue.NewJob[Export]("export-report", reports, {
+	Timeout: 10 * time.Minute,
+})
+```
+
+- Each non-zero field of a later literal replaces the earlier one. Lists, maps and
+  nested groups are replaced whole, never joined. A field cannot be reset to zero.
+- `core/options.Merge` implements this and copies top-level slices and maps, so a
+  caller cannot change published values afterwards. Foundation modules cannot import
+  core; the few that need it keep a small private merge.
+- Options structs have only exported fields, each documented with its default.
+- `Derive` keeps its name where a definition has variants (`problem.Details`,
+  `cache.Key`, `workflow.Step`) and takes literals instead of callbacks.
+
+### 6. Queries are fluent and immutable
+
+```go
+orders := query.Table("orders").
+	Select("id", "total").
+	Where("tenant_id", tenant).
+	When(status != "", query.Where("status", status)).
+	WhereGroup(query.Where("paid", true).OrWhere("total", 0)).
+	OrderBy("id").
+	Limit(20)
+
+rename := query.Table("users").Where("id", 7).Update({
+	"name": "Ada",
+})
+```
+
+- Every method returns a new query and leaves the receiver unchanged. `Derive` goes.
+- `query.Where`, `query.WhereNull` and so on start a `Condition` value. `WhereGroup`,
+  `When` and scopes take conditions, never callbacks.
+- `When(ok, condition)` adds the condition as its own group, so an "or" inside it
+  cannot widen the query. Scopes keep their guarantee that a later `OrWhere` cannot
+  bypass them.
+- `core/service/search` queries follow the same shape.
+
+### 7. Tables keep their callback
+
+`schema.Create`, `CreateIfNotExists` and `Alter` keep `func(table *schema.Table)`
+with chained columns. Nothing inside table definitions changes.
+
+### 8. Migrations are forward-only
+
+```go
+var AddSlug = migrate.NewMigration("add-slug", {
+	schema.Alter("posts", func(table *schema.Table) {
+		table.String("slug", 255).Nullable()
+	}),
+	query.Raw("UPDATE posts SET slug = LOWER(title)"),
+	migrate.Run(backfillSlugs),
+})
+
+var IndexEmails = migrate.NewMigration("index-emails", {
+	query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
+}, {
+	DisableTransaction: true,
+	Only: {
+		query.Postgres,
+	},
+})
+```
+
+- `migrate.Step` is an interface with `Statements() []query.Statementer`, satisfied by
+  schema operations, queries and raw statements. `migrate.Run` wraps
+  `func(context.Context, *database.Database) error`.
+- `NewMigration(id string, steps []Step, options ...MigrationOptions)`.
+- Remove `Down`, `Rollback`, `RollbackOption`, `Steps`, `Reversible`,
+  `ErrIrreversible`, and the `migrate.Exec` and `migrate.Schema` wrappers.
+- Keep the ledger table, its batch column, group names and every shipped migration ID
+  unchanged: an existing database must report nothing pending after the upgrade.
+
+### 9. Validation is a field map with typed chains
+
+```go
+var shipping = validate.Eq("Delivery", Shipping)
+
+var checkout = validate.Struct[Checkout]({
+	"Email":    validate.String().Trim().Required().Email(),
+	"Phone":    validate.String().RequiredIf(shipping),
+	"Delivery": validate.StringOf[Delivery]().Required().OneOf(Shipping, Pickup),
+	"Address": validate.Ptr(validate.Struct[Address]({
+		"City": validate.String().Trim().Required(),
+	})).RequiredIf(shipping),
+	"Lines": validate.Slice(validate.Struct[Line]({
+		"SKU":      validate.String().Required(),
+		"Quantity": validate.Int().Required().Between(1, 99),
+	})).Required().Max(50),
+}).Check(withinCreditLimit)
+```
+
+- `Struct[T](fields Fields)`, where `Fields` is `map[string]Rule`.
+- Every chain method returns a changed copy, so a stored rule can be extended safely.
+- A chain is itself the published schema: it parses, validates and exports.
+- `String()` is for `string`; `StringOf[S]()` for named string types. Numbers follow
+  the same pattern: `Int()` and `IntOf[N]()`.
+- Conditions are values: `Eq`, `NotEq`, `In`, `NotIn`, `Present`, `Absent`, `And`,
+  `Or`, `Not`. `When(condition, rule)` takes a rule of the same type.
+- Unknown fields, wrong types and conflicting rules still panic together when the
+  schema is built. Fields still run in Go struct order. Error text, paths and exported
+  JSON Schema do not change.
+
+### 10. Generic constructors
+
+Go cannot infer a literal's type when the parameter mentions a type parameter that is
+inferred from another argument. When type arguments are written out
+(`llm.NewAgent[Out]`) generic options work. Otherwise keep the options type
+non-generic, and give a typed value a non-generic interface field that is checked at
+construction. `mcp.NewTool` and `llm.NewTool` work this way and share one shape:
+
+```go
+var LookupOrder = mcp.NewTool("orders.get", findOrder, {
+	Description: "One order with its current status.",
+	Input:       orderInput,
+	ReadOnly:    true,
+	ClosedWorld: true,
+})
+```
+
+A schema of the wrong type is reported by `Err()`, naming both types. Without `Input`
+the schema is inferred from the Go type.
+
+### What stays the same
+
+Runtime behaviour, defaults, error identities, problem type strings, event names,
+persisted formats, `Err()` on definitions, `(T, error)` on fallible components,
+lifecycle methods, and ownership rules. A test may change how it configures a value,
+not what it asserts, unless this document removes that behaviour.
+
+`Password: {}` compiles for a pointer field and yields an unusable part. A constructor
+that accepts parts must reject one that its own constructor did not build, with the
+package's `ErrInvalidConfig`.
+
+## Decisions made while planning
+
+- Low-level driver records that already end in `Options` give up the name:
+  `workflow.StartOptions`, `StepOptions` and `WorkflowOptions` become `StartSpec`,
+  `StepSpec` and `WorkflowSpec`; `storage.ListOptions` and `SignOptions` become call
+  literals if the facade takes them, otherwise `ListSpec` and `SignSpec`.
+- `iam.Provider`, the interface that OAuth clients satisfy, becomes
+  `iam.ProviderClient`; `iam.NewProvider` returns `*iam.Provider`.
+- A route's documentation is a `router.Operation` literal. Exported `XOperation`
+  values become `router.Operation` variables. Joining lists with a shipped operation
+  is the caller's job, for example with `slices.Concat`.
+
+Add a decision here when a task needs one that this document does not cover. Raise it
+with the coordinator first if it changes a public API.
+
+## Branch mechanics
+
+- Go is `go1.28rc1`. Every `go.mod` and `go.work` says `go 1.28` and
+  `toolchain go1.28rc1`.
+- Modules see each other's unreleased changes through pinned commits. After the
+  coordinator pushes `feat/go1.28`, run
+  `GOWORK=off go get arkoren.dev/core@<full commit>` in the module that needs it.
+  Never pin a commit that is only on a task branch, never add a `replace`, and never
+  run `go work sync` or a blanket `go mod tidy`.
+- A module not reworked yet keeps its old published dependencies and must stay green.
+- `core` is one module. When you change a package in it, update all its callers inside
+  `core` in the same task.
+- No release tags, no pull request to `main`, no change to publishing workflows.
+
+## Working on a task
+
+1. The coordinator creates your worktree and branch `go1.28/<task>` from
+   `feat/go1.28`. Work only there. Never touch another worktree.
+2. Load the `arkoren-go` skill, and `arkoren-codebase` when crossing packages. Load
+   `developer-documentation` before editing guides or READMEs.
+3. Change source, doc comments, runnable examples and tests together. Do not edit
+   consumer guides outside the documentation tasks; list what they need in your report.
+4. Run the module checks, then the CI jobs for the modules you changed with `act`
+   (`make act MODULE=<module>`). Integration uses fixed host ports: `make act` takes a
+   shared lock, so wait for it rather than bypassing it.
+5. Commit with a conventional message and no attribution lines. Do not push or merge.
+6. Report: what changed, the commands you ran with their results, anything failing,
+   decisions you took, and guide pages that need changes.
+
+The coordinator reviews the diff, rebases if needed, merges into `feat/go1.28`, pushes,
+and updates the table below. At most two coders work at once.
+
+### Tool support
+
+Some tools do not understand Go 1.28 yet. A failure that comes only from that is
+acceptable when it is listed here with its replacement. A real failure is not. Never
+delete a check: switch it off on the branch in one obvious place, so that the last task
+can restore it.
+
+| Tool | Problem | On the branch |
+|---|---|---|
+| golangci-lint v2.14.0 | Built with Go 1.27 it refuses `go 1.28`; rebuilt with rc1 it cannot read export data | Decided by the infra task |
+
+## Tasks
+
+| ID | Task | Needs | Status |
+|---|---|---|---|
+| infra | Go 1.28rc1 in all manifests, CI, `make act`, `make style`, lint fallback | | todo |
+| skills | `arkoren-go`, `arkoren-codebase`, `developer-documentation`, `AGENTS.md` | | todo |
+| query | `foundation/query`: rules 6 and 8 (`Statements` on every step) | infra | todo |
+| validate | `foundation/validate`: rule 9 | infra | todo |
+| problem | `foundation/problem`, `certificate`, `totp` | infra | todo |
+| core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | todo |
+| core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | todo |
+| core-http | `problem`, `router`, `request`, `response`, `swagger`, `asyncapi`, `client`, `link`, `middleware`, `server`, `session`, `webhook` | problem, core-schema | todo |
+| core-app | `application`, `event`, `auth`, `auth/gate`, `telemetry` | core-data | todo |
+| core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | todo |
+| core-services | `cache`, `crypto`, `hash`, `mail`, `payment`, `push`, `secret`, `storage`, `feature`, `search` | core-data | todo |
+| driver-data | `sqlite`, `mysql`, `postgres`, `redis`, `meilisearch`, `opensearch` | all core | todo |
+| driver-async | `nats`, `rabbitmq`, `mqtt`, `temporal`, `restate` | all core | todo |
+| driver-cloud | `aws`, `azure`, `gcp`, `cloudflare`, `vault`, `filesystem`, `launchdarkly`, `openfeature`, `openai` | all core | todo |
+| driver-other | `aes`, `argon2`, `bcrypt`, `chacha20`, `webpush`, `mailgun`, `postmark`, `resend`, `smtp`, `mollie`, `paypal`, `stripe`, `otel`, `prometheus` | all core | todo |
+| ark-oauth-mcp | `ark/oauth`, `ark/mcp` | all core | todo |
+| ark-iam | `ark/iam` | driver-data, driver-other | todo |
+| cli | `cmd/arkoren`: code, templates, `check` rules, generated-project test | ark-iam, ark-oauth-mcp | todo |
+| guides-core | Guides for application, HTTP, validation, database, migrations and queries | cli | todo |
+| guides-services | Remaining guides, driver pages, consumer `SKILL.md`, website examples | cli | todo |
+| final | `cmd/arkoren-wiring`, leftover sweep, restore tool checks, full CI | everything | todo |
