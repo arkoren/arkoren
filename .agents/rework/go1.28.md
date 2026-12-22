@@ -304,6 +304,14 @@ package's `ErrInvalidConfig`.
 - A switch whose default depends on another setting is a named mode with an empty
   default, such as `openaillm.Options.StrictSchemas`.
 
+- An IAM part takes the sub-package's own options: `iam.NewPassword(hasher, {...})` fills
+  `password.Options`. A part that sets `Instance` or `Queue` fails construction: those
+  belong to `iam.Options`.
+- Token scopes and the function that limits who may grant them are one value,
+  `apitoken.NewGrants(grantable, scopes)`.
+- A standalone `federation` resolver signs users up only with its own `SignUp: true`; it
+  no longer inherits the setting of `Links`.
+
 ### Contract changes for drivers
 
 Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,
@@ -392,7 +400,7 @@ can restore it.
 | driver-cloud | `aws`, `azure`, `gcp`, `cloudflare`, `vault`, `filesystem`, `launchdarkly`, `openfeature`, `openai` | all core | done |
 | driver-other | `aes`, `argon2`, `bcrypt`, `chacha20`, `webpush`, `mailgun`, `postmark`, `resend`, `smtp`, `mollie`, `paypal`, `stripe`, `otel`, `prometheus` | all core | done |
 | ark-oauth-mcp | `ark/oauth`, `ark/mcp` | all core | done |
-| ark-iam | `ark/iam` | driver-data, driver-other | todo |
+| ark-iam | `ark/iam` | driver-data, driver-other | done |
 | cli | `cmd/arkoren`: code, templates, `check` rules, generated-project test | ark-iam, ark-oauth-mcp | todo |
 | guides-core | Guides for application, HTTP, validation, database, migrations and queries | all core | todo |
 | guides-services | Remaining guides, driver pages, consumer `SKILL.md`, website examples | cli | todo |

@@ -22,8 +22,9 @@ var verifiedIdentity = auth.External{Issuer: google, Subject: "g9", Email: "new@
 func linksWithCreate(t *testing.T, sys *system, db *database.Database, instance string) *federation.Links {
 	t.Helper()
 
-	links, err := federation.NewLinks(sys.provider, db, func(links *federation.Builder) {
-		links.Instance(instance).Create(sys.create)
+	links, err := federation.NewLinks(sys.provider, db, {
+		Instance: instance,
+		Create:   sys.create,
 	})
 	if err != nil {
 		t.Fatalf("NewLinks: %v", err)
@@ -32,10 +33,10 @@ func linksWithCreate(t *testing.T, sys *system, db *database.Database, instance 
 	return links
 }
 
-// TestResolverSignUpOverridesTheBuilder verifies a resolver can turn sign-up on
+// TestResolverSignUpOverridesTheOptions verifies a resolver can turn sign-up on
 // over a store that has it off, while the store's own Resolve and a plain
 // resolver keep refusing.
-func TestResolverSignUpOverridesTheBuilder(t *testing.T) {
+func TestResolverSignUpOverridesTheOptions(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
@@ -45,7 +46,9 @@ func TestResolverSignUpOverridesTheBuilder(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Resolver: %v", err)
 		}
-		open, err := links.Resolver(func(resolver *federation.ResolverBuilder) { resolver.SignUp(true) })
+		open, err := links.Resolver({
+			SignUp: true,
+		})
 		if err != nil {
 			t.Fatalf("Resolver: %v", err)
 		}
@@ -61,14 +64,14 @@ func TestResolverSignUpOverridesTheBuilder(t *testing.T) {
 	})
 }
 
-// TestResolverSignUpCanTurnOff verifies a resolver can refuse sign-up over a
-// store that has it on.
+// TestResolverSignUpCanTurnOff verifies a resolver does not inherit the sign-up
+// of its store: only its own [federation.ResolverOptions.SignUp] turns it on.
 func TestResolverSignUpCanTurnOff(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		sys := newSystem(t, db, instance, true, false)
-		closed, err := sys.links.Resolver(func(resolver *federation.ResolverBuilder) { resolver.SignUp(false) })
+		closed, err := sys.links.Resolver({})
 		if err != nil {
 			t.Fatalf("Resolver: %v", err)
 		}
@@ -88,7 +91,9 @@ func TestResolverSignUpKeepsTheEmailRule(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		links := linksWithCreate(t, newSystem(t, db, instance, false, false), db, instance)
-		open, err := links.Resolver(func(resolver *federation.ResolverBuilder) { resolver.SignUp(true) })
+		open, err := links.Resolver({
+			SignUp: true,
+		})
 		if err != nil {
 			t.Fatalf("Resolver: %v", err)
 		}
@@ -108,25 +113,30 @@ func TestResolverSignUpWithoutCreateIsIgnored(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		sys := newSystem(t, db, instance, false, false)
-		ignored, err := sys.links.Resolver(func(resolver *federation.ResolverBuilder) { resolver.SignUp(true) })
+		ignored, err := sys.links.Resolver({
+			SignUp: true,
+		})
 		if err != nil {
 			t.Fatalf("Resolver without Create = %v, want the setting ignored", err)
 		}
-		if got := warnings.Settings(); !slices.Contains(got, "federation.ResolverBuilder.SignUp") {
-			t.Fatalf("warnings = %v, want one naming federation.ResolverBuilder.SignUp", got)
+		if got := warnings.Settings(); !slices.Contains(got, "federation.ResolverOptions.SignUp") {
+			t.Fatalf("warnings = %v, want one naming federation.ResolverOptions.SignUp", got)
 		}
 		if _, err := ignored(testContext(t), verifiedIdentity); !errors.Is(err, federation.ErrNoAccount) {
 			t.Fatalf("first login through the ignored sign-up = %v, want ErrNoAccount", err)
 		}
-		if _, err := sys.links.Resolver(func(resolver *federation.ResolverBuilder) { resolver.SignUp(true).Create(sys.create) }); err != nil {
+		if _, err := sys.links.Resolver({
+			SignUp: true,
+			Create: sys.create,
+		}); err != nil {
 			t.Fatalf("Resolver with Create = %v, want nil", err)
 		}
 	})
 }
 
-// TestResolverCreateRunsBeforeTheBuilders verifies the resolver's Create
-// functions run first, in order, and the store's runs for what they decline.
-func TestResolverCreateRunsBeforeTheBuilders(t *testing.T) {
+// TestResolverCreateRunsBeforeTheStores verifies the resolver's Create
+// function runs first and the store's runs for what it declines.
+func TestResolverCreateRunsBeforeTheStores(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
@@ -139,14 +149,20 @@ func TestResolverCreateRunsBeforeTheBuilders(t *testing.T) {
 				return "", nil
 			}
 		}
-		links, err := federation.NewLinks(sys.provider, db, func(links *federation.Builder) {
-			links.Instance(instance).Create(note("store")).Create(sys.create)
+		links, err := federation.NewLinks(sys.provider, db, {
+			Instance: instance,
+			Create: func(ctx context.Context, external auth.External) (string, error) {
+				calls = append(calls, "store")
+
+				return sys.create(ctx, external)
+			},
 		})
 		if err != nil {
 			t.Fatalf("NewLinks: %v", err)
 		}
-		resolve, err := links.Resolver(func(resolver *federation.ResolverBuilder) {
-			resolver.SignUp(true).Create(note("first")).Create(note("second"))
+		resolve, err := links.Resolver({
+			SignUp: true,
+			Create: note("first"),
 		})
 		if err != nil {
 			t.Fatalf("Resolver: %v", err)
@@ -154,8 +170,8 @@ func TestResolverCreateRunsBeforeTheBuilders(t *testing.T) {
 		if subject, err := resolve(testContext(t), verifiedIdentity); err != nil || subject == "" {
 			t.Fatalf("resolve = %q, %v, want a new user", subject, err)
 		}
-		if got := strings.Join(calls, ","); got != "first,second,store" {
-			t.Fatalf("Create order = %s, want first,second,store", got)
+		if got := strings.Join(calls, ","); got != "first,store" {
+			t.Fatalf("Create order = %s, want first,store", got)
 		}
 	})
 }

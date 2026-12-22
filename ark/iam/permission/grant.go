@@ -24,7 +24,7 @@ import (
 //
 // Grant joins the transaction in ctx. An error wrapping
 // [database.ErrAfterCommit] means the grant committed but clearing the cached
-// grants failed (see [Builder.CacheTTL]).
+// grants failed (see [Options.CacheTTL]).
 //
 // Example:
 //
@@ -40,12 +40,12 @@ func (store *Store) Grant(ctx context.Context, subject string, permission gate.P
 }
 
 // GrantRole assigns subject a role, and so every role it includes and every
-// permission they hold. role must be defined by the store, as [Builder.Roles]
+// permission they hold. role must be defined by the store, as [Options.Roles]
 // or a role one of them includes, otherwise the error is [ErrUnknownGrant]. It
 // otherwise behaves like [Store.Grant]: the user must exist, a repeat is a
 // no-op and a new assignment publishes [GrantCreated].
 //
-// To transfer a [Builder.KeepOne] role, grant it to the new holder and revoke it
+// To transfer a [Options.KeepOne] role, grant it to the new holder and revoke it
 // from the old one in one transaction:
 //
 //	err := db.WithTransaction(ctx, func(ctx context.Context) error {
@@ -75,15 +75,14 @@ func (store *Store) insert(ctx context.Context, subject string, kind Kind, name 
 	if _, err := store.provider.Find(ctx, subject); err != nil && !errors.Is(err, auth.ErrUserDisabled) {
 		return err
 	}
-	affected, err := store.db.Exec(ctx, query.Table(store.table, func(statement *query.Builder) {
-		statement.Insert(map[string]any{
+	affected, err := store.db.Exec(ctx, query.Table(store.table).
+		Insert(map[string]any{
 			"subject":    subject,
 			"kind":       string(kind),
 			"name":       name,
 			"created_at": storage.Unix(time.Now()),
-		})
-		statement.OnConflict("subject", "kind", "name").DoNothing()
-	}))
+		}).
+		OnConflict("subject", "kind", "name").DoNothing())
 	if err != nil {
 		return fmt.Errorf("permission: grant: %w", err)
 	}
@@ -120,7 +119,7 @@ func (store *Store) Revoke(ctx context.Context, subject string, permission gate.
 // otherwise the error is [ErrUnknownGrant]. Revoking a role the subject does not
 // hold is a no-op; a deleted assignment publishes [GrantRevoked] after commit.
 //
-// When the role is, or includes, a [Builder.KeepOne] role, it runs in a
+// When the role is, or includes, a [Options.KeepOne] role, it runs in a
 // transaction (joining the one in ctx) that locks the holders of each such
 // protected role (FOR UPDATE on PostgreSQL and MySQL) and answers
 // [ErrLastHolder] when removing this assignment would leave a protected role
@@ -160,7 +159,7 @@ func (store *Store) RevokeRole(ctx context.Context, subject string, role gate.Ro
 	})
 }
 
-// protectedBy returns, sorted, the [Builder.KeepOne] roles whose holders include
+// protectedBy returns, sorted, the [Options.KeepOne] roles whose holders include
 // the assignments of the role called name: the role itself when protected, and
 // every protected role it includes. A sorted order keeps the lock order of
 // concurrent revokes the same.
@@ -178,9 +177,7 @@ func (store *Store) protectedBy(name string) []string {
 // delete removes one grant of subject and publishes [GrantRevoked] after commit
 // when a row was deleted.
 func (store *Store) delete(ctx context.Context, subject string, kind Kind, name string) error {
-	affected, err := store.db.Exec(ctx, query.Table(store.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).Where("kind", string(kind)).Where("name", name).Delete()
-	}))
+	affected, err := store.db.Exec(ctx, query.Table(store.table).Where("subject", subject).Where("kind", string(kind)).Where("name", name).Delete())
 	if err != nil {
 		return fmt.Errorf("permission: revoke: %w", err)
 	}
@@ -205,13 +202,13 @@ type holding struct {
 // and MySQL accept; the query uses no DISTINCT, which PostgreSQL rejects with a
 // row lock.
 func (store *Store) holders(ctx context.Context, names []string, lock bool) ([]holding, error) {
-	rows, err := store.db.Select[holding](ctx, query.Table(store.table, func(statement *query.Builder) {
-		statement.Select("subject", "name").Where("kind", string(KindRole)).WhereIn("name", names...)
-		statement.OrderBy("subject").OrderBy("name")
-		if lock {
-			statement.ForUpdate()
-		}
-	}))
+	statement := query.Table(store.table).
+		Select("subject", "name").Where("kind", string(KindRole)).WhereIn("name", names...).
+		OrderBy("subject").OrderBy("name")
+	if lock {
+		statement = statement.ForUpdate()
+	}
+	rows, err := store.db.Select[holding](ctx, statement)
 	if err != nil {
 		return nil, fmt.Errorf("permission: read holders: %w", err)
 	}

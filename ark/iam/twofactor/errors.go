@@ -28,11 +28,11 @@ var ErrNotMigrated = storage.ErrNotMigrated
 //	if errors.Is(err, twofactor.ErrInvalidCode) {
 //		// ask for the code again
 //	}
-var ErrInvalidCode = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:twofactor:invalid-code")
-	details.Title("Invalid code")
-	details.Detail("The code is incorrect or has already been used.")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrInvalidCode = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:twofactor:invalid-code",
+	Title:  "Invalid code",
+	Detail: "The code is incorrect or has already been used.",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrAlreadyEnabled is returned by setup when the user already has an
@@ -45,11 +45,11 @@ var ErrInvalidCode = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, twofactor.ErrAlreadyEnabled) {
 //		// two-factor is already on
 //	}
-var ErrAlreadyEnabled = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:twofactor:already-enabled")
-	details.Title("Two-factor already enabled")
-	details.Detail("Two-factor authentication is already enabled. Disable it before enrolling another authenticator.")
-	details.Status(http.StatusConflict)
+var ErrAlreadyEnabled = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:twofactor:already-enabled",
+	Title:  "Two-factor already enabled",
+	Detail: "Two-factor authentication is already enabled. Disable it before enrolling another authenticator.",
+	Status: http.StatusConflict,
 })
 
 // ErrNotEnabled is returned when an operation needs an enabled authenticator
@@ -61,11 +61,11 @@ var ErrAlreadyEnabled = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, twofactor.ErrNotEnabled) {
 //		// enroll first
 //	}
-var ErrNotEnabled = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:twofactor:not-enabled")
-	details.Title("Two-factor not enabled")
-	details.Detail("Two-factor authentication is not enabled.")
-	details.Status(http.StatusConflict)
+var ErrNotEnabled = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:twofactor:not-enabled",
+	Title:  "Two-factor not enabled",
+	Detail: "Two-factor authentication is not enabled.",
+	Status: http.StatusConflict,
 })
 
 // ErrNotEnrolling is returned by [Factors.Activate] when the user never ran
@@ -78,11 +78,11 @@ var ErrNotEnabled = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, twofactor.ErrNotEnrolling) {
 //		// call setup first
 //	}
-var ErrNotEnrolling = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:twofactor:not-enrolling")
-	details.Title("No enrollment in progress")
-	details.Detail("Start the setup before confirming a code.")
-	details.Status(http.StatusConflict)
+var ErrNotEnrolling = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:twofactor:not-enrolling",
+	Title:  "No enrollment in progress",
+	Detail: "Start the setup before confirming a code.",
+	Status: http.StatusConflict,
 })
 
 // ErrThrottled is returned when too many wrong codes were entered while
@@ -94,11 +94,11 @@ var ErrNotEnrolling = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, twofactor.ErrThrottled) {
 //		// wait for Retry-After
 //	}
-var ErrThrottled = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:twofactor:throttled")
-	details.Title("Too many attempts")
-	details.Detail("Too many wrong codes. Try again later.")
-	details.Status(http.StatusTooManyRequests)
+var ErrThrottled = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:twofactor:throttled",
+	Title:  "Too many attempts",
+	Detail: "Too many wrong codes. Try again later.",
+	Status: http.StatusTooManyRequests,
 })
 
 // ErrInvalidConfig is wrapped by the errors of [NewFactors] for an unusable

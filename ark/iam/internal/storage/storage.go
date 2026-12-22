@@ -77,9 +77,7 @@ func Group(pkg, instance string) migrate.MigrationGroup {
 // exist. A failure wraps [ErrNotMigrated] and the database error.
 func Ping(ctx context.Context, db *database.Database, tables ...string) error {
 	for _, table := range tables {
-		probe := query.Table(table, func(statement *query.Builder) {
-			statement.SelectRaw("1 AS present").Limit(1)
-		})
+		probe := query.Table(table).SelectRaw("1 AS present").Limit(1)
 		if _, err := db.Select[struct {
 			Present int `db:"present"`
 		}](ctx, probe); err != nil {

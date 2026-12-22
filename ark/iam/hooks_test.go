@@ -13,8 +13,6 @@ import (
 
 	"arkoren.dev/ark/iam"
 	"arkoren.dev/ark/iam/apitoken"
-	"arkoren.dev/ark/iam/password"
-	"arkoren.dev/ark/iam/twofactor"
 )
 
 // The hooks the facade sets on the packages (token revocation, the verified-email
@@ -35,16 +33,15 @@ func TestAppAfterChangeKeepsTokenRevocation(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		var ran bool
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration, func(passwords *password.Builder) {
-				passwords.AfterChange(func(context.Context, string) error {
-					ran = true
+		sys := newApp(t, db, instance, with({
+			Tokens: iam.NewTokens(),
+		}), registering({
+			AfterChange: func(context.Context, string) error {
+				ran = true
 
-					return nil
-				})
-			})
-			identity.Tokens()
-		})
+				return nil
+			},
+		}))
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		_, personal, err := sys.identity.Issuer().Issue(testContext(t), mustSubject(t, sys), apitoken.Request{Name: "ci"})
 		if err != nil {
@@ -69,17 +66,16 @@ func TestAppOnEnableKeepsTokenRevocation(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		var ran bool
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t), func(factors *twofactor.Builder) {
-				factors.OnEnable(func(context.Context, string) error {
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t), {
+				OnEnable: func(context.Context, string) error {
 					ran = true
 
 					return nil
-				})
-			})
-			identity.Tokens()
-		})
+				},
+			}),
+			Tokens: iam.NewTokens(),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		_, personal, err := sys.identity.Issuer().Issue(testContext(t), mustSubject(t, sys), apitoken.Request{Name: "ci"})
 		if err != nil {
@@ -104,12 +100,11 @@ func TestAppVerifiedKeepsTwoFactorGate(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t), func(factors *twofactor.Builder) {
-				factors.Verified(allVerified)
-			})
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t), {
+				Verified: allVerified,
+			}),
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		if reply := sys.client.Post("/two-factor/setup", ""); reply.Status != http.StatusForbidden || !strings.Contains(reply.Body, "account:email-unverified") {
 			t.Fatalf("setup by an unverified user = %d %s, want 403 email-unverified", reply.Status, reply.Body)
@@ -123,12 +118,11 @@ func TestAppVerifiedKeepsTokenGate(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Tokens(func(tokens *apitoken.Builder) {
-				tokens.Verified(allVerified)
-			})
-		})
+		sys := newApp(t, db, instance, with({
+			Tokens: iam.NewTokens({
+				Verified: allVerified,
+			}),
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		if reply := sys.client.Post("/tokens", `{"name":"ci"}`); reply.Status != http.StatusForbidden || !strings.Contains(reply.Body, "account:email-unverified") {
 			t.Fatalf("token by an unverified user = %d %s, want 403 email-unverified", reply.Status, reply.Body)
@@ -142,11 +136,13 @@ func TestProviderCreateKeepsTheFacadesSignUp(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"}, signUp, func(login *iam.ProviderBuilder) {
-				login.Create(func(context.Context, auth.External) (string, error) { return "", nil })
-			})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp, {
+					Create: func(context.Context, auth.External) (string, error) { return "", nil },
+				}),
+			},
+		}))
 		device := sys.client.NewDevice()
 		if reply := device.Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", true), ""); reply.Status != http.StatusNoContent {
 			t.Fatalf("callback = %d %s, want 204", reply.Status, reply.Body)
@@ -169,15 +165,13 @@ func TestAppRegisteredKeepsTheVerificationRequest(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		var ran bool
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration, func(passwords *password.Builder) {
-				passwords.Registered(func(context.Context, string, string) error {
-					ran = true
+		sys := newApp(t, db, instance, registering({
+			Registered: func(context.Context, string, string) error {
+				ran = true
 
-					return nil
-				})
-			})
-		})
+				return nil
+			},
+		}))
 		if reply := sys.client.Post("/register", `{"email":"ada@example.com","password":"correct horse"}`); reply.Status != http.StatusAccepted {
 			t.Fatalf("register = %d %s", reply.Status, reply.Body)
 		}
@@ -198,15 +192,13 @@ func TestAppTakenKeepsTheOwnerNotice(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		var ran bool
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration, func(passwords *password.Builder) {
-				passwords.Taken(func(context.Context, string) error {
-					ran = true
+		sys := newApp(t, db, instance, registering({
+			Taken: func(context.Context, string) error {
+				ran = true
 
-					return nil
-				})
-			})
-		})
+				return nil
+			},
+		}))
 		registerBoth(sys)
 		if !ran {
 			t.Fatal("the application's Taken hook did not run")

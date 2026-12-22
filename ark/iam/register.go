@@ -34,21 +34,21 @@ import (
 //	            /users/{subject}/roles/{name} (with Management)
 //	Account     GET /account (with Account), DELETE /account (built-in users only)
 //
-// The password routes need [Builder.Password]; of them, /register also needs
-// [password.Builder.Registration] (off by default; New refuses it without users
+// The password routes need [Options.Password]; of them, /register also needs
+// [password.Options.Registration] (off by default; New refuses it without users
 // that can be created), and /password/forgot and /password/reset need
-// [password.Builder.Reset], because without it no user could receive a reset
+// [password.Options.Reset], because without it no user could receive a reset
 // link. Register skips a route
 // whose requirement is missing instead of panicking, so it never panics for a
 // configuration [New] accepted; the matching XHandler method still panics when
 // asked for directly. The challenge and pending routes need a registered second factor,
 // /confirm a registered step-up method, and the email routes the built-in users
-// and [account.Builder.Verification]. The token routes need [Builder.Tokens]: listing and
-// revoking serve both kinds, POST /tokens needs [apitoken.Builder.PersonalTokens]
-// and the two device routes [apitoken.Builder.DeviceTokens] (both default to
-// on). The permission routes need [Builder.Permissions]: /me/permissions also
-// [permission.Builder.SelfService] and the /users/{subject} routes
-// [permission.Builder.Management]. GET /account needs [Builder.Account]. /logout and the
+// and [account.Options.Verification]. The token routes need [Options.Tokens]: listing and
+// revoking serve both kinds, POST /tokens needs [apitoken.Options.DisablePersonalTokens]
+// and the two device routes [apitoken.Options.DisableDeviceTokens] (both default to
+// on). The permission routes need [Options.Permissions]: /me/permissions also
+// [permission.Options.SelfService] and the /users/{subject} routes
+// [permission.Options.Management]. GET /account needs [Options.Account]. /logout and the
 // session routes are always registered.
 //
 // Register never installs [IAM.Middleware]; r must already run it. The
@@ -100,9 +100,9 @@ func (identity *IAM) Register(r *router.Router) {
 	}
 }
 
-// registerPassword registers the password routes when [Builder.Password] is set:
+// registerPassword registers the password routes when [Options.Password] is set:
 // login and change always, registration when users can be created, and the
-// forgot and reset routes when [password.Builder.Reset] is set.
+// forgot and reset routes when [password.Options.Reset] is set.
 func (identity *IAM) registerPassword(r *router.Router) {
 	if identity.verifier == nil {
 		return
@@ -132,7 +132,7 @@ func (identity *IAM) registerLogin(r *router.Router) {
 }
 
 // registerEmail registers the email verification routes with the built-in users
-// and [account.Builder.Verification].
+// and [account.Options.Verification].
 func (identity *IAM) registerEmail(r *router.Router) {
 	if !identity.verification() {
 		return
@@ -141,7 +141,7 @@ func (identity *IAM) registerEmail(r *router.Router) {
 	r.Post("/email/verify/resend", identity.ResendVerificationHandler(), account.ResendOperation)
 }
 
-// registerTwoFactor registers the two-factor routes when [Builder.TwoFactor] is
+// registerTwoFactor registers the two-factor routes when [Options.TwoFactor] is
 // set.
 func (identity *IAM) registerTwoFactor(r *router.Router) {
 	if identity.factors == nil {
@@ -153,7 +153,7 @@ func (identity *IAM) registerTwoFactor(r *router.Router) {
 	r.Post("/two-factor/recovery-codes", identity.RecoveryCodesHandler(), twofactor.RecoveryCodesOperation)
 }
 
-// registerTokens registers the token routes when [Builder.Tokens] is set.
+// registerTokens registers the token routes when [Options.Tokens] is set.
 func (identity *IAM) registerTokens(r *router.Router) {
 	if identity.issuer == nil {
 		return
@@ -170,8 +170,8 @@ func (identity *IAM) registerTokens(r *router.Router) {
 }
 
 // registerPermissions registers the permission routes the store asked for:
-// GET /me/permissions with [permission.Builder.SelfService], and the
-// /users/{subject} routes with [permission.Builder.Management].
+// GET /me/permissions with [permission.Options.SelfService], and the
+// /users/{subject} routes with [permission.Options.Management].
 func (identity *IAM) registerPermissions(r *router.Router) {
 	if identity.permissions == nil {
 		return
@@ -189,7 +189,7 @@ func (identity *IAM) registerPermissions(r *router.Router) {
 	r.Delete("/users/{subject}/roles/{name}", identity.RevokeRoleHandler(), permission.RevokeRoleOperation)
 }
 
-// registerConnections registers the connection routes when [Builder.Provider]
+// registerConnections registers the connection routes when [Options.Providers]
 // added any provider. POST and DELETE share one path template, so the wildcard
 // has one name, "id" (the provider's name for POST, the connection's ID for
 // DELETE): OpenAPI cannot tell "/connections/{id}" from "/connections/{provider}"

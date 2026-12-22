@@ -2,6 +2,7 @@
 # .agents/rework/go1.28.md). One module root per line, such as core or
 # foundation/query. `make style MODULE=...` fails for a listed module and only
 # prints a count for the others. Each rework task adds its module here.
+ark/iam
 ark/mcp
 ark/oauth
 core

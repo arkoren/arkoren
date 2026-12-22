@@ -1,6 +1,7 @@
 package web
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -40,22 +41,28 @@ var (
 	VerifiedProblems = []problem.Details{ErrEmailUnverified}
 )
 
-// sessionCookieSchema describes the Set-Cookie header the session middleware
-// adds when a handler changes the session.
-const sessionCookieSchema = `{"type":"string","description":"The session cookie, re-issued with a new session ID. Its name and attributes belong to the session middleware."}`
+// SetCookie describes the Set-Cookie header the session middleware adds when a
+// handler changes the session: every handler that logs in, confirms or ends a
+// session sets it on its success responses, with the session ID re-issued. The
+// cookie's name and attributes belong to the session middleware.
+var SetCookie = router.RawSchema(`{"type":"string","description":"The session cookie, re-issued with a new session ID. Its name and attributes belong to the session middleware."}`)
 
-// Problems declares the problems of all groups as responses of operation. The
+// RetryAfter describes the Retry-After header of a 429 answer: the seconds
+// until another attempt is counted.
+var RetryAfter = router.RawSchema(`{"type":"integer","description":"Seconds until another attempt is counted."}`)
+
+// Problems returns operation with the problems of all groups declared. The
 // groups are merged by status: the response description of a status lists each
 // problem's title with its stable type, so one status never hides another's
-// identity, and the media types come from [router.OperationBuilder.Problem].
-// Duplicates across groups are described once.
-func Problems(operation *router.OperationBuilder, groups ...[]problem.Details) {
+// identity. Duplicates across groups are described once. A response the
+// operation already declares at a status keeps its schema and headers and gets
+// the merged description. operation is not changed: its maps are copied.
+func Problems(operation router.Operation, groups ...[]problem.Details) router.Operation {
 	titles := map[int][]string{}
 	order := []int{}
+	all := slices.Concat(groups...)
 
-	for _, details := range slices.Concat(groups...) {
-		operation.Problem(details)
-
+	for _, details := range all {
 		status := details.Status()
 
 		if status == 0 {
@@ -73,20 +80,19 @@ func Problems(operation *router.OperationBuilder, groups ...[]problem.Details) {
 		}
 	}
 
-	for _, status := range order {
-		operation.Response(status, strings.Join(titles[status], "; "))
+	operation.Responses = maps.Clone(operation.Responses)
+
+	if operation.Responses == nil {
+		operation.Responses = map[int]router.Response{}
 	}
-}
 
-// Cookie declares that a response at status carries the re-issued session
-// cookie, which every handler that logs in, confirms or ends a session sets
-// through the session middleware.
-func Cookie(operation *router.OperationBuilder, status int) {
-	operation.ResponseHeader(status, "Set-Cookie", router.RawSchema(sessionCookieSchema))
-}
+	for _, status := range order {
+		response := operation.Responses[status]
+		response.Description = strings.Join(titles[status], "; ")
+		operation.Responses[status] = response
+	}
 
-// JSONBody declares a required application/json request body described by
-// schema, which should be the very schema the handler parses it with.
-func JSONBody(operation *router.OperationBuilder, schema router.Schema) {
-	operation.JSONBody(schema).BodyRequired(true)
+	operation.Problems = slices.Concat(operation.Problems, all)
+
+	return operation
 }

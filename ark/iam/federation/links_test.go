@@ -210,8 +210,8 @@ func TestPingNamesMigrations(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
 		sys := newSystem(t, db, instance+"_x", false, true)
-		links, err := federation.NewLinks(sys.provider, db, func(links *federation.Builder) {
-			links.Instance(instance)
+		links, err := federation.NewLinks(sys.provider, db, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewLinks: %v", err)

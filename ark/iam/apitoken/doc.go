@@ -27,17 +27,17 @@
 //
 // # Scopes and the grant ceiling
 //
-// [Builder.Grants] takes the scope catalog and a function that says which of
+// [Options.Grants] takes the scope catalog and a function that says which of
 // them a user may hold. A personal token may carry any subset of that ceiling
 // ([ErrScopeNotGranted] otherwise, [ErrInvalidRequest] for a scope outside the
 // catalog) and a device token carries all of it. When a token authenticates, its
 // stored scopes are narrowed again to what the user may hold then, so a demoted
-// user loses the scope on the next request ([Builder.GrantTTL] zero), within a
+// user loses the scope on the next request ([GrantsOptions.TTL] zero), within a
 // cache lifetime (positive) or never (negative: the scopes are fixed at
 // creation). An error from the grant function or the cache fails the request.
 // [AnyScope] grants the whole catalog and is right only when scopes never
 // confer more than the user has. Without Grants tokens carry no scopes.
-// [Builder.PersonalTokens] and [Builder.DeviceTokens] switch the two kinds off.
+// [Options.DisablePersonalTokens] and [Options.DisableDeviceTokens] switch the two kinds off.
 //
 // # Mobile login
 //
@@ -49,7 +49,7 @@
 // # Storage
 //
 // The package never runs DDL. [Issuer.Migrations] describes the table
-// "api_tokens" (prefixed "<instance>_" for a named [Builder.Instance]) in the
+// "api_tokens" (prefixed "<instance>_" for a named [Options.Instance]) in the
 // group "arkoren.dev:ark/access:apitoken", and the application's migrator
 // executes it. Every package of the module assumes the same
 // [database.Database]; writes that span packages join the transaction carried
@@ -57,8 +57,8 @@
 //
 // Example:
 //
-//	issuer, err := apitoken.NewIssuer(provider, db, store, func(tokens *apitoken.Builder) {
-//		tokens.Grants(apitoken.AnyScope, "posts:read", "posts:write")
+//	issuer, err := apitoken.NewIssuer(provider, db, store, {
+//		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read", "posts:write"}),
 //	})
 //	if err != nil {
 //		return err

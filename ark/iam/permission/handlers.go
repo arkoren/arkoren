@@ -63,9 +63,9 @@ func (store *Store) SelfHandler() router.Handler {
 // {"roles": [...], "permissions": [...], "effective": [...]}, the direct
 // assignments ([Store.Assignments]) and every permission the user holds
 // ([Store.Load]). The caller needs a browser session (a token is refused with
-// 401) whose identity holds the [Builder.Management] permission (otherwise
+// 401) whose identity holds the [Options.Management] permission (otherwise
 // gate.ErrForbidden, 403). An unknown subject is [ErrUserNotFound] (404). It
-// panics at composition without [Builder.Management].
+// panics at composition without [Options.Management].
 //
 // Example:
 //
@@ -131,7 +131,7 @@ func (store *Store) RevokeHandler(guard *auth.Guard) router.Handler {
 //     fresh login ([auth.Guard.Fresh]), so a hijacked old session cannot change
 //     authority; PUT also needs Content-Type application/json, which keeps
 //     cross-site forms out, but the application still owns CSRF protection;
-//   - the caller's identity holds the [Builder.Management] permission, otherwise
+//   - the caller's identity holds the [Options.Management] permission, otherwise
 //     gate.ErrForbidden (403);
 //   - the name is defined by the store, otherwise [ErrUnknownGrant] (422);
 //   - the caller holds the permission, or, for a role, every permission of the
@@ -139,7 +139,7 @@ func (store *Store) RevokeHandler(guard *auth.Guard) router.Handler {
 //     no one can hand out more than they have, or take away what they could not
 //     give;
 //   - the subject is a user, otherwise [ErrUserNotFound] (404);
-//   - revoking the last holder of a [Builder.KeepOne] role is [ErrLastHolder]
+//   - revoking the last holder of a [Options.KeepOne] role is [ErrLastHolder]
 //     (409).
 //
 // Writes are idempotent: granting what is held or revoking what is not also
@@ -279,10 +279,10 @@ func listed(names []string) []string {
 	return names
 }
 
-// needManagement panics at composition when [Builder.Management] is not set,
+// needManagement panics at composition when [Options.Management] is not set,
 // because the handler would have no permission to require.
 func (store *Store) needManagement(handler string) {
 	if !store.managed {
-		panic("permission: " + handler + " requires Builder.Management")
+		panic("permission: " + handler + " requires Options.Management")
 	}
 }

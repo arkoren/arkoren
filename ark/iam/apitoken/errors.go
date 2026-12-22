@@ -20,23 +20,23 @@ import (
 var ErrNotMigrated = storage.ErrNotMigrated
 
 // ErrInvalidRequest is returned when a token request is invalid: an empty or
-// overlong name, a scope outside the catalog set with [Builder.Grants], or an
-// expiry in the past or beyond [Builder.MaxTTL]. It is a problem with status
+// overlong name, a scope outside the catalog set with [Options.Grants], or an
+// expiry in the past or beyond [Options.MaxTTL]. It is a problem with status
 // 422.
 //
 // Example:
 //
 //	_, _, err := issuer.Issue(ctx, subject, apitoken.Request{Name: ""})
 //	fmt.Println(errors.Is(err, apitoken.ErrInvalidRequest)) // true
-var ErrInvalidRequest = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:apitoken:invalid-request")
-	details.Title("Invalid token request")
-	details.Detail("The token name, scopes or expiry are not valid.")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrInvalidRequest = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:apitoken:invalid-request",
+	Title:  "Invalid token request",
+	Detail: "The token name, scopes or expiry are not valid.",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrScopeNotGranted is returned when a token request names a scope of the
-// catalog that the user may not hold: the grant function of [Builder.Grants]
+// catalog that the user may not hold: the grant function of [Options.Grants]
 // does not list it. It is a problem with status 403, distinct from
 // [ErrInvalidRequest] (422), which is a scope the catalog does not know. The
 // detail does not name the scope.
@@ -45,11 +45,11 @@ var ErrInvalidRequest = problem.New(func(details *problem.Builder) {
 //
 //	_, _, err := issuer.Issue(ctx, subject, apitoken.Request{Name: "CI", Scopes: []string{"users:write"}})
 //	fmt.Println(errors.Is(err, apitoken.ErrScopeNotGranted)) // true for a user who may not write users
-var ErrScopeNotGranted = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:apitoken:scope-not-granted")
-	details.Title("Scope not granted")
-	details.Detail("You may not grant a token a scope you do not hold.")
-	details.Status(http.StatusForbidden)
+var ErrScopeNotGranted = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:apitoken:scope-not-granted",
+	Title:  "Scope not granted",
+	Detail: "You may not grant a token a scope you do not hold.",
+	Status: http.StatusForbidden,
 })
 
 // ErrNotFound is returned when a token to revoke does not exist or belongs to
@@ -60,11 +60,11 @@ var ErrScopeNotGranted = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, apitoken.ErrNotFound) {
 //		// the token does not exist or is not the caller's
 //	}
-var ErrNotFound = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:apitoken:not-found")
-	details.Title("Token not found")
-	details.Detail("No such token.")
-	details.Status(http.StatusNotFound)
+var ErrNotFound = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:apitoken:not-found",
+	Title:  "Token not found",
+	Detail: "No such token.",
+	Status: http.StatusNotFound,
 })
 
 // ErrInvalidConfig is wrapped by the errors of [NewIssuer] for an unusable

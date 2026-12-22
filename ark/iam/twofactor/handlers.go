@@ -9,7 +9,6 @@ import (
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/http/response"
 	"arkoren.dev/core/http/router"
-	"arkoren.dev/foundation/problem"
 
 	"arkoren.dev/ark/iam/internal/web"
 )
@@ -21,7 +20,7 @@ type codesBody struct {
 
 // requireSecondFactor returns nil when the session holds a factor of a
 // second-factor method (the authenticator, a recovery code, or one registered
-// with [Builder.Methods]) that this server verified within the step-up window,
+// with [Options.Methods]) that this server verified within the step-up window,
 // and otherwise [auth.ErrStepUpRequired] whose "methods" lists the user's
 // enrolled second-factor methods the confirm route accepts: the authenticator
 // and the registered ones, not recovery codes, which only a login can spend. A
@@ -37,8 +36,10 @@ func (factors *Factors) requireSecondFactor(ctx context.Context, identity auth.I
 		return err
 	}
 
-	return auth.ErrStepUpRequired.Derive(func(details *problem.Builder) {
-		details.Extension("methods", methods)
+	return auth.ErrStepUpRequired.Derive({
+		Extensions: {
+			"methods": methods,
+		},
 	})
 }
 
@@ -207,7 +208,7 @@ func (factors *Factors) enable(guard *auth.Guard, r *http.Request, subject, code
 // DisableHandler returns the handler of DELETE /two-factor. It removes the
 // authenticator, a pending enrollment and the recovery codes, and answers 204.
 // It needs a browser session and a fresh login, and in addition a recent
-// authenticator or recovery code (see [Builder.StepUpWindow]): a password alone,
+// authenticator or recovery code (see [Options.StepUpWindow]): a password alone,
 // however recent, answers [auth.ErrStepUpRequired] (403) with methods ["otp"],
 // and the user proves a code with POST /confirm and retries. A recovery code
 // used within the window also counts as the fresh login, so a user who lost the

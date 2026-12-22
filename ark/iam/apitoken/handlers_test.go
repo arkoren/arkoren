@@ -111,10 +111,26 @@ func TestHandlersRejectTokenIdentity(t *testing.T) {
 		token, secret, _ := sys.issuer.Issue(ctx, "1", apitoken.Request{Name: "a", Scopes: []string{"posts:write"}})
 		header := bearer(secret)
 		for _, route := range []struct{ method, path, body string }{
-			{http.MethodGet, "/tokens", ""},
-			{http.MethodPost, "/tokens", `{"name":"b"}`},
-			{http.MethodDelete, "/tokens/" + token.ID, ""},
-			{http.MethodGet, "/fresh", ""},
+			{
+				http.MethodGet,
+				"/tokens",
+				"",
+			},
+			{
+				http.MethodPost,
+				"/tokens",
+				`{"name":"b"}`,
+			},
+			{
+				http.MethodDelete,
+				"/tokens/" + token.ID,
+				"",
+			},
+			{
+				http.MethodGet,
+				"/fresh",
+				"",
+			},
 		} {
 			if reply := sys.client.NewDevice().Do(route.method, route.path, route.body, header); reply.Status < 400 {
 				t.Errorf("%s %s with a token = %d, want an error", route.method, route.path, reply.Status)
@@ -129,8 +145,12 @@ func TestDisabledTokenKindHandlersPanic(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		personalOnly := newSystem(t, db, instance+"_a", func(tokens *apitoken.Builder) { tokens.DeviceTokens(false) })
-		deviceOnly := newSystem(t, db, instance+"_b", func(tokens *apitoken.Builder) { tokens.PersonalTokens(false) })
+		personalOnly := newSystem(t, db, instance+"_a", apitoken.Options{
+			DisableDeviceTokens: true,
+		})
+		deviceOnly := newSystem(t, db, instance+"_b", apitoken.Options{
+			DisablePersonalTokens: true,
+		})
 		personalOnly.issuer.CreateHandler(personalOnly.guard)
 		deviceOnly.issuer.ExchangeHandler(deviceOnly.guard)
 		deviceOnly.issuer.DeleteCurrentHandler()

@@ -44,7 +44,7 @@ type system struct {
 	created []string
 }
 
-// create is the Builder.Create function of the tests: it adds a user.
+// create is the Options.Create function of the tests: it adds a user.
 func (sys *system) create(_ context.Context, external auth.External) (string, error) {
 	if external.Email == "taken@example.com" {
 		return "", errEmailTaken
@@ -75,12 +75,15 @@ func newSystem(t *testing.T, db *database.Database, instance string, withCreate,
 	if err != nil {
 		t.Fatalf("NewUserProvider: %v", err)
 	}
-	sys.links, err = federation.NewLinks(sys.provider, db, func(links *federation.Builder) {
-		links.Instance(instance)
-		if withCreate {
-			links.SignUp(true).Create(sys.create)
-		}
-		links.Fallback(func(context.Context, string) (bool, error) { return hasFallback, nil })
+	var create func(context.Context, auth.External) (string, error)
+	if withCreate {
+		create = sys.create
+	}
+	sys.links, err = federation.NewLinks(sys.provider, db, {
+		Instance: instance,
+		SignUp:   withCreate,
+		Create:   create,
+		Fallback: func(context.Context, string) (bool, error) { return hasFallback, nil },
 	})
 	if err != nil {
 		t.Fatalf("NewLinks: %v", err)

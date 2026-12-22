@@ -207,8 +207,8 @@ func TestCacheClearedAfterCommit(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newFixtureOn(t, db, instance, cache.New(memorycache.New()), func(policy *permission.Builder) {
-			policy.CacheTTL(time.Hour)
+		sys := newFixtureOn(t, db, instance, cache.New(memorycache.New()), permission.Options{
+			CacheTTL: time.Hour,
 		})
 		if _, scopes, _ := sys.store.Load(ctx, "1"); scopes != nil {
 			t.Fatalf("scopes before = %v", scopes)
@@ -234,8 +234,10 @@ func TestCacheClearedAfterCommit(t *testing.T) {
 }
 
 // superAdmin includes admin, so its holders also hold admin.
-var superAdmin = gate.NewRole("super_admin", func(role *gate.RoleBuilder) {
-	role.Includes(admin)
+var superAdmin = gate.NewRole("super_admin", {
+	Includes: {
+		admin,
+	},
 })
 
 // TestKeepOneCountsIncludingRoles verifies a user assigned a role that includes
@@ -246,8 +248,10 @@ func TestKeepOneCountsIncludingRoles(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newFixture(t, db, instance, func(policy *permission.Builder) {
-			policy.Roles(superAdmin)
+		sys := newFixture(t, db, instance, permission.Options{
+			Roles: {
+				superAdmin,
+			},
 		})
 		_ = sys.store.GrantRole(ctx, "1", admin)
 		_ = sys.store.GrantRole(ctx, "2", superAdmin)
@@ -266,8 +270,10 @@ func TestForgetCountsIncludingRoles(t *testing.T) {
 	t.Parallel()
 
 	ctx := testContext(t)
-	sys := newFixture(t, sqliteDB(t), "", func(policy *permission.Builder) {
-		policy.Roles(superAdmin)
+	sys := newFixture(t, sqliteDB(t), "", permission.Options{
+		Roles: {
+			superAdmin,
+		},
 	})
 	_ = sys.store.GrantRole(ctx, "2", superAdmin)
 	if err := sys.provider.Forget(ctx, "2"); err != nil {

@@ -21,9 +21,9 @@ var ErrNotMigrated = storage.ErrNotMigrated
 
 // ErrInvalidConfig is wrapped by the errors of [NewStore] for an unusable
 // configuration: a missing dependency, an invalid instance, an invalid
-// definition, two different definitions sharing a name, a [Builder.KeepOne] or
-// [Builder.Management] value the store does not define, or a negative
-// [Builder.CacheTTL].
+// definition, two different definitions sharing a name, a [Options.KeepOne] or
+// [Options.Management] value the store does not define, or a negative
+// [Options.CacheTTL].
 //
 // Example:
 //
@@ -32,7 +32,7 @@ var ErrNotMigrated = storage.ErrNotMigrated
 var ErrInvalidConfig = errors.New("permission: invalid configuration")
 
 // ErrUnknownGrant is returned when a permission or role is not defined by the
-// store ([Builder.Define], [Builder.Roles] and the roles and permissions they
+// store ([Options.Define], [Options.Roles] and the roles and permissions they
 // reach), is invalid, or is a different definition that shares a defined name.
 // It is a problem with status 422; the detail does not name the value.
 //
@@ -40,15 +40,15 @@ var ErrInvalidConfig = errors.New("permission: invalid configuration")
 //
 //	err := store.Grant(ctx, subject, gate.NewPermission("unknown:thing"))
 //	fmt.Println(errors.Is(err, permission.ErrUnknownGrant)) // true
-var ErrUnknownGrant = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:permission:unknown-grant")
-	details.Title("Unknown permission or role")
-	details.Detail("The permission or role is not defined.")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrUnknownGrant = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:permission:unknown-grant",
+	Title:  "Unknown permission or role",
+	Detail: "The permission or role is not defined.",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrLastHolder is returned by [Store.RevokeRole] when the subject is the only
-// holder of a role named in [Builder.KeepOne], so revoking it would leave the
+// holder of a role named in [Options.KeepOne], so revoking it would leave the
 // role without holders. Grant the role to someone else first, in the same
 // transaction if needed. It is a problem with status 409.
 //
@@ -57,11 +57,11 @@ var ErrUnknownGrant = problem.New(func(details *problem.Builder) {
 //	if errors.Is(store.RevokeRole(ctx, subject, Admin), permission.ErrLastHolder) {
 //		// grant Admin to another user first
 //	}
-var ErrLastHolder = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:permission:last-holder")
-	details.Title("Last holder")
-	details.Detail("This role must keep at least one holder.")
-	details.Status(http.StatusConflict)
+var ErrLastHolder = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:permission:last-holder",
+	Title:  "Last holder",
+	Detail: "This role must keep at least one holder.",
+	Status: http.StatusConflict,
 })
 
 // ErrNotGrantable is returned by the management handlers when the caller tries
@@ -74,11 +74,11 @@ var ErrLastHolder = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, permission.ErrNotGrantable) {
 //		// the caller would have escalated their own authority
 //	}
-var ErrNotGrantable = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:permission:not-grantable")
-	details.Title("Not grantable")
-	details.Detail("You may not grant or revoke a permission you do not hold.")
-	details.Status(http.StatusForbidden)
+var ErrNotGrantable = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:permission:not-grantable",
+	Title:  "Not grantable",
+	Detail: "You may not grant or revoke a permission you do not hold.",
+	Status: http.StatusForbidden,
 })
 
 // ErrUserNotFound is returned by the management handlers when the subject in
@@ -90,9 +90,9 @@ var ErrNotGrantable = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, permission.ErrUserNotFound) {
 //		// no such user
 //	}
-var ErrUserNotFound = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:permission:user-not-found")
-	details.Title("User not found")
-	details.Detail("No such user.")
-	details.Status(http.StatusNotFound)
+var ErrUserNotFound = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:permission:user-not-found",
+	Title:  "User not found",
+	Detail: "No such user.",
+	Status: http.StatusNotFound,
 })

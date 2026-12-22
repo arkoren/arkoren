@@ -7,7 +7,7 @@ import (
 )
 
 // Queue is the name of the queue every job of the module runs on. A consumer
-// that restricts its queues with queue.ConsumerBuilder.Queues must include it.
+// that restricts its queues with queue.ConsumerOptions.Queues must include it.
 const Queue = "iam"
 
 // NewJob returns the queue job named "<name>" for the default instance and
@@ -25,7 +25,7 @@ func NewJob[T any](name, instance string) queue.Job[T] {
 		name += "-" + strings.ReplaceAll(instance, "_", "-")
 	}
 
-	return queue.NewJob[T](name, func(job *queue.JobBuilder) {
-		job.OnQueue(Queue)
+	return queue.NewJob[T](name, {
+		Queue: Queue,
 	})
 }

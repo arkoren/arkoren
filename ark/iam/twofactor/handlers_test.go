@@ -81,10 +81,22 @@ func TestHandlersRejectBearerIdentity(t *testing.T) {
 		sys := newSystem(t, db, instance, nil)
 		bearer := "Authorization: Bearer " + bearerSubject
 		for _, route := range []struct{ method, path string }{
-			{http.MethodPost, "/two-factor/setup"},
-			{http.MethodPost, "/two-factor"},
-			{http.MethodDelete, "/two-factor"},
-			{http.MethodPost, "/two-factor/recovery-codes"},
+			{
+				http.MethodPost,
+				"/two-factor/setup",
+			},
+			{
+				http.MethodPost,
+				"/two-factor",
+			},
+			{
+				http.MethodDelete,
+				"/two-factor",
+			},
+			{
+				http.MethodPost,
+				"/two-factor/recovery-codes",
+			},
 		} {
 			reply := sys.client.Do(route.method, route.path, `{"code":"123456"}`, bearer)
 			if reply.Status != http.StatusUnauthorized {

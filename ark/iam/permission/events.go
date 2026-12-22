@@ -68,7 +68,7 @@ var GrantCreated = event.NewTopic[GrantEvent]("permission.grant.created")
 var GrantRevoked = event.NewTopic[GrantEvent]("permission.grant.revoked")
 
 // HolderOrphaned is published when forgetting a user removed the last holder of
-// a role named in [Builder.KeepOne]. Subject is the forgotten user, Kind is
+// a role named in [Options.KeepOne]. Subject is the forgotten user, Kind is
 // [KindRole] and Name the role. Forgetting is never blocked, so this event is
 // how the application learns that it must appoint a new holder.
 //

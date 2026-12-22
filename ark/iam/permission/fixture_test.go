@@ -24,21 +24,35 @@ var (
 	usersManage   = gate.NewPermission("users:manage")
 	billingExport = gate.NewPermission("billing:export")
 
-	viewer = gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(postsRead)
+	viewer = gate.NewRole("viewer", {
+		Grants: {
+			postsRead,
+		},
 	})
-	editor = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(viewer).Grants(postsWrite)
+	editor = gate.NewRole("editor", {
+		Includes: {
+			viewer,
+		},
+		Grants: {
+			postsWrite,
+		},
 	})
-	admin = gate.NewRole("admin", func(role *gate.RoleBuilder) {
-		role.Includes(editor).Grants(usersManage)
+	admin = gate.NewRole("admin", {
+		Includes: {
+			editor,
+		},
+		Grants: {
+			usersManage,
+		},
 	})
 
 	// unknownThing and impostor are valid definitions the stores never define;
 	// impostor shares the name of editor.
 	unknownThing = gate.NewPermission("unknown:thing")
-	impostor     = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Grants(usersManage)
+	impostor     = gate.NewRole("editor", {
+		Grants: {
+			usersManage,
+		},
 	})
 )
 
@@ -84,14 +98,14 @@ type fixture struct {
 // newFixture builds and migrates a store on db with the shared roles, admin
 // protected by KeepOne, billing:export defined directly and events recorded.
 // configure runs after those settings.
-func newFixture(t *testing.T, db *database.Database, instance string, configure ...permission.BuilderFunc) *fixture {
+func newFixture(t *testing.T, db *database.Database, instance string, configure ...permission.Options) *fixture {
 	t.Helper()
 
 	return newFixtureOn(t, db, instance, cache.New(memorycache.New()), configure...)
 }
 
 // newFixtureOn is newFixture over the cache store.
-func newFixtureOn(t *testing.T, db *database.Database, instance string, store *cache.Cache, configure ...permission.BuilderFunc) *fixture {
+func newFixtureOn(t *testing.T, db *database.Database, instance string, store *cache.Cache, configure ...permission.Options) *fixture {
 	t.Helper()
 
 	users := memoryauth.New()
@@ -107,8 +121,18 @@ func newFixtureOn(t *testing.T, db *database.Database, instance string, store *c
 	bus := event.New()
 	events := &recorder{}
 	events.record(t, bus)
-	permissions, err := permission.NewStore(provider, db, store, append([]permission.BuilderFunc{func(policy *permission.Builder) {
-		policy.Instance(instance).Events(bus).Define(billingExport).Roles(admin).KeepOne(admin)
+	permissions, err := permission.NewStore(provider, db, store, append([]permission.Options{{
+		Instance: instance,
+		Events:   bus,
+		Define: {
+			billingExport,
+		},
+		Roles: {
+			admin,
+		},
+		KeepOne: {
+			admin,
+		},
 	}}, configure...)...)
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)

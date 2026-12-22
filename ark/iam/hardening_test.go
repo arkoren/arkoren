@@ -15,7 +15,6 @@ import (
 	"arkoren.dev/core/service/database"
 
 	"arkoren.dev/ark/iam"
-	"arkoren.dev/ark/iam/twofactor"
 )
 
 // TestVictimsVerifyClickDoesNotVerifyTheAttackersAccount verifies the verify
@@ -28,11 +27,12 @@ func TestVictimsVerifyClickDoesNotVerifyTheAttackersAccount(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}), registering())
 		register(t, sys.client, "victim@example.com")
 		subject, _, err := sys.identity.Directory().Lookup(ctx, "victim@example.com")
 		if err != nil {
@@ -86,12 +86,11 @@ func TestEnablingTwoFactorFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t), func(factors *twofactor.Builder) {
-				factors.OnEnable(func(context.Context, string) error { return errors.New("revocation down") })
-			})
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t), {
+				OnEnable: func(context.Context, string) error { return errors.New("revocation down") },
+			}),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		setup := sys.client.Post("/two-factor/setup", "")
 		enable := sys.client.Post("/two-factor", `{"code":"`+code(t, secretOf(setup.Body), 0)+`"}`)
@@ -117,50 +116,30 @@ func TestOwnUsersNeedTheVerifiedHooks(t *testing.T) {
 		}
 		verified := func(context.Context, string) (bool, error) { return true, nil }
 		prove := func(context.Context, string) (bool, error) { return false, nil }
-		for name, configure := range map[string]iam.UsersBuilderFunc{
-			"create without hooks": func(own *iam.UsersBuilder) { own.Lookup(users.lookup).Create(users.create).Rotate(users.rotate) },
-			"only Verified":        func(own *iam.UsersBuilder) { own.Lookup(users.lookup).Rotate(users.rotate).Verification(verified, nil) },
-			"only ProveEmail":      func(own *iam.UsersBuilder) { own.Lookup(users.lookup).Rotate(users.rotate).Verification(nil, prove) },
+		for name, configure := range map[string]iam.UsersOptions{
+			"create without hooks": {
+				Lookup: users.lookup,
+				Create: users.create,
+				Rotate: users.rotate,
+			},
+			"only Verified": {
+				Lookup:   users.lookup,
+				Rotate:   users.rotate,
+				Verified: verified,
+			},
+			"only ProveEmail": {
+				Lookup:     users.lookup,
+				Rotate:     users.rotate,
+				ProveEmail: prove,
+			},
 		} {
-			_, err := construct(newBox(t, wire{}), db, cache.New(memorycache.New()), func(identity *iam.Builder) {
-				identity.Instance(instance)
-				identity.Users(provider, configure)
-				identity.Password(hasher(), registration)
-			})
+			_, err := construct(newBox(t, wire{}), db, cache.New(memorycache.New()), with({
+				Instance: instance,
+				Users:    iam.NewUsers(provider, configure),
+			}), registering())
 			if !errors.Is(err, iam.ErrInvalidConfig) {
 				t.Errorf("%s: New error = %v, want ErrInvalidConfig", name, err)
 			}
-		}
-	})
-}
-
-// TestOnEmailProvenCallsAddUp verifies two OnEmailProven calls both run, in the
-// order added, and that a nil hook clears nothing.
-func TestOnEmailProvenCallsAddUp(t *testing.T) {
-	t.Parallel()
-
-	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		var calls []string
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.OnEmailProven(func(context.Context, string) error {
-				calls = append(calls, "first")
-
-				return nil
-			})
-			identity.OnEmailProven(func(context.Context, string) error {
-				calls = append(calls, "second")
-
-				return nil
-			})
-			identity.OnEmailProven(nil)
-		})
-		register(t, sys.client, "ada@example.com")
-		sys.client.NewDevice().Post("/password/forgot", `{"email":"ada@example.com"}`)
-		token := sys.box.lastReset(t).Signed
-		sys.client.NewDevice().Post("/password/reset", `{"token":"`+token+`","password":"reset horse ok"}`)
-		if strings.Join(calls, ",") != "first,second" {
-			t.Fatalf("OnEmailProven calls = %v, want first then second", calls)
 		}
 	})
 }
@@ -173,14 +152,13 @@ func TestOnEmailProvenRunsInTheReset(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		var proven []string
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.OnEmailProven(func(_ context.Context, subject string) error {
+		sys := newApp(t, db, instance, with({
+			OnEmailProven: func(_ context.Context, subject string) error {
 				proven = append(proven, subject)
 
 				return nil
-			})
-		})
+			},
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		registerVerified(t, sys, sys.client.NewDevice(), "bob@example.com")
 		for _, email := range []string{"ada@example.com", "bob@example.com"} {

@@ -77,23 +77,23 @@ func (verifier *Verifier) LoginHandler(guard *auth.Guard) router.Handler {
 // first, per identifier as typed (5) and per client address (30) in 15 minutes
 // ([ErrThrottled], 429), checks the password policy (a weak password is
 // [ErrInvalidPassword], 422), then creates the user ([Users.Create]) and stores
-// the password in one transaction and runs the [Builder.Registered] hook.
+// the password in one transaction and runs the [Options.Registered] hook.
 //
 // It always answers 202 with no body and never logs the user in, so the answer
 // does not say whether the identifier was free: the user logs in afterwards
 // ([Verifier.LoginHandler]). When [Users.Create] returns [ErrIdentifierTaken] it
 // creates nothing, still hashes the password so the time taken matches, and runs
-// the [Builder.Taken] hook, which is where the application tells the owner (the
+// the [Options.Taken] hook, which is where the application tells the owner (the
 // facade stores a reset notice or a verification job there). The hook runs at
 // most as often as the throttle lets registrations through, so the route cannot
 // be used to flood a mailbox. Any other error of [Users.Create] (an invalid
 // identifier, say) passes through. The answer does not say whether the identifier
 // was free, but a login with the password just registered does (it succeeds only
 // for a new identifier), which the throttles above and the notice to the owner
-// bound but do not remove. A failing [Builder.Registered] or
-// [Builder.Taken] hook is logged and does not change the answer. A new user is unverified, and with the facade cannot connect a
+// bound but do not remove. A failing [Options.Registered] or
+// [Options.Taken] hook is logged and does not change the answer. A new user is unverified, and with the facade cannot connect a
 // provider, enroll two-factor or create tokens until the email is verified. It
-// panics at composition unless [Builder.Registration] is enabled (it is off by
+// panics at composition unless [Options.Registration] is enabled (it is off by
 // default, and [NewVerifier] already refuses it without [Users.Create]).
 //
 // Example:
@@ -101,7 +101,7 @@ func (verifier *Verifier) LoginHandler(guard *auth.Guard) router.Handler {
 //	web.Post("/register", verifier.RegisterHandler(), password.RegisterOperation)
 func (verifier *Verifier) RegisterHandler() router.Handler {
 	if !verifier.registration {
-		panic("password: RegisterHandler requires Builder.Registration")
+		panic("password: RegisterHandler requires Options.Registration")
 	}
 
 	return web.RequireJSON(func(w http.ResponseWriter, r *http.Request) error {
@@ -128,7 +128,7 @@ func (verifier *Verifier) RegisterHandler() router.Handler {
 }
 
 // notifyOwner is the registration of a taken identifier: it spends the hashing
-// time of a real registration, then runs the [Builder.Taken] hook. A hash that
+// time of a real registration, then runs the [Options.Taken] hook. A hash that
 // fails is only a timing difference and is ignored. A failure is logged, never
 // shown, so the answer is the one of a new identifier.
 func (verifier *Verifier) notifyOwner(ctx context.Context, identifier, password string) {
@@ -147,7 +147,7 @@ func (verifier *Verifier) notifyOwner(ctx context.Context, identifier, password 
 // ([auth.Guard.Fresh]), checks the current password with the same throttle as
 // login, stores the new one, ends the user's other logins and keeps the
 // caller's session, which also records the password as a recent proof. Success
-// is 204. It publishes [Changed] and runs [Builder.AfterChange] (the facade
+// is 204. It publishes [Changed] and runs [Options.AfterChange] (the facade
 // revokes the user's device tokens there, because a device keeps no session to
 // end). It does not rotate the user, so tokens the hook leaves, such as
 // personal access tokens, survive a change. Reset links sent before are bound to
@@ -188,7 +188,7 @@ func (verifier *Verifier) ChangeHandler(guard *auth.Guard) router.Handler {
 }
 
 // register creates the user and stores the password in one transaction, then
-// runs the [Builder.Registered] hook, whose failure is logged and does not undo
+// runs the [Options.Registered] hook, whose failure is logged and does not undo
 // the registration.
 func (verifier *Verifier) register(ctx context.Context, identifier, password string) (string, error) {
 	var subject string
@@ -249,7 +249,7 @@ func (verifier *Verifier) checkCurrent(ctx context.Context, subject, current str
 	return nil
 }
 
-// endOtherLogins runs the [Builder.AfterChange] hook and ends the user's other
+// endOtherLogins runs the [Options.AfterChange] hook and ends the user's other
 // logins. Ending them always runs, even when the hook fails: the password has
 // changed, so a failing hook must not leave other sessions alive. The hook's
 // error is returned after, and the client may retry.
@@ -267,7 +267,7 @@ func (verifier *Verifier) endOtherLogins(guard *auth.Guard, r *http.Request, sub
 
 // ForgotHandler returns the handler of POST /password/forgot. The body is
 // {"email": "..."} (or "identifier"). It counts the request, then calls the
-// reset job on the [Builder.Queue] dispatcher with a [ResetRequest] holding the
+// reset job on the [Options.Queue] dispatcher with a [ResetRequest] holding the
 // identifier exactly as typed, whether or not the user exists, and answers an
 // empty 202. Nothing is looked up in the request, so the answer and its time
 // say nothing about which identifiers exist; the lookup, the signing and the
@@ -278,14 +278,14 @@ func (verifier *Verifier) endOtherLogins(guard *auth.Guard, r *http.Request, sub
 // typed or 30 per client address in 15 minutes is [ErrThrottled] (429), which
 // holds whatever the identifier is. A dispatch error is returned (500), because
 // the work was not stored and the client should try again. It panics at
-// composition without [Builder.Reset].
+// composition without [Options.Reset].
 //
 // Example:
 //
 //	web.Post("/password/forgot", verifier.ForgotHandler(), password.ForgotOperation)
 func (verifier *Verifier) ForgotHandler() router.Handler {
 	if !verifier.ResetEnabled() {
-		panic("password: ForgotHandler requires Builder.Reset")
+		panic("password: ForgotHandler requires Options.Reset")
 	}
 
 	return web.RequireJSON(func(w http.ResponseWriter, r *http.Request) error {
@@ -312,14 +312,14 @@ func (verifier *Verifier) ForgotHandler() router.Handler {
 // the user in: after a reset the user logs in again, with their second factor if
 // they have one. Success is 204 and the publisher of [WasReset] has run. An
 // invalid, expired or used link is [ErrInvalidToken] (422). It panics at
-// composition without [Builder.Reset].
+// composition without [Options.Reset].
 //
 // Example:
 //
 //	web.Post("/password/reset", verifier.ResetHandler(guard), password.ResetOperation)
 func (verifier *Verifier) ResetHandler(guard *auth.Guard) router.Handler {
 	if !verifier.ResetEnabled() {
-		panic("password: ResetHandler requires Builder.Reset")
+		panic("password: ResetHandler requires Options.Reset")
 	}
 
 	return web.RequireJSON(func(w http.ResponseWriter, r *http.Request) error {

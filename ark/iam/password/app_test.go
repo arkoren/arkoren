@@ -100,8 +100,10 @@ const resetPage = "https://app.example.com/reset-password"
 
 // newMailer returns a mailer over fake with a default sender.
 func newMailer(fake *mailtest.Fake) *mail.Mailer {
-	return mail.New(fake, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: "noreply@example.com"})
+	return mail.New(fake, {
+		From: {
+			Email: "noreply@example.com",
+		},
 	})
 }
 
@@ -162,8 +164,8 @@ func newSigner(t *testing.T, origin string) *link.Signer {
 	if err != nil {
 		t.Fatalf("NewRing: %v", err)
 	}
-	signer, err := link.New(ring, func(signer *link.Builder) {
-		signer.Origin(origin)
+	signer, err := link.New(ring, {
+		Origin: origin,
 	})
 	if err != nil {
 		t.Fatalf("link.New: %v", err)
@@ -195,12 +197,12 @@ func secondFactor(enrolled map[string]bool) auth.Credential {
 func newSystem(t *testing.T, db *database.Database, instance string, second ...auth.Credential) *system {
 	t.Helper()
 
-	return newConfiguredSystem(t, db, instance, nil, second...)
+	return newConfiguredSystem(t, db, instance, {}, second...)
 }
 
-// newConfiguredSystem is [newSystem] with one more builder callback, applied
-// after the harness's own, for a test that needs a hook.
-func newConfiguredSystem(t *testing.T, db *database.Database, instance string, configure password.BuilderFunc, second ...auth.Credential) *system {
+// newConfiguredSystem is [newSystem] with one more options literal, layered
+// over the harness's own, for a test that needs a hook.
+func newConfiguredSystem(t *testing.T, db *database.Database, instance string, configure password.Options, second ...auth.Credential) *system {
 	t.Helper()
 
 	return newSignedSystem(t, db, instance, newSigner(t, ""), configure, second...)
@@ -209,7 +211,7 @@ func newConfiguredSystem(t *testing.T, db *database.Database, instance string, c
 // newSignedSystem is [newConfiguredSystem] with the link signer chosen. Its
 // dispatch function runs [password.Verifier.SendReset] at once, as a queue
 // worker would later, so the tests stay synchronous.
-func newSignedSystem(t *testing.T, db *database.Database, instance string, signer *link.Signer, configure password.BuilderFunc, second ...auth.Credential) *system {
+func newSignedSystem(t *testing.T, db *database.Database, instance string, signer *link.Signer, configure password.Options, second ...auth.Credential) *system {
 	t.Helper()
 
 	users := newFakeUsers()
@@ -218,8 +220,8 @@ func newSignedSystem(t *testing.T, db *database.Database, instance string, signe
 		t.Fatalf("NewUserProvider: %v", err)
 	}
 	store := cache.New(memorycache.New())
-	hasher := hash.New(bcrypthash.New(func(driver *bcrypthash.Builder) {
-		driver.Cost(4)
+	hasher := hash.New(bcrypthash.New({
+		Cost: 4,
 	}))
 	sent := &[]password.ResetMessage{}
 	dispatched := &[]password.ResetRequest{}
@@ -236,35 +238,42 @@ func newSignedSystem(t *testing.T, db *database.Database, instance string, signe
 		Lookup: users.Lookup,
 		Create: users.Create,
 		Rotate: users.Rotate,
-	}, func(passwords *password.Builder) {
-		passwords.Instance(instance)
-		passwords.Registration(true)
-		passwords.Taken(func(ctx context.Context, identifier string) error {
+	}, {
+		Instance:     instance,
+		Registration: true,
+		Taken: func(ctx context.Context, identifier string) error {
 			return verifier.RequestReset(ctx, password.ResetRequest{Identifier: identifier, Notice: true})
-		})
-		passwords.Queue(queue.NewDispatcher(worker))
-		passwords.Reset(signer, mailer, resetPage, func(reset *password.ResetBuilder) {
-			reset.Email(func(message password.ResetMessage, href string) mail.Message {
+		},
+		Queue: queue.NewDispatcher(worker),
+		Reset: password.NewReset(signer, mailer, resetPage, {
+			Email: func(message password.ResetMessage, href string) mail.Message {
 				sentMu.Lock()
 				defer sentMu.Unlock()
 
 				*sent = append(*sent, message)
 
-				return mail.NewMessage(mail.Recipients{To: []mail.Address{{Email: message.Address}}}, mail.Body{Text: href})
-			})
-		})
-		if configure != nil {
-			configure(passwords)
-		}
-	})
+				return mail.NewMessage({
+					To: {
+						{
+							Email: message.Address,
+						},
+					},
+				}, {
+					Text: href,
+				})
+			},
+		}),
+	}, configure)
 	if err != nil {
 		t.Fatalf("NewVerifier: %v", err)
 	}
 	worker.handle = verifier.SendReset
 	migrateUp(t, db, verifier.Migrations()...)
-	guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-		policy.StepUp(verifier.Credential())
-		policy.SecondFactor(second...)
+	guard, err := auth.NewGuard(provider, store, {
+		StepUp: {
+			verifier.Credential(),
+		},
+		SecondFactor: second,
 	})
 	if err != nil {
 		t.Fatalf("NewGuard: %v", err)

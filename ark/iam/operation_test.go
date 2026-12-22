@@ -9,7 +9,6 @@ import (
 	"arkoren.dev/foundation/totp"
 
 	"arkoren.dev/ark/iam"
-	"arkoren.dev/ark/iam/permission"
 )
 
 // TestRegisterExportsAnOperationForEveryRoute verifies that with every feature
@@ -19,14 +18,26 @@ import (
 func TestRegisterExportsAnOperationForEveryRoute(t *testing.T) {
 	t.Parallel()
 
-	identity, err := newFacadeWith(t, both, func(identity *iam.Builder) {
-		identity.Password(hasher(), registration).TwoFactor(totp.New("Example"), cipher(t)).Tokens()
-		identity.Provider(fakeProvider{name: "fake"}).Provider(nativeProvider{fakeProvider{name: "native"}})
-		identity.Permissions(func(policy *permission.Builder) {
-			policy.Roles(admin).SelfService(true).Management(usersManage)
-		})
-		identity.Account(func(view *iam.AccountBuilder) { view.Permissions(true).TwoFactor(true).Login(true) })
-	})
+	identity, err := newFacadeWith(t, both, with({
+		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		Tokens:    iam.NewTokens(),
+		Providers: {
+			iam.NewProvider(fakeProvider{name: "fake"}),
+			iam.NewProvider(nativeProvider{fakeProvider{name: "native"}}),
+		},
+		Permissions: iam.NewPermissions({
+			Roles: {
+				admin,
+			},
+			SelfService: true,
+			Management:  usersManage,
+		}),
+		Account: iam.NewAccount({
+			Permissions: true,
+			TwoFactor:   true,
+			Login:       true,
+		}),
+	}), registering())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

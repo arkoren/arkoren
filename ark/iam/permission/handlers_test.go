@@ -20,8 +20,10 @@ import (
 // manager holds users:manage and nothing else, so it cannot hand out editor;
 // owner holds no permission at all and carries authority only by name.
 var (
-	manager = gate.NewRole("manager", func(role *gate.RoleBuilder) {
-		role.Grants(usersManage)
+	manager = gate.NewRole("manager", {
+		Grants: {
+			usersManage,
+		},
 	})
 	owner = gate.NewRole("owner")
 )
@@ -39,11 +41,16 @@ func newServer(t *testing.T) *server {
 	t.Helper()
 
 	store := cache.New(memorycache.New())
-	sys := newFixtureOn(t, sqliteDB(t), "", store, func(policy *permission.Builder) {
-		policy.Roles(manager, owner).Management(usersManage)
+	sys := newFixtureOn(t, sqliteDB(t), "", store, permission.Options{
+		Roles: {
+			admin,
+			manager,
+			owner,
+		},
+		Management: usersManage,
 	})
-	guard, err := auth.NewGuard(sys.provider, store, func(policy *auth.GuardBuilder) {
-		policy.Grants(sys.store.Load)
+	guard, err := auth.NewGuard(sys.provider, store, {
+		Grants: sys.store.Load,
 	})
 	if err != nil {
 		t.Fatalf("NewGuard: %v", err)
@@ -53,8 +60,12 @@ func newServer(t *testing.T) *server {
 			return auth.Identity{}, auth.ErrUnauthenticated
 		}
 
-		return auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-			principal.Scopes("users:manage", "posts:read", "not:defined")
+		return auth.NewIdentity("1", {
+			Scopes: {
+				"users:manage",
+				"posts:read",
+				"not:defined",
+			},
 		}), nil
 	})
 	client := apptest.Serve(t, store, []auth.Authenticator{guard.Authenticator(), token}, func(r *router.Router) {
@@ -224,7 +235,7 @@ func TestManagementAnswers(t *testing.T) {
 }
 
 // TestManagementHandlersNeedManagement verifies the handlers panic at
-// composition without Builder.Management.
+// composition without Options.Management.
 func TestManagementHandlersNeedManagement(t *testing.T) {
 	t.Parallel()
 

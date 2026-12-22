@@ -19,11 +19,11 @@ import (
 //	if errors.Is(err, account.ErrEmailTaken) {
 //		// ask the user to log in
 //	}
-var ErrEmailTaken = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:account:email-taken")
-	details.Title("Email already registered")
-	details.Detail("An account with this email already exists. Log in and connect new sign-in methods from your settings.")
-	details.Status(http.StatusConflict)
+var ErrEmailTaken = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:account:email-taken",
+	Title:  "Email already registered",
+	Detail: "An account with this email already exists. Log in and connect new sign-in methods from your settings.",
+	Status: http.StatusConflict,
 })
 
 // ErrInvalidEmail is returned for an address that is empty, malformed, carries
@@ -33,11 +33,11 @@ var ErrEmailTaken = problem.New(func(details *problem.Builder) {
 //
 //	_, err := directory.Create(ctx, "not an email")
 //	fmt.Println(errors.Is(err, account.ErrInvalidEmail)) // true
-var ErrInvalidEmail = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:account:invalid-email")
-	details.Title("Invalid email")
-	details.Detail("The email address is not valid.")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrInvalidEmail = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:account:invalid-email",
+	Title:  "Invalid email",
+	Detail: "The email address is not valid.",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrInvalidToken is returned for a verification link that is malformed,
@@ -51,11 +51,11 @@ var ErrInvalidEmail = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, account.ErrInvalidToken) {
 //		// ask the user to request a new link
 //	}
-var ErrInvalidToken = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:account:invalid-token")
-	details.Title("Invalid token")
-	details.Detail("The token is invalid or has expired.")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrInvalidToken = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:account:invalid-token",
+	Title:  "Invalid token",
+	Detail: "The token is invalid or has expired.",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrEmailUnverified is returned by [RequireVerified] for a user who has not
@@ -78,11 +78,11 @@ var ErrEmailUnverified = web.ErrEmailUnverified
 //	if errors.Is(err, account.ErrWrongAccount) {
 //		// ask the user to log in as the account the email was sent for
 //	}
-var ErrWrongAccount = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:account:verify-wrong-account")
-	details.Title("Wrong account")
-	details.Detail("This verification link belongs to another account. Log in as that account and open it again.")
-	details.Status(http.StatusForbidden)
+var ErrWrongAccount = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:account:verify-wrong-account",
+	Title:  "Wrong account",
+	Detail: "This verification link belongs to another account. Log in as that account and open it again.",
+	Status: http.StatusForbidden,
 })
 
 // ErrThrottled is returned by [Directory.ResendHandler] when a user or a client
@@ -94,9 +94,9 @@ var ErrWrongAccount = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, account.ErrThrottled) {
 //		// ask the user to wait
 //	}
-var ErrThrottled = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:account:throttled")
-	details.Title("Too many requests")
-	details.Detail("Too many verification emails were requested. Try again later.")
-	details.Status(http.StatusTooManyRequests)
+var ErrThrottled = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:account:throttled",
+	Title:  "Too many requests",
+	Detail: "Too many verification emails were requested. Try again later.",
+	Status: http.StatusTooManyRequests,
 })

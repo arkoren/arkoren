@@ -11,7 +11,7 @@ import (
 )
 
 // Permissions returns the permission store, or nil without
-// [Builder.Permissions].
+// [Options.Permissions].
 //
 // Example:
 //
@@ -23,17 +23,17 @@ func (identity *IAM) Permissions() *permission.Store {
 }
 
 // permissionStore returns the permission store, or an error wrapping [ErrInvalidConfig]
-// naming the forwarder when [Builder.Permissions] is not set.
+// naming the forwarder when [Options.Permissions] is not set.
 func (identity *IAM) permissionStore(method string) (*permission.Store, error) {
 	if identity.permissions == nil {
-		return nil, fmt.Errorf("%w: %s requires Builder.Permissions", ErrInvalidConfig, method)
+		return nil, fmt.Errorf("%w: %s requires Options.Permissions", ErrInvalidConfig, method)
 	}
 
 	return identity.permissions, nil
 }
 
 // Grant gives subject a permission directly; see [permission.Store.Grant].
-// Without [Builder.Permissions] it returns an error wrapping
+// Without [Options.Permissions] it returns an error wrapping
 // [ErrInvalidConfig].
 //
 // Example:
@@ -49,7 +49,7 @@ func (identity *IAM) Grant(ctx context.Context, subject string, granted gate.Per
 }
 
 // Revoke takes a directly granted permission away from subject; see
-// [permission.Store.Revoke]. Without [Builder.Permissions] it returns an error
+// [permission.Store.Revoke]. Without [Options.Permissions] it returns an error
 // wrapping [ErrInvalidConfig].
 //
 // Example:
@@ -65,7 +65,7 @@ func (identity *IAM) Revoke(ctx context.Context, subject string, revoked gate.Pe
 }
 
 // GrantRole assigns subject a role; see [permission.Store.GrantRole]. Without
-// [Builder.Permissions] it returns an error wrapping [ErrInvalidConfig].
+// [Options.Permissions] it returns an error wrapping [ErrInvalidConfig].
 //
 // Example:
 //
@@ -81,7 +81,7 @@ func (identity *IAM) GrantRole(ctx context.Context, subject string, role gate.Ro
 
 // RevokeRole takes a role away from subject; see [permission.Store.RevokeRole],
 // which answers [permission.ErrLastHolder] for the last holder of a KeepOne
-// role. Without [Builder.Permissions] it returns an error wrapping
+// role. Without [Options.Permissions] it returns an error wrapping
 // [ErrInvalidConfig].
 //
 // Example:
@@ -98,7 +98,7 @@ func (identity *IAM) RevokeRole(ctx context.Context, subject string, role gate.R
 
 // HasPermission reports whether subject holds every required permission; see
 // [permission.Store.HasPermission]. It answers for any user; for the request's
-// identity use gate.HasPermission. Without [Builder.Permissions] it returns an
+// identity use gate.HasPermission. Without [Options.Permissions] it returns an
 // error wrapping [ErrInvalidConfig].
 //
 // Example:
@@ -114,7 +114,7 @@ func (identity *IAM) HasPermission(ctx context.Context, subject string, required
 }
 
 // HasAnyPermission reports whether subject holds at least one of permissions;
-// see [permission.Store.HasAnyPermission]. Without [Builder.Permissions] it
+// see [permission.Store.HasAnyPermission]. Without [Options.Permissions] it
 // returns an error wrapping [ErrInvalidConfig].
 //
 // Example:
@@ -131,7 +131,7 @@ func (identity *IAM) HasAnyPermission(ctx context.Context, subject string, permi
 
 // HasRole reports whether subject holds every required role, directly or through
 // an including role; see [permission.Store.HasRole]. Without
-// [Builder.Permissions] it returns an error wrapping [ErrInvalidConfig].
+// [Options.Permissions] it returns an error wrapping [ErrInvalidConfig].
 //
 // Example:
 //
@@ -146,7 +146,7 @@ func (identity *IAM) HasRole(ctx context.Context, subject string, required ...ga
 }
 
 // HasAnyRole reports whether subject holds at least one of roles; see
-// [permission.Store.HasAnyRole]. Without [Builder.Permissions] it returns an
+// [permission.Store.HasAnyRole]. Without [Options.Permissions] it returns an
 // error wrapping [ErrInvalidConfig].
 //
 // Example:
@@ -162,21 +162,21 @@ func (identity *IAM) HasAnyRole(ctx context.Context, subject string, roles ...ga
 }
 
 // SelfPermissionsHandler returns the handler of GET /me/permissions; see
-// [permission.Store.SelfHandler]. It panics unless [Builder.Permissions] is
+// [permission.Store.SelfHandler]. It panics unless [Options.Permissions] is
 // enabled.
 //
 // Example:
 //
 //	web.Get("/me/permissions", identity.SelfPermissionsHandler(), permission.SelfOperation)
 func (identity *IAM) SelfPermissionsHandler() router.Handler {
-	need(identity.permissions != nil, "SelfPermissionsHandler", "Builder.Permissions")
+	need(identity.permissions != nil, "SelfPermissionsHandler", "Options.Permissions")
 
 	return identity.permissions.SelfHandler()
 }
 
 // UserPermissionsHandler returns the handler of GET /users/{subject}/permissions;
-// see [permission.Store.UserHandler]. It panics unless [Builder.Permissions] is
-// enabled with [permission.Builder.Management].
+// see [permission.Store.UserHandler]. It panics unless [Options.Permissions] is
+// enabled with [permission.Options.Management].
 //
 // Example:
 //
@@ -190,8 +190,8 @@ func (identity *IAM) UserPermissionsHandler() router.Handler {
 // GrantPermissionHandler returns the handler of
 // PUT /users/{subject}/permissions/{name}; see [permission.Store.GrantHandler]
 // and [permission.Store.GrantRoleHandler] for the session, freshness and
-// escalation rules. It panics unless [Builder.Permissions] is enabled with
-// [permission.Builder.Management].
+// escalation rules. It panics unless [Options.Permissions] is enabled with
+// [permission.Options.Management].
 //
 // Example:
 //
@@ -204,8 +204,8 @@ func (identity *IAM) GrantPermissionHandler() router.Handler {
 
 // RevokePermissionHandler returns the handler of
 // DELETE /users/{subject}/permissions/{name}; see
-// [permission.Store.RevokeHandler]. It panics unless [Builder.Permissions] is
-// enabled with [permission.Builder.Management].
+// [permission.Store.RevokeHandler]. It panics unless [Options.Permissions] is
+// enabled with [permission.Options.Management].
 //
 // Example:
 //
@@ -217,8 +217,8 @@ func (identity *IAM) RevokePermissionHandler() router.Handler {
 }
 
 // GrantRoleHandler returns the handler of PUT /users/{subject}/roles/{name}; see
-// [permission.Store.GrantRoleHandler]. It panics unless [Builder.Permissions] is
-// enabled with [permission.Builder.Management].
+// [permission.Store.GrantRoleHandler]. It panics unless [Options.Permissions] is
+// enabled with [permission.Options.Management].
 //
 // Example:
 //
@@ -231,7 +231,7 @@ func (identity *IAM) GrantRoleHandler() router.Handler {
 
 // RevokeRoleHandler returns the handler of DELETE /users/{subject}/roles/{name};
 // see [permission.Store.RevokeRoleHandler]. It panics unless
-// [Builder.Permissions] is enabled with [permission.Builder.Management].
+// [Options.Permissions] is enabled with [permission.Options.Management].
 //
 // Example:
 //
@@ -243,9 +243,9 @@ func (identity *IAM) RevokeRoleHandler() router.Handler {
 }
 
 // needManagement panics unless the permission store exists with
-// [permission.Builder.Management].
+// [permission.Options.Management].
 func (identity *IAM) needManagement(handler string) {
-	need(identity.permissions != nil, handler, "Builder.Permissions")
+	need(identity.permissions != nil, handler, "Options.Permissions")
 	_, managed := identity.permissions.Management()
-	need(managed, handler, "permission.Builder.Management")
+	need(managed, handler, "permission.Options.Management")
 }

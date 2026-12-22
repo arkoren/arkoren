@@ -21,7 +21,7 @@ const maxClaimsBytes = 8 << 10
 // describe the token, not the person, and several of them (iss, sub, aud) are
 // the connection's identity: keeping them would invite code that reads a
 // stored claim where it should read the verified one, so naming one in
-// [ResolverBuilder.KeepClaims] is [ErrInvalidConfig].
+// [ResolverOptions.KeepClaims] is [ErrInvalidConfig].
 var protocolClaims = []string{"iss", "sub", "aud", "exp", "iat", "nbf", "nonce", "at_hash", "auth_time", "scope", "azp", "acr", "amr"}
 
 // validateKeep rejects an allowlist that names an empty claim or a protocol

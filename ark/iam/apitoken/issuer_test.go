@@ -21,9 +21,7 @@ import (
 func setColumn(t *testing.T, db *database.Database, instance, column string, value int64) {
 	t.Helper()
 
-	_, err := db.Exec(testContext(t), query.Table(instance+"_api_tokens", func(statement *query.Builder) {
-		statement.Unfiltered().Update(map[string]any{column: value})
-	}))
+	_, err := db.Exec(testContext(t), query.Table(instance+"_api_tokens").Unfiltered().Update(map[string]any{column: value}))
 	if err != nil {
 		t.Fatalf("set %s: %v", column, err)
 	}
@@ -35,14 +33,25 @@ func TestIssueValidation(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newSystem(t, db, instance, func(tokens *apitoken.Builder) {
-			tokens.MaxTTL(time.Hour)
+		sys := newSystem(t, db, instance, apitoken.Options{
+			MaxTTL: time.Hour,
 		})
 		for name, request := range map[string]apitoken.Request{
-			"empty name":    {Name: " "},
-			"unknown scope": {Name: "a", Scopes: []string{"admin"}},
-			"past expiry":   {Name: "a", ExpiresAt: time.Now().Add(-time.Minute)},
-			"beyond max":    {Name: "a", ExpiresAt: time.Now().Add(2 * time.Hour)},
+			"empty name": {
+				Name: " ",
+			},
+			"unknown scope": {
+				Name:   "a",
+				Scopes: []string{"admin"},
+			},
+			"past expiry": {
+				Name:      "a",
+				ExpiresAt: time.Now().Add(-time.Minute),
+			},
+			"beyond max": {
+				Name:      "a",
+				ExpiresAt: time.Now().Add(2 * time.Hour),
+			},
 		} {
 			if _, _, err := sys.issuer.Issue(ctx, "1", request); !errors.Is(err, apitoken.ErrInvalidRequest) {
 				t.Errorf("%s error = %v, want ErrInvalidRequest", name, err)
@@ -124,8 +133,8 @@ func TestPingNamesMigrations(t *testing.T) {
 		ctx := testContext(t)
 		sys := newSystem(t, db, instance+"_x")
 		provider, _ := auth.NewUserProvider(sys.users)
-		issuer, err := apitoken.NewIssuer(provider, db, cache.New(memorycache.New()), func(tokens *apitoken.Builder) {
-			tokens.Instance(instance)
+		issuer, err := apitoken.NewIssuer(provider, db, cache.New(memorycache.New()), {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewIssuer: %v", err)

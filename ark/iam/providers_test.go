@@ -96,9 +96,11 @@ func TestProviderFirstLoginCreatesVerifiedUser(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}))
 		first := sys.client.NewDevice()
 		if reply := first.Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", true), ""); reply.Status != http.StatusNoContent {
 			t.Fatalf("callback = %d %s", reply.Status, reply.Body)
@@ -122,9 +124,11 @@ func TestProviderFirstLoginWithoutSignUpIsRefused(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}),
+			},
+		}))
 		device := sys.client.NewDevice()
 		reply := device.Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", true), "")
 		if reply.Status != http.StatusForbidden || !strings.Contains(reply.Body, "federation:no-account") {
@@ -142,10 +146,11 @@ func TestConnectWithoutSignUpStillWorks(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}),
+			},
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		sys.client.Post("/connections/fake", "")
 		if reply := sys.client.Do(http.MethodGet, callbackPath("fake", "g1", "", false), ""); reply.Status != http.StatusNoContent {
@@ -169,9 +174,11 @@ func TestProviderUnverifiedEmailCreatesNoUser(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}))
 		reply := sys.client.NewDevice().Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", false), "")
 		if reply.Status != http.StatusForbidden || !strings.Contains(reply.Body, "ark/access:federation:email-unverified") {
 			t.Fatalf("callback = %d %s, want 403 email-unverified", reply.Status, reply.Body)
@@ -188,10 +195,11 @@ func TestProviderNeverLinksByEmail(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		device := sys.client.NewDevice()
 		reply := device.Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", true), "")
@@ -210,10 +218,11 @@ func TestConnectFlowLinksAndListsAndDisconnects(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		connect := sys.client.Post("/connections/fake", "")
 		if connect.Status != http.StatusSeeOther || connect.Header.Get("Location") != "/fake" {
@@ -245,9 +254,11 @@ func TestDisconnectLastWayInConflicts(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}))
 		device := sys.client.NewDevice()
 		device.Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", true), "")
 		id := between(device.Do(http.MethodGet, "/connections", "").Body, `"id":"`, `"`)
@@ -264,10 +275,11 @@ func TestSilentFederatedReloginNotFreshForUserWithPassword(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		sys.client.Post("/connections/fake", "")
 		sys.client.Do(http.MethodGet, callbackPath("fake", "g1", "", false), "")
@@ -297,23 +309,66 @@ func TestNativeRoutesOnlyForNativeProviders(t *testing.T) {
 	t.Parallel()
 
 	db := memoryDatabase(t)
-	sys := newApp(t, db, newInstance(t), func(identity *iam.Builder) {
-		identity.Provider(fakeProvider{name: "web"}).Provider(nativeProvider{fakeProvider{name: "phone"}})
-	})
+	sys := newApp(t, db, newInstance(t), with({
+		Providers: {
+			iam.NewProvider(fakeProvider{name: "web"}),
+			iam.NewProvider(nativeProvider{fakeProvider{name: "phone"}}),
+		},
+	}))
 	for _, route := range []struct {
 		method, path string
 		want         bool
 	}{
-		{http.MethodGet, "/web", true},
-		{http.MethodGet, "/web/callback", true},
-		{http.MethodPost, "/web/callback", true},
-		{http.MethodGet, "/web/nonce", false},
-		{http.MethodPost, "/web/native", false},
-		{http.MethodGet, "/phone/nonce", true},
-		{http.MethodPost, "/phone/native", true},
-		{http.MethodGet, "/connections", true},
-		{http.MethodPost, "/connections/phone", true},
-		{http.MethodDelete, "/connections/abc", true},
+		{
+			http.MethodGet,
+			"/web",
+			true,
+		},
+		{
+			http.MethodGet,
+			"/web/callback",
+			true,
+		},
+		{
+			http.MethodPost,
+			"/web/callback",
+			true,
+		},
+		{
+			http.MethodGet,
+			"/web/nonce",
+			false,
+		},
+		{
+			http.MethodPost,
+			"/web/native",
+			false,
+		},
+		{
+			http.MethodGet,
+			"/phone/nonce",
+			true,
+		},
+		{
+			http.MethodPost,
+			"/phone/native",
+			true,
+		},
+		{
+			http.MethodGet,
+			"/connections",
+			true,
+		},
+		{
+			http.MethodPost,
+			"/connections/phone",
+			true,
+		},
+		{
+			http.MethodDelete,
+			"/connections/abc",
+			true,
+		},
 	} {
 		if got := sys.router.Has(route.method, route.path); got != route.want {
 			t.Errorf("%s %s mounted = %v, want %v", route.method, route.path, got, route.want)
@@ -328,9 +383,7 @@ var _ auth.Resolver = (*iam.IAM)(nil).Resolve
 func TestResolveWithoutProvidersIsNotLinked(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "", func(identity *iam.Builder) {
-		identity.Password(hasher(), registration)
-	})
+	sys := newApp(t, memoryDatabase(t), "", registering())
 	if _, err := sys.identity.Resolve(context.Background(), auth.External{Issuer: "x", Subject: "y"}); err == nil {
 		t.Fatal("Resolve without providers succeeded")
 	}
@@ -341,9 +394,12 @@ func TestResolveWithoutProvidersIsNotLinked(t *testing.T) {
 func TestNewRejectsDuplicateProviderNames(t *testing.T) {
 	t.Parallel()
 
-	_, err := newFacade(t, func(identity *iam.Builder) {
-		identity.Provider(fakeProvider{name: "oauth"}).Provider(fakeProvider{name: "oauth"})
-	})
+	_, err := newFacade(t, with({
+		Providers: {
+			iam.NewProvider(fakeProvider{name: "oauth"}),
+			iam.NewProvider(fakeProvider{name: "oauth"}),
+		},
+	}))
 	if !errors.Is(err, iam.ErrInvalidConfig) || !strings.Contains(err.Error(), "oauth") {
 		t.Fatalf("error = %v, want a duplicate-name rejection", err)
 	}
@@ -355,7 +411,11 @@ func TestProviderNamesMustBeOnePathSegment(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"a/b", "{x}", "..", "a b", "a?b"} {
-		_, err := newFacade(t, func(identity *iam.Builder) { identity.Provider(fakeProvider{name: name}) })
+		_, err := newFacade(t, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: name}),
+			},
+		}))
 		if !errors.Is(err, iam.ErrInvalidConfig) {
 			t.Errorf("provider name %q: New error = %v, want ErrInvalidConfig", name, err)
 		}
@@ -370,10 +430,11 @@ func TestVerifiedProviderEmailTakesOverUnverifiedAccount(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}),
+			},
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		squatted := strings.SplitN(sys.client.Do(http.MethodGet, "/whoami", "").Body, "|", 2)[0]
 
@@ -403,10 +464,11 @@ func TestUnverifiedProviderEmailDoesNotTakeOver(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}),
+			},
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		subject := strings.SplitN(sys.client.Do(http.MethodGet, "/whoami", "").Body, "|", 2)[0]
 
@@ -430,10 +492,11 @@ func TestTakeOverEndsTheRegistrantsLogins(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}),
+			},
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		owner := sys.client.NewDevice()
 		if reply := owner.Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", true), ""); reply.Status != http.StatusNoContent {
@@ -461,11 +524,12 @@ func TestTakeOverPublishesAccountClaimed(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("Listen: %v", err)
 		}
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Events(bus)
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Events: bus,
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}), registering())
 		sys.client.NewDevice().Do(http.MethodGet, callbackPath("fake", "fresh", "new@example.com", true), "")
 		if len(claimed) != 0 {
 			t.Fatalf("AccountClaimed after a first login = %v, want none", claimed)
@@ -486,10 +550,11 @@ func TestTakeOverNeverReenablesADisabledUser(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}),
+			},
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		subject := strings.SplitN(sys.client.Do(http.MethodGet, "/whoami", "").Body, "|", 2)[0]
 		if err := sys.identity.Directory().Disable(testContext(t), subject); err != nil {
@@ -516,9 +581,11 @@ func TestInvitedUserIsClaimedByTheirFirstProviderLogin(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}),
+			},
+		}))
 		invited, err := sys.identity.Directory().Create(testContext(t), "ada@example.com")
 		if err != nil {
 			t.Fatalf("Create: %v", err)
@@ -545,17 +612,27 @@ func TestProviderRoutesFollowTheMountPrefix(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 
 		mounted := router.New()
 		mounted.With(sys.identity.Middleware()).Group("/auth", sys.identity.Register)
 
 		for _, route := range [][2]string{
-			{http.MethodGet, "/auth/fake"}, {http.MethodGet, "/auth/fake/callback"}, {http.MethodPost, "/auth/connections/fake"},
+			{
+				http.MethodGet,
+				"/auth/fake",
+			}, {
+				http.MethodGet,
+				"/auth/fake/callback",
+			}, {
+				http.MethodPost,
+				"/auth/connections/fake",
+			},
 		} {
 			if !mounted.Has(route[0], route[1]) {
 				t.Fatalf("%s %s is not mounted", route[0], route[1])

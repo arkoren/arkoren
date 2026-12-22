@@ -12,7 +12,6 @@ import (
 
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/service/database"
-	"arkoren.dev/core/service/database/migrate"
 	sqlite "arkoren.dev/driver/sqlite/sqlitedatabase"
 	"arkoren.dev/foundation/query/schema"
 
@@ -26,8 +25,9 @@ func claimsSystem(t *testing.T, db *database.Database, instance string, names ..
 	t.Helper()
 
 	sys := newSystem(t, db, instance, true, true)
-	resolve, err := sys.links.Resolver(func(resolver *federation.ResolverBuilder) {
-		resolver.KeepClaims(names...)
+	resolve, err := sys.links.Resolver({
+		SignUp:     true,
+		KeepClaims: names,
 	})
 	if err != nil {
 		t.Fatalf("Resolver: %v", err)
@@ -96,8 +96,11 @@ func TestKeepClaimsRefusesEmptyAndProtocolNames(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		sys := newSystem(t, db, instance, true, true)
 		for _, name := range []string{"", "iss", "sub", "aud", "exp", "iat", "nbf", "nonce", "at_hash", "auth_time", "scope", "azp", "acr", "amr"} {
-			_, err := sys.links.Resolver(func(resolver *federation.ResolverBuilder) {
-				resolver.KeepClaims("name", name)
+			_, err := sys.links.Resolver({
+				KeepClaims: {
+					"name",
+					name,
+				},
 			})
 			if !errors.Is(err, federation.ErrInvalidConfig) {
 				t.Errorf("KeepClaims(%q) = %v, want ErrInvalidConfig", name, err)
@@ -167,10 +170,22 @@ func TestKeepClaimsLoginMergesAndKeepsMissing(t *testing.T) {
 			sent string
 			want map[string]any
 		}{
-			{`{"name":"Ada","locale":"en"}`, map[string]any{"name": "Ada", "locale": "en"}},
-			{`{"locale":"es"}`, map[string]any{"name": "Ada", "locale": "es"}},
-			{`{}`, map[string]any{"name": "Ada", "locale": "es"}},
-			{`{"name":"Ada L"}`, map[string]any{"name": "Ada L", "locale": "es"}},
+			{
+				`{"name":"Ada","locale":"en"}`,
+				map[string]any{"name": "Ada", "locale": "en"},
+			},
+			{
+				`{"locale":"es"}`,
+				map[string]any{"name": "Ada", "locale": "es"},
+			},
+			{
+				`{}`,
+				map[string]any{"name": "Ada", "locale": "es"},
+			},
+			{
+				`{"name":"Ada L"}`,
+				map[string]any{"name": "Ada L", "locale": "es"},
+			},
 		}
 		for _, step := range steps {
 			if reply := callbackClaims(sys.client.NewDevice(), "g9", step.sent); reply.Status != http.StatusNoContent {
@@ -217,14 +232,19 @@ func TestKeepClaimsTakeOverSignUpStoresClaims(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		sys := newSystem(t, db, instance, false, false)
-		links, err := federation.NewLinks(sys.provider, db, func(links *federation.Builder) {
-			links.Instance(instance + "_t").TakeOver(func(context.Context, auth.External) (string, error) { return "1", nil })
+		links, err := federation.NewLinks(sys.provider, db, {
+			Instance: instance + "_t",
+			TakeOver: func(context.Context, auth.External) (string, error) { return "1", nil },
 		})
 		if err != nil {
 			t.Fatalf("NewLinks: %v", err)
 		}
 		migrateUp(t, db, links.Migrations()...)
-		resolve, err := links.Resolver(func(resolver *federation.ResolverBuilder) { resolver.KeepClaims("name") })
+		resolve, err := links.Resolver({
+			KeepClaims: {
+				"name",
+			},
+		})
 		if err != nil {
 			t.Fatalf("Resolver: %v", err)
 		}
@@ -290,8 +310,10 @@ func TestKeepClaimsFailingUpdateDoesNotFailLogin(t *testing.T) {
 		t.Fatalf("first callback = %d %s", reply.Status, reply.Body)
 	}
 	drop := schema.Alter(storage.Table(instance, "federation_links"), func(table *schema.Table) { table.DropColumn("claims") })
-	if err := migrate.Schema(drop)(testContext(t), db); err != nil {
-		t.Fatalf("drop column: %v", err)
+	for _, statement := range drop.Statements() {
+		if _, err := db.Exec(testContext(t), statement); err != nil {
+			t.Fatalf("drop column: %v", err)
+		}
 	}
 	if reply := callbackClaims(sys.client.NewDevice(), "g9", `{"name":"Grace"}`); reply.Status != http.StatusNoContent {
 		t.Fatalf("second callback = %d %s, want the login to succeed", reply.Status, reply.Body)

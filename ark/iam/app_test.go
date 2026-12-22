@@ -16,7 +16,6 @@ import (
 	"arkoren.dev/core/http/middleware/ratelimit"
 	"arkoren.dev/core/http/response"
 	"arkoren.dev/core/http/router"
-	"arkoren.dev/core/http/session"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/core/service/cache/memorycache"
 	"arkoren.dev/core/service/crypto"
@@ -39,10 +38,10 @@ import (
 
 // wire says which email features of the facade the harness configures.
 type wire struct {
-	// reset configures password.Builder.Reset where [registration] is used.
+	// reset configures a password reset where [registering] is used.
 	reset bool
 
-	// verify configures account.Builder.Verification, which the built-in users
+	// verify configures email verification of the directory, which the built-in users
 	// need and the application's own users cannot have.
 	verify bool
 
@@ -81,14 +80,20 @@ type outbox struct {
 	verifications []account.VerifyMessage
 }
 
-// building serializes the construction of facades: [registration] is a plain
-// function the tests pass to Builder.Password, so it learns the outbox of the
-// facade being built from here. The callbacks run synchronously inside
-// iam.New, which holds the lock.
-var (
-	building    sync.Mutex
-	buildingBox *outbox
-)
+// layer builds one literal of facade settings once the outbox of the facade
+// exists, so settings that need the outbox's signer, mailer or queue (a reset
+// or a verification) can be written before the facade is constructed. A test
+// passes layers after the harness's own; as with every option literal, a later
+// layer replaces a whole part of an earlier one, so a test that gives its own
+// Directory also gives the verification it needs.
+type layer func(box *outbox) iam.Options
+
+// with returns the layer that is settings, for settings that need no outbox.
+func with(settings iam.Options) layer {
+	return func(*outbox) iam.Options {
+		return settings
+	}
+}
 
 // newSigner returns a link signer over a fresh key: relative when origin is
 // empty, otherwise absolute under origin.
@@ -103,8 +108,8 @@ func newSigner(t *testing.T, origin string) *link.Signer {
 	if err != nil {
 		t.Fatalf("NewRing: %v", err)
 	}
-	signer, err := link.New(ring, func(signer *link.Builder) {
-		signer.Origin(origin)
+	signer, err := link.New(ring, {
+		Origin: origin,
 	})
 	if err != nil {
 		t.Fatalf("link.New: %v", err)
@@ -115,8 +120,10 @@ func newSigner(t *testing.T, origin string) *link.Signer {
 
 // newMailer returns a mailer over a recording fake with a default sender.
 func newMailer(fake *mailtest.Fake) *mail.Mailer {
-	return mail.New(fake, func(mailer *mail.Builder) {
-		mailer.From(mail.Address{Email: "noreply@example.com"})
+	return mail.New(fake, {
+		From: {
+			Email: "noreply@example.com",
+		},
 	})
 }
 
@@ -139,20 +146,20 @@ func newBox(t *testing.T, w wire) *outbox {
 	}
 }
 
-// construct runs iam.New for box while it is the one [registration] sees, and
-// registers the module's jobs on the box's consumer.
-func construct(box *outbox, db *database.Database, store *cache.Cache, configure ...iam.BuilderFunc) (*iam.IAM, error) {
-	building.Lock()
-	defer building.Unlock()
-
-	buildingBox = box
-	defer func() { buildingBox = nil }()
-
-	configure = append([]iam.BuilderFunc{func(identity *iam.Builder) {
-		identity.ClientIP(testClientIP)
-		identity.Queue(box.dispatcher)
-	}}, configure...)
-	identity, err := iam.New(db, store, configure...)
+// construct runs iam.New for box, with the layers built from it after the
+// client address and queue of the harness, and registers the module's jobs on
+// the box's consumer.
+func construct(box *outbox, db *database.Database, store *cache.Cache, configure ...layer) (*iam.IAM, error) {
+	layers := []iam.Options{
+		{
+			ClientIP: testClientIP,
+			Queue:    box.dispatcher,
+		},
+	}
+	for _, build := range configure {
+		layers = append(layers, build(box))
+	}
+	identity, err := iam.New(db, store, layers...)
 	box.identity = identity
 	if err != nil {
 		return nil, err
@@ -193,7 +200,15 @@ func (box *outbox) verifyEmail(message account.VerifyMessage, href string) mail.
 
 // emailTo returns a minimal email to address whose body is text.
 func emailTo(address, text string) mail.Message {
-	return mail.NewMessage(mail.Recipients{To: []mail.Address{{Email: address}}}, mail.Body{Text: text})
+	return mail.NewMessage({
+		To: {
+			{
+				Email: address,
+			},
+		},
+	}, {
+		Text: text,
+	})
 }
 
 // dispatchedResets returns the reset requests stored on the queue so far, in
@@ -293,56 +308,85 @@ func (box *outbox) counts(t *testing.T) (resets, verifications int) {
 	return len(box.resets), len(box.verifications)
 }
 
-// registration enables POST /register, which is off by default, and the
-// forgotten-password recovery of the outbox of the facade being built when its
-// wiring asks for it.
-func registration(passwords *password.Builder) {
-	passwords.Registration(true)
-	if buildingBox != nil && buildingBox.wire.reset {
-		reset(passwords)
+// registering returns the layer that enables the password part with POST
+// /register, which is off by default, and the forgotten-password recovery of the
+// outbox when its wiring asks for it. extra literals are layered over the part.
+func registering(extra ...password.Options) layer {
+	return func(box *outbox) iam.Options {
+		base := password.Options{
+			Registration: true,
+		}
+		if box.wire.reset {
+			base.Reset = box.reset()
+		}
+
+		return iam.Options{
+			Password: iam.NewPassword(hasher(), append([]password.Options{base}, extra...)...),
+		}
 	}
 }
 
-// reset configures forgotten-password recovery on the outbox of the facade
-// being built, whatever its wiring says.
-func reset(passwords *password.Builder) {
-	box := buildingBox
-	if box.wire.defaultEmail {
-		passwords.Reset(box.signer, box.mailer, resetPage)
+// recovering returns the layer that enables the password part with the
+// forgotten-password recovery of the outbox whatever its wiring says, without
+// registration.
+func recovering(extra ...password.Options) layer {
+	return func(box *outbox) iam.Options {
+		base := password.Options{
+			Reset: box.reset(),
+		}
 
-		return
+		return iam.Options{
+			Password: iam.NewPassword(hasher(), append([]password.Options{base}, extra...)...),
+		}
 	}
-	passwords.Reset(box.signer, box.mailer, resetPage, func(reset *password.ResetBuilder) {
-		reset.Email(box.resetEmail)
-	})
 }
 
-// verification returns the callback that configures email verification of the
-// built-in users on box.
-func (box *outbox) verification() iam.BuilderFunc {
-	return func(identity *iam.Builder) {
-		identity.Directory(func(accounts *account.Builder) {
-			if box.wire.defaultEmail {
-				accounts.Verification(box.signer, box.mailer, verifyPage)
+// reset returns the password reset of the outbox: its signer, mailer and page,
+// with the recording email function unless the wiring keeps the default
+// wording.
+func (box *outbox) reset() *iam.Reset {
+	base := iam.ResetOptions{}
+	if !box.wire.defaultEmail {
+		base.Email = box.resetEmail
+	}
 
-				return
-			}
-			accounts.Verification(box.signer, box.mailer, verifyPage, func(verification *account.VerificationBuilder) {
-				verification.Email(box.verifyEmail)
-			})
-		})
+	return iam.NewReset(box.signer, box.mailer, resetPage, base)
+}
+
+// verification returns the email verification of the outbox: its signer, mailer
+// and page, with the recording email function unless the wiring keeps the
+// default wording. extra literals are layered over it.
+func (box *outbox) verification(extra ...iam.VerificationOptions) *iam.Verification {
+	base := iam.VerificationOptions{}
+	if !box.wire.defaultEmail {
+		base.Email = box.verifyEmail
+	}
+
+	return iam.NewVerification(box.signer, box.mailer, verifyPage, append([]iam.VerificationOptions{base}, extra...)...)
+}
+
+// verifying returns the layer that gives the built-in directory the
+// verification of the outbox, with extra literals layered over the
+// verification.
+func verifying(extra ...iam.VerificationOptions) layer {
+	return func(box *outbox) iam.Options {
+		return {
+			Directory: iam.NewDirectory({
+				Verification: box.verification(extra...),
+			}),
+		}
 	}
 }
 
 // signUp lets a first provider login create a user, which is off by default.
-func signUp(login *iam.ProviderBuilder) {
-	login.SignUp(true)
+var signUp = iam.ProviderOptions{
+	SignUp: true,
 }
 
 // hasher returns a fast bcrypt hasher for tests.
 func hasher() *hash.Hasher {
-	return hash.New(bcrypthash.New(func(driver *bcrypthash.Builder) {
-		driver.Cost(4)
+	return hash.New(bcrypthash.New({
+		Cost: 4,
 	}))
 }
 
@@ -380,14 +424,14 @@ type app struct {
 
 // newApp composes a facade on db with reset and verification wired to an
 // outbox, mounts it and serves it. Cookies are allowed over plain HTTP.
-func newApp(t *testing.T, db *database.Database, instance string, configure ...iam.BuilderFunc) *app {
+func newApp(t *testing.T, db *database.Database, instance string, configure ...layer) *app {
 	t.Helper()
 
 	return newAppWith(t, db, instance, both, configure...)
 }
 
 // newAppWith is [newApp] with the email features chosen.
-func newAppWith(t *testing.T, db *database.Database, instance string, w wire, configure ...iam.BuilderFunc) *app {
+func newAppWith(t *testing.T, db *database.Database, instance string, w wire, configure ...layer) *app {
 	t.Helper()
 
 	return newAppOn(t, db, instance, cache.New(memorycache.New()), w, configure...)
@@ -395,19 +439,22 @@ func newAppWith(t *testing.T, db *database.Database, instance string, w wire, co
 
 // newAppOn is [newAppWith] over the given cache, for tests that break part of
 // it.
-func newAppOn(t *testing.T, db *database.Database, instance string, store *cache.Cache, w wire, configure ...iam.BuilderFunc) *app {
+func newAppOn(t *testing.T, db *database.Database, instance string, store *cache.Cache, w wire, configure ...layer) *app {
 	t.Helper()
 
 	box := newBox(t, w)
-	identity, err := construct(box, db, store, append([]iam.BuilderFunc{func(identity *iam.Builder) {
-		identity.Instance(instance)
-		if w.verify {
-			box.verification()(identity)
-		}
-		identity.Session(func(cookies *session.Builder) {
-			cookies.AllowInsecure(true)
-		})
-	}}, configure...)...)
+	base := []layer{
+		with({
+			Instance: instance,
+			Session: {
+				AllowInsecure: true,
+			},
+		}),
+	}
+	if w.verify {
+		base = append(base, verifying())
+	}
+	identity, err := construct(box, db, store, append(base, configure...)...)
 	if err != nil {
 		t.Fatalf("iam.New: %v", err)
 	}
@@ -505,19 +552,19 @@ func testClientIP(r *http.Request) string {
 }
 
 // newFacade composes a facade over an in-memory database without serving it.
-func newFacade(t *testing.T, configure ...iam.BuilderFunc) (*iam.IAM, error) {
+func newFacade(t *testing.T, configure ...layer) (*iam.IAM, error) {
 	t.Helper()
 
 	return newFacadeWith(t, both, configure...)
 }
 
 // newFacadeWith is [newFacade] with the email features chosen.
-func newFacadeWith(t *testing.T, w wire, configure ...iam.BuilderFunc) (*iam.IAM, error) {
+func newFacadeWith(t *testing.T, w wire, configure ...layer) (*iam.IAM, error) {
 	t.Helper()
 
 	box := newBox(t, w)
 	if w.verify {
-		configure = append([]iam.BuilderFunc{box.verification()}, configure...)
+		configure = append([]layer{verifying()}, configure...)
 	}
 
 	return construct(box, memoryDatabase(t), cache.New(memorycache.New()), configure...)

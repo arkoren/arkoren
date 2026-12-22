@@ -18,7 +18,7 @@ import (
 
 // newStore builds a store on an unmigrated SQLite database over an empty user
 // provider.
-func newStore(t *testing.T, configure ...permission.BuilderFunc) (*permission.Store, error) {
+func newStore(t *testing.T, configure ...permission.Options) (*permission.Store, error) {
 	t.Helper()
 
 	provider, err := auth.NewUserProvider(memoryauth.New())
@@ -44,18 +44,27 @@ func TestNewStoreRejectsMissingDependencies(t *testing.T) {
 func TestNewStoreRejectsInvalidDefinitions(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newStore(t, func(policy *permission.Builder) {
-		policy.Define(gate.NewPermission("Posts"))
+	if _, err := newStore(t, permission.Options{
+		Define: {
+			gate.NewPermission("Posts"),
+		},
 	}); !errors.Is(err, permission.ErrInvalidConfig) || !errors.Is(err, gate.ErrInvalidName) {
 		t.Fatalf("invalid permission: %v", err)
 	}
-	broken := gate.NewRole("lead", func(role *gate.RoleBuilder) {
-		role.Includes(viewer, gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-			role.Grants(postsWrite)
-		}))
+	broken := gate.NewRole("lead", {
+		Includes: {
+			viewer,
+			gate.NewRole("viewer", {
+				Grants: {
+					postsWrite,
+				},
+			}),
+		},
 	})
-	if _, err := newStore(t, func(policy *permission.Builder) {
-		policy.Roles(broken)
+	if _, err := newStore(t, permission.Options{
+		Roles: {
+			broken,
+		},
 	}); !errors.Is(err, permission.ErrInvalidConfig) || !errors.Is(err, gate.ErrDuplicateName) {
 		t.Fatalf("invalid role: %v", err)
 	}
@@ -67,11 +76,16 @@ func TestNewStoreRejectsInvalidDefinitions(t *testing.T) {
 func TestNewStoreRejectsDifferentRolesWithOneName(t *testing.T) {
 	t.Parallel()
 
-	other := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(billingExport)
+	other := gate.NewRole("viewer", {
+		Grants: {
+			billingExport,
+		},
 	})
-	if _, err := newStore(t, func(policy *permission.Builder) {
-		policy.Roles(editor, other)
+	if _, err := newStore(t, permission.Options{
+		Roles: {
+			editor,
+			other,
+		},
 	}); !errors.Is(err, permission.ErrInvalidConfig) || !strings.Contains(err.Error(), `"viewer"`) {
 		t.Fatalf("err = %v", err)
 	}
@@ -82,8 +96,12 @@ func TestNewStoreRejectsDifferentRolesWithOneName(t *testing.T) {
 func TestNewStoreAcceptsEqualRolesWithOneName(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newStore(t, func(policy *permission.Builder) {
-		policy.Roles(admin, editor, viewer)
+	if _, err := newStore(t, permission.Options{
+		Roles: {
+			admin,
+			editor,
+			viewer,
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +112,13 @@ func TestNewStoreAcceptsEqualRolesWithOneName(t *testing.T) {
 func TestNewStoreRejectsUndefinedKeepOne(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newStore(t, func(policy *permission.Builder) {
-		policy.Roles(editor).KeepOne(admin)
+	if _, err := newStore(t, permission.Options{
+		Roles: {
+			editor,
+		},
+		KeepOne: {
+			admin,
+		},
 	}); !errors.Is(err, permission.ErrInvalidConfig) {
 		t.Fatalf("err = %v", err)
 	}
@@ -106,8 +129,11 @@ func TestNewStoreRejectsUndefinedKeepOne(t *testing.T) {
 func TestNewStoreRejectsUndefinedManagement(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newStore(t, func(policy *permission.Builder) {
-		policy.Roles(editor).Management(usersManage)
+	if _, err := newStore(t, permission.Options{
+		Roles: {
+			editor,
+		},
+		Management: usersManage,
 	}); !errors.Is(err, permission.ErrInvalidConfig) {
 		t.Fatalf("err = %v", err)
 	}
@@ -118,13 +144,13 @@ func TestNewStoreRejectsUndefinedManagement(t *testing.T) {
 func TestNewStoreRejectsBadSettings(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newStore(t, func(policy *permission.Builder) {
-		policy.Instance("Bad")
+	if _, err := newStore(t, permission.Options{
+		Instance: "Bad",
 	}); !errors.Is(err, permission.ErrInvalidConfig) {
 		t.Fatalf("instance: %v", err)
 	}
-	if _, err := newStore(t, func(policy *permission.Builder) {
-		policy.CacheTTL(-1)
+	if _, err := newStore(t, permission.Options{
+		CacheTTL: -1,
 	}); !errors.Is(err, permission.ErrInvalidConfig) {
 		t.Fatalf("cache TTL: %v", err)
 	}
@@ -135,8 +161,14 @@ func TestNewStoreRejectsBadSettings(t *testing.T) {
 func TestCatalogListsDefinedAndRolePermissions(t *testing.T) {
 	t.Parallel()
 
-	store, err := newStore(t, func(policy *permission.Builder) {
-		policy.Define(billingExport, postsRead).Roles(admin)
+	store, err := newStore(t, permission.Options{
+		Define: {
+			billingExport,
+			postsRead,
+		},
+		Roles: {
+			admin,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -155,8 +187,8 @@ func TestMigrationGroupIdentity(t *testing.T) {
 		"":         "arkoren.dev:ark/access:permission/permission-grants-create-table",
 		"tenant_a": "arkoren.dev:ark/access:permission:tenant_a/permission-grants-create-table",
 	} {
-		store, err := newStore(t, func(policy *permission.Builder) {
-			policy.Instance(instance)
+		store, err := newStore(t, permission.Options{
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -176,8 +208,8 @@ func TestPingNamesMigrations(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
 		provider, _ := auth.NewUserProvider(memoryauth.New())
-		store, err := permission.NewStore(provider, db, cache.New(memorycache.New()), func(policy *permission.Builder) {
-			policy.Instance(instance)
+		store, err := permission.NewStore(provider, db, cache.New(memorycache.New()), permission.Options{
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatal(err)

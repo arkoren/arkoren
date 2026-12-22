@@ -176,8 +176,8 @@ func TestRegisterTakenDispatchFailureStaysAccepted(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newConfiguredSystem(t, db, instance, func(passwords *password.Builder) {
-			passwords.Queue(failingQueue())
+		sys := newConfiguredSystem(t, db, instance, {
+			Queue: failingQueue(),
 		})
 		sys.client.NewDevice().Post("/register", `{"email":"ada@example.com","password":"correct horse"}`)
 		reply := sys.client.NewDevice().Post("/register", `{"email":"ada@example.com","password":"another horse"}`)
@@ -194,12 +194,12 @@ func TestRegisterTakenRunsTheTakenHook(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		var taken []string
-		sys := newConfiguredSystem(t, db, instance, func(passwords *password.Builder) {
-			passwords.Taken(func(_ context.Context, identifier string) error {
+		sys := newConfiguredSystem(t, db, instance, {
+			Taken: func(_ context.Context, identifier string) error {
 				taken = append(taken, identifier)
 
 				return nil
-			})
+			},
 		})
 		sys.client.NewDevice().Post("/register", `{"email":"ada@example.com","password":"correct horse"}`)
 		if len(taken) != 0 {
@@ -403,7 +403,11 @@ func TestForgotUnknownIdentifierIs202(t *testing.T) {
 		if unknown.Status != http.StatusAccepted || known.Status != unknown.Status || known.Body != unknown.Body {
 			t.Fatalf("known = %d %q, unknown = %d %q, want the same 202", known.Status, known.Body, unknown.Status, unknown.Body)
 		}
-		want := []password.ResetRequest{{Identifier: "ada@example.com"}, {Identifier: "Nobody@Example.com"}}
+		want := []password.ResetRequest{{
+			Identifier: "ada@example.com",
+		}, {
+			Identifier: "Nobody@Example.com",
+		}}
 		if len(*sys.dispatched) != 2 || (*sys.dispatched)[0] != want[0] || (*sys.dispatched)[1] != want[1] {
 			t.Fatalf("dispatched = %+v, want %+v", *sys.dispatched, want)
 		}
@@ -419,8 +423,8 @@ func TestForgotDispatchErrorIs500(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newConfiguredSystem(t, db, instance, func(passwords *password.Builder) {
-			passwords.Queue(failingQueue())
+		sys := newConfiguredSystem(t, db, instance, {
+			Queue: failingQueue(),
 		})
 		if reply := sys.client.Post("/password/forgot", `{"email":"ada@example.com"}`); reply.Status != http.StatusInternalServerError {
 			t.Fatalf("forgot with a failing dispatch = %d %s, want 500", reply.Status, reply.Body)
@@ -455,8 +459,8 @@ func TestChangeEndsOtherLoginsEvenWhenTheHookFails(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newConfiguredSystem(t, db, instance, func(passwords *password.Builder) {
-			passwords.AfterChange(func(context.Context, string) error { return errors.New("hook down") })
+		sys := newConfiguredSystem(t, db, instance, {
+			AfterChange: func(context.Context, string) error { return errors.New("hook down") },
 		})
 		sys.registerAda(t, sys.client)
 		other := sys.client.NewDevice()
@@ -480,7 +484,7 @@ func TestChangeEndsOtherLoginsEvenWhenTheHookFails(t *testing.T) {
 }
 
 // TestResetHandlersWithoutResetPanic verifies the forgot and reset handlers fail
-// at composition without Builder.Reset.
+// at composition without Options.Reset.
 func TestResetHandlersWithoutResetPanic(t *testing.T) {
 	t.Parallel()
 
@@ -558,8 +562,8 @@ func TestRegistrationWithoutCreateIsIgnored(t *testing.T) {
 		verifier, err := password.NewVerifier(provider, db, sys.store, testClientIP, sys.hasher, password.Users{
 			Lookup: users.Lookup,
 			Rotate: users.Rotate,
-		}, func(passwords *password.Builder) {
-			passwords.Registration(true)
+		}, {
+			Registration: true,
 		})
 		if err != nil {
 			t.Fatalf("NewVerifier error = %v, want the setting ignored", err)
@@ -567,8 +571,8 @@ func TestRegistrationWithoutCreateIsIgnored(t *testing.T) {
 		if verifier.Registration() {
 			t.Fatal("Registration() = true, want it ignored without Users.Create")
 		}
-		if got := warnings.Settings(); !slices.Contains(got, "password.Builder.Registration") {
-			t.Fatalf("warnings = %v, want one naming password.Builder.Registration", got)
+		if got := warnings.Settings(); !slices.Contains(got, "password.Options.Registration") {
+			t.Fatalf("warnings = %v, want one naming password.Options.Registration", got)
 		}
 	})
 }

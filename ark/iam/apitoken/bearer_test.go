@@ -258,7 +258,9 @@ func TestDeviceIdleTTLIsConfigurable(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		short := newSystem(t, db, instance, func(tokens *apitoken.Builder) { tokens.DeviceIdleTTL(7 * 24 * time.Hour) })
+		short := newSystem(t, db, instance, apitoken.Options{
+			DeviceIdleTTL: 7 * 24 * time.Hour,
+		})
 		_, secret, err := short.issuer.IssueDevice(testContext(t), "1", "phone")
 		if err != nil {
 			t.Fatalf("IssueDevice: %v", err)
@@ -280,7 +282,9 @@ func TestNegativeDeviceIdleTTLTurnsTheLimitOff(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newSystem(t, db, instance, func(tokens *apitoken.Builder) { tokens.DeviceIdleTTL(-1) })
+		sys := newSystem(t, db, instance, apitoken.Options{
+			DeviceIdleTTL: -1,
+		})
 		_, secret, err := sys.issuer.IssueDevice(testContext(t), "1", "phone")
 		if err != nil {
 			t.Fatalf("IssueDevice: %v", err)
@@ -299,7 +303,9 @@ func TestMaxTTLCapsDeviceTokens(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		capped := newSystem(t, db, instance, func(tokens *apitoken.Builder) { tokens.MaxTTL(2 * time.Hour) })
+		capped := newSystem(t, db, instance, apitoken.Options{
+			MaxTTL: 2 * time.Hour,
+		})
 		token, secret, err := capped.issuer.IssueDevice(ctx, "1", "phone")
 		if err != nil {
 			t.Fatalf("IssueDevice: %v", err)

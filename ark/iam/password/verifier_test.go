@@ -59,8 +59,8 @@ func TestRehashPreservesResetPassword(t *testing.T) {
 		}
 		signed := (*sys.sent)[0].Signed
 		driver := &rehashDriver{
-			Driver: bcrypthash.New(func(driver *bcrypthash.Builder) {
-				driver.Cost(5)
+			Driver: bcrypthash.New({
+				Cost: 5,
 			}),
 			beforeHash: func() error {
 				_, err := sys.verifier.Reset(ctx, signed, "reset password")
@@ -71,8 +71,8 @@ func TestRehashPreservesResetPassword(t *testing.T) {
 		upgraded, err := password.NewVerifier(sys.provider, db, sys.store, testClientIP, hash.New(driver), password.Users{
 			Lookup: sys.users.Lookup,
 			Rotate: sys.users.Rotate,
-		}, func(passwords *password.Builder) {
-			passwords.Instance(instance)
+		}, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewVerifier: %v", err)
@@ -101,8 +101,8 @@ func TestRehashPreservesChangedPassword(t *testing.T) {
 			t.Fatalf("Set: %v", err)
 		}
 		driver := &rehashDriver{
-			Driver: bcrypthash.New(func(driver *bcrypthash.Builder) {
-				driver.Cost(5)
+			Driver: bcrypthash.New({
+				Cost: 5,
 			}),
 			beforeHash: func() error {
 				return sys.verifier.Set(ctx, "1", "changed password")
@@ -111,8 +111,8 @@ func TestRehashPreservesChangedPassword(t *testing.T) {
 		upgraded, err := password.NewVerifier(sys.provider, db, sys.store, testClientIP, hash.New(driver), password.Users{
 			Lookup: sys.users.Lookup,
 			Rotate: sys.users.Rotate,
-		}, func(passwords *password.Builder) {
-			passwords.Instance(instance)
+		}, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewVerifier: %v", err)
@@ -141,8 +141,8 @@ func TestRehashDoesNotRecreateRemovedPassword(t *testing.T) {
 			t.Fatalf("Set: %v", err)
 		}
 		driver := &rehashDriver{
-			Driver: bcrypthash.New(func(driver *bcrypthash.Builder) {
-				driver.Cost(5)
+			Driver: bcrypthash.New({
+				Cost: 5,
 			}),
 			beforeHash: func() error {
 				return sys.verifier.Remove(ctx, "1")
@@ -151,8 +151,8 @@ func TestRehashDoesNotRecreateRemovedPassword(t *testing.T) {
 		upgraded, err := password.NewVerifier(sys.provider, db, sys.store, testClientIP, hash.New(driver), password.Users{
 			Lookup: sys.users.Lookup,
 			Rotate: sys.users.Rotate,
-		}, func(passwords *password.Builder) {
-			passwords.Instance(instance)
+		}, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewVerifier: %v", err)
@@ -173,9 +173,7 @@ func storedHash(t *testing.T, ctx context.Context, db *database.Database, instan
 
 	row, err := db.Find[struct {
 		Hash string `db:"hash"`
-	}](ctx, query.Table(instance+"_password_hashes", func(statement *query.Builder) {
-		statement.Select("hash").Where("subject", "1")
-	}))
+	}](ctx, query.Table(instance+"_password_hashes").Select("hash").Where("subject", "1"))
 	if err != nil {
 		t.Fatalf("load stored hash: %v", err)
 	}
@@ -198,8 +196,8 @@ func TestRehashUpgradesUnchangedPassword(t *testing.T) {
 		if err := sys.verifier.Set(ctx, "1", "old password"); err != nil {
 			t.Fatalf("Set: %v", err)
 		}
-		hasher := hash.New(bcrypthash.New(func(driver *bcrypthash.Builder) {
-			driver.Cost(5)
+		hasher := hash.New(bcrypthash.New({
+			Cost: 5,
 		}))
 		if !hasher.NeedsRehash(storedHash(t, ctx, db, instance)) {
 			t.Fatal("fixture hash does not need an upgrade")
@@ -207,8 +205,8 @@ func TestRehashUpgradesUnchangedPassword(t *testing.T) {
 		upgraded, err := password.NewVerifier(sys.provider, db, sys.store, testClientIP, hasher, password.Users{
 			Lookup: sys.users.Lookup,
 			Rotate: sys.users.Rotate,
-		}, func(passwords *password.Builder) {
-			passwords.Instance(instance)
+		}, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewVerifier: %v", err)
@@ -235,8 +233,8 @@ func TestRehashFailureDoesNotFailCheck(t *testing.T) {
 		}
 		before := string(storedHash(t, ctx, db, instance))
 		driver := &rehashDriver{
-			Driver: bcrypthash.New(func(driver *bcrypthash.Builder) {
-				driver.Cost(5)
+			Driver: bcrypthash.New({
+				Cost: 5,
 			}),
 			beforeHash: func() error {
 				return errors.New("hashing unavailable")
@@ -245,8 +243,8 @@ func TestRehashFailureDoesNotFailCheck(t *testing.T) {
 		upgraded, err := password.NewVerifier(sys.provider, db, sys.store, testClientIP, hash.New(driver), password.Users{
 			Lookup: sys.users.Lookup,
 			Rotate: sys.users.Rotate,
-		}, func(passwords *password.Builder) {
-			passwords.Instance(instance)
+		}, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewVerifier: %v", err)
@@ -274,9 +272,18 @@ func TestAuthenticateFailuresLookAlike(t *testing.T) {
 			t.Fatalf("Set: %v", err)
 		}
 		for name, attempt := range map[string][2]string{
-			"unknown":  {"nobody@example.com", "correct horse"},
-			"wrong":    {"ada@example.com", "wrong horse!"},
-			"hashless": {"bob@example.com", "correct horse"},
+			"unknown": {
+				"nobody@example.com",
+				"correct horse",
+			},
+			"wrong": {
+				"ada@example.com",
+				"wrong horse!",
+			},
+			"hashless": {
+				"bob@example.com",
+				"correct horse",
+			},
 		} {
 			if _, err := sys.verifier.Authenticate(ctx, attempt[0], attempt[1]); !errors.Is(err, password.ErrInvalidCredentials) {
 				t.Errorf("%s error = %v, want ErrInvalidCredentials", name, err)
@@ -385,8 +392,8 @@ func TestPingNamesMigrations(t *testing.T) {
 		verifier, err := password.NewVerifier(provider, db, newSystem(t, db, instance+"_x").store, testClientIP, newSystem(t, db, instance+"_y").hasher, password.Users{
 			Lookup: users.Lookup,
 			Rotate: users.Rotate,
-		}, func(passwords *password.Builder) {
-			passwords.Instance(instance)
+		}, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewVerifier: %v", err)

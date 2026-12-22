@@ -19,29 +19,36 @@ import (
 func TestRegisterOnlyRegistersEnabledFeatures(t *testing.T) {
 	t.Parallel()
 
-	type route struct{ method, path string }
-	all := map[string][]route{
-		"password": {{"POST", "/register"}, {"POST", "/login"}, {"PUT", "/password"}, {"POST", "/password/forgot"}, {"POST", "/password/reset"}},
-		"twofactor": {{"POST", "/two-factor/setup"}, {"POST", "/two-factor"}, {"DELETE", "/two-factor"}, {"POST", "/two-factor/recovery-codes"},
-			{"POST", "/login/challenge"}, {"GET", "/login/pending"}},
-		"tokens":    {{"GET", "/tokens"}, {"POST", "/tokens"}, {"DELETE", "/tokens/abc"}, {"POST", "/device-tokens"}, {"DELETE", "/device-tokens/current"}},
-		"providers": {{"GET", "/fake"}, {"GET", "/fake/callback"}, {"GET", "/connections"}, {"POST", "/connections/fake"}, {"DELETE", "/connections/abc"}},
-		"always":    {{"POST", "/logout"}, {"GET", "/sessions"}, {"DELETE", "/sessions"}, {"DELETE", "/sessions/abc"}, {"DELETE", "/account"}, {"POST", "/email/verify"}, {"POST", "/email/verify/resend"}},
+	all := map[string][]string{
+		"password":  strings.Split("POST /register,POST /login,PUT /password,POST /password/forgot,POST /password/reset", ","),
+		"twofactor": strings.Split("POST /two-factor/setup,POST /two-factor,DELETE /two-factor,POST /two-factor/recovery-codes,POST /login/challenge,GET /login/pending", ","),
+		"tokens":    strings.Split("GET /tokens,POST /tokens,DELETE /tokens/abc,POST /device-tokens,DELETE /device-tokens/current", ","),
+		"providers": strings.Split("GET /fake,GET /fake/callback,GET /connections,POST /connections/fake,DELETE /connections/abc", ","),
+		"always":    strings.Split("POST /logout,GET /sessions,DELETE /sessions,DELETE /sessions/abc,DELETE /account,POST /email/verify,POST /email/verify/resend", ","),
 	}
-	features := map[string]iam.BuilderFunc{
-		"password":  func(identity *iam.Builder) { identity.Password(hasher(), registration) },
-		"twofactor": func(identity *iam.Builder) { identity.TwoFactor(totp.New("Example"), cipher(t)) },
-		"tokens":    func(identity *iam.Builder) { identity.Tokens() },
-		"providers": func(identity *iam.Builder) { identity.Provider(fakeProvider{name: "fake"}) },
-		"always":    func(identity *iam.Builder) {},
+	features := map[string]layer{
+		"password": registering(),
+		"twofactor": with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		}),
+		"tokens": with({
+			Tokens: iam.NewTokens(),
+		}),
+		"providers": with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}),
+			},
+		}),
+		"always": with({}),
 	}
 	for enabled := range all {
 		sys := newApp(t, memoryDatabase(t), newInstance(t), features[enabled])
 		for feature, routes := range all {
 			want := feature == enabled || feature == "always"
 			for _, route := range routes {
-				if got := sys.router.Has(route.method, route.path); got != want {
-					t.Errorf("with only %s: %s %s mounted = %v, want %v", enabled, route.method, route.path, got, want)
+				method, path, _ := strings.Cut(route, " ")
+				if got := sys.router.Has(method, path); got != want {
+					t.Errorf("with only %s: %s mounted = %v, want %v", enabled, route, got, want)
 				}
 			}
 		}
@@ -69,67 +76,175 @@ func TestRegisterNeverPanicsOnAcceptedConfiguration(t *testing.T) {
 	proved := func(context.Context, string) (bool, error) { return false, nil }
 	emailRoutes := []string{"POST /email/verify", "POST /email/verify/resend"}
 	resetRoutes := []string{"POST /password/forgot", "POST /password/reset"}
-	tests := []struct {
-		name      string
-		wire      wire
-		configure func(t *testing.T, identity *iam.Builder)
+	own := func(users *ownUsers, create bool) iam.UsersOptions {
+		settings := iam.UsersOptions{
+			Lookup: users.lookup,
+			Rotate: users.rotate,
+		}
+		if create {
+			settings.Create = users.create
+			settings.Verified = verified
+			settings.ProveEmail = proved
+		}
+
+		return settings
+	}
+	everything := func(t *testing.T) layer {
+		return with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			Tokens:    iam.NewTokens(),
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		})
+	}
+	type scenario struct {
+		name  string
+		wire  wire
+		build func(t *testing.T) []layer
 		// absent lists routes that must not be mounted.
 		absent []string
-	}{
-		{"nothing", wire{}, func(*testing.T, *iam.Builder) {}, slices.Concat(emailRoutes, resetRoutes)},
-		{"password with neither reset nor verification", wire{}, func(_ *testing.T, identity *iam.Builder) { identity.Password(hasher()) },
-			slices.Concat([]string{"POST /register"}, emailRoutes, resetRoutes)},
-		{"password without registration", both, func(_ *testing.T, identity *iam.Builder) { identity.Password(hasher(), reset) },
-			[]string{"POST /register"}},
-		{"password with registration and reset only", wire{reset: true}, func(_ *testing.T, identity *iam.Builder) { identity.Password(hasher(), registration) },
-			emailRoutes},
-		{"password with registration, reset and verification", both, func(_ *testing.T, identity *iam.Builder) { identity.Password(hasher(), registration) }, nil},
-		{"twofactor", both, func(t *testing.T, identity *iam.Builder) { identity.TwoFactor(totp.New("Example"), cipher(t)) }, resetRoutes},
-		{"tokens", both, func(_ *testing.T, identity *iam.Builder) { identity.Tokens() }, resetRoutes},
-		{"personal tokens only", both, func(_ *testing.T, identity *iam.Builder) {
-			identity.Tokens(func(tokens *apitoken.Builder) { tokens.DeviceTokens(false) })
-		}, []string{"POST /device-tokens", "DELETE /device-tokens/current"}},
-		{"device tokens only", both, func(_ *testing.T, identity *iam.Builder) {
-			identity.Tokens(func(tokens *apitoken.Builder) { tokens.PersonalTokens(false) })
-		}, []string{"POST /tokens"}},
-		{"token catalog with a grant function", both, func(_ *testing.T, identity *iam.Builder) {
-			identity.Tokens(func(tokens *apitoken.Builder) { tokens.Grants(apitoken.AnyScope, "posts:read").GrantTTL(time.Minute) })
-		}, nil},
-		{"providers", both, func(_ *testing.T, identity *iam.Builder) { identity.Provider(fakeProvider{name: "fake"}) }, nil},
-		{"providers with sign-up", both, func(_ *testing.T, identity *iam.Builder) { identity.Provider(fakeProvider{name: "fake"}, signUp) }, nil},
-		{"everything", both, func(t *testing.T, identity *iam.Builder) {
-			identity.Password(hasher(), registration).TwoFactor(totp.New("Example"), cipher(t)).Tokens().Provider(fakeProvider{name: "fake"}, signUp)
-		}, nil},
-		{"own users without create", wire{}, func(t *testing.T, identity *iam.Builder) {
-			provider, users := ownProvider(t)
-			identity.Users(provider, func(own *iam.UsersBuilder) { own.Lookup(users.lookup).Rotate(users.rotate) }).Password(hasher())
-		}, slices.Concat([]string{"POST /register", "DELETE /account"}, emailRoutes, resetRoutes)},
-		{"own users without create, with reset", wire{reset: true}, func(t *testing.T, identity *iam.Builder) {
-			provider, users := ownProvider(t)
-			identity.Users(provider, func(own *iam.UsersBuilder) { own.Lookup(users.lookup).Rotate(users.rotate) }).Password(hasher(), reset)
-		}, slices.Concat([]string{"POST /register", "DELETE /account"}, emailRoutes)},
-		{"own users with create and registration", wire{}, func(t *testing.T, identity *iam.Builder) {
-			provider, users := ownProvider(t)
-			identity.Users(provider, func(own *iam.UsersBuilder) {
-				own.Lookup(users.lookup).Create(users.create).Rotate(users.rotate).Verification(verified, proved)
-			}).Password(hasher(), registration)
-		}, slices.Concat([]string{"DELETE /account"}, emailRoutes, resetRoutes)},
-		{"own users with create, without registration", wire{}, func(t *testing.T, identity *iam.Builder) {
-			provider, users := ownProvider(t)
-			identity.Users(provider, func(own *iam.UsersBuilder) {
-				own.Lookup(users.lookup).Create(users.create).Rotate(users.rotate).Verification(verified, proved)
-			}).Password(hasher())
-		}, []string{"POST /register", "DELETE /account"}},
-		{"own users with everything", wire{reset: true}, func(t *testing.T, identity *iam.Builder) {
-			provider, users := ownProvider(t)
-			identity.Users(provider, func(own *iam.UsersBuilder) {
-				own.Lookup(users.lookup).Create(users.create).Rotate(users.rotate).Verification(verified, proved)
-			})
-			identity.Password(hasher(), registration).TwoFactor(totp.New("Example"), cipher(t)).Tokens().Provider(fakeProvider{name: "fake"}, signUp)
-		}, slices.Concat([]string{"DELETE /account"}, emailRoutes)},
 	}
+	var tests []scenario
+	add := func(name string, w wire, absent []string, build func(t *testing.T) []layer) {
+		tests = append(tests, scenario{name, w, build, absent})
+	}
+	add("nothing", wire{}, slices.Concat(emailRoutes, resetRoutes), func(*testing.T) []layer {
+		return nil
+	})
+	add("password with neither reset nor verification", wire{}, slices.Concat([]string{"POST /register"}, emailRoutes, resetRoutes), func(*testing.T) []layer {
+		return []layer{
+			with({
+				Password: iam.NewPassword(hasher()),
+			}),
+		}
+	})
+	add("password without registration", both, []string{"POST /register"}, func(*testing.T) []layer {
+		return []layer{recovering()}
+	})
+	add("password with registration and reset only", wire{reset: true}, emailRoutes, func(*testing.T) []layer {
+		return []layer{registering()}
+	})
+	add("password with registration, reset and verification", both, nil, func(*testing.T) []layer {
+		return []layer{registering()}
+	})
+	add("twofactor", both, resetRoutes, func(t *testing.T) []layer {
+		return []layer{
+			with({
+				TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			}),
+		}
+	})
+	add("tokens", both, resetRoutes, func(*testing.T) []layer {
+		return []layer{
+			with({
+				Tokens: iam.NewTokens(),
+			}),
+		}
+	})
+	add("personal tokens only", both, []string{"POST /device-tokens", "DELETE /device-tokens/current"}, func(*testing.T) []layer {
+		return []layer{
+			with({
+				Tokens: iam.NewTokens({
+					DisableDeviceTokens: true,
+				}),
+			}),
+		}
+	})
+	add("device tokens only", both, []string{"POST /tokens"}, func(*testing.T) []layer {
+		return []layer{
+			with({
+				Tokens: iam.NewTokens({
+					DisablePersonalTokens: true,
+				}),
+			}),
+		}
+	})
+	add("token catalog with a grant function", both, nil, func(*testing.T) []layer {
+		return []layer{
+			with({
+				Tokens: iam.NewTokens({
+					Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read"}, {
+						TTL: time.Minute,
+					}),
+				}),
+			}),
+		}
+	})
+	add("providers", both, nil, func(*testing.T) []layer {
+		return []layer{
+			with({
+				Providers: {
+					iam.NewProvider(fakeProvider{name: "fake"}),
+				},
+			}),
+		}
+	})
+	add("providers with sign-up", both, nil, func(*testing.T) []layer {
+		return []layer{
+			with({
+				Providers: {
+					iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+				},
+			}),
+		}
+	})
+	add("everything", both, nil, func(t *testing.T) []layer {
+		return []layer{registering(), everything(t)}
+	})
+	add("own users without create", wire{}, slices.Concat([]string{"POST /register", "DELETE /account"}, emailRoutes, resetRoutes), func(t *testing.T) []layer {
+		provider, users := ownProvider(t)
+
+		return []layer{
+			with({
+				Users:    iam.NewUsers(provider, own(users, false)),
+				Password: iam.NewPassword(hasher()),
+			}),
+		}
+	})
+	add("own users without create, with reset", wire{reset: true}, slices.Concat([]string{"POST /register", "DELETE /account"}, emailRoutes), func(t *testing.T) []layer {
+		provider, users := ownProvider(t)
+
+		return []layer{
+			with({
+				Users: iam.NewUsers(provider, own(users, false)),
+			}),
+			recovering(),
+		}
+	})
+	add("own users with create and registration", wire{}, slices.Concat([]string{"DELETE /account"}, emailRoutes, resetRoutes), func(t *testing.T) []layer {
+		provider, users := ownProvider(t)
+
+		return []layer{
+			with({
+				Users: iam.NewUsers(provider, own(users, true)),
+			}),
+			registering(),
+		}
+	})
+	add("own users with create, without registration", wire{}, []string{"POST /register", "DELETE /account"}, func(t *testing.T) []layer {
+		provider, users := ownProvider(t)
+
+		return []layer{
+			with({
+				Users:    iam.NewUsers(provider, own(users, true)),
+				Password: iam.NewPassword(hasher()),
+			}),
+		}
+	})
+	add("own users with everything", wire{reset: true}, slices.Concat([]string{"DELETE /account"}, emailRoutes), func(t *testing.T) []layer {
+		provider, users := ownProvider(t)
+
+		return []layer{
+			with({
+				Users: iam.NewUsers(provider, own(users, true)),
+			}),
+			registering(),
+			everything(t),
+		}
+	})
 	for _, test := range tests {
-		identity, err := newFacadeWith(t, test.wire, func(identity *iam.Builder) { test.configure(t, identity) })
+		identity, err := newFacadeWith(t, test.wire, test.build(t)...)
 		if err != nil {
 			t.Fatalf("%s: New: %v", test.name, err)
 		}

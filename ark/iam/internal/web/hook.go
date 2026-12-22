@@ -5,13 +5,14 @@ import (
 	"errors"
 )
 
-// The functions below are how a builder setter adds a hook without dropping the
-// ones set before it. The facade sets its own security hooks (revoking tokens
-// after a password change, say) and the application's callbacks add theirs
-// afterwards; a replacing setter would let an application callback silently
-// remove the facade's. Each returns the combination of previous and next,
-// treating a nil side as absent, so a setter is
-// `builder.hook = web.Then(builder.hook, hook)`.
+// The functions below are how the facade combines a hook of its own with the
+// one the application put in a part's literal, without letting the application's
+// replace the facade's. The facade sets its own security hooks (revoking tokens
+// after a password change, say) and runs them first; a field that merely
+// replaced them would let an application hook silently remove the facade's. Each
+// returns the combination of previous (the facade's) and next (the
+// application's), treating a nil side as absent, so the facade writes
+// `settings.Hook = web.Then(facadeHook, settings.Hook)`.
 
 // Then returns a hook that runs previous and then next, and runs both even when
 // the first fails, so a failing application hook cannot skip the facade's

@@ -10,18 +10,22 @@ import (
 
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/http/router"
-
-	"arkoren.dev/ark/iam/internal/web"
+	"arkoren.dev/core/options"
 )
 
-// Provider is a browser login with an external identity provider, such as the
-// *oauthauth.Client of arkoren.dev/ark/oauth, which satisfies it structurally:
-// this module never imports ark/oauth.
+// ProviderClient is a browser login with an external identity provider, such as
+// the *oauthauth.Client of arkoren.dev/ark/oauth, which satisfies it
+// structurally: this module never imports ark/oauth. Wrap it with
+// [NewProvider] to mount it.
 //
 // Example:
 //
-//	identity.Provider(google) // an *oauthauth.Client
-type Provider interface {
+//	identity, err := iam.New(db, store, {
+//		Providers: {
+//			iam.NewProvider(google), // an *oauthauth.Client
+//		},
+//	})
+type ProviderClient interface {
 	// Name is the provider's name in mounted paths: "/<name>" starts the login
 	// and "/<name>/callback" finishes it, below the prefix the routes are mounted
 	// at (a mount at "/auth" serves "/auth/<name>"). Names must be unique.
@@ -35,14 +39,14 @@ type Provider interface {
 	CallbackHandler(guard *auth.Guard, resolve auth.Resolver) router.Handler
 }
 
-// NativeProvider is the extra capability of a [Provider] that also accepts an ID
-// token from a mobile app's own provider SDK (Google and Apple in ark/oauth). A
-// provider that implements it also gets "/<name>/nonce" and "/<name>/native",
-// below the mount prefix.
+// NativeProvider is the extra capability of a [ProviderClient] that also accepts
+// an ID token from a mobile app's own provider SDK (Google and Apple in
+// ark/oauth). A client that implements it also gets "/<name>/nonce" and
+// "/<name>/native", below the mount prefix.
 //
 // Example:
 //
-//	var _ identity.NativeProvider = (*oauthauth.Client)(nil)
+//	var _ iam.NativeProvider = (*oauthauth.Client)(nil)
 type NativeProvider interface {
 	// NonceHandler issues the nonce the app puts in its ID token request.
 	NonceHandler() router.Handler
@@ -52,115 +56,100 @@ type NativeProvider interface {
 	NativeHandler(guard *auth.Guard, resolve auth.Resolver) router.Handler
 }
 
-// ProviderBuilder configures one [Provider] in a [Builder.Provider] call. Its
-// settings belong to that provider alone: another provider of the same facade
-// can have different ones. Callbacks run directly once, in order, on one fresh
-// draft and methods return the same draft.
+// Provider is one external identity provider of [Options.Providers] with the
+// settings that belong to it alone: another provider of the same facade can
+// have different ones. Build it with [NewProvider]. The zero value is invalid.
 //
 // Example:
 //
-//	identity.Provider(entra, func(login *iam.ProviderBuilder) {
-//		login.SignUp(true)
+//	var login *iam.Provider = iam.NewProvider(entra, {
+//		SignUp: true,
 //	})
-type ProviderBuilder struct {
-	signUp bool
-	create func(context.Context, auth.External) (string, error)
-	keep   []string
+type Provider struct {
+	// client is the protocol module's client.
+	client ProviderClient
+
+	// options is the merged literal.
+	options ProviderOptions
 }
 
-// ProviderBuilderFunc is the callback form of [ProviderBuilder].
+// ProviderOptions configures one [Provider] in [NewProvider]. When several
+// literals are passed, a later non-zero field replaces the earlier one.
 //
 // Example:
 //
-//	var enableSignUp identity.ProviderBuilderFunc = func(login *iam.ProviderBuilder) {
-//		login.SignUp(true)
+//	options := iam.ProviderOptions{
+//		SignUp:     true,
+//		KeepClaims: {
+//			"name",
+//			"picture",
+//		},
 //	}
-//	identity.Provider(entra, enableSignUp)
-type ProviderBuilderFunc = func(*ProviderBuilder)
+type ProviderOptions struct {
+	// SignUp lets a first logged-out login with this provider and an identity
+	// the application does not know create a user and connect the identity to
+	// it. The default, false, makes such a login fail with
+	// [federation.ErrNoAccount] (403, "federation:no-account") and create
+	// nothing, so only people the application already has can sign in with this
+	// provider: they log in another way and connect it, or the application adds
+	// the user first. Logging in with an identity already connected, a logged-in
+	// user connecting the provider, and the takeover of an unverified built-in
+	// user by the owner of a provider-verified address never need it. With true,
+	// a first login must carry an email the provider proved, or it fails with
+	// [federation.ErrEmailUnverified] (403) and creates nothing. It needs users
+	// that can be created, which the built-in users always are; with
+	// [Options.Users] that has no [UsersOptions.Create], nothing could create the
+	// user: [New] ignores SignUp, with one warning, and the provider logs in only
+	// known identities.
+	SignUp bool
 
-// SignUp lets a first logged-out login with this provider and an identity the
-// application does not know create a user and connect the identity to it; the
-// default is false. With false such a login fails with
-// [federation.ErrNoAccount] (403, "federation:no-account") and creates nothing,
-// so only people the application already has can sign in with this provider:
-// they log in another way and connect it, or the application adds the user
-// first. Logging in with an identity already connected, a logged-in user
-// connecting the provider, and the takeover of an unverified built-in user by
-// the owner of a provider-verified address never need it. With true, a first
-// login must carry an email the provider proved, or it fails with
-// [federation.ErrEmailUnverified] (403) and creates nothing. It needs users
-// that can be created, which the built-in users always are; with [Builder.Users]
-// that has no [UsersBuilder.Create], nothing could create the user: [New] ignores
-// SignUp, with one warning, and the provider logs in only known identities.
-//
-// Example:
-//
-//	login.SignUp(true)
-func (login *ProviderBuilder) SignUp(enabled bool) *ProviderBuilder {
-	login.signUp = enabled
+	// Create is the application's rule for creating the user of an identity that
+	// signs up with this provider; it only runs when [ProviderOptions.SignUp] is
+	// enabled. It runs before the facade's own creation and returns the new
+	// user's subject, and its errors pass through to the client. Returning ""
+	// and no error hands the identity on, so what it declines still gets the
+	// facade's creation (a user made through [UsersOptions.Create], verified when
+	// the provider proved the email). The facade never links by email, so the
+	// function must not return an existing user. See [federation.Options.Create].
+	// The default, nil, leaves creation to the facade.
+	Create func(ctx context.Context, external auth.External) (string, error)
 
-	return login
+	// KeepClaims names claims of this provider's verified identity that its
+	// connection stores, to prefill a profile form from [federation.Links.List]
+	// later (Google sends "name" and "picture", GitHub "name" and "login"). The
+	// default, empty, keeps nothing. The claims are unverified suggestions of the
+	// provider: use them to prefill, never for authorization, identity or to
+	// match users. A login overwrites the claims it carries and keeps the rest,
+	// so Apple's name, sent only on the first login, stays; a claim the provider
+	// stops sending stays too. Only strings, booleans, numbers and lists of
+	// strings are kept, up to 8 KiB per connection. An empty name or a protocol
+	// claim (iss, sub, aud, exp, iat, nbf, nonce, at_hash, auth_time, scope, azp,
+	// acr, amr) makes [New] fail with [ErrInvalidConfig]. See
+	// [federation.ResolverOptions.KeepClaims] for the storage rules; GET
+	// /connections shows the kept claims.
+	KeepClaims []string
 }
 
-// Create adds the application's rule for creating the user of an identity that
-// signs up with this provider; it only runs when [ProviderBuilder.SignUp] is
-// enabled. It runs before the facade's own creation and returns the new user's
-// subject, and its errors pass through to the client. Returning "" and no
-// error hands the identity on, so what it declines still gets the facade's
-// creation (a user made through [UsersBuilder.Create], verified when the provider
-// proved the email). Calls add up in the order made until one returns a
-// subject. The facade never links by email, so the function must not return an
-// existing user. See [federation.Builder.Create].
+// NewProvider returns the provider for [Options.Providers]. It is mounted under
+// client's [ProviderClient.Name], and by default only logs in people the
+// application already has: see [ProviderOptions.SignUp]. A nil client, an empty
+// or unsafe name and a name used by two providers make [New] fail with
+// [ErrInvalidConfig].
 //
 // Example:
 //
-//	login.Create(func(ctx context.Context, external auth.External) (string, error) {
-//		if !strings.HasSuffix(external.Email, "@acme.example") {
-//			return "", errNotInvited
-//		}
-//		return "", nil
+//	login := iam.NewProvider(entra, {
+//		SignUp: true,
 //	})
-func (login *ProviderBuilder) Create(create func(ctx context.Context, external auth.External) (string, error)) *ProviderBuilder {
-	login.create = web.First(login.create, create)
-
-	return login
-}
-
-// KeepClaims names claims of this provider's verified identity that its
-// connection stores, to prefill a profile form from [federation.Links.List]
-// later (Google sends "name" and "picture", GitHub "name" and "login"). Nothing
-// is kept by default and calls add up. The claims are unverified suggestions of
-// the provider: use them to prefill, never for authorization, identity or to
-// match users. A login overwrites the claims it carries and keeps the rest, so
-// Apple's name, sent only on the first login, stays; a claim the provider stops
-// sending stays too. Only strings, booleans, numbers and lists of strings are
-// kept, up to 8 KiB per connection. An empty name or a protocol claim (iss,
-// sub, aud, exp, iat, nbf, nonce, at_hash, auth_time, scope, azp, acr, amr)
-// makes [New] fail with [ErrInvalidConfig]. See
-// [federation.ResolverBuilder.KeepClaims] for the storage rules; GET
-// /connections shows the kept claims.
-//
-// Example:
-//
-//	login.KeepClaims("name", "picture")
-func (login *ProviderBuilder) KeepClaims(names ...string) *ProviderBuilder {
-	login.keep = append(login.keep, names...)
-
-	return login
-}
-
-// providerSetup is one [Builder.Provider] call: the provider and the settings
-// its callbacks produced.
-type providerSetup struct {
-	provider Provider
-	settings ProviderBuilder
+func NewProvider(client ProviderClient, layers ...ProviderOptions) *Provider {
+	return &Provider{client: client, options: options.Merge(layers)}
 }
 
 // mountedProvider is a provider with the resolver that carries its sign-up
 // settings, which [IAM.registerProviders] hands to its handlers.
 type mountedProvider struct {
-	provider Provider
-	resolve  auth.Resolver
+	client  ProviderClient
+	resolve auth.Resolver
 }
 
 // validateProviders rejects a nil provider, an empty name, a name with anything but
@@ -168,20 +157,20 @@ type mountedProvider struct {
 // "/<name>": the connect handler redirects there and the router would
 // reject or reinterpret a pattern with braces, slashes or dots), a name used
 // twice, since each name is a mounted path.
-func validateProviders(setups []providerSetup) error {
+func validateProviders(providers []*Provider) error {
 	names := map[string]bool{}
-	for _, setup := range setups {
-		provider := setup.provider
-		if provider == nil || provider.Name() == "" {
+	for _, entry := range providers {
+		if entry == nil || entry.client == nil || entry.client.Name() == "" {
 			return errors.New("a provider is nil or has an empty name")
 		}
+		provider := entry.client
 		if strings.IndexFunc(provider.Name(), func(char rune) bool {
 			return !unicode.IsLetter(char) && !unicode.IsDigit(char) && char != '-' && char != '_'
 		}) >= 0 {
 			return fmt.Errorf("provider name %q: use only letters, digits, hyphens and underscores", provider.Name())
 		}
 		if names[provider.Name()] {
-			return fmt.Errorf("duplicate provider name %q: configure each provider in one Provider call", provider.Name())
+			return fmt.Errorf("duplicate provider name %q: list each provider once", provider.Name())
 		}
 		names[provider.Name()] = true
 	}
@@ -193,7 +182,7 @@ func validateProviders(setups []providerSetup) error {
 // and the nonce and native routes of those that implement [NativeProvider].
 func (identity *IAM) registerProviders(r *router.Router) {
 	for _, mounted := range identity.providers {
-		provider := mounted.provider
+		provider := mounted.client
 		base := "/" + provider.Name()
 		r.Get(base, provider.LoginHandler(), ProviderLoginOperation)
 		r.Methods([]string{http.MethodGet, http.MethodPost}, base+"/callback", provider.CallbackHandler(identity.guard, mounted.resolve), ProviderCallbackOperation)
@@ -210,7 +199,7 @@ func (identity *IAM) registerProviders(r *router.Router) {
 func (identity *IAM) connectTargets(prefix string) map[string]string {
 	targets := make(map[string]string, len(identity.providers))
 	for _, mounted := range identity.providers {
-		targets[mounted.provider.Name()] = prefix + "/" + mounted.provider.Name()
+		targets[mounted.client.Name()] = prefix + "/" + mounted.client.Name()
 	}
 
 	return targets

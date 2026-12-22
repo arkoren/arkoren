@@ -102,12 +102,13 @@ func TestResolveUnknownWithCreateButNoSignUpCreatesNothing(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		sys := newSystem(t, db, instance+"_x", false, false)
 		created := false
-		links, err := federation.NewLinks(sys.provider, db, func(links *federation.Builder) {
-			links.Instance(instance + "_x").Create(func(context.Context, auth.External) (string, error) {
+		links, err := federation.NewLinks(sys.provider, db, {
+			Instance: instance + "_x",
+			Create: func(context.Context, auth.External) (string, error) {
 				created = true
 
 				return "new", nil
-			})
+			},
 		})
 		if err != nil {
 			t.Fatalf("NewLinks: %v", err)
@@ -119,15 +120,16 @@ func TestResolveUnknownWithCreateButNoSignUpCreatesNothing(t *testing.T) {
 	})
 }
 
-// TestSignUpRequiresCreate verifies SignUp(true) without a Create function is
+// TestSignUpRequiresCreate verifies Options.SignUp without a Create function is
 // an invalid configuration.
 func TestSignUpRequiresCreate(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		sys := newSystem(t, db, instance+"_x", false, false)
-		_, err := federation.NewLinks(sys.provider, db, func(links *federation.Builder) {
-			links.Instance(instance).SignUp(true)
+		_, err := federation.NewLinks(sys.provider, db, {
+			Instance: instance,
+			SignUp:   true,
 		})
 		if !errors.Is(err, federation.ErrInvalidConfig) {
 			t.Fatalf("NewLinks error = %v, want ErrInvalidConfig", err)

@@ -36,7 +36,7 @@
 //   - Weakening two-factor needs more than freshness, which a password alone
 //     satisfies: [Factors.DisableHandler] and [Factors.RecoveryCodesHandler]
 //     require an authenticator or recovery code this session verified within
-//     [Builder.StepUpWindow] and answer [auth.ErrStepUpRequired] with methods
+//     [Options.StepUpWindow] and answer [auth.ErrStepUpRequired] with methods
 //     ["otp"] otherwise. A recovery code in that window also counts as the fresh
 //     login they ask for, so a user who lost the authenticator can log in with a
 //     code and turn two-factor off.
@@ -45,7 +45,7 @@
 //
 // The package never runs DDL. [Factors.Migrations] describes the tables
 // "totp_secrets" and "recovery_codes" (prefixed "<instance>_" for a named
-// [Builder.Instance]) in the group "arkoren.dev:ark/access:twofactor", and the
+// [Options.Instance]) in the group "arkoren.dev:ark/access:twofactor", and the
 // application's migrator executes them. Every package of the module assumes the
 // same [database.Database]; writes that span packages join the transaction
 // carried by the context.
@@ -56,9 +56,14 @@
 //	if err != nil {
 //		return err
 //	}
-//	guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-//		policy.SecondFactor(factors.Credential(), factors.RecoveryCredential())
-//		policy.StepUp(factors.Credential())
+//	guard, err := auth.NewGuard(provider, store, {
+//		SecondFactor: {
+//			factors.Credential(),
+//			factors.RecoveryCredential(),
+//		},
+//		StepUp: {
+//			factors.Credential(),
+//		},
 //	})
 //	web.Post("/two-factor/setup", factors.SetupHandler(guard), twofactor.SetupOperation)
 package twofactor

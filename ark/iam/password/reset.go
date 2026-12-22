@@ -28,7 +28,7 @@ const resetPath = "/password/reset"
 const resetJobName = "iam-password-reset"
 
 // ResetRequest is the payload of the reset job that every forgot-password
-// request stores on the [Builder.Queue] dispatcher, and what [Verifier.SendReset]
+// request stores on the [Options.Queue] dispatcher, and what [Verifier.SendReset]
 // takes: the work of sending one reset email. It is plain data with JSON tags, so
 // a queue job or a workflow input can carry it as is.
 //
@@ -47,11 +47,11 @@ type ResetRequest struct {
 	Identifier string `json:"identifier"`
 
 	// Notice marks the notice to the owner of an identifier that someone tried to
-	// register ([Builder.Taken]): the same link, with an email that says so.
+	// register ([Options.Taken]): the same link, with an email that says so.
 	Notice bool `json:"notice,omitzero"`
 }
 
-// ResetMessage describes one reset email to the function of [ResetBuilder.Email].
+// ResetMessage describes one reset email to the function of [ResetOptions.Email].
 // Signed is a credential until it expires or the password changes; never log
 // it.
 //
@@ -94,7 +94,7 @@ func (message ResetMessage) Link(base string) string {
 	return base + "#" + url.QueryEscape(message.Signed)
 }
 
-// ResetEnabled reports whether [Builder.Reset] was configured, which the
+// ResetEnabled reports whether [Options.Reset] was configured, which the
 // facade reads to decide whether to mount the forgot and reset routes.
 //
 // Example:
@@ -106,19 +106,19 @@ func (verifier *Verifier) ResetEnabled() bool {
 	return verifier.signer != nil
 }
 
-// RequestReset stores a reset job for request on the [Builder.Queue]
+// RequestReset stores a reset job for request on the [Options.Queue]
 // dispatcher, in the caller's request, which is how the forgot-password route
-// and a [Builder.Taken] hook ask for a reset email. The email is sent later by
+// and a [Options.Taken] hook ask for a reset email. The email is sent later by
 // the worker that runs [Verifier.RegisterJobs]. It returns the dispatch error,
 // which means the work was not stored, or one wrapping [ErrInvalidConfig] without
-// [Builder.Reset].
+// [Options.Reset].
 //
 // Example:
 //
 //	err := verifier.RequestReset(ctx, password.ResetRequest{Identifier: "ada@example.com", Notice: true})
 func (verifier *Verifier) RequestReset(ctx context.Context, request ResetRequest) error {
 	if !verifier.ResetEnabled() {
-		return fmt.Errorf("%w: RequestReset requires Builder.Reset", ErrInvalidConfig)
+		return fmt.Errorf("%w: RequestReset requires Options.Reset", ErrInvalidConfig)
 	}
 	if err := verifier.dispatcher.Dispatch(ctx, verifier.job, request); err != nil {
 		return fmt.Errorf("password: dispatch reset: %w", err)
@@ -129,9 +129,9 @@ func (verifier *Verifier) RequestReset(ctx context.Context, request ResetRequest
 
 // RegisterJobs registers the handler of the reset job on consumer, which the
 // worker process runs. It registers nothing, and returns nil, without
-// [Builder.Reset]. The job is named "iam-password-reset", with "-<instance>"
-// appended (underscores written as hyphens) for a named [Builder.Instance], and
-// runs on the queue "iam": a consumer restricted with queue.ConsumerBuilder.Queues
+// [Options.Reset]. The job is named "iam-password-reset", with "-<instance>"
+// appended (underscores written as hyphens) for a named [Options.Instance], and
+// runs on the queue "iam": a consumer restricted with queue.ConsumerOptions.Queues
 // must list it. It returns an error wrapping [queue.ErrDuplicateName] when the
 // handler is already registered. Through the facade, call IAM.RegisterJobs
 // instead, which registers the jobs of every enabled package.
@@ -151,7 +151,7 @@ func (verifier *Verifier) RegisterJobs(consumer *queue.Consumer) error {
 
 // SendReset is the worker side of a password reset: it looks request.Identifier
 // up with [Users.Lookup], signs a link bound to the user's current password hash
-// and sends the reset email through the mailer of [Builder.Reset] to the address
+// and sends the reset email through the mailer of [Options.Reset] to the address
 // that Lookup returned, never the text of the identifier. An unknown or disabled
 // user gets nothing and the call returns nil, so a retry never repeats pointless
 // work. A mailer error is returned as is, so a queue retries; because of that,
@@ -160,7 +160,7 @@ func (verifier *Verifier) RegisterJobs(consumer *queue.Consumer) error {
 // (see [ResetEmailFunc]) is returned wrapped with [queue.Permanent], because
 // retrying cannot fix it. An error is also returned when [Users.Lookup] returns
 // no address. It does not throttle: [Verifier.ForgotHandler] does, before
-// dispatching. Without [Builder.Reset] it returns an error wrapping
+// dispatching. Without [Options.Reset] it returns an error wrapping
 // [ErrInvalidConfig].
 //
 // It has the shape func(context.Context, ResetRequest) error, so a workflow step
@@ -171,7 +171,7 @@ func (verifier *Verifier) RegisterJobs(consumer *queue.Consumer) error {
 //	err := verifier.SendReset(ctx, password.ResetRequest{Identifier: "ada@example.com"})
 func (verifier *Verifier) SendReset(ctx context.Context, request ResetRequest) error {
 	if !verifier.ResetEnabled() {
-		return fmt.Errorf("%w: SendReset requires Builder.Reset", ErrInvalidConfig)
+		return fmt.Errorf("%w: SendReset requires Options.Reset", ErrInvalidConfig)
 	}
 	subject, address, err := verifier.resetTarget(ctx, request.Identifier)
 	if errors.Is(err, errNoTarget) {
@@ -184,7 +184,9 @@ func (verifier *Verifier) SendReset(ctx context.Context, request ResetRequest) e
 	if err != nil {
 		return err
 	}
-	signed, err := verifier.signer.Temporary(resetLink(subject), verifier.resetTTL, link.Bind(stored))
+	signed, err := verifier.signer.Temporary(resetLink(subject), verifier.resetTTL, {
+		Binding: link.NewBinding(stored),
+	})
 	if err != nil {
 		return fmt.Errorf("password: sign reset link: %w", err)
 	}
@@ -206,7 +208,7 @@ func (verifier *Verifier) SendReset(ctx context.Context, request ResetRequest) e
 	return nil
 }
 
-// defaultResetEmail is the reset email when [ResetBuilder.Email] is not used: a
+// defaultResetEmail is the reset email when [ResetOptions.Email] is not used: a
 // plain-text message with the link and its expiry. The notice for the owner of an
 // address someone else tried to register says so, because the owner did nothing.
 func defaultResetEmail(message ResetMessage, href string) mail.Message {
@@ -218,15 +220,25 @@ func defaultResetEmail(message ResetMessage, href string) mail.Message {
 	}
 	body := reason + "\n\n" + href + "\n\nThe link works until " + message.ExpiresAt.UTC().Format(time.RFC1123) + " and only once. If you did not ask for this, you can ignore this email."
 
-	return mail.NewMessage(mail.Recipients{To: []mail.Address{{Email: message.Address}}}, mail.Body{Text: body}, func(letter *mail.MessageBuilder) {
-		letter.Subject(subject)
+	return mail.NewMessage({
+		To: {
+			{
+				Email: message.Address,
+			},
+		},
+	}, {
+		Text: body,
+	}, {
+		Subject: subject,
 	})
 }
 
 // resetLink returns the path and query that a reset link of subject is signed
 // for.
 func resetLink(subject string) string {
-	return (&url.URL{Path: resetPath, RawQuery: url.Values{"subject": {subject}}.Encode()}).String()
+	return (&url.URL{Path: resetPath, RawQuery: url.Values{"subject": {
+		subject,
+	}}.Encode()}).String()
 }
 
 // errNoTarget is returned by [Verifier.resetTarget] for an unknown or disabled
@@ -286,7 +298,7 @@ func (verifier *Verifier) resetTarget(ctx context.Context, identifier string) (s
 //	}
 func (verifier *Verifier) Reset(ctx context.Context, signed, password string) (string, error) {
 	if !verifier.ResetEnabled() {
-		return "", fmt.Errorf("%w: Reset requires Builder.Reset", ErrInvalidConfig)
+		return "", fmt.Errorf("%w: Reset requires Options.Reset", ErrInvalidConfig)
 	}
 	if err := verifier.policy(ctx, password); err != nil {
 		return "", err
@@ -299,7 +311,9 @@ func (verifier *Verifier) Reset(ctx context.Context, signed, password string) (s
 	if err != nil {
 		return "", err
 	}
-	if err := verifier.signer.VerifyURL(target, link.Bind(stored)); err != nil {
+	if err := verifier.signer.VerifyURL(target, {
+		Binding: link.NewBinding(stored),
+	}); err != nil {
 		return "", ErrInvalidToken
 	}
 	encoded, err := verifier.encode(password)
@@ -350,14 +364,12 @@ func (verifier *Verifier) swapHash(ctx context.Context, subject string, stored [
 	var affected int64
 	var err error
 	if has {
-		affected, err = verifier.db.Exec(ctx, query.Table(verifier.hashes, func(statement *query.Builder) {
-			statement.Where("subject", subject).Where("hash", base64.StdEncoding.EncodeToString(stored)).Update(map[string]any{"hash": encoded, "changed_at": now})
-		}))
+		affected, err = verifier.db.Exec(ctx, query.Table(verifier.hashes).
+			Where("subject", subject).Where("hash", base64.StdEncoding.EncodeToString(stored)).Update(map[string]any{"hash": encoded, "changed_at": now}))
 	} else {
-		affected, err = verifier.db.Exec(ctx, query.Table(verifier.hashes, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"subject": subject, "hash": encoded, "changed_at": now})
-			statement.OnConflict("subject").DoNothing()
-		}))
+		affected, err = verifier.db.Exec(ctx, query.Table(verifier.hashes).
+			Insert(map[string]any{"subject": subject, "hash": encoded, "changed_at": now}).
+			OnConflict("subject").DoNothing())
 	}
 	if err != nil {
 		return false, fmt.Errorf("password: store hash: %w", err)

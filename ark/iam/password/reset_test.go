@@ -82,11 +82,9 @@ func TestResetLinkExpired(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
 		signer := newSigner(t, "")
-		sys := newSignedSystem(t, db, instance, signer, nil)
+		sys := newSignedSystem(t, db, instance, signer, {})
 		sys.registerAda(t, sys.client)
-		rows, err := db.Select[string](ctx, query.Table(instance+"_password_hashes", func(statement *query.Builder) {
-			statement.Select("hash").Where("subject", "1")
-		}))
+		rows, err := db.Select[string](ctx, query.Table(instance+"_password_hashes").Select("hash").Where("subject", "1"))
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("read hash = %v, %v", rows, err)
 		}
@@ -96,7 +94,9 @@ func TestResetLinkExpired(t *testing.T) {
 		}
 		var expired string
 		synctest.Test(t, func(t *testing.T) {
-			expired, err = signer.Temporary("/password/reset?subject=1", time.Hour, link.Bind(stored))
+			expired, err = signer.Temporary("/password/reset?subject=1", time.Hour, {
+				Binding: link.NewBinding(stored),
+			})
 			if err != nil {
 				t.Fatalf("Temporary: %v", err)
 			}
@@ -106,7 +106,9 @@ func TestResetLinkExpired(t *testing.T) {
 		}
 		// The control: the same construction, signed by the real clock, works, so
 		// the refusal above is the expiry and not a wrong binding.
-		current, err := signer.Temporary("/password/reset?subject=1", time.Hour, link.Bind(stored))
+		current, err := signer.Temporary("/password/reset?subject=1", time.Hour, {
+			Binding: link.NewBinding(stored),
+		})
 		if err != nil {
 			t.Fatalf("Temporary: %v", err)
 		}
@@ -152,7 +154,7 @@ func TestResetLinkRoundTripsUnderAnOrigin(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newSignedSystem(t, db, instance, newSigner(t, "https://app.example.com"), nil)
+		sys := newSignedSystem(t, db, instance, newSigner(t, "https://app.example.com"), {})
 		sys.registerAda(t, sys.client)
 		_ = sys.verifier.SendReset(ctx, password.ResetRequest{Identifier: "ada@example.com"})
 		message := (*sys.sent)[0]
@@ -314,8 +316,8 @@ func TestResetPublishesTheEventOnce(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("Listen: %v", err)
 		}
-		sys := newConfiguredSystem(t, db, instance, func(passwords *password.Builder) {
-			passwords.Events(bus)
+		sys := newConfiguredSystem(t, db, instance, {
+			Events: bus,
 		})
 		sys.registerAda(t, sys.client)
 		_ = sys.verifier.SendReset(ctx, password.ResetRequest{Identifier: "ada@example.com"})
@@ -353,8 +355,8 @@ func TestSendResetReturnsTheDeliveryError(t *testing.T) {
 		down := errors.New("smtp down")
 		fake := mailtest.New()
 		fake.FailWith(down)
-		sys := newConfiguredSystem(t, db, instance, func(passwords *password.Builder) {
-			passwords.Reset(newSigner(t, ""), newMailer(fake), resetPage)
+		sys := newConfiguredSystem(t, db, instance, {
+			Reset: password.NewReset(newSigner(t, ""), newMailer(fake), resetPage),
 		})
 		sys.registerAda(t, sys.client)
 		if err := sys.verifier.SendReset(testContext(t), password.ResetRequest{Identifier: "ada@example.com"}); !errors.Is(err, down) {
@@ -375,15 +377,34 @@ func TestResetRejectsIncompleteSettings(t *testing.T) {
 		signer := newSigner(t, "")
 		mailer := newMailer(mailtest.New())
 		dispatcher := queue.NewDispatcher(queuetest.New())
-		invalid := []func(*password.Builder){
-			func(passwords *password.Builder) { passwords.Queue(dispatcher).Reset(nil, mailer, resetPage) },
-			func(passwords *password.Builder) { passwords.Queue(dispatcher).Reset(signer, nil, resetPage) },
-			func(passwords *password.Builder) { passwords.Reset(signer, mailer, resetPage) },
-			func(passwords *password.Builder) { passwords.Queue(dispatcher).Reset(signer, mailer, "") },
-			func(passwords *password.Builder) {
-				passwords.Queue(dispatcher).Reset(signer, mailer, "/reset-password")
+		invalid := []password.Options{
+			{
+				Queue: dispatcher,
+				Reset: password.NewReset(nil, mailer, resetPage),
 			},
-			func(passwords *password.Builder) { passwords.Queue(dispatcher).Reset(signer, mailer, resetPage+"#top") },
+			{
+				Queue: dispatcher,
+				Reset: password.NewReset(signer, nil, resetPage),
+			},
+			{
+				Reset: password.NewReset(signer, mailer, resetPage),
+			},
+			{
+				Queue: dispatcher,
+				Reset: password.NewReset(signer, mailer, ""),
+			},
+			{
+				Queue: dispatcher,
+				Reset: password.NewReset(signer, mailer, "/reset-password"),
+			},
+			{
+				Queue: dispatcher,
+				Reset: password.NewReset(signer, mailer, resetPage+"#top"),
+			},
+			{
+				Queue: dispatcher,
+				Reset: &password.Reset{},
+			},
 		}
 		for index, configure := range invalid {
 			_, err := password.NewVerifier(sys.provider, db, sys.store, testClientIP, sys.hasher, password.Users{
@@ -405,8 +426,8 @@ func TestRegisterJobsSendsTheStoredRequest(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, _ string) {
 		fake := queuetest.New()
-		sys := newConfiguredSystem(t, db, "tenant_a", func(passwords *password.Builder) {
-			passwords.Queue(queue.NewDispatcher(fake))
+		sys := newConfiguredSystem(t, db, "tenant_a", {
+			Queue: queue.NewDispatcher(fake),
 		})
 		sys.registerAda(t, sys.client)
 		consumer := queue.NewConsumer(fake)
@@ -437,12 +458,17 @@ func TestDefaultResetEmails(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		fake := mailtest.New()
-		sys := newConfiguredSystem(t, db, instance, func(passwords *password.Builder) {
-			passwords.Reset(newSigner(t, ""), newMailer(fake), resetPage)
+		sys := newConfiguredSystem(t, db, instance, {
+			Reset: password.NewReset(newSigner(t, ""), newMailer(fake), resetPage),
 		})
 		sys.registerAda(t, sys.client)
 		ctx := testContext(t)
-		for _, request := range []password.ResetRequest{{Identifier: "ada@example.com"}, {Identifier: "ada@example.com", Notice: true}} {
+		for _, request := range []password.ResetRequest{{
+			Identifier: "ada@example.com",
+		}, {
+			Identifier: "ada@example.com",
+			Notice:     true,
+		}} {
 			if err := sys.verifier.SendReset(ctx, request); err != nil {
 				t.Fatalf("SendReset(%+v): %v", request, err)
 			}
@@ -468,12 +494,12 @@ func TestInvalidResetEmailFailsPermanently(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newConfiguredSystem(t, db, instance, func(passwords *password.Builder) {
-			passwords.Reset(newSigner(t, ""), newMailer(mailtest.New()), resetPage, func(reset *password.ResetBuilder) {
-				reset.Email(func(password.ResetMessage, string) mail.Message {
-					return mail.NewMessage(mail.Recipients{}, mail.Body{})
-				})
-			})
+		sys := newConfiguredSystem(t, db, instance, {
+			Reset: password.NewReset(newSigner(t, ""), newMailer(mailtest.New()), resetPage, {
+				Email: func(password.ResetMessage, string) mail.Message {
+					return mail.NewMessage({}, {})
+				},
+			}),
 		})
 		sys.registerAda(t, sys.client)
 		err := sys.verifier.SendReset(testContext(t), password.ResetRequest{Identifier: "ada@example.com"})

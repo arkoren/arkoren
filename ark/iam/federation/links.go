@@ -10,6 +10,7 @@ import (
 
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/event"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/core/service/database/migrate"
 	"arkoren.dev/foundation/query"
@@ -20,7 +21,7 @@ import (
 
 // Link describes one connection of a user to an external identity, as shown in
 // their settings. It holds no email and no profile data except the claims an
-// application explicitly asked to keep with [ResolverBuilder.KeepClaims]; the
+// application explicitly asked to keep with [ResolverOptions.KeepClaims]; the
 // rest belongs to the provider, not to this package.
 //
 // Example:
@@ -43,7 +44,7 @@ type Link struct {
 	LastUsedAt time.Time `json:"last_used_at,omitzero"`
 
 	// Claims holds the kept claims of the provider, merged across logins. It is
-	// nil unless the provider's resolver was given [ResolverBuilder.KeepClaims]
+	// nil unless the provider's resolver was given [ResolverOptions.KeepClaims]
 	// and the provider sent a kept claim. The values are unverified suggestions
 	// of the provider for prefilling a form, never a basis for authorization or
 	// identity.
@@ -60,10 +61,10 @@ type Link struct {
 //
 //   - A known identity logs its user in (a deleted or disabled user is
 //     [auth.ErrUnauthenticated]).
-//   - An unknown identity first goes to [Builder.TakeOver], when set, which may
+//   - An unknown identity first goes to [Options.TakeOver], when set, which may
 //     hand it an existing user whose email was never verified (the identity's
 //     verified email proves the mailbox). Otherwise it creates a user through
-//     [Builder.Create] when [Builder.SignUp] is enabled, and is [ErrNoAccount]
+//     [Options.Create] when [Options.SignUp] is enabled, and is [ErrNoAccount]
 //     when not. The package never links by email by itself.
 //   - A logged-in user who started a connection ([Links.ConnectHandler]) links
 //     the identity to their own account instead. The intent lives in their
@@ -99,30 +100,27 @@ type Links struct {
 //
 // Example:
 //
-//	links, err := federation.NewLinks(provider, db, func(links *federation.Builder) {
-//		links.Fallback(passwords.Has)
+//	links, err := federation.NewLinks(provider, db, {
+//		Fallback: passwords.Has,
 //	})
-func NewLinks(provider *auth.UserProvider, db *database.Database, configure ...BuilderFunc) (*Links, error) {
+func NewLinks(provider *auth.UserProvider, db *database.Database, layers ...Options) (*Links, error) {
 	if provider == nil || db == nil {
 		return nil, fmt.Errorf("%w: provider and database are required", ErrInvalidConfig)
 	}
-	settings := Builder{}
-	for _, apply := range configure {
-		apply(&settings)
-	}
+	settings := options.Merge(layers)
 	if err := settings.validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
 	links := &Links{
 		provider: provider,
 		db:       db,
-		instance: settings.instance,
-		table:    storage.Table(settings.instance, "federation_links"),
-		events:   settings.events,
-		onboard:  onboarding{signUp: settings.signUp, create: settings.create},
-		fallback: settings.fallback,
-		verified: settings.verified,
-		takeOver: settings.takeOver,
+		instance: settings.Instance,
+		table:    storage.Table(settings.Instance, "federation_links"),
+		events:   settings.Events,
+		onboard:  onboarding{signUp: settings.SignUp, create: settings.Create},
+		fallback: settings.Fallback,
+		verified: settings.Verified,
+		takeOver: settings.TakeOver,
 	}
 	provider.OnForget(links.forget)
 
@@ -135,7 +133,7 @@ func NewLinks(provider *auth.UserProvider, db *database.Database, configure ...B
 // creates the table strictly, with two unique keys, (issuer, external) and
 // (subject, issuer): one user per external identity and one connection per
 // issuer and user; its down step drops it. "links-add-claims" adds the nullable
-// JSON column that holds the kept claims (see [ResolverBuilder.KeepClaims]); an
+// JSON column that holds the kept claims (see [ResolverOptions.KeepClaims]); an
 // application upgrading from a release without it must run it before the
 // connection store is used. The application adds them to its migrator;
 // constructing or reading the store never runs DDL.
@@ -163,9 +161,7 @@ func (links *Links) Ping(ctx context.Context) error {
 
 // forget deletes the connections of subject in the caller's transaction.
 func (links *Links) forget(ctx context.Context, subject string) error {
-	_, err := links.db.Exec(ctx, query.Table(links.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).Delete()
-	}))
+	_, err := links.db.Exec(ctx, query.Table(links.table).Where("subject", subject).Delete())
 	if err != nil {
 		return fmt.Errorf("federation: forget links: %w", err)
 	}
@@ -188,9 +184,7 @@ type row struct {
 
 // find returns the connection of an external identity, or false when none.
 func (links *Links) find(ctx context.Context, issuer, external string) (row, bool, error) {
-	found, err := links.db.Find[row](ctx, query.Table(links.table, func(statement *query.Builder) {
-		statement.Where("issuer", issuer).Where("external", external).Limit(1)
-	}))
+	found, err := links.db.Find[row](ctx, query.Table(links.table).Where("issuer", issuer).Where("external", external).Limit(1))
 	if errors.Is(err, database.ErrNoRows) {
 		return row{}, false, nil
 	}
@@ -210,17 +204,16 @@ func (links *Links) insert(ctx context.Context, subject string, external auth.Ex
 		return false, err
 	}
 	claims, _ := mergeClaims(ctx, sql.NullString{}, keepClaims(ctx, external.Claims, keep))
-	affected, err := links.db.Exec(ctx, query.Table(links.table, func(statement *query.Builder) {
-		statement.Insert(query.Values(row{
+	affected, err := links.db.Exec(ctx, query.Table(links.table).
+		Insert(query.Values(row{
 			ID:        id,
 			Subject:   subject,
 			Issuer:    external.Issuer,
 			External:  external.Subject,
 			CreatedAt: time.Now().Unix(),
 			Claims:    claims,
-		}))
-		statement.OnConflict().DoNothing()
-	}))
+		})).
+		OnConflict().DoNothing())
 	if err != nil {
 		return false, fmt.Errorf("federation: insert link: %w", err)
 	}
@@ -304,9 +297,7 @@ func (links *Links) link(ctx context.Context, subject string, external auth.Exte
 //
 //	links, err := store.List(ctx, subject)
 func (links *Links) List(ctx context.Context, subject string) ([]Link, error) {
-	rows, err := links.db.Select[row](ctx, query.Table(links.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).OrderBy("created_at").OrderBy("id")
-	}))
+	rows, err := links.db.Select[row](ctx, query.Table(links.table).Where("subject", subject).OrderBy("created_at").OrderBy("id"))
 	if err != nil {
 		return nil, fmt.Errorf("federation: list links: %w", err)
 	}
@@ -326,7 +317,7 @@ func (links *Links) List(ctx context.Context, subject string) ([]Link, error) {
 
 // Unlink removes the connection id of subject. A connection that does not exist
 // or belongs to someone else is [ErrNotFound]. Removing the user's only
-// connection is [ErrLastLink] unless [Builder.Fallback] says they can still log
+// connection is [ErrLastLink] unless [Options.Fallback] says they can still log
 // in another way. It publishes [LinkDeleted].
 //
 // The user's connections are locked for the count, so two concurrent unlinks
@@ -345,9 +336,7 @@ func (links *Links) Unlink(ctx context.Context, subject, id string) error {
 		if err := links.checkUnlink(ctx, subject, id); err != nil {
 			return err
 		}
-		_, err := links.db.Exec(ctx, query.Table(links.table, func(statement *query.Builder) {
-			statement.Where("subject", subject).Where("id", id).Delete()
-		}))
+		_, err := links.db.Exec(ctx, query.Table(links.table).Where("subject", subject).Where("id", id).Delete())
 
 		return err
 	})
@@ -367,9 +356,7 @@ func (links *Links) checkUnlink(ctx context.Context, subject, id string) error {
 	// writers anyway). Without it two concurrent unlinks of different
 	// connections each see the other still present and both succeed,
 	// leaving the user no way in. The second waits here, then counts again.
-	_, err := links.db.Exec(ctx, query.Table(links.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).Update(map[string]any{"subject": subject})
-	}))
+	_, err := links.db.Exec(ctx, query.Table(links.table).Where("subject", subject).Update(map[string]any{"subject": subject}))
 	if err != nil {
 		return err
 	}
@@ -395,7 +382,7 @@ func (links *Links) checkUnlink(ctx context.Context, subject, id string) error {
 }
 
 // hasFallback reports whether subject has another way in than connections,
-// through [Builder.Fallback]; without it there is none.
+// through [Options.Fallback]; without it there is none.
 func (links *Links) hasFallback(ctx context.Context, subject string) (bool, error) {
 	if links.fallback == nil {
 		return false, nil
@@ -414,9 +401,7 @@ func (links *Links) hasFallback(ctx context.Context, subject string) (bool, erro
 //
 //	err := links.UnlinkAll(ctx, subject)
 func (links *Links) UnlinkAll(ctx context.Context, subject string) error {
-	affected, err := links.db.Exec(ctx, query.Table(links.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).Delete()
-	}))
+	affected, err := links.db.Exec(ctx, query.Table(links.table).Where("subject", subject).Delete())
 	if err != nil {
 		return fmt.Errorf("federation: unlink all: %w", err)
 	}

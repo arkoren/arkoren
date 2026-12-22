@@ -85,16 +85,15 @@ func TestOwnUsersPasswordLoginAndReset(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewUserProvider: %v", err)
 		}
-		sys := newAppWith(t, db, instance, wire{reset: true}, func(identity *iam.Builder) {
-			identity.Users(provider, func(own *iam.UsersBuilder) {
-				own.Lookup(users.lookup).Create(users.create).Rotate(users.rotate)
-				own.Verification(
-					func(context.Context, string) (bool, error) { return true, nil },
-					func(context.Context, string) (bool, error) { return false, nil },
-				)
-			})
-			identity.Password(hasher(), registration)
-		})
+		sys := newAppWith(t, db, instance, wire{reset: true}, with({
+			Users: iam.NewUsers(provider, {
+				Lookup:     users.lookup,
+				Create:     users.create,
+				Rotate:     users.rotate,
+				Verified:   func(context.Context, string) (bool, error) { return true, nil },
+				ProveEmail: func(context.Context, string) (bool, error) { return false, nil },
+			}),
+		}), registering())
 		if sys.identity.Directory() != nil {
 			t.Fatal("the built-in directory was built next to Users")
 		}
@@ -122,7 +121,16 @@ func TestOwnUsersPasswordLoginAndReset(t *testing.T) {
 		if reply := device.Do(http.MethodGet, "/whoami", ""); reply.Body != "anonymous" {
 			t.Fatalf("the old login survived the rotation: %q", reply.Body)
 		}
-		for _, route := range [][2]string{{"POST", "/email/verify"}, {"POST", "/email/verify/resend"}, {"DELETE", "/account"}} {
+		for _, route := range [][2]string{{
+			"POST",
+			"/email/verify",
+		}, {
+			"POST",
+			"/email/verify/resend",
+		}, {
+			"DELETE",
+			"/account",
+		}} {
 			if sys.router.Has(route[0], route[1]) {
 				t.Errorf("%s %s is mounted without the built-in users", route[0], route[1])
 			}
@@ -136,17 +144,20 @@ func TestOwnUsersValidation(t *testing.T) {
 
 	users := newOwnUsers(t)
 	provider, _ := auth.NewUserProvider(users.driver)
-	if _, err := newFacadeWith(t, wire{reset: true}, func(identity *iam.Builder) { identity.Users(nil) }); !errors.Is(err, iam.ErrInvalidConfig) {
+	if _, err := newFacadeWith(t, wire{reset: true}, with({
+		Users: iam.NewUsers(nil),
+	})); !errors.Is(err, iam.ErrInvalidConfig) {
 		t.Errorf("Users without a provider error = %v", err)
 	}
-	_, err := newFacadeWith(t, wire{reset: true}, func(identity *iam.Builder) {
-		identity.Users(provider)
-		identity.Password(hasher(), registration)
-	})
+	_, err := newFacadeWith(t, wire{reset: true}, with({
+		Users: iam.NewUsers(provider),
+	}), registering())
 	if !errors.Is(err, iam.ErrInvalidConfig) {
 		t.Errorf("Password without Lookup and Rotate error = %v", err)
 	}
-	identity, err := newFacadeWith(t, wire{reset: true}, func(identity *iam.Builder) { identity.Users(provider) })
+	identity, err := newFacadeWith(t, wire{reset: true}, with({
+		Users: iam.NewUsers(provider),
+	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -163,14 +174,12 @@ func TestRequireVerifiedUsesTheApplicationsVerified(t *testing.T) {
 
 	users := newOwnUsers(t)
 	provider, _ := auth.NewUserProvider(users.driver)
-	identity, err := newFacadeWith(t, wire{reset: true}, func(identity *iam.Builder) {
-		identity.Users(provider, func(own *iam.UsersBuilder) {
-			own.Verification(
-				func(_ context.Context, subject string) (bool, error) { return subject == "u1", nil },
-				func(context.Context, string) (bool, error) { return false, nil },
-			)
-		})
-	})
+	identity, err := newFacadeWith(t, wire{reset: true}, with({
+		Users: iam.NewUsers(provider, {
+			Verified:   func(_ context.Context, subject string) (bool, error) { return subject == "u1", nil },
+			ProveEmail: func(context.Context, string) (bool, error) { return false, nil },
+		}),
+	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

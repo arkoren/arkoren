@@ -46,8 +46,16 @@ func credential(method auth.Method, enrolled func(context.Context, string) (bool
 //
 // Example:
 //
-//	policy.SecondFactor(factors.Credential(), factors.RecoveryCredential())
-//	policy.StepUp(passwords.Credential(), factors.Credential())
+//	guard, err := auth.NewGuard(provider, store, {
+//		SecondFactor: {
+//			factors.Credential(),
+//			factors.RecoveryCredential(),
+//		},
+//		StepUp: {
+//			passwords.Credential(),
+//			factors.Credential(),
+//		},
+//	})
 func (factors *Factors) Credential() auth.Credential {
 	return credential(auth.MethodOTP, factors.Enrolled, factors.Verify)
 }
@@ -58,12 +66,17 @@ func (factors *Factors) Credential() auth.Credential {
 // user has an authenticator and an unspent code. Register it with the SecondFactor
 // registry after [Factors.Credential]; it is not a step-up method, so core's
 // freshness never counts a spent recovery code. [Factors.DisableHandler] and
-// [Factors.RecoveryCodesHandler] do accept one used within [Builder.StepUpWindow]
+// [Factors.RecoveryCodesHandler] do accept one used within [Options.StepUpWindow]
 // as the fresh login they need.
 //
 // Example:
 //
-//	policy.SecondFactor(factors.Credential(), factors.RecoveryCredential())
+//	guard, err := auth.NewGuard(provider, store, {
+//		SecondFactor: {
+//			factors.Credential(),
+//			factors.RecoveryCredential(),
+//		},
+//	})
 func (factors *Factors) RecoveryCredential() auth.Credential {
 	return credential(MethodRecovery, func(ctx context.Context, subject string) (bool, error) {
 		enabled, err := factors.Enrolled(ctx, subject)

@@ -32,17 +32,17 @@ type Assignments struct {
 // and for an unknown subject. Stored names the store no longer defines are
 // ignored.
 //
-// Load has the shape of [auth.GuardBuilder.Grants], so the guard calls it on
+// Load has the shape of [auth.GuardOptions.Grants], so the guard calls it on
 // every authenticated session request. It runs one indexed query per call, or
-// none while [Builder.CacheTTL] holds the subject's grants. Inside a transaction
+// none while [Options.CacheTTL] holds the subject's grants. Inside a transaction
 // of the store's database it always queries and leaves the cache alone, so it
 // sees that transaction's own writes and never caches uncommitted grants. A
 // database or cache error is returned, which fails that request.
 //
 // Example:
 //
-//	guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-//		policy.Grants(permissions.Load)
+//	guard, err := auth.NewGuard(provider, store, {
+//		Grants: permissions.Load,
 //	})
 func (store *Store) Load(ctx context.Context, subject string) (roles, scopes []string, err error) {
 	grants, err := store.grants(ctx, subject)
@@ -88,7 +88,7 @@ func sortedSet(set map[string]bool) []string {
 }
 
 // grants returns the stored grants of subject, through the cache when
-// [Builder.CacheTTL] is positive and ctx carries no transaction of the store's
+// [Options.CacheTTL] is positive and ctx carries no transaction of the store's
 // database. Inside a transaction it reads the table directly and neither reads
 // nor fills the cache, so the caller sees its own uncommitted writes and an
 // uncommitted grant is never cached.
@@ -126,7 +126,7 @@ func (store *Store) inTransaction(ctx context.Context) bool {
 // Permissions returns the scopes half of [Store.Load]: the names of every
 // permission subject holds, sorted. It has the shape of the apitoken grant
 // function, so it is the ceiling of API tokens:
-// apitoken.Builder.Grants(store.Permissions, store.Catalog()...).
+// apitoken.Options.Grants(store.Permissions, store.Catalog()...).
 //
 // Example:
 //

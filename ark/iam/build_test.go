@@ -1,7 +1,6 @@
 package iam_test
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -10,7 +9,6 @@ import (
 
 	"arkoren.dev/foundation/totp"
 
-	"arkoren.dev/core/auth"
 	"arkoren.dev/core/http/router"
 	"arkoren.dev/core/http/session"
 	"arkoren.dev/core/service/cache"
@@ -27,10 +25,9 @@ func TestDefaultRegistriesAreOrdered(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		setup := sys.client.Post("/two-factor/setup", "")
 		sys.client.Post("/two-factor", `{"code":"`+code(t, secretOf(setup.Body), 0)+`"}`)
@@ -46,10 +43,13 @@ func TestDefaultRegistriesAreOrdered(t *testing.T) {
 func TestSessionAndGuardShareTheLifetime(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newFacade(t, func(identity *iam.Builder) {
-		identity.SessionLifetime(48 * time.Hour)
-		identity.Session(func(cookies *session.Builder) { cookies.Name("app_session") })
-	}); err != nil {
+	if _, err := newFacade(t, with({
+		SessionLifetime: 48 * time.Hour,
+		Session: {
+			Name:          "app_session",
+			AllowInsecure: true,
+		},
+	})); err != nil {
 		t.Fatalf("New: %v", err)
 	}
 }
@@ -61,11 +61,17 @@ func TestApplicationCallbacksCannotOverrideTheSessionHandle(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Guard(func(policy *auth.GuardBuilder) { policy.Handle(session.NewHandle()).SessionLifetime(time.Second) })
-			identity.Session(func(cookies *session.Builder) { cookies.Handle(session.NewHandle()).MaxLifetime(time.Second) })
-		})
+		sys := newApp(t, db, instance, with({
+			Guard: {
+				Handle:          session.NewHandle(),
+				SessionLifetime: time.Second,
+			},
+			Session: {
+				Handle:        session.NewHandle(),
+				MaxLifetime:   time.Second,
+				AllowInsecure: true,
+			},
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		if reply := sys.client.Do(http.MethodGet, "/whoami", ""); strings.Contains(reply.Body, "anonymous") {
 			t.Fatalf("/me after registering = %q, want the user", reply.Body)
@@ -73,82 +79,21 @@ func TestApplicationCallbacksCannotOverrideTheSessionHandle(t *testing.T) {
 	})
 }
 
-// TestClientAddressFinalNilIsInvalid verifies an explicitly nil final source is
-// rejected rather than silently falling back to the default.
-func TestClientAddressFinalNilIsInvalid(t *testing.T) {
-	t.Parallel()
-
-	_, err := iam.New(memoryDatabase(t), cache.New(memorycache.New()), func(identity *iam.Builder) {
-		identity.ClientIP(nil)
-	})
-	if !errors.Is(err, iam.ErrInvalidConfig) {
-		t.Fatalf("New with final nil client address source = %v, want ErrInvalidConfig", err)
-	}
-}
-
-// TestClientAddressSourceLastSettingWins verifies nil can be replaced before
-// construction, while a later nil remains an invalid final setting.
-func TestClientAddressSourceLastSettingWins(t *testing.T) {
-	t.Parallel()
-
-	db := memoryDatabase(t)
-	store := cache.New(memorycache.New())
-	source := func(*http.Request) string {
-		return "192.0.2.1"
-	}
-	_, err := iam.New(db, store, func(identity *iam.Builder) {
-		identity.ClientIP(nil).ClientIP(source)
-	})
-	if err != nil {
-		t.Fatalf("replacing nil source: %v", err)
-	}
-	_, err = iam.New(db, store, func(identity *iam.Builder) {
-		identity.ClientIP(source).ClientIP(nil)
-	})
-	if !errors.Is(err, iam.ErrInvalidConfig) {
-		t.Fatalf("final nil source = %v, want ErrInvalidConfig", err)
-	}
-}
-
-// TestClientAddressSnapshot verifies retained drafts cannot replace the source
-// used by a published facade.
-func TestClientAddressSnapshot(t *testing.T) {
-	t.Parallel()
-
-	var draft *iam.Builder
-	sys := newApp(t, memoryDatabase(t), "address", func(identity *iam.Builder) {
-		draft = identity
-		identity.ClientIP(func(*http.Request) string {
-			return "192.0.2.42"
-		})
-		identity.Password(hasher(), registration)
-	})
-	draft.ClientIP(func(*http.Request) string {
-		return "192.0.2.100"
-	})
-	register(t, sys.client, "address@example.com")
-	reply := sys.client.Do(http.MethodGet, "/sessions", "")
-	if !strings.Contains(reply.Body, "192.0.2.42") {
-		t.Fatalf("session address = %s, want configured source", reply.Body)
-	}
-}
-
 // TestClientAddressOverridesGuard verifies the facade's address source wins
 // over a guard-specific setting, keeping guard and throttle policy aligned.
 func TestClientAddressOverridesGuard(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "addressguard", func(identity *iam.Builder) {
-		identity.ClientIP(func(*http.Request) string {
+	sys := newApp(t, memoryDatabase(t), "addressguard", with({
+		ClientIP: func(*http.Request) string {
 			return "192.0.2.42"
-		})
-		identity.Guard(func(policy *auth.GuardBuilder) {
-			policy.ClientIP(func(*http.Request) string {
+		},
+		Guard: {
+			ClientIP: func(*http.Request) string {
 				return "192.0.2.99"
-			})
-		})
-		identity.Password(hasher(), registration)
-	})
+			},
+		},
+	}), registering())
 	register(t, sys.client, "guard@example.com")
 	reply := sys.client.Do(http.MethodGet, "/sessions", "")
 	if !strings.Contains(reply.Body, `"ip":"192.0.2.42"`) {
@@ -163,11 +108,11 @@ func TestDefaultClientAddressIgnoresForwarding(t *testing.T) {
 
 	db := memoryDatabase(t)
 	store := cache.New(memorycache.New())
-	identity, err := iam.New(db, store, func(identity *iam.Builder) {
-		identity.Password(hasher())
-		identity.Session(func(cookies *session.Builder) {
-			cookies.AllowInsecure(true)
-		})
+	identity, err := iam.New(db, store, {
+		Password: iam.NewPassword(hasher()),
+		Session: {
+			AllowInsecure: true,
+		},
 	})
 	if err != nil {
 		t.Fatalf("New without ClientIP: %v", err)
@@ -199,12 +144,11 @@ func TestDefaultClientAddressIgnoresForwarding(t *testing.T) {
 func TestRawIPv6AddressAndThrottle(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "ipv6", func(identity *iam.Builder) {
-		identity.ClientIP(func(request *http.Request) string {
+	sys := newApp(t, memoryDatabase(t), "ipv6", with({
+		ClientIP: func(request *http.Request) string {
 			return request.Header.Get("X-Test-IP")
-		})
-		identity.Password(hasher(), registration)
-	})
+		},
+	}), registering())
 	register(t, sys.client, "ipv6@example.com")
 	client := sys.client.NewDevice()
 	reply := client.Do(http.MethodPost, "/login", `{"email":"ipv6@example.com","password":"correct horse"}`,
@@ -240,7 +184,7 @@ func TestRawIPv6AddressAndThrottle(t *testing.T) {
 func TestRegistrationWithResetOnlyIsValid(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newFacadeWith(t, wire{reset: true}, func(identity *iam.Builder) { identity.Password(hasher(), registration) }); err != nil {
+	if _, err := newFacadeWith(t, wire{reset: true}, registering()); err != nil {
 		t.Fatalf("registration with reset only: %v", err)
 	}
 }
@@ -252,11 +196,13 @@ func TestRegistrationWithResetOnlyIsValid(t *testing.T) {
 func TestRegistrationWithoutResetIsIgnored(t *testing.T) {
 	warnings := apptest.CaptureWarnings(t)
 
-	for _, w := range []wire{{}, {verify: true}} {
-		sys := newAppWith(t, memoryDatabase(t), newInstance(t), w, func(identity *iam.Builder) { identity.Password(hasher(), registration) })
+	for _, w := range []wire{{}, {
+		verify: true,
+	}} {
+		sys := newAppWith(t, memoryDatabase(t), newInstance(t), w, registering())
 		absent(t, sys, "POST /register")
 	}
-	if got := warnings.Settings(); len(got) != 2 || got[0] != "password.Builder.Registration" {
-		t.Fatalf("warnings = %v, want one per facade naming password.Builder.Registration", got)
+	if got := warnings.Settings(); len(got) != 2 || got[0] != "password.Options.Registration" {
+		t.Fatalf("warnings = %v, want one per facade naming password.Options.Registration", got)
 	}
 }

@@ -22,26 +22,26 @@
 // The package never runs DDL. [Directory.Migrations] describes the tables and
 // the application's migrator executes them, in the group
 // "arkoren.dev:ark/access:account", plus ":<instance>" for a named
-// [Builder.Instance]. The table is "users", prefixed "<instance>_" for a named
+// [Options.Instance]. The table is "users", prefixed "<instance>_" for a named
 // instance. Subjects are bytewise string columns and every time is a bigint of
 // Unix seconds, so the table behaves identically on SQLite, PostgreSQL and
 // MySQL. [Directory.Ping] checks, read-only, that the table exists.
 //
 // # Email verification
 //
-// Verification is off until [Builder.Verification] gives the directory a core
-// link.Signer, a [mail.Mailer] and the application page the link opens, and
-// [Builder.Queue] a dispatcher. A verification link is a value signed for the
+// Verification is off until [Options.Verification], built by [NewVerification], gives
+// the directory a core link.Signer, a [mail.Mailer] and the application page the
+// link opens, and [Options.Queue] a dispatcher. A verification link is a value signed for the
 // path "/email/verify" and the subject, bound to the user's current email and
-// verified flag ([link.Bind]) and expiring after [Builder.VerifyTTL]; nothing is
+// verified flag ([link.NewBinding]) and expiring after [VerificationOptions.TTL]; nothing is
 // stored. [Directory.RequestVerification] (what the resend route and a
 // registration call) stores a [VerifyRequest] as a job on the dispatcher inside
 // the request; the worker, which registers the job with
 // [Directory.RegisterJobs], later runs [Directory.SendVerification], which signs
 // the link and sends the verification email through the mailer. The send may run
 // more than once for one request. The email is a short plain-text message;
-// [VerificationBuilder.Email] replaces it. The job runs on the queue "iam", named
-// "iam-email-verification" plus "-<instance>" for a named [Builder.Instance].
+// [VerificationOptions.Email] replaces it. The job runs on the queue "iam", named
+// "iam-email-verification" plus "-<instance>" for a named [Options.Instance].
 //
 // [Directory.Verify] verifies the link against the user's current state and then runs a conditional update that matches only the
 // unverified user with that email, so a link works once: the second click, and a
@@ -54,8 +54,8 @@
 //
 // Example:
 //
-//	directory, err := account.NewDirectory(db, store, ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-//		accounts.Events(events)
+//	directory, err := account.NewDirectory(db, store, ratelimit.TrustedProxyKey(), {
+//		Events: events,
 //	})
 //	if err != nil {
 //		return err

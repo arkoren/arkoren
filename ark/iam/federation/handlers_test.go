@@ -100,9 +100,18 @@ func TestHandlersRejectBearerIdentity(t *testing.T) {
 		sys := newSystem(t, db, instance, false, true)
 		header := "Authorization: Bearer anything"
 		for _, route := range []struct{ method, path string }{
-			{http.MethodGet, "/connections"},
-			{http.MethodPost, "/connections/google"},
-			{http.MethodDelete, "/connections/x"},
+			{
+				http.MethodGet,
+				"/connections",
+			},
+			{
+				http.MethodPost,
+				"/connections/google",
+			},
+			{
+				http.MethodDelete,
+				"/connections/x",
+			},
 		} {
 			if reply := sys.client.Do(route.method, route.path, "", header); reply.Status != http.StatusUnauthorized {
 				t.Errorf("%s %s with a bearer token = %d, want 401", route.method, route.path, reply.Status)

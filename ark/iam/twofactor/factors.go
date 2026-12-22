@@ -12,6 +12,7 @@ import (
 
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/event"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/core/service/crypto"
 	"arkoren.dev/core/service/database"
@@ -35,7 +36,7 @@ const (
 	MethodRecovery auth.Method = "recovery"
 
 	// DefaultRecoveryCodes is how many recovery codes enabling two-factor
-	// creates when [Builder.RecoveryCodes] is not set.
+	// creates when [Options.RecoveryCodes] is not set.
 	//
 	// Example:
 	//
@@ -43,7 +44,7 @@ const (
 	DefaultRecoveryCodes = 10
 
 	// DefaultStepUpWindow is how recent the second factor must be for the
-	// handlers that weaken two-factor when [Builder.StepUpWindow] is not set:
+	// handlers that weaken two-factor when [Options.StepUpWindow] is not set:
 	// 15 minutes, core's default freshness window.
 	//
 	// Example:
@@ -51,7 +52,7 @@ const (
 	//	factors.StepUpWindow(twofactor.DefaultStepUpWindow / 3)
 	DefaultStepUpWindow = 15 * time.Minute
 
-	// maxRecoveryCodes bounds [Builder.RecoveryCodes].
+	// maxRecoveryCodes bounds [Options.RecoveryCodes].
 	maxRecoveryCodes = 100
 
 	// activateFailures is how many wrong codes [Factors.Activate] accepts per
@@ -133,17 +134,14 @@ type Factors struct {
 //
 //	scheme := totp.New("Acme") // the name authenticator apps show for this account
 //	factors, err := twofactor.NewFactors(provider, db, store, scheme, cipher)
-func NewFactors(provider *auth.UserProvider, db *database.Database, store *cache.Cache, scheme totp.Scheme, cipher *crypto.Encrypter, configure ...BuilderFunc) (*Factors, error) {
+func NewFactors(provider *auth.UserProvider, db *database.Database, store *cache.Cache, scheme totp.Scheme, cipher *crypto.Encrypter, layers ...Options) (*Factors, error) {
 	if provider == nil || db == nil || store == nil || cipher == nil {
 		return nil, fmt.Errorf("%w: provider, database, store and cipher are required", ErrInvalidConfig)
 	}
 	if err := scheme.Err(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
-	settings := Builder{}
-	for _, apply := range configure {
-		apply(&settings)
-	}
+	settings := options.Merge(layers)
 	if err := settings.validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
@@ -151,16 +149,16 @@ func NewFactors(provider *auth.UserProvider, db *database.Database, store *cache
 		db:       db,
 		store:    store,
 		cipher:   cipher,
-		instance: settings.instance,
-		secrets:  storage.Table(settings.instance, "totp_secrets"),
-		codes:    storage.Table(settings.instance, "recovery_codes"),
-		events:   settings.events,
+		instance: settings.Instance,
+		secrets:  storage.Table(settings.Instance, "totp_secrets"),
+		codes:    storage.Table(settings.Instance, "recovery_codes"),
+		events:   settings.Events,
 		scheme:   scheme,
-		count:    cmp.Or(settings.codes, DefaultRecoveryCodes),
-		window:   cmp.Or(settings.window, DefaultStepUpWindow),
-		verified: settings.verified,
-		enabled:  settings.enabled,
-		extra:    slices.Clone(settings.extra),
+		count:    cmp.Or(settings.RecoveryCodes, DefaultRecoveryCodes),
+		window:   cmp.Or(settings.StepUpWindow, DefaultStepUpWindow),
+		verified: settings.Verified,
+		enabled:  settings.OnEnable,
+		extra:    slices.Clone(settings.Methods),
 	}
 	provider.OnForget(factors.forget)
 
@@ -197,9 +195,7 @@ func (factors *Factors) Ping(ctx context.Context) error {
 // forget deletes the rows of subject in the caller's transaction.
 func (factors *Factors) forget(ctx context.Context, subject string) error {
 	for _, table := range []string{factors.secrets, factors.codes} {
-		_, err := factors.db.Exec(ctx, query.Table(table, func(statement *query.Builder) {
-			statement.Where("subject", subject).Delete()
-		}))
+		_, err := factors.db.Exec(ctx, query.Table(table).Where("subject", subject).Delete())
 		if err != nil {
 			return fmt.Errorf("twofactor: forget %s: %w", table, err)
 		}
@@ -217,9 +213,7 @@ type secretRow struct {
 
 // row loads the secret row of subject, or false when there is none.
 func (factors *Factors) row(ctx context.Context, subject string) (secretRow, bool, error) {
-	row, err := factors.db.Find[secretRow](ctx, query.Table(factors.secrets, func(statement *query.Builder) {
-		statement.Select("secret", "last_step", "confirmed_at").Where("subject", subject).Limit(1)
-	}))
+	row, err := factors.db.Find[secretRow](ctx, query.Table(factors.secrets).Select("secret", "last_step", "confirmed_at").Where("subject", subject).Limit(1))
 	if errors.Is(err, database.ErrNoRows) {
 		return secretRow{}, false, nil
 	}
@@ -303,16 +297,14 @@ func (factors *Factors) Enroll(ctx context.Context, subject, label string) (Enro
 // exists after a first setup.
 func (factors *Factors) storePending(ctx context.Context, subject, sealed string) error {
 	replace := func() (int64, error) {
-		return factors.db.Exec(ctx, query.Table(factors.secrets, func(statement *query.Builder) {
-			statement.Where("subject", subject).Where("confirmed_at", 0).Update(map[string]any{"secret": sealed, "last_step": 0})
-		}))
+		return factors.db.Exec(ctx, query.Table(factors.secrets).
+			Where("subject", subject).Where("confirmed_at", 0).Update(map[string]any{"secret": sealed, "last_step": 0}))
 	}
 	affected, err := replace()
 	if err == nil && affected == 0 {
-		affected, err = factors.db.Exec(ctx, query.Table(factors.secrets, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"subject": subject, "secret": sealed, "last_step": 0, "confirmed_at": 0})
-			statement.OnConflict("subject").DoNothing()
-		}))
+		affected, err = factors.db.Exec(ctx, query.Table(factors.secrets).
+			Insert(map[string]any{"subject": subject, "secret": sealed, "last_step": 0, "confirmed_at": 0}).
+			OnConflict("subject").DoNothing())
 		if err == nil && affected == 0 {
 			// Either a concurrent enrollment inserted the pending row first, or the
 			// user has a confirmed authenticator. Replacing the pending row again
@@ -379,9 +371,7 @@ func (factors *Factors) check(ctx context.Context, subject string, row secretRow
 		}
 		values["secret"] = resealed
 	}
-	affected, err := factors.db.Exec(ctx, query.Table(factors.secrets, func(statement *query.Builder) {
-		statement.Where("subject", subject).Where("last_step", "<", step).Update(values)
-	}))
+	affected, err := factors.db.Exec(ctx, query.Table(factors.secrets).Where("subject", subject).Where("last_step", "<", step).Update(values))
 	if err != nil {
 		return fmt.Errorf("twofactor: spend step: %w", err)
 	}
@@ -476,9 +466,8 @@ func (factors *Factors) confirm(ctx context.Context, subject, code string) ([]st
 	if err := factors.check(ctx, subject, row, code); err != nil {
 		return nil, err
 	}
-	affected, err := factors.db.Exec(ctx, query.Table(factors.secrets, func(statement *query.Builder) {
-		statement.Where("subject", subject).Where("confirmed_at", 0).Update(map[string]any{"confirmed_at": time.Now().Unix()})
-	}))
+	affected, err := factors.db.Exec(ctx, query.Table(factors.secrets).
+		Where("subject", subject).Where("confirmed_at", 0).Update(map[string]any{"confirmed_at": time.Now().Unix()}))
 	if err != nil {
 		return nil, fmt.Errorf("twofactor: confirm: %w", err)
 	}

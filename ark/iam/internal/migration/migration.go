@@ -24,21 +24,20 @@ import (
 const TokenNameLength = 255
 
 // Account returns the group of the built-in users table for instance: the
-// "users" table, created strictly, with the down step dropping it.
+// "users" table, created strictly.
 func Account(instance string) []migrate.Definition {
 	users := storage.Table(instance, "users")
 
 	return storage.Group("account", instance).Migrations(
-		migrate.NewMigration("users-create-table", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Schema(schema.Create(users, func(table *schema.Table) {
+		migrate.NewMigration("users-create-table", {
+			schema.Create(users, func(table *schema.Table) {
 				table.String("id", 255).Bytewise().Primary()
 				table.String("email", 255).Bytewise().Unique()
 				table.BigInteger("version").Default(0)
 				table.BigInteger("verified_at").Default(0)
 				table.BigInteger("disabled_at").Default(0)
 				table.BigInteger("created_at")
-			})))
-			migration.Down(migrate.Schema(schema.Drop(users)))
+			}),
 		}),
 	)
 }
@@ -49,13 +48,12 @@ func Password(instance string) []migrate.Definition {
 	hashes := storage.Table(instance, "password_hashes")
 
 	return storage.Group("password", instance).Migrations(
-		migrate.NewMigration("hashes-create-table", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Schema(schema.Create(hashes, func(table *schema.Table) {
+		migrate.NewMigration("hashes-create-table", {
+			schema.Create(hashes, func(table *schema.Table) {
 				table.String("subject", 255).Bytewise().Primary()
 				table.Text("hash")
 				table.BigInteger("changed_at")
-			})))
-			migration.Down(migrate.Schema(schema.Drop(hashes)))
+			}),
 		}),
 	)
 }
@@ -67,24 +65,22 @@ func TwoFactor(instance string) []migrate.Definition {
 	codes := storage.Table(instance, "recovery_codes")
 
 	return storage.Group("twofactor", instance).Migrations(
-		migrate.NewMigration("secrets-create-table", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Schema(schema.Create(secrets, func(table *schema.Table) {
+		migrate.NewMigration("secrets-create-table", {
+			schema.Create(secrets, func(table *schema.Table) {
 				table.String("subject", 255).Bytewise().Primary()
 				table.Text("secret")
 				table.BigInteger("last_step").Default(0)
 				table.BigInteger("confirmed_at").Default(0)
-			})))
-			migration.Down(migrate.Schema(schema.Drop(secrets)))
+			}),
 		}),
-		migrate.NewMigration("recovery-codes-create-table", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Schema(schema.Create(codes, func(table *schema.Table) {
+		migrate.NewMigration("recovery-codes-create-table", {
+			schema.Create(codes, func(table *schema.Table) {
 				table.String("subject", 255).Bytewise()
 				table.SmallInteger("slot")
 				table.String("code_hash", 64).Bytewise()
 				table.BigInteger("used_at").Default(0)
 				table.Primary("subject", "slot")
-			})))
-			migration.Down(migrate.Schema(schema.Drop(codes)))
+			}),
 		}),
 	)
 }
@@ -95,8 +91,8 @@ func Tokens(instance string) []migrate.Definition {
 	tokens := storage.Table(instance, "api_tokens")
 
 	return storage.Group("apitoken", instance).Migrations(
-		migrate.NewMigration("api-tokens-create-table", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Schema(schema.Create(tokens, func(table *schema.Table) {
+		migrate.NewMigration("api-tokens-create-table", {
+			schema.Create(tokens, func(table *schema.Table) {
 				table.String("id", 32).Bytewise().Primary()
 				table.String("subject", 255).Bytewise()
 				table.String("kind", 16)
@@ -108,8 +104,7 @@ func Tokens(instance string) []migrate.Definition {
 				table.BigInteger("expires_at").Default(0)
 				table.BigInteger("created_at")
 				table.Index("subject", "created_at")
-			})))
-			migration.Down(migrate.Schema(schema.Drop(tokens)))
+			}),
 		}),
 	)
 }
@@ -120,8 +115,8 @@ func Links(instance string) []migrate.Definition {
 	links := storage.Table(instance, "federation_links")
 
 	return storage.Group("federation", instance).Migrations(
-		migrate.NewMigration("links-create-table", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Schema(schema.Create(links, func(table *schema.Table) {
+		migrate.NewMigration("links-create-table", {
+			schema.Create(links, func(table *schema.Table) {
 				table.String("id", 32).Bytewise().Primary()
 				table.String("subject", 255).Bytewise()
 				table.String("issuer", 255).Bytewise()
@@ -130,16 +125,12 @@ func Links(instance string) []migrate.Definition {
 				table.BigInteger("last_used_at").Default(0)
 				table.Unique("issuer", "external")
 				table.Unique("subject", "issuer")
-			})))
-			migration.Down(migrate.Schema(schema.Drop(links)))
+			}),
 		}),
-		migrate.NewMigration("links-add-claims", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Schema(schema.Alter(links, func(table *schema.Table) {
+		migrate.NewMigration("links-add-claims", {
+			schema.Alter(links, func(table *schema.Table) {
 				table.JSON("claims").Nullable()
-			})))
-			migration.Down(migrate.Schema(schema.Alter(links, func(table *schema.Table) {
-				table.DropColumn("claims")
-			})))
+			}),
 		}),
 	)
 }
@@ -150,16 +141,15 @@ func Permissions(instance string) []migrate.Definition {
 	grants := storage.Table(instance, "permission_grants")
 
 	return storage.Group("permission", instance).Migrations(
-		migrate.NewMigration("permission-grants-create-table", func(migration *migrate.MigrationBuilder) {
-			migration.Up(migrate.Schema(schema.Create(grants, func(table *schema.Table) {
+		migrate.NewMigration("permission-grants-create-table", {
+			schema.Create(grants, func(table *schema.Table) {
 				table.String("subject", 255).Bytewise()
 				table.String("kind", 16).Bytewise()
 				table.String("name", 128).Bytewise()
 				table.BigInteger("created_at")
 				table.Primary("subject", "kind", "name")
 				table.Index("kind", "name")
-			})))
-			migration.Down(migrate.Schema(schema.Drop(grants)))
+			}),
 		}),
 	)
 }

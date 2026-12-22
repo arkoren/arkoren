@@ -12,7 +12,6 @@ import (
 	"arkoren.dev/ark/iam"
 	"arkoren.dev/ark/iam/apitoken"
 	"arkoren.dev/ark/iam/internal/apptest"
-	"arkoren.dev/ark/iam/permission"
 )
 
 // Definitions of the facade's permission tests: admin includes editor, which
@@ -22,30 +21,48 @@ var (
 	postsWrite  = gate.NewPermission("posts:write")
 	usersManage = gate.NewPermission("users:manage")
 
-	viewer = gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(postsRead)
+	viewer = gate.NewRole("viewer", {
+		Grants: {
+			postsRead,
+		},
 	})
-	editor = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(viewer).Grants(postsWrite)
+	editor = gate.NewRole("editor", {
+		Includes: {
+			viewer,
+		},
+		Grants: {
+			postsWrite,
+		},
 	})
-	admin = gate.NewRole("admin", func(role *gate.RoleBuilder) {
-		role.Includes(editor).Grants(usersManage)
+	admin = gate.NewRole("admin", {
+		Includes: {
+			editor,
+		},
+		Grants: {
+			usersManage,
+		},
 	})
 )
 
-// withPermissions enables passwords, registration, tokens and the permission
-// store with every route, then applies configure.
-func withPermissions(configure ...iam.BuilderFunc) iam.BuilderFunc {
-	return func(identity *iam.Builder) {
-		identity.Password(hasher(), registration)
-		identity.Tokens()
-		identity.Permissions(func(policy *permission.Builder) {
-			policy.Roles(admin).KeepOne(admin).SelfService(true).Management(usersManage)
-		})
-		for _, apply := range configure {
-			apply(identity)
-		}
-	}
+// withPermissions returns the layers that enable passwords, registration,
+// tokens and the permission store with every route, then configure.
+func withPermissions(configure ...layer) []layer {
+	return append([]layer{
+		registering(),
+		with({
+			Tokens: iam.NewTokens(),
+			Permissions: iam.NewPermissions({
+				Roles: {
+					admin,
+				},
+				KeepOne: {
+					admin,
+				},
+				SelfService: true,
+				Management:  usersManage,
+			}),
+		}),
+	}, configure...)
 }
 
 // signedUp registers and verifies ada@example.com on a new device, grants role
@@ -90,7 +107,7 @@ func TestPermissionsSessionCarriesGrants(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, withPermissions())
+		sys := newApp(t, db, instance, withPermissions()...)
 		device, _ := signedUp(t, sys, editor)
 		for path, want := range map[string]int{
 			"/can/posts:write":  http.StatusNoContent,
@@ -110,7 +127,7 @@ func TestPermissionsSessionCarriesGrants(t *testing.T) {
 func TestPermissionsSessionWithoutRoleIsForbidden(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "", withPermissions())
+	sys := newApp(t, memoryDatabase(t), "", withPermissions()...)
 	device, _ := signedUp(t, sys, gate.Role{})
 	if status(device, "/can/posts:read") != http.StatusForbidden || status(device, "/is/viewer") != http.StatusForbidden {
 		t.Fatal("a user without grants passed a check")
@@ -123,7 +140,7 @@ func TestPermissionsTokenCarriesOnlyGrantedScopes(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, withPermissions())
+		sys := newApp(t, db, instance, withPermissions()...)
 		device, _ := signedUp(t, sys, editor)
 		header := mintToken(t, device, http.StatusCreated, "posts:read")
 		client := sys.client.NewDevice()
@@ -144,7 +161,7 @@ func TestPermissionsTokenCarriesOnlyGrantedScopes(t *testing.T) {
 func TestPermissionsTokenScopeAboveUserIsRefused(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "", withPermissions())
+	sys := newApp(t, memoryDatabase(t), "", withPermissions()...)
 	device, _ := signedUp(t, sys, viewer)
 	reply := device.Post("/tokens", `{"name":"ci","scopes":["posts:write"]}`)
 	if reply.Status != http.StatusForbidden || !strings.Contains(reply.Body, "scope-not-granted") {
@@ -157,7 +174,7 @@ func TestPermissionsTokenScopeAboveUserIsRefused(t *testing.T) {
 func TestPermissionsRevokedRoleNarrowsToken(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "", withPermissions())
+	sys := newApp(t, memoryDatabase(t), "", withPermissions()...)
 	device, subject := signedUp(t, sys, editor)
 	header := mintToken(t, device, http.StatusCreated, "posts:write")
 	if err := sys.identity.RevokeRole(testContext(t), subject, editor); err != nil {
@@ -173,11 +190,11 @@ func TestPermissionsRevokedRoleNarrowsToken(t *testing.T) {
 func TestPermissionsExplicitGrantsReplacesCeiling(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "", withPermissions(func(identity *iam.Builder) {
-		identity.Tokens(func(tokens *apitoken.Builder) {
-			tokens.Grants(apitoken.AnyScope, "posts:write")
-		})
-	}))
+	sys := newApp(t, memoryDatabase(t), "", withPermissions(with({
+		Tokens: iam.NewTokens({
+			Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:write"}),
+		}),
+	}))...)
 	device, _ := signedUp(t, sys, viewer)
 	mintToken(t, device, http.StatusCreated, "posts:write")
 }
@@ -187,12 +204,13 @@ func TestPermissionsExplicitGrantsReplacesCeiling(t *testing.T) {
 func TestPermissionsRoutesRegisterOnlyWhenEnabled(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "", func(identity *iam.Builder) {
-		identity.Password(hasher(), registration)
-		identity.Permissions(func(policy *permission.Builder) {
-			policy.Roles(admin)
-		})
-	})
+	sys := newApp(t, memoryDatabase(t), "", with({
+		Permissions: iam.NewPermissions({
+			Roles: {
+				admin,
+			},
+		}),
+	}), registering())
 	device, _ := signedUp(t, sys, admin)
 	for _, path := range []string{"/me/permissions", "/users/1/permissions"} {
 		if got := status(device, path); got != http.StatusNotFound {
@@ -206,7 +224,7 @@ func TestPermissionsRoutesRegisterOnlyWhenEnabled(t *testing.T) {
 func TestPermissionsSelfRouteShape(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "", withPermissions())
+	sys := newApp(t, memoryDatabase(t), "", withPermissions()...)
 	device, _ := signedUp(t, sys, editor)
 	session := device.Do(http.MethodGet, "/me/permissions", "")
 	if strings.TrimSpace(session.Body) != `{"roles":["editor","viewer"],"permissions":["posts:read","posts:write"]}` {
@@ -226,7 +244,7 @@ func TestPermissionsManagementRoutes(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newApp(t, db, instance, withPermissions())
+		sys := newApp(t, db, instance, withPermissions()...)
 		device, subject := signedUp(t, sys, admin)
 		other, err := sys.identity.Directory().CreateVerified(ctx, "grace@example.com")
 		if err != nil {
@@ -253,14 +271,20 @@ func TestPermissionsManagementRoutes(t *testing.T) {
 func TestPermissionsManagementRefusesEscalation(t *testing.T) {
 	t.Parallel()
 
-	manager := gate.NewRole("manager", func(role *gate.RoleBuilder) {
-		role.Grants(usersManage)
+	manager := gate.NewRole("manager", {
+		Grants: {
+			usersManage,
+		},
 	})
-	sys := newApp(t, memoryDatabase(t), "", withPermissions(func(identity *iam.Builder) {
-		identity.Permissions(func(policy *permission.Builder) {
-			policy.Roles(admin, manager).Management(usersManage)
-		})
-	}))
+	sys := newApp(t, memoryDatabase(t), "", withPermissions(with({
+		Permissions: iam.NewPermissions({
+			Roles: {
+				admin,
+				manager,
+			},
+			Management: usersManage,
+		}),
+	}))...)
 	device, _ := signedUp(t, sys, manager)
 	other, _ := sys.identity.Directory().CreateVerified(testContext(t), "grace@example.com")
 	reply := device.Do(http.MethodPut, "/users/"+other+"/roles/editor", "")
@@ -274,7 +298,7 @@ func TestPermissionsManagementRefusesEscalation(t *testing.T) {
 func TestPermissionsDeleteAccountClearsGrants(t *testing.T) {
 	t.Parallel()
 
-	sys := newApp(t, memoryDatabase(t), "", withPermissions())
+	sys := newApp(t, memoryDatabase(t), "", withPermissions()...)
 	device, subject := signedUp(t, sys, editor)
 	if reply := device.Do(http.MethodDelete, "/account", ""); reply.Status != http.StatusNoContent {
 		t.Fatalf("DELETE /account = %d %s", reply.Status, reply.Body)
@@ -286,7 +310,7 @@ func TestPermissionsDeleteAccountClearsGrants(t *testing.T) {
 }
 
 // TestPermissionsForwardersNeedTheStore verifies the forwarders fail with
-// ErrInvalidConfig without Builder.Permissions.
+// ErrInvalidConfig without Options.Permissions.
 func TestPermissionsForwardersNeedTheStore(t *testing.T) {
 	t.Parallel()
 
@@ -307,7 +331,7 @@ func TestPermissionsForwardersNeedTheStore(t *testing.T) {
 func TestPermissionsMigrateLast(t *testing.T) {
 	t.Parallel()
 
-	identity, err := newFacade(t, withPermissions())
+	identity, err := newFacade(t, withPermissions()...)
 	if err != nil {
 		t.Fatal(err)
 	}

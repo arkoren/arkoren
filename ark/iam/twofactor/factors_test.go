@@ -22,9 +22,7 @@ import (
 func rewind(t *testing.T, db *database.Database, instance string) {
 	t.Helper()
 
-	_, err := db.Exec(testContext(t), query.Table(instance+"_totp_secrets", func(statement *query.Builder) {
-		statement.Unfiltered().Update(map[string]any{"last_step": 0})
-	}))
+	_, err := db.Exec(testContext(t), query.Table(instance+"_totp_secrets").Unfiltered().Update(map[string]any{"last_step": 0}))
 	if err != nil {
 		t.Fatalf("rewind: %v", err)
 	}
@@ -283,8 +281,8 @@ func TestSecretKeyRotationReencrypts(t *testing.T) {
 		rewind(t, db, instance)
 
 		rotatedCipher, newKey := newCipher(t, oldKey)
-		rotated, err := twofactor.NewFactors(oldSys.provider, db, cacheOf(t), totp.New("Example"), rotatedCipher, func(factors *twofactor.Builder) {
-			factors.Instance(instance)
+		rotated, err := twofactor.NewFactors(oldSys.provider, db, cacheOf(t), totp.New("Example"), rotatedCipher, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewFactors: %v", err)
@@ -305,8 +303,8 @@ func TestSecretKeyRotationReencrypts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("crypto.New: %v", err)
 		}
-		onlyNew, err := twofactor.NewFactors(oldSys.provider, db, cacheOf(t), totp.New("Example"), onlyNewCipher, func(factors *twofactor.Builder) {
-			factors.Instance(instance)
+		onlyNew, err := twofactor.NewFactors(oldSys.provider, db, cacheOf(t), totp.New("Example"), onlyNewCipher, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewFactors: %v", err)
@@ -342,8 +340,8 @@ func TestPingNamesMigrations(t *testing.T) {
 		ctx := testContext(t)
 		cipher, _ := newCipher(t)
 		sys := newSystem(t, db, instance+"_x", cipher)
-		factors, err := twofactor.NewFactors(sys.provider, db, cacheOf(t), totp.New("Example"), cipher, func(factors *twofactor.Builder) {
-			factors.Instance(instance)
+		factors, err := twofactor.NewFactors(sys.provider, db, cacheOf(t), totp.New("Example"), cipher, {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewFactors: %v", err)

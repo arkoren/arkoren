@@ -51,20 +51,22 @@ func newOutbox() *outbox {
 		queue:      fake,
 		dispatcher: queue.NewDispatcher(fake),
 		mail:       sent,
-		mailer: mail.New(sent, func(mailer *mail.Builder) {
-			mailer.From(mail.Address{Email: "noreply@example.com"})
+		mailer: mail.New(sent, {
+			From: {
+				Email: "noreply@example.com",
+			},
 		}),
 	}
 }
 
 // verification configures email verification of a directory with signer on the
 // outbox: its queue, its mailer and an email function that records the message.
-func (box *outbox) verification(signer *link.Signer) account.BuilderFunc {
-	return func(accounts *account.Builder) {
-		accounts.Queue(box.dispatcher)
-		accounts.Verification(signer, box.mailer, verifyPage, func(verification *account.VerificationBuilder) {
-			verification.Email(box.email)
-		})
+func (box *outbox) verification(signer *link.Signer) account.Options {
+	return account.Options{
+		Queue: box.dispatcher,
+		Verification: account.NewVerification(signer, box.mailer, verifyPage, {
+			Email: box.email,
+		}),
 	}
 }
 
@@ -75,7 +77,15 @@ func (box *outbox) email(message account.VerifyMessage, href string) mail.Messag
 
 	box.delivered = append(box.delivered, message)
 
-	return mail.NewMessage(mail.Recipients{To: []mail.Address{{Email: message.Address}}}, mail.Body{Text: href})
+	return mail.NewMessage({
+		To: {
+			{
+				Email: message.Address,
+			},
+		},
+	}, {
+		Text: href,
+	})
 }
 
 // sent returns a copy of the delivered messages.
@@ -115,8 +125,8 @@ func newSigner(t *testing.T, origin string) *link.Signer {
 	if err != nil {
 		t.Fatalf("NewRing: %v", err)
 	}
-	signer, err := link.New(ring, func(signer *link.Builder) {
-		signer.Origin(origin)
+	signer, err := link.New(ring, {
+		Origin: origin,
 	})
 	if err != nil {
 		t.Fatalf("link.New: %v", err)
@@ -140,10 +150,10 @@ func newDirectoryWith(t *testing.T, db *database.Database, instance string, sign
 	if box == nil {
 		box = newOutbox()
 	}
-	directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-		accounts.Instance(instance).Events(bus)
-		box.verification(signer)(accounts)
-	})
+	directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), {
+		Instance: instance,
+		Events:   bus,
+	}, box.verification(signer))
 	if err != nil {
 		t.Fatalf("NewDirectory: %v", err)
 	}
@@ -422,8 +432,8 @@ func TestPingNamesMigrations(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-			accounts.Instance(instance)
+		directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewDirectory: %v", err)
@@ -459,8 +469,8 @@ func TestNewDirectoryRejectsBadConfig(t *testing.T) {
 		t.Errorf("nil client address source error = %v", err)
 	}
 	for _, instance := range []string{"Upper", "1digit", "has-dash", "a23456789012345678901"} {
-		_, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-			accounts.Instance(instance)
+		_, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), {
+			Instance: instance,
 		})
 		if !errors.Is(err, account.ErrInvalidConfig) {
 			t.Errorf("instance %q error = %v", instance, err)

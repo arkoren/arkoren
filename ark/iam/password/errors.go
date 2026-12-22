@@ -17,25 +17,25 @@ import (
 //	if errors.Is(err, password.ErrInvalidCredentials) {
 //		// show "wrong email or password"
 //	}
-var ErrInvalidCredentials = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:password:invalid-credentials")
-	details.Title("Invalid credentials")
-	details.Detail("The identifier or password is incorrect.")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrInvalidCredentials = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:password:invalid-credentials",
+	Title:  "Invalid credentials",
+	Detail: "The identifier or password is incorrect.",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrInvalidPassword is returned when a new password fails the policy (by
-// default 8 to 72 bytes; see [Builder.Policy]). It is a problem with status 422.
+// default 8 to 72 bytes; see [Options.Policy]). It is a problem with status 422.
 //
 // Example:
 //
 //	err := verifier.Set(ctx, subject, "short")
 //	fmt.Println(errors.Is(err, password.ErrInvalidPassword)) // true
-var ErrInvalidPassword = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:password:invalid-password")
-	details.Title("Invalid password")
-	details.Detail("The password does not meet the requirements.")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrInvalidPassword = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:password:invalid-password",
+	Title:  "Invalid password",
+	Detail: "The password does not meet the requirements.",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrInvalidToken is returned for a reset link that is malformed, forged,
@@ -49,11 +49,11 @@ var ErrInvalidPassword = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, password.ErrInvalidToken) {
 //		// ask the user to request a new link
 //	}
-var ErrInvalidToken = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:password:invalid-token")
-	details.Title("Invalid token")
-	details.Detail("The token is invalid or has expired.")
-	details.Status(http.StatusUnprocessableEntity)
+var ErrInvalidToken = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:password:invalid-token",
+	Title:  "Invalid token",
+	Detail: "The token is invalid or has expired.",
+	Status: http.StatusUnprocessableEntity,
 })
 
 // ErrThrottled is returned by the login and change handlers when too many
@@ -65,11 +65,11 @@ var ErrInvalidToken = problem.New(func(details *problem.Builder) {
 //	if errors.Is(err, password.ErrThrottled) {
 //		// wait for Retry-After
 //	}
-var ErrThrottled = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:password:throttled")
-	details.Title("Too many attempts")
-	details.Detail("Too many failed attempts. Try again later.")
-	details.Status(http.StatusTooManyRequests)
+var ErrThrottled = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:password:throttled",
+	Title:  "Too many attempts",
+	Detail: "Too many failed attempts. Try again later.",
+	Status: http.StatusTooManyRequests,
 })
 
 // ErrInvalidConfig is wrapped by the errors of [NewVerifier] for an unusable

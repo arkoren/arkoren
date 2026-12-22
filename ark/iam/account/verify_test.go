@@ -181,7 +181,9 @@ func TestVerifyRejectsAnExpiredLink(t *testing.T) {
 		var expired string
 		synctest.Test(t, func(t *testing.T) {
 			var err error
-			expired, err = signer.Temporary("/email/verify?subject="+subject, time.Hour, link.Bind([]byte("ada@example.com\x00false")))
+			expired, err = signer.Temporary("/email/verify?subject="+subject, time.Hour, {
+				Binding: link.NewBinding([]byte("ada@example.com\x00false")),
+			})
 			if err != nil {
 				t.Fatalf("Temporary: %v", err)
 			}
@@ -191,7 +193,9 @@ func TestVerifyRejectsAnExpiredLink(t *testing.T) {
 		}
 		// The control: the same construction, signed by the real clock, works, so
 		// the refusal above is the expiry and not a wrong binding.
-		current, err := signer.Temporary("/email/verify?subject="+subject, time.Hour, link.Bind([]byte("ada@example.com\x00false")))
+		current, err := signer.Temporary("/email/verify?subject="+subject, time.Hour, {
+			Binding: link.NewBinding([]byte("ada@example.com\x00false")),
+		})
 		if err != nil {
 			t.Fatalf("Temporary: %v", err)
 		}
@@ -308,25 +312,45 @@ func TestVerificationRejectsIncompleteSettings(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		box := newOutbox()
 		signer := newSigner(t, "")
-		invalid := []func(*account.Builder){
-			func(accounts *account.Builder) {
-				accounts.Queue(box.dispatcher).Verification(nil, box.mailer, verifyPage)
+		invalid := []account.Options{
+			{
+				Queue:        box.dispatcher,
+				Verification: account.NewVerification(nil, box.mailer, verifyPage),
 			},
-			func(accounts *account.Builder) { accounts.Queue(box.dispatcher).Verification(signer, nil, verifyPage) },
-			func(accounts *account.Builder) { accounts.Verification(signer, box.mailer, verifyPage) },
-			func(accounts *account.Builder) { accounts.Queue(box.dispatcher).Verification(signer, box.mailer, "") },
-			func(accounts *account.Builder) {
-				accounts.Queue(box.dispatcher).Verification(signer, box.mailer, "/verify-email")
+			{
+				Queue:        box.dispatcher,
+				Verification: account.NewVerification(signer, nil, verifyPage),
 			},
-			func(accounts *account.Builder) {
-				accounts.Queue(box.dispatcher).Verification(signer, box.mailer, verifyPage+"#top")
+			{
+				Verification: account.NewVerification(signer, box.mailer, verifyPage),
+			},
+			{
+				Queue:        box.dispatcher,
+				Verification: account.NewVerification(signer, box.mailer, ""),
+			},
+			{
+				Queue:        box.dispatcher,
+				Verification: account.NewVerification(signer, box.mailer, "/verify-email"),
+			},
+			{
+				Queue:        box.dispatcher,
+				Verification: account.NewVerification(signer, box.mailer, verifyPage+"#top"),
+			},
+			{
+				Queue: box.dispatcher,
+				Verification: account.NewVerification(signer, box.mailer, verifyPage, {
+					TTL: -time.Hour,
+				}),
+			},
+			{
+				Queue:        box.dispatcher,
+				Verification: &account.Verification{},
 			},
 		}
-		for index, configure := range invalid {
-			_, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-				accounts.Instance(instance)
-				configure(accounts)
-			})
+		for index, settings := range invalid {
+			_, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), {
+				Instance: instance,
+			}, settings)
 			if !errors.Is(err, account.ErrInvalidConfig) {
 				t.Fatalf("setting %d: error = %v, want ErrInvalidConfig", index, err)
 			}
@@ -341,8 +365,8 @@ func TestVerificationOperationsWithoutConfigurationFail(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-			accounts.Instance(instance)
+		directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), {
+			Instance: instance,
 		})
 		if err != nil {
 			t.Fatalf("NewDirectory: %v", err)
@@ -391,8 +415,8 @@ func TestRegisterJobsSendsTheStoredRequest(t *testing.T) {
 			t.Fatalf("delivered = %#v, want one message to the stored address", sent)
 		}
 
-		bare, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-			accounts.Instance(instance + "b")
+		bare, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), {
+			Instance: instance + "b",
 		})
 		if err != nil {
 			t.Fatalf("NewDirectory: %v", err)
@@ -429,9 +453,10 @@ func TestDefaultVerificationEmail(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
 		box := newOutbox()
-		directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-			accounts.Instance(instance).Queue(box.dispatcher)
-			accounts.Verification(newSigner(t, ""), box.mailer, verifyPage)
+		directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), {
+			Instance:     instance,
+			Queue:        box.dispatcher,
+			Verification: account.NewVerification(newSigner(t, ""), box.mailer, verifyPage),
 		})
 		if err != nil {
 			t.Fatalf("NewDirectory: %v", err)
@@ -456,13 +481,14 @@ func TestInvalidEmailFailsPermanently(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
 		box := newOutbox()
-		directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-			accounts.Instance(instance).Queue(box.dispatcher)
-			accounts.Verification(newSigner(t, ""), box.mailer, verifyPage, func(verification *account.VerificationBuilder) {
-				verification.Email(func(account.VerifyMessage, string) mail.Message {
-					return mail.NewMessage(mail.Recipients{}, mail.Body{})
-				})
-			})
+		directory, err := account.NewDirectory(db, cache.New(memorycache.New()), ratelimit.TrustedProxyKey(), {
+			Instance: instance,
+			Queue:    box.dispatcher,
+			Verification: account.NewVerification(newSigner(t, ""), box.mailer, verifyPage, {
+				Email: func(account.VerifyMessage, string) mail.Message {
+					return mail.NewMessage({}, {})
+				},
+			}),
 		})
 		if err != nil {
 			t.Fatalf("NewDirectory: %v", err)

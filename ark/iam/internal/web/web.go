@@ -18,11 +18,11 @@ import (
 // ErrEmailUnverified is the 403 problem a handler answers to a user whose email
 // is not verified. account.ErrEmailUnverified is this value, so every package
 // of the module answers with the same stable type.
-var ErrEmailUnverified = problem.New(func(details *problem.Builder) {
-	details.Type("tag:arkoren.dev,2026-11:ark/access:account:email-unverified")
-	details.Title("Email not verified")
-	details.Detail("Verify your email address to continue.")
-	details.Status(http.StatusForbidden)
+var ErrEmailUnverified = problem.New({
+	Type:   "tag:arkoren.dev,2026-11:ark/access:account:email-unverified",
+	Title:  "Email not verified",
+	Detail: "Verify your email address to continue.",
+	Status: http.StatusForbidden,
 })
 
 // ParseSigned parses a signed link value posted by a client and returns it with
@@ -74,8 +74,10 @@ func Verified(ctx context.Context, verified func(context.Context, string) (bool,
 //
 // It is only a guard against cross-site forms. It does not authenticate a
 // request and is no replacement for CSRF protection.
-var RequireJSON = contenttype.Middleware(func(content *contenttype.Builder) {
-	content.Allowed("application/json")
+var RequireJSON = contenttype.Middleware({
+	Allowed: {
+		"application/json",
+	},
 })
 
 // MaxBody is the largest JSON body a handler of this module reads, in bytes.
@@ -87,7 +89,9 @@ const MaxBody = 64 << 10
 // violations return the request package's problems (400, 413 and 422), so every
 // handler documents its body with the very schema that parses it.
 func Parse[T any](r *http.Request, schema validate.Schema[T]) (T, error) {
-	return request.ParseJSON(r, schema, request.MaxSize(MaxBody))
+	return request.ParseJSON(r, schema, {
+		MaxSize: MaxBody,
+	})
 }
 
 // Session returns the identity of r when it comes from a browser session, the

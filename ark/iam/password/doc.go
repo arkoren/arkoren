@@ -11,8 +11,8 @@
 // the [auth.Credential] that lets a user re-prove themselves with their
 // password ([Verifier.Credential]), and the JSON handlers behind
 // /register, /login, PUT /password, /password/forgot and /password/reset.
-// Registration is off until [Builder.Registration] enables it, and forgot and
-// reset are off until [Builder.Reset] configures them; the other handlers need no
+// Registration is off until [Options.Registration] enables it, and forgot and
+// reset are off until [Options.Reset] configures them; the other handlers need no
 // switch.
 //
 // # Rules
@@ -31,15 +31,15 @@
 //     Register and forgot are counted too, per identifier as
 //     typed and per client address, before any lookup.
 //   - A password change keeps the caller's session, ends the user's other
-//     logins and runs [Builder.AfterChange]. A reset calls [Users.ProveEmail]
+//     logins and runs [Options.AfterChange]. A reset calls [Users.ProveEmail]
 //     and [Users.Rotate], which ends every session, pending login and API token
 //     of the user, and never logs the user in.
 //   - Registration and password changes are credential changes: the handlers
 //     require a browser session where they act on a logged-in user and call
 //     [auth.Guard.Fresh] themselves.
-//   - A reset link is a value signed by a core link.Signer ([Builder.Reset]) for
+//   - A reset link is a value signed by a core link.Signer ([Options.Reset]) for
 //     the path "/password/reset" and the subject, bound to the user's current
-//     stored password hash ([link.Bind]) and expiring after [Builder.ResetTTL].
+//     stored password hash ([link.NewBinding]) and expiring after [ResetOptions.TTL].
 //     Changing the password by any means invalidates every link sent before, so
 //     no token is stored. [Verifier.Reset] checks the password policy first (a
 //     weak password does not use up the link), verifies the signature against
@@ -49,23 +49,23 @@
 //     Zero affected rows means the link was already used, so of two concurrent
 //     submits exactly one wins, and ownership proof and rotation run only for
 //     that one. Every invalid, forged, expired or used link is [ErrInvalidToken].
-//   - The forgot handler stores a reset job on the [Builder.Queue] dispatcher with
+//   - The forgot handler stores a reset job on the [Options.Queue] dispatcher with
 //     a [ResetRequest] holding the identifier as typed, whether or not the user
 //     exists, and answers an empty 202; nothing is looked up in the request. The
 //     worker, which registers the job with [Verifier.RegisterJobs], runs
 //     [Verifier.SendReset]: it looks the user up and sends the reset email
-//     through the mailer of [Builder.Reset], to the address [Users.Lookup]
+//     through the mailer of [Options.Reset], to the address [Users.Lookup]
 //     returned, never to the text of the request. The send may run more than once
 //     for one request, because its error makes the queue retry. The email is a
-//     short plain-text message; [ResetBuilder.Email] replaces it. The job runs on
+//     short plain-text message; [ResetOptions.Email] replaces it. The job runs on
 //     the queue "iam", named "iam-password-reset" plus "-<instance>" for a named
-//     [Builder.Instance].
+//     [Options.Instance].
 //
 // # Storage
 //
 // The package never runs DDL. [Verifier.Migrations] describes the table
 // "password_hashes" (prefixed "<instance>_" for a named
-// [Builder.Instance]) in the group "arkoren.dev:ark/access:password", and the
+// [Options.Instance]) in the group "arkoren.dev:ark/access:password", and the
 // application's migrator executes them. Every package of the module assumes the
 // same [database.Database]; writes that span packages join the transaction
 // carried by the context.
@@ -77,14 +77,18 @@
 //		Lookup: directory.Lookup,
 //		Create: directory.Create,
 //		Rotate: directory.Rotate,
-//	}, func(passwords *password.Builder) {
-//		passwords.Queue(dispatcher).Registration(true).Reset(signer, mailer, "https://app.example.com/reset-password")
+//	}, {
+//		Queue:        dispatcher,
+//		Registration: true,
+//		Reset:        password.NewReset(signer, mailer, "https://app.example.com/reset-password"),
 //	})
 //	if err != nil {
 //		return err
 //	}
-//	guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-//		policy.StepUp(verifier.Credential())
+//	guard, err := auth.NewGuard(provider, store, {
+//		StepUp: {
+//			verifier.Credential(),
+//		},
 //	})
 //	web.Post("/register", verifier.RegisterHandler(), password.RegisterOperation)
 //	web.Post("/login", verifier.LoginHandler(guard), password.LoginOperation)

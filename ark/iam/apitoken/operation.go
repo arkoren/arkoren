@@ -19,24 +19,16 @@ type deviceBody struct {
 // requestSchema parses the body of [Issuer.CreateHandler]. It fixes the member
 // types and documents them; the name, the scope catalog and the expiry are
 // checked by [Issuer.Issue], which answers the stable [ErrInvalidRequest].
-var requestSchema = validate.Struct(func(object *validate.StructBuilder[Request]) {
-	object.Field("Name", func(name *validate.StringBuilder[string]) {
-		name.Describe("Labels the token in the user's list. Required, at most 255 bytes.")
-	})
-	object.Field("Scopes", func(scopes *validate.SliceBuilder[string]) {
-		scopes.Describe("The scopes to grant: a subset of the scope catalog that the user may hold. Empty grants none.")
-	})
-	object.Field("ExpiresAt", func(expires *validate.TimeBuilder) {
-		expires.Describe("Optionally ends the token. It must be in the future and within the maximum lifetime when one is set; omitted means no expiry, or the maximum lifetime when set.")
-	})
+var requestSchema = validate.Struct[Request]({
+	"Name":      validate.String().Describe("Labels the token in the user's list. Required, at most 255 bytes."),
+	"Scopes":    validate.Slice[string]().Describe("The scopes to grant: a subset of the scope catalog that the user may hold. Empty grants none."),
+	"ExpiresAt": validate.Time().Describe("Optionally ends the token. It must be in the future and within the maximum lifetime when one is set; omitted means no expiry, or the maximum lifetime when set."),
 })
 
 // deviceSchema parses the body of [Issuer.ExchangeHandler]; the device name is
 // checked by [Issuer.IssueDevice].
-var deviceSchema = validate.Struct(func(object *validate.StructBuilder[deviceBody]) {
-	object.Field("Device", func(device *validate.StringBuilder[string]) {
-		device.Describe("The device's name, which labels the token. Required, at most 255 bytes.")
-	})
+var deviceSchema = validate.Struct[deviceBody]({
+	"Device": validate.String().Describe("The device's name, which labels the token. Required, at most 255 bytes."),
 })
 
 // idParameter describes the {id} path parameter of a token.
@@ -49,15 +41,20 @@ const idParameter = `{"type":"string","description":"The token's ID, as listed b
 // Example:
 //
 //	web.Get("/tokens", issuer.ListHandler(), apitoken.ListOperation)
-func ListOperation(operation *router.OperationBuilder) {
-	operation.Summary("List API tokens")
-	operation.Description("Lists the logged-in user's tokens, newest first, without their secrets. " +
-		"Needs a browser session: a token cannot list tokens.")
-	operation.Tags("tokens")
-	operation.JSONResponse(http.StatusOK, validate.Infer[[]Token]())
-	operation.Response(http.StatusOK, "The user's tokens")
-	web.Problems(operation, web.SessionProblems)
-}
+var ListOperation = web.Problems({
+	Summary: "List API tokens",
+	Description: "Lists the logged-in user's tokens, newest first, without their secrets. " +
+		"Needs a browser session: a token cannot list tokens.",
+	Tags: {
+		"tokens",
+	},
+	Responses: {
+		http.StatusOK: {
+			Description: "The user's tokens",
+			Schema:      validate.Infer[[]Token](),
+		},
+	},
+}, web.SessionProblems)
 
 // CreateOperation describes [Issuer.CreateHandler]. It needs a browser session
 // and a fresh login and answers 201 with the token and its secret, which is
@@ -67,17 +64,23 @@ func ListOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	web.Post("/tokens", issuer.CreateHandler(guard), apitoken.CreateOperation)
-func CreateOperation(operation *router.OperationBuilder) {
-	operation.Summary("Create a personal API token")
-	operation.Description("Creates a named, scoped token for the logged-in user. The secret is shown once, in the " +
-		"response. Needs a browser session and a fresh login, so a hijacked old session cannot mint a long-lived credential.")
-	operation.Tags("tokens")
-	web.JSONBody(operation, requestSchema)
-	operation.JSONResponse(http.StatusCreated, validate.Infer[secretBody]())
-	operation.Response(http.StatusCreated, "Token created; the secret is shown once")
-	web.Problems(operation, web.BodyProblems, web.FreshProblems, web.VerifiedProblems,
-		[]problem.Details{ErrInvalidRequest, ErrScopeNotGranted})
-}
+var CreateOperation = web.Problems({
+	Summary: "Create a personal API token",
+	Description: "Creates a named, scoped token for the logged-in user. The secret is shown once, in the " +
+		"response. Needs a browser session and a fresh login, so a hijacked old session cannot mint a long-lived credential.",
+	Tags: {
+		"tokens",
+	},
+	Body: {
+		Schema: requestSchema,
+	},
+	Responses: {
+		http.StatusCreated: {
+			Description: "Token created; the secret is shown once",
+			Schema:      validate.Infer[secretBody](),
+		},
+	},
+}, web.BodyProblems, web.FreshProblems, web.VerifiedProblems, []problem.Details{ErrInvalidRequest, ErrScopeNotGranted})
 
 // DeleteOperation describes [Issuer.DeleteHandler]. It needs a browser session
 // and answers 204 when the user's token was revoked, or 404 [ErrNotFound] when
@@ -86,15 +89,26 @@ func CreateOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	web.Delete("/tokens/{id}", issuer.DeleteHandler(), apitoken.DeleteOperation)
-func DeleteOperation(operation *router.OperationBuilder) {
-	operation.Summary("Revoke an API token")
-	operation.Description("Revokes one of the logged-in user's tokens. A token that does not exist, or belongs to " +
-		"someone else, is not found. Needs a browser session.")
-	operation.Tags("tokens")
-	operation.Parameter("id", "path", router.RawSchema(idParameter))
-	operation.Response(http.StatusNoContent, "Token revoked")
-	web.Problems(operation, web.SessionProblems, []problem.Details{ErrNotFound})
-}
+var DeleteOperation = web.Problems({
+	Summary: "Revoke an API token",
+	Description: "Revokes one of the logged-in user's tokens. A token that does not exist, or belongs to " +
+		"someone else, is not found. Needs a browser session.",
+	Tags: {
+		"tokens",
+	},
+	Parameters: {
+		{
+			Name:   "id",
+			In:     "path",
+			Schema: router.RawSchema(idParameter),
+		},
+	},
+	Responses: {
+		http.StatusNoContent: {
+			Description: "Token revoked",
+		},
+	},
+}, web.SessionProblems, []problem.Details{ErrNotFound})
 
 // ExchangeOperation describes [Issuer.ExchangeHandler]. It trades a browser
 // login at most [ExchangeWindow] old for a device token (201 with the token and
@@ -104,20 +118,28 @@ func DeleteOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	web.Post("/device-tokens", issuer.ExchangeHandler(guard), apitoken.ExchangeOperation)
-func ExchangeOperation(operation *router.OperationBuilder) {
-	operation.Summary("Exchange a login for a device token")
-	operation.Description("Trades the browser-session login for a device token and ends that login: the device keeps " +
+var ExchangeOperation = web.Problems({
+	Summary: "Exchange a login for a device token",
+	Description: "Trades the browser-session login for a device token and ends that login: the device keeps " +
 		"the token and no cookie. Needs a browser session whose login is at most five minutes old; a device logs in " +
 		"through the ordinary routes and exchanges right away. The token carries the scopes the user may hold now. " +
-		"The secret is shown once.")
-	operation.Tags("tokens")
-	web.JSONBody(operation, deviceSchema)
-	operation.JSONResponse(http.StatusCreated, validate.Infer[secretBody]())
-	operation.Response(http.StatusCreated, "Device token issued; the secret is shown once")
-	web.Cookie(operation, http.StatusCreated)
-	web.Problems(operation, web.BodyProblems, web.SessionProblems, web.VerifiedProblems,
-		[]problem.Details{auth.ErrNoStepUpMethod, ErrInvalidRequest})
-}
+		"The secret is shown once.",
+	Tags: {
+		"tokens",
+	},
+	Body: {
+		Schema: deviceSchema,
+	},
+	Responses: {
+		http.StatusCreated: {
+			Description: "Device token issued; the secret is shown once",
+			Schema:      validate.Infer[secretBody](),
+			Headers: {
+				"Set-Cookie": web.SetCookie,
+			},
+		},
+	},
+}, web.BodyProblems, web.SessionProblems, web.VerifiedProblems, []problem.Details{auth.ErrNoStepUpMethod, ErrInvalidRequest})
 
 // DeleteCurrentOperation describes [Issuer.DeleteCurrentHandler], a device's
 // logout. It needs a bearer token of the issuer, not a browser session, and
@@ -126,11 +148,16 @@ func ExchangeOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	api.Delete("/device-tokens/current", issuer.DeleteCurrentHandler(), apitoken.DeleteCurrentOperation)
-func DeleteCurrentOperation(operation *router.OperationBuilder) {
-	operation.Summary("Revoke the presented device token")
-	operation.Description("Revokes the token the request presented, which is how a device logs out. " +
-		"Accepts any token of this issuer as a bearer credential; a browser session or another credential is unauthenticated.")
-	operation.Tags("tokens")
-	operation.Response(http.StatusNoContent, "Token revoked")
-	web.Problems(operation, web.SessionProblems)
-}
+var DeleteCurrentOperation = web.Problems({
+	Summary: "Revoke the presented device token",
+	Description: "Revokes the token the request presented, which is how a device logs out. " +
+		"Accepts any token of this issuer as a bearer credential; a browser session or another credential is unauthenticated.",
+	Tags: {
+		"tokens",
+	},
+	Responses: {
+		http.StatusNoContent: {
+			Description: "Token revoked",
+		},
+	},
+}, web.SessionProblems)

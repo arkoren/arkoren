@@ -42,12 +42,20 @@ func TestLoadIgnoresUndefinedStoredNames(t *testing.T) {
 	db := sqliteDB(t)
 	sys := newFixture(t, db, "")
 	for _, row := range []map[string]any{
-		{"subject": "1", "kind": "role", "name": "retired", "created_at": time.Now().Unix()},
-		{"subject": "1", "kind": "permission", "name": "posts:delete", "created_at": time.Now().Unix()},
+		{
+			"subject":    "1",
+			"kind":       "role",
+			"name":       "retired",
+			"created_at": time.Now().Unix(),
+		},
+		{
+			"subject":    "1",
+			"kind":       "permission",
+			"name":       "posts:delete",
+			"created_at": time.Now().Unix(),
+		},
 	} {
-		if _, err := db.Exec(ctx, query.Table("permission_grants", func(statement *query.Builder) {
-			statement.Insert(row)
-		})); err != nil {
+		if _, err := db.Exec(ctx, query.Table("permission_grants").Insert(row)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,8 +151,8 @@ func TestLoadInsideRolledBackTransactionCachesNothing(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newFixture(t, db, instance, func(policy *permission.Builder) {
-			policy.CacheTTL(time.Hour)
+		sys := newFixture(t, db, instance, permission.Options{
+			CacheTTL: time.Hour,
 		})
 		rollback := errors.New("roll back")
 		err := db.WithTransaction(ctx, func(ctx context.Context) error {

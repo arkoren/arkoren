@@ -26,7 +26,7 @@ type UserEvent struct {
 var LinkCreated = event.NewTopic[UserEvent]("federation.link.created")
 
 // AccountClaimed is published after a provider login whose verified email
-// matched an unverified user took the account over ([Builder.TakeOver]): the
+// matched an unverified user took the account over ([Options.TakeOver]): the
 // registrant's password, connections, authenticator and tokens were deleted and
 // the identity was connected. It is published after the transaction committed,
 // together with [LinkCreated], and is the signal to look at what the new owner

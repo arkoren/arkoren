@@ -60,8 +60,8 @@ func Serve(t *testing.T, store *cache.Cache, authenticators []auth.Authenticator
 	t.Helper()
 
 	r := router.New()
-	r.Use(session.Middleware(store, func(policy *session.Builder) {
-		policy.AllowInsecure(true)
+	r.Use(session.Middleware(store, {
+		AllowInsecure: true,
 	}), auth.Middleware(authenticators...))
 	mount(r)
 

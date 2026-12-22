@@ -21,10 +21,12 @@ func TestProviderSignUpIsPerProvider(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "open"}, signUp)
-			identity.Provider(fakeProvider{name: "closed"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "open"}, signUp),
+				iam.NewProvider(fakeProvider{name: "closed"}),
+			},
+		}))
 		if reply := sys.client.NewDevice().Do(http.MethodGet, callbackPath("open", "o1", "ada@example.com", true), ""); reply.Status != http.StatusNoContent {
 			t.Fatalf("sign-up provider = %d %s, want 204", reply.Status, reply.Body)
 		}
@@ -44,9 +46,11 @@ func TestProviderSignUpNeedsAProvenEmail(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}))
 		reply := sys.client.NewDevice().Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", false), "")
 		if reply.Status != http.StatusForbidden || !strings.Contains(reply.Body, "federation:email-unverified") {
 			t.Fatalf("unproven email = %d %s, want 403 email-unverified", reply.Status, reply.Body)
@@ -62,45 +66,19 @@ func TestProviderCreateIsPerProvider(t *testing.T) {
 
 	errNotInvited := errors.New("not invited")
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "work"}, signUp, func(login *iam.ProviderBuilder) {
-				login.Create(func(context.Context, auth.External) (string, error) { return "", errNotInvited })
-			})
-			identity.Provider(fakeProvider{name: "home"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "work"}, signUp, {
+					Create: func(context.Context, auth.External) (string, error) { return "", errNotInvited },
+				}),
+				iam.NewProvider(fakeProvider{name: "home"}, signUp),
+			},
+		}))
 		if reply := sys.client.NewDevice().Do(http.MethodGet, callbackPath("work", "w1", "ada@example.com", true), ""); reply.Status == http.StatusNoContent {
 			t.Fatalf("work sign-up = %d, want the Create refusal", reply.Status)
 		}
 		if reply := sys.client.NewDevice().Do(http.MethodGet, callbackPath("home", "h1", "ada@example.com", true), ""); reply.Status != http.StatusNoContent {
 			t.Fatalf("home sign-up = %d %s, want 204", reply.Status, reply.Body)
-		}
-	})
-}
-
-// TestProviderCreateCallsAddUp verifies a second Create call runs when the
-// first declines, in the order added.
-func TestProviderCreateCallsAddUp(t *testing.T) {
-	t.Parallel()
-
-	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		var calls []string
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"}, signUp, func(login *iam.ProviderBuilder) {
-				login.Create(func(context.Context, auth.External) (string, error) {
-					calls = append(calls, "first")
-					return "", nil
-				})
-				login.Create(func(context.Context, auth.External) (string, error) {
-					calls = append(calls, "second")
-					return "", nil
-				})
-			})
-		})
-		if reply := sys.client.NewDevice().Do(http.MethodGet, callbackPath("fake", "g1", "ada@example.com", true), ""); reply.Status != http.StatusNoContent {
-			t.Fatalf("callback = %d %s, want 204", reply.Status, reply.Body)
-		}
-		if strings.Join(calls, ",") != "first,second" {
-			t.Fatalf("Create calls = %v, want first then second", calls)
 		}
 	})
 }
@@ -112,11 +90,12 @@ func TestProviderTakeOverWorksWithoutSignUp(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Provider(fakeProvider{name: "open"}, signUp)
-			identity.Provider(fakeProvider{name: "closed"})
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "open"}, signUp),
+				iam.NewProvider(fakeProvider{name: "closed"}),
+			},
+		}), registering())
 		register(t, sys.client, "ada@example.com")
 		squatted := strings.SplitN(sys.client.Do(http.MethodGet, "/whoami", "").Body, "|", 2)[0]
 		owner := sys.client.NewDevice()
@@ -134,11 +113,13 @@ func TestProviderTakeOverWorksWithoutSignUp(t *testing.T) {
 func TestSignUpWithoutCreateWarnsPerProvider(t *testing.T) {
 	warnings := apptest.CaptureWarnings(t)
 
-	_, err := newFacadeWith(t, wire{reset: true}, func(identity *iam.Builder) {
-		identity.Users(ownUsersWithoutCreate(t))
-		identity.Provider(fakeProvider{name: "closed"})
-		identity.Provider(fakeProvider{name: "open"}, signUp)
-	})
+	_, err := newFacadeWith(t, wire{reset: true}, with({
+		Users: iam.NewUsers(ownUsersWithoutCreate(t)),
+		Providers: {
+			iam.NewProvider(fakeProvider{name: "closed"}),
+			iam.NewProvider(fakeProvider{name: "open"}, signUp),
+		},
+	}))
 	if err != nil {
 		t.Fatalf("New = %v, want the setting ignored", err)
 	}
@@ -154,16 +135,24 @@ func TestProviderKeepClaimsIsPerProvider(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "keeps"}, signUp, func(login *iam.ProviderBuilder) { login.KeepClaims("name") })
-			identity.Provider(fakeProvider{name: "forgets"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "keeps"}, signUp, {
+					KeepClaims: {
+						"name",
+					},
+				}),
+				iam.NewProvider(fakeProvider{name: "forgets"}, signUp),
+			},
+		}))
 		for _, name := range []string{"keeps", "forgets"} {
 			if reply := sys.client.NewDevice().Do(http.MethodGet, callbackPath(name, name+"1", name+"@example.com", true)+"&name=Ada", ""); reply.Status != http.StatusNoContent {
 				t.Fatalf("sign-up with %s = %d %s", name, reply.Status, reply.Body)
 			}
 		}
-		for name, want := range map[string]map[string]any{"keeps": {"name": "Ada"}, "forgets": nil} {
+		for name, want := range map[string]map[string]any{"keeps": {
+			"name": "Ada",
+		}, "forgets": nil} {
 			subject, _, err := sys.identity.Directory().Lookup(testContext(t), name+"@example.com")
 			if err != nil {
 				t.Fatalf("Lookup %s: %v", name, err)
@@ -182,9 +171,15 @@ func TestProviderKeepClaimsRefusesProtocolClaims(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"", "sub", "nonce"} {
-		_, err := newFacade(t, func(identity *iam.Builder) {
-			identity.Provider(fakeProvider{name: "fake"}, func(login *iam.ProviderBuilder) { login.KeepClaims(name) })
-		})
+		_, err := newFacade(t, with({
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, {
+					KeepClaims: {
+						name,
+					},
+				}),
+			},
+		}))
 		if !errors.Is(err, iam.ErrInvalidConfig) {
 			t.Errorf("KeepClaims(%q) = %v, want ErrInvalidConfig", name, err)
 		}

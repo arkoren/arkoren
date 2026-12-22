@@ -5,16 +5,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"slices"
-	"time"
 
 	"arkoren.dev/core/auth"
-	"arkoren.dev/core/http/router"
-	"arkoren.dev/core/http/session"
 
 	"arkoren.dev/ark/iam/account"
 	"arkoren.dev/ark/iam/apitoken"
 	"arkoren.dev/ark/iam/federation"
+	"arkoren.dev/ark/iam/internal/web"
 	"arkoren.dev/ark/iam/password"
 	"arkoren.dev/ark/iam/permission"
 	"arkoren.dev/ark/iam/twofactor"
@@ -27,12 +24,12 @@ import (
 // depend only on the instance, so [IAM.Migrations] ships every feature's group
 // whether or not the feature was built. Hooks that need a package built later
 // read it when they run, not here.
-func (identity *IAM) build(settings *Builder) error {
+func (identity *IAM) build(settings Options) error {
 	users, err := identity.buildUsers(settings)
 	if err != nil {
 		return err
 	}
-	identity.provider, identity.verified = users.provider, users.verified
+	identity.provider, identity.verified = users.provider, users.options.Verified
 	if err := identity.buildPassword(settings, users); err != nil {
 		return err
 	}
@@ -64,18 +61,27 @@ func ignore(setting, reason string) {
 	slog.WarnContext(context.Background(), "access: setting ignored", "setting", setting, "reason", reason)
 }
 
-// buildUsers returns the application's [UsersBuilder], or builds the built-in
-// directory and presents it as [UsersBuilder].
-func (identity *IAM) buildUsers(settings *Builder) (UsersBuilder, error) {
-	if settings.users != nil {
-		return *settings.users, nil
+// buildUsers returns the application's [Users], or builds the built-in
+// directory and presents it as [Users]. The facade's instance, bus and queue come
+// first and the literal of [Options.Directory] after them, so it can give the
+// directory its own bus.
+func (identity *IAM) buildUsers(settings Options) (Users, error) {
+	if settings.Users != nil {
+		return *settings.Users, nil
 	}
-	configure := append([]account.BuilderFunc{func(accounts *account.Builder) {
-		accounts.Instance(settings.instance).Events(settings.events).Queue(settings.dispatcher)
-	}}, settings.directory...)
-	directory, err := account.NewDirectory(identity.db, identity.store, identity.clientIP, configure...)
+	layers := []account.Options{
+		{
+			Instance: settings.Instance,
+			Events:   settings.Events,
+			Queue:    settings.Queue,
+		},
+	}
+	if settings.Directory != nil {
+		layers = append(layers, settings.Directory.options)
+	}
+	directory, err := account.NewDirectory(identity.db, identity.store, identity.clientIP, layers...)
 	if err != nil {
-		return UsersBuilder{}, err
+		return Users{}, err
 	}
 	identity.directory = directory
 	identity.pingers = append(identity.pingers, directory.Ping)
@@ -83,19 +89,32 @@ func (identity *IAM) buildUsers(settings *Builder) (UsersBuilder, error) {
 	return directoryUsers(directory), nil
 }
 
-// buildPassword builds the password verifier when [Builder.Password] is enabled.
-func (identity *IAM) buildPassword(settings *Builder, users UsersBuilder) error {
-	if !settings.passwordOn {
+// buildPassword builds the password verifier when [Options.Password] is given.
+// The facade's own hooks run before the application's, which add to them
+// instead of replacing them. With the built-in users, registration asks for an
+// email through two hooks that read the directory and the verifier when they
+// run: a new user gets a verification, and the owner of a taken address a
+// notice ([IAM.tellOwner]).
+func (identity *IAM) buildPassword(settings Options, users Users) error {
+	if settings.Password == nil {
 		return nil
 	}
-	configure := append([]password.BuilderFunc{identity.passwordPolicy(settings)}, settings.password...)
-	verifier, err := password.NewVerifier(identity.provider, identity.db, identity.store, identity.clientIP, settings.hasher, identity.passwordUsers(users), configure...)
+	passwords := settings.Password.options
+	passwords.Instance = settings.Instance
+	passwords.Events = cmp.Or(passwords.Events, settings.Events)
+	passwords.Queue = settings.Queue
+	passwords.AfterChange = web.Then(identity.revokeTokens, passwords.AfterChange)
+	if identity.directory != nil {
+		passwords.Registered = web.Both(identity.verifyNew, passwords.Registered)
+		passwords.Taken = web.Then(identity.tellOwner, passwords.Taken)
+	}
+	verifier, err := password.NewVerifier(identity.provider, identity.db, identity.store, identity.clientIP, settings.Password.hasher, identity.passwordUsers(users), passwords)
 	if err != nil {
 		return err
 	}
 	identity.registration = verifier.Registration()
 	if identity.registration && identity.directory != nil && !verifier.ResetEnabled() {
-		ignore("password.Builder.Registration", "registration with the built-in users needs password.Builder.Reset: it is how the owner of an address that someone else registered learns of it and takes the account back")
+		ignore("password.Options.Registration", "registration with the built-in users needs password.Options.Reset: it is how the owner of an address that someone else registered learns of it and takes the account back")
 		identity.registration = false
 	}
 	identity.verifier = verifier
@@ -107,11 +126,11 @@ func (identity *IAM) buildPassword(settings *Builder, users UsersBuilder) error 
 // passwordUsers adapts users to the password package: registration creates
 // unverified users, a taken address is [password.ErrIdentifierTaken] (the
 // directory's [account.ErrEmailTaken] is mapped), and a reset proves the email.
-func (identity *IAM) passwordUsers(users UsersBuilder) password.Users {
-	adapted := password.Users{Lookup: users.lookup, Rotate: users.rotate, ProveEmail: identity.proveEmail(users.proveEmail)}
-	if users.create != nil {
+func (identity *IAM) passwordUsers(users Users) password.Users {
+	adapted := password.Users{Lookup: users.options.Lookup, Rotate: users.options.Rotate, ProveEmail: identity.proveEmail(users.options.ProveEmail)}
+	if create := users.options.Create; create != nil {
 		adapted.Create = func(ctx context.Context, identifier string) (string, error) {
-			subject, err := users.create(ctx, identifier, false)
+			subject, err := create(ctx, identifier, false)
 			if errors.Is(err, account.ErrEmailTaken) {
 				return "", password.ErrIdentifierTaken
 			}
@@ -123,49 +142,38 @@ func (identity *IAM) passwordUsers(users UsersBuilder) password.Users {
 	return adapted
 }
 
-// passwordPolicy is the facade's own password settings, applied before the
-// application's, whose hooks add to them instead of replacing them. With the built-in users, registration asks for an email
-// through two hooks that read the directory and the verifier when they run: a
-// new user gets a verification, and the owner of a taken address a notice
-// ([IAM.tellOwner]).
-func (identity *IAM) passwordPolicy(settings *Builder) password.BuilderFunc {
-	return func(passwords *password.Builder) {
-		passwords.Instance(settings.instance).Events(settings.events).Queue(settings.dispatcher).AfterChange(identity.revokeTokens)
-		if identity.directory != nil {
-			passwords.Registered(identity.verifyNew).Taken(identity.tellOwner)
-		}
-	}
-}
-
-// buildTwoFactor builds the two-factor store when [Builder.TwoFactor] is enabled.
-func (identity *IAM) buildTwoFactor(settings *Builder) error {
-	if !settings.twoFactor {
+// buildTwoFactor builds the two-factor store when [Options.TwoFactor] is given.
+func (identity *IAM) buildTwoFactor(settings Options) error {
+	if settings.TwoFactor == nil {
 		return nil
 	}
-	configure := append([]twofactor.BuilderFunc{func(factors *twofactor.Builder) {
-		factors.Instance(settings.instance).Events(settings.events)
-		factors.Verified(identity.verified).Methods(settings.secondFactor...).OnEnable(identity.revokeTokens)
-	}}, settings.twofactor...)
-	factors, err := twofactor.NewFactors(identity.provider, identity.db, identity.store, settings.scheme, settings.cipher, configure...)
+	part := settings.TwoFactor
+	factors := part.options
+	factors.Instance = settings.Instance
+	factors.Events = cmp.Or(factors.Events, settings.Events)
+	factors.Verified = web.All(identity.verified, factors.Verified)
+	factors.OnEnable = web.Then(identity.revokeTokens, factors.OnEnable)
+	factors.Methods = append(append([]auth.Credential{}, settings.SecondFactor...), factors.Methods...)
+	built, err := twofactor.NewFactors(identity.provider, identity.db, identity.store, part.scheme, part.cipher, factors)
 	if err != nil {
 		return err
 	}
-	identity.factors = factors
-	identity.pingers = append(identity.pingers, factors.Ping)
+	identity.factors = built
+	identity.pingers = append(identity.pingers, built.Ping)
 
 	return nil
 }
 
-// buildPermissions builds the permission store when [Builder.Permissions] is
-// enabled. Its migrations are added by build, after the connections'.
-func (identity *IAM) buildPermissions(settings *Builder) error {
-	if !settings.permissions {
+// buildPermissions builds the permission store when [Options.Permissions] is
+// given. Its migrations are added by build, after the connections'.
+func (identity *IAM) buildPermissions(settings Options) error {
+	if settings.Permissions == nil {
 		return nil
 	}
-	configure := append([]permission.BuilderFunc{func(policy *permission.Builder) {
-		policy.Instance(settings.instance).Events(settings.events)
-	}}, settings.permission...)
-	store, err := permission.NewStore(identity.provider, identity.db, identity.store, configure...)
+	policy := settings.Permissions.options
+	policy.Instance = settings.Instance
+	policy.Events = cmp.Or(policy.Events, settings.Events)
+	store, err := permission.NewStore(identity.provider, identity.db, identity.store, policy)
 	if err != nil {
 		return err
 	}
@@ -174,23 +182,21 @@ func (identity *IAM) buildPermissions(settings *Builder) error {
 	return nil
 }
 
-// buildTokens builds the token issuer when [Builder.Tokens] is enabled. With the
-// permission store, the ceiling is the user's permissions, set before the
-// application's callbacks so an explicit Grants replaces it.
-func (identity *IAM) buildTokens(settings *Builder) error {
-	if !settings.tokens {
+// buildTokens builds the token issuer when [Options.Tokens] is given. With the
+// permission store, the ceiling is the user's permissions, unless the tokens
+// literal names its own grants.
+func (identity *IAM) buildTokens(settings Options) error {
+	if settings.Tokens == nil {
 		return nil
 	}
-	configure := []apitoken.BuilderFunc{func(tokens *apitoken.Builder) {
-		tokens.Instance(settings.instance).Events(settings.events).Verified(identity.verified)
-	}}
-	if store := identity.permissions; store != nil {
-		configure = append(configure, func(tokens *apitoken.Builder) {
-			tokens.Grants(store.Permissions, store.Catalog()...)
-		})
+	tokens := settings.Tokens.options
+	tokens.Instance = settings.Instance
+	tokens.Events = cmp.Or(tokens.Events, settings.Events)
+	tokens.Verified = web.All(identity.verified, tokens.Verified)
+	if store := identity.permissions; store != nil && tokens.Grants == nil {
+		tokens.Grants = apitoken.NewGrants(store.Permissions, store.Catalog())
 	}
-	configure = append(configure, settings.apitoken...)
-	issuer, err := apitoken.NewIssuer(identity.provider, identity.db, identity.store, configure...)
+	issuer, err := apitoken.NewIssuer(identity.provider, identity.db, identity.store, tokens)
 	if err != nil {
 		return err
 	}
@@ -200,173 +206,49 @@ func (identity *IAM) buildTokens(settings *Builder) error {
 	return nil
 }
 
-// buildLinks builds the connection store when [Builder.Provider] added any
+// buildLinks builds the connection store when [Options.Providers] lists any
 // provider, and one resolver per provider over it, each with the provider's own
-// sign-up and kept-claims settings. The hooks of the packages add up (see
-// [federation.Builder.TakeOver] and the other setters): the facade's settings
-// are the store's, and a provider's [ProviderBuilder.Create] runs before the
-// facade's own creation, so an application function can refuse or handle an
-// identity first.
-func (identity *IAM) buildLinks(settings *Builder, users UsersBuilder) error {
-	if len(settings.providers) == 0 {
+// sign-up and kept-claims settings. A provider's [ProviderOptions.Create] runs
+// before the facade's own creation, so an application function can refuse or
+// handle an identity first.
+func (identity *IAM) buildLinks(settings Options, users Users) error {
+	if len(settings.Providers) == 0 {
 		return nil
 	}
-	links, err := federation.NewLinks(identity.provider, identity.db, func(links *federation.Builder) {
-		links.Instance(settings.instance).Events(settings.events).Verified(identity.verified)
-		if identity.verifier != nil {
-			links.Fallback(identity.verifier.Has)
-		}
-		if identity.directory != nil {
-			links.TakeOver(identity.takeOver(users))
-		}
-		links.Create(createExternal(users.create))
-	})
+	linkOptions := federation.Options{
+		Instance: settings.Instance,
+		Events:   settings.Events,
+		Verified: identity.verified,
+		Create:   createExternal(users.options.Create),
+	}
+	if identity.verifier != nil {
+		linkOptions.Fallback = identity.verifier.Has
+	}
+	if identity.directory != nil {
+		linkOptions.TakeOver = identity.takeOver(users)
+	}
+	links, err := federation.NewLinks(identity.provider, identity.db, linkOptions)
 	if err != nil {
 		return err
 	}
-	for _, setup := range settings.providers {
-		signUp := setup.settings.signUp
-		if signUp && users.create == nil {
-			ignore("ProviderBuilder.SignUp ("+setup.provider.Name()+")", "UsersBuilder.Create is unset, so no user can be created")
+	for _, entry := range settings.Providers {
+		signUp := entry.options.SignUp
+		if signUp && users.options.Create == nil {
+			ignore("ProviderOptions.SignUp ("+entry.client.Name()+")", "UsersOptions.Create is unset, so no user can be created")
 			signUp = false
 		}
-		resolve, err := links.Resolver(func(resolver *federation.ResolverBuilder) {
-			resolver.SignUp(signUp).Create(setup.settings.create).KeepClaims(setup.settings.keep...)
+		resolve, err := links.Resolver(federation.ResolverOptions{
+			SignUp:     signUp,
+			Create:     entry.options.Create,
+			KeepClaims: entry.options.KeepClaims,
 		})
 		if err != nil {
 			return err
 		}
-		identity.providers = append(identity.providers, mountedProvider{provider: setup.provider, resolve: resolve})
+		identity.providers = append(identity.providers, mountedProvider{client: entry.client, resolve: resolve})
 	}
 	identity.links = links
 	identity.pingers = append(identity.pingers, links.Ping)
 
 	return nil
-}
-
-// buildGuard builds the guard with the credential registries, and the
-// middleware chain around it. The application's [Builder.Guard] callbacks run
-// first and the facade's own settings last, so what the facade owns (the
-// session lifetime, the default session handle, the credential registries, the
-// client address and, with [Builder.Permissions], the grants loader) cannot be
-// overridden. Registries only append, so
-// credentials a callback registers directly stay in front of the facade's; see
-// [Builder.Guard]. The event bus of [Builder.Events] is set before the
-// callbacks and is not re-asserted: the facade does not depend on it, so a
-// callback may replace it.
-func (identity *IAM) buildGuard(settings *Builder) error {
-	secondFactor, stepUp := identity.credentials(settings)
-	identity.secondFactor, identity.stepUp = len(secondFactor) > 0, len(stepUp) > 0
-	lifetime := cmp.Or(settings.sessionLifetime, session.DefaultMaxLifetime)
-	configure := append(slices.Clone(settings.guard), func(policy *auth.GuardBuilder) {
-		policy.Handle(session.Handle{}).SessionLifetime(lifetime)
-		policy.SecondFactor(secondFactor...).StepUp(stepUp...).ClientIP(identity.clientIP)
-		if identity.permissions != nil {
-			policy.Grants(identity.permissions.Load)
-		}
-	})
-	// The bus goes first: nothing in the facade depends on it, so an application's
-	// Guard callback may replace it.
-	configure = append([]auth.GuardBuilderFunc{func(policy *auth.GuardBuilder) { policy.Events(settings.events) }}, configure...)
-	guard, err := auth.NewGuard(identity.provider, identity.store, configure...)
-	if err != nil {
-		return err
-	}
-	identity.guard = guard
-	identity.middleware = identity.chain(settings, lifetime)
-
-	return nil
-}
-
-// credentials returns the second-factor and step-up registries: the built-in
-// methods of the enabled packages (second factor: totp then recovery; step up:
-// password then totp), then those of [Builder.SecondFactor] and
-// [Builder.StepUp].
-func (identity *IAM) credentials(settings *Builder) (secondFactor, stepUp []auth.Credential) {
-	if identity.verifier != nil {
-		stepUp = append(stepUp, identity.verifier.Credential())
-	}
-	if identity.factors != nil {
-		secondFactor = append(secondFactor, identity.factors.Credential(), identity.factors.RecoveryCredential())
-		stepUp = append(stepUp, identity.factors.Credential())
-	}
-
-	return append(secondFactor, settings.secondFactor...), append(stepUp, settings.stepUp...)
-}
-
-// chain returns the session middleware followed by the authenticators: the
-// guard's, the token issuer's when enabled, then [Builder.Authenticator]'s. The
-// application's [Builder.Session] callbacks run first and the facade's
-// lifetime and default handle last, so they cannot be overridden.
-func (identity *IAM) chain(settings *Builder, lifetime time.Duration) router.Middleware {
-	authenticators := []auth.Authenticator{identity.guard.Authenticator()}
-	if identity.issuer != nil {
-		authenticators = append(authenticators, identity.issuer.Authenticator())
-	}
-	sessions := session.Middleware(identity.store, append(slices.Clone(settings.sessionPolicy), func(cookies *session.Builder) {
-		cookies.MaxLifetime(lifetime).Handle(session.Handle{})
-	})...)
-	authenticate := auth.Middleware(append(authenticators, settings.authenticators...)...)
-
-	return func(next router.Handler) router.Handler {
-		return sessions(authenticate(next))
-	}
-}
-
-// createExternal returns the function that makes a user for an unknown external
-// identity with the provider's email. Sign-up refuses an identity without a
-// proven email before it gets here, so the user is created verified; the flag
-// still follows [auth.External.EmailVerified], because the application's own
-// [UsersBuilder.Create] receives it. It is nil without [UsersBuilder.Create], which makes
-// [ProviderBuilder.SignUp] fail construction. Whether it is used at all is
-// SignUp's decision.
-func createExternal(create func(context.Context, string, bool) (string, error)) func(context.Context, auth.External) (string, error) {
-	if create == nil {
-		return nil
-	}
-
-	return func(ctx context.Context, external auth.External) (string, error) {
-		return create(ctx, external.Email, external.EmailVerified)
-	}
-}
-
-// revokeTokens ends the user's token access after a credential change, a
-// password change or enabling two-factor: every personal and device token, or
-// only the device tokens with [Builder.KeepPersonalTokens]. Whoever just proved
-// the old credential, or the stolen password, may have minted a personal token
-// that would otherwise outlive the change. The issuer is built after the
-// password and two-factor packages, so it is read when the hook runs.
-func (identity *IAM) revokeTokens(ctx context.Context, subject string) error {
-	if identity.issuer == nil {
-		return nil
-	}
-	if identity.keepPersonal {
-		return identity.issuer.RevokeDevices(ctx, subject)
-	}
-
-	return identity.issuer.RevokeAll(ctx, subject)
-}
-
-// verifyNew asks for the verification email of a user who just registered. It
-// does nothing without [account.Builder.Verification].
-func (identity *IAM) verifyNew(ctx context.Context, subject, _ string) error {
-	if !identity.directory.VerificationEnabled() {
-		return nil
-	}
-
-	return identity.directory.RequestVerification(ctx, subject)
-}
-
-// tellOwner is the work of a registration that meets a taken address, chosen so
-// that it costs what the work for a new address costs ([IAM.verifyNew]):
-// without [account.Builder.Verification] no job is stored on either path.
-// With it, the owner gets a reset notice ([password.Builder.Reset], which
-// registration with the built-in users requires), whose link also proves the
-// mailbox. An unknown identifier is no owner.
-func (identity *IAM) tellOwner(ctx context.Context, identifier string) error {
-	if !identity.directory.VerificationEnabled() {
-		return nil
-	}
-
-	return identity.verifier.RequestReset(ctx, password.ResetRequest{Identifier: identifier, Notice: true})
 }

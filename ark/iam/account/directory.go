@@ -14,6 +14,7 @@ import (
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/event"
 	"arkoren.dev/core/http/link"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/core/service/database/migrate"
@@ -26,11 +27,13 @@ import (
 )
 
 // DefaultVerifyTTL is how long an email verification link stays valid when
-// [Builder.VerifyTTL] is not set: 24 hours.
+// [VerificationOptions.TTL] is not set: 24 hours.
 //
 // Example:
 //
-//	accounts.VerifyTTL(account.DefaultVerifyTTL / 2)
+//	verification := account.NewVerification(signer, mailer, verifyURL, {
+//		TTL: account.DefaultVerifyTTL / 2,
+//	})
 const DefaultVerifyTTL = 24 * time.Hour
 
 // maxEmailLength is the longest accepted address in bytes (RFC 5321).
@@ -145,50 +148,49 @@ type Directory struct {
 //
 // Example:
 //
-//	directory, err := account.NewDirectory(db, store, ratelimit.TrustedProxyKey(), func(accounts *account.Builder) {
-//		accounts.Events(events)
+//	directory, err := account.NewDirectory(db, store, ratelimit.TrustedProxyKey(), {
+//		Events: events,
 //	})
 //	if err != nil {
 //		return err
 //	}
-func NewDirectory(db *database.Database, store *cache.Cache, clientIP func(*http.Request) string, configure ...BuilderFunc) (*Directory, error) {
+func NewDirectory(db *database.Database, store *cache.Cache, clientIP func(*http.Request) string, layers ...Options) (*Directory, error) {
 	if db == nil || store == nil || clientIP == nil {
 		return nil, fmt.Errorf("%w: database, store and client address source are required", ErrInvalidConfig)
 	}
-	settings := Builder{}
-	for _, apply := range configure {
-		apply(&settings)
-	}
-	job := storage.NewJob[VerifyRequest](verifyJobName, settings.instance)
+	settings := options.Merge(layers)
+	job := storage.NewJob[VerifyRequest](verifyJobName, settings.Instance)
 	if err := settings.validate(job); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
 	directory := &Directory{
 		db:         db,
-		instance:   settings.instance,
-		users:      storage.Table(settings.instance, "users"),
-		events:     settings.events,
-		signer:     settings.signer,
-		mailer:     settings.mailer,
-		verifyURL:  settings.verifyURL,
-		email:      settings.email,
-		dispatcher: settings.dispatcher,
+		instance:   settings.Instance,
+		users:      storage.Table(settings.Instance, "users"),
+		events:     settings.Events,
+		dispatcher: settings.Queue,
 		job:        job,
-		verifyTTL:  cmp.Or(settings.verifyTTL, DefaultVerifyTTL),
+		verifyTTL:  DefaultVerifyTTL,
+		email:      defaultVerifyEmail,
 		store:      store,
 		clientIP:   clientIP,
 	}
-	provider, err := auth.NewUserProvider(directory, func(users *auth.UserProviderBuilder) {
-		users.Events(settings.events)
+	if verification := settings.Verification; verification != nil {
+		directory.signer = verification.signer
+		directory.mailer = verification.mailer
+		directory.verifyURL = verification.url
+		directory.verifyTTL = cmp.Or(verification.options.TTL, DefaultVerifyTTL)
+		if verification.options.Email != nil {
+			directory.email = verification.options.Email
+		}
+	}
+	provider, err := auth.NewUserProvider(directory, {
+		Events: settings.Events,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
 	directory.provider = provider
-
-	if directory.email == nil {
-		directory.email = defaultVerifyEmail
-	}
 
 	return directory, nil
 }
@@ -274,9 +276,7 @@ func (directory *Directory) Find(ctx context.Context, subject string) (auth.User
 // row loads the user whose column equals value, or an error wrapping
 // [auth.ErrUserNotFound].
 func (directory *Directory) row(ctx context.Context, column, value string) (userRow, error) {
-	row, err := directory.db.Find[userRow](ctx, query.Table(directory.users, func(statement *query.Builder) {
-		statement.Where(column, value).Limit(1)
-	}))
+	row, err := directory.db.Find[userRow](ctx, query.Table(directory.users).Where(column, value).Limit(1))
 	if errors.Is(err, database.ErrNoRows) {
 		return userRow{}, fmt.Errorf("account: %w", auth.ErrUserNotFound)
 	}
@@ -336,10 +336,7 @@ func (directory *Directory) create(ctx context.Context, email string, verified b
 	if verified {
 		row["verified_at"] = now
 	}
-	affected, err := directory.db.Exec(ctx, query.Table(directory.users, func(statement *query.Builder) {
-		statement.Insert(row)
-		statement.OnConflict("email").DoNothing()
-	}))
+	affected, err := directory.db.Exec(ctx, query.Table(directory.users).Insert(row).OnConflict("email").DoNothing())
 	if err != nil {
 		return "", fmt.Errorf("account: create user: %w", err)
 	}
@@ -419,9 +416,8 @@ func (directory *Directory) Verified(ctx context.Context, subject string) (bool,
 //		// purge what a squatter attached
 //	}
 func (directory *Directory) ProveEmail(ctx context.Context, subject string) (bool, error) {
-	affected, err := directory.db.Exec(ctx, query.Table(directory.users, func(statement *query.Builder) {
-		statement.Where("id", subject).Where("verified_at", 0).Update(map[string]any{"verified_at": time.Now().Unix()})
-	}))
+	affected, err := directory.db.Exec(ctx, query.Table(directory.users).
+		Where("id", subject).Where("verified_at", 0).Update(map[string]any{"verified_at": time.Now().Unix()}))
 	if err != nil {
 		return false, fmt.Errorf("account: prove email: %w", err)
 	}
@@ -445,9 +441,7 @@ func (directory *Directory) ProveEmail(ctx context.Context, subject string) (boo
 //		return err
 //	}
 func (directory *Directory) Rotate(ctx context.Context, subject string) error {
-	affected, err := directory.db.Exec(ctx, query.Table(directory.users, func(statement *query.Builder) {
-		statement.Where("id", subject).Increment("version", 1)
-	}))
+	affected, err := directory.db.Exec(ctx, query.Table(directory.users).Where("id", subject).Increment("version", 1))
 	if err != nil {
 		return fmt.Errorf("account: rotate: %w", err)
 	}
@@ -484,9 +478,7 @@ func (directory *Directory) setDisabled(ctx context.Context, subject string, at 
 	if _, err := directory.row(ctx, "id", subject); err != nil {
 		return err
 	}
-	_, err := directory.db.Exec(ctx, query.Table(directory.users, func(statement *query.Builder) {
-		statement.Where("id", subject).Update(map[string]any{"disabled_at": at})
-	}))
+	_, err := directory.db.Exec(ctx, query.Table(directory.users).Where("id", subject).Update(map[string]any{"disabled_at": at}))
 	if err != nil {
 		return fmt.Errorf("account: set disabled: %w", err)
 	}
@@ -510,9 +502,7 @@ func (directory *Directory) Delete(ctx context.Context, subject string) error {
 		if err := directory.provider.Forget(ctx, subject); err != nil {
 			return err
 		}
-		affected, err := directory.db.Exec(ctx, query.Table(directory.users, func(statement *query.Builder) {
-			statement.Where("id", subject).Delete()
-		}))
+		affected, err := directory.db.Exec(ctx, query.Table(directory.users).Where("id", subject).Delete())
 		if err != nil {
 			return fmt.Errorf("account: delete user: %w", err)
 		}

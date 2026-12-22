@@ -49,7 +49,7 @@ const verifyPath = "/email/verify"
 const verifyJobName = "iam-email-verification"
 
 // VerifyRequest is the payload of the verification job that a registration and
-// the resend route store on the [Builder.Queue] dispatcher, and what
+// the resend route store on the [Options.Queue] dispatcher, and what
 // [Directory.SendVerification] takes: the work of sending one verification
 // email. It is plain data with a JSON tag, so a queue job or a workflow input can
 // carry it as is.
@@ -68,7 +68,7 @@ type VerifyRequest struct {
 }
 
 // VerifyMessage describes one verification email to the function of
-// [VerificationBuilder.Email]. Signed is a credential until it expires or the
+// [VerificationOptions.Email]. Signed is a credential until it expires or the
 // user's email or verified state changes; never log it.
 //
 // Example:
@@ -102,7 +102,7 @@ func (message VerifyMessage) Link(base string) string {
 	return base + "#" + url.QueryEscape(message.Signed)
 }
 
-// VerificationEnabled reports whether [Builder.Verification] was configured,
+// VerificationEnabled reports whether [Options.Verification] was configured,
 // which the facade reads to decide whether to mount the verification routes and
 // whether a registration sends one.
 //
@@ -116,10 +116,10 @@ func (directory *Directory) VerificationEnabled() bool {
 }
 
 // RequestVerification stores a verification job for subject on the
-// [Builder.Queue] dispatcher, in the caller's request, which is how the resend
+// [Options.Queue] dispatcher, in the caller's request, which is how the resend
 // route and a registration ask for a verification email. The email is sent later
 // by the worker that runs [Directory.RegisterJobs]. It returns the dispatch
-// error, or one wrapping [ErrInvalidConfig] without [Builder.Verification].
+// error, or one wrapping [ErrInvalidConfig] without [Options.Verification].
 //
 // Example:
 //
@@ -128,7 +128,7 @@ func (directory *Directory) VerificationEnabled() bool {
 //	}
 func (directory *Directory) RequestVerification(ctx context.Context, subject string) error {
 	if !directory.VerificationEnabled() {
-		return fmt.Errorf("%w: RequestVerification requires Builder.Verification", ErrInvalidConfig)
+		return fmt.Errorf("%w: RequestVerification requires Options.Verification", ErrInvalidConfig)
 	}
 	if err := directory.dispatcher.Dispatch(ctx, directory.job, VerifyRequest{Subject: subject}); err != nil {
 		return fmt.Errorf("account: dispatch verification: %w", err)
@@ -139,10 +139,10 @@ func (directory *Directory) RequestVerification(ctx context.Context, subject str
 
 // RegisterJobs registers the handler of the verification job on consumer, which
 // the worker process runs. It registers nothing, and returns nil, without
-// [Builder.Verification]. The job is named "iam-email-verification", with
+// [Options.Verification]. The job is named "iam-email-verification", with
 // "-<instance>" appended (underscores written as hyphens) for a named
-// [Builder.Instance], and runs on the queue "iam": a consumer restricted with
-// queue.ConsumerBuilder.Queues must list it. It returns an error wrapping
+// [Options.Instance], and runs on the queue "iam": a consumer restricted with
+// queue.ConsumerOptions.Queues must list it. It returns an error wrapping
 // [queue.ErrDuplicateName] when the handler is already registered. Through the
 // facade, call IAM.RegisterJobs instead, which registers the jobs of every
 // enabled package.
@@ -163,13 +163,15 @@ func (directory *Directory) RegisterJobs(consumer *queue.Consumer) error {
 // verifyBinding is the state a verification link is bound to: the user's email
 // and whether it is verified. Changing either invalidates the links sent before,
 // which is what makes a link single use without a table.
-func verifyBinding(email string, verified bool) link.CallOption {
-	return link.Bind([]byte(email + "\x00" + strconv.FormatBool(verified)))
+func verifyBinding(email string, verified bool) link.CallOptions {
+	return link.CallOptions{
+		Binding: link.NewBinding([]byte(email + "\x00" + strconv.FormatBool(verified))),
+	}
 }
 
 // SendVerification is the worker side of an email verification: it signs a link
 // bound to the user's current email and sends the verification email through the
-// mailer of [Builder.Verification] to the address stored with the user. A user
+// mailer of [Options.Verification] to the address stored with the user. A user
 // who is unknown (deleted since the request was dispatched) or who already
 // verified their email gets nothing and the call returns nil, so a retry never
 // repeats pointless work. A mailer error is returned as is, so a queue retries;
@@ -177,7 +179,7 @@ func verifyBinding(email string, verified bool) link.CallOption {
 // attempts all work until the email is verified or changes, or they expire. An
 // email that fails validation (see [VerifyEmailFunc]) is returned wrapped with
 // [queue.Permanent], because retrying cannot fix it. Without
-// [Builder.Verification] it returns an error wrapping [ErrInvalidConfig].
+// [Options.Verification] it returns an error wrapping [ErrInvalidConfig].
 //
 // It has the shape func(context.Context, VerifyRequest) error, so a workflow step
 // can use it directly; a queue worker uses [Directory.RegisterJobs].
@@ -187,7 +189,7 @@ func verifyBinding(email string, verified bool) link.CallOption {
 //	err := directory.SendVerification(ctx, account.VerifyRequest{Subject: subject})
 func (directory *Directory) SendVerification(ctx context.Context, request VerifyRequest) error {
 	if !directory.VerificationEnabled() {
-		return fmt.Errorf("%w: SendVerification requires Builder.Verification", ErrInvalidConfig)
+		return fmt.Errorf("%w: SendVerification requires Options.Verification", ErrInvalidConfig)
 	}
 	row, err := directory.row(ctx, "id", request.Subject)
 	if errors.Is(err, auth.ErrUserNotFound) {
@@ -199,7 +201,9 @@ func (directory *Directory) SendVerification(ctx context.Context, request Verify
 	if row.VerifiedAt != 0 {
 		return nil
 	}
-	path := (&url.URL{Path: verifyPath, RawQuery: url.Values{"subject": {row.ID}}.Encode()}).String()
+	path := (&url.URL{Path: verifyPath, RawQuery: url.Values{"subject": {
+		row.ID,
+	}}.Encode()}).String()
 	signed, err := directory.signer.Temporary(path, directory.verifyTTL, verifyBinding(row.Email, false))
 	if err != nil {
 		return fmt.Errorf("account: sign verification link: %w", err)
@@ -217,13 +221,21 @@ func (directory *Directory) SendVerification(ctx context.Context, request Verify
 	return nil
 }
 
-// defaultVerifyEmail is the verification email when [VerificationBuilder.Email]
+// defaultVerifyEmail is the verification email when [VerificationOptions.Email]
 // is not used: a plain-text message with the link and its expiry.
 func defaultVerifyEmail(message VerifyMessage, href string) mail.Message {
 	body := "Confirm your email address with the link below.\n\n" + href + "\n\nThe link works until " + message.ExpiresAt.UTC().Format(time.RFC1123) + " and only once. If you did not create an account, you can ignore this email."
 
-	return mail.NewMessage(mail.Recipients{To: []mail.Address{{Email: message.Address}}}, mail.Body{Text: body}, func(letter *mail.MessageBuilder) {
-		letter.Subject("Confirm your email address")
+	return mail.NewMessage({
+		To: {
+			{
+				Email: message.Address,
+			},
+		},
+	}, {
+		Text: body,
+	}, {
+		Subject: "Confirm your email address",
 	})
 }
 
@@ -231,7 +243,7 @@ func defaultVerifyEmail(message VerifyMessage, href string) mail.Message {
 // verified. It returns the subject and publishes [EmailVerified] after the
 // commit. A link that is malformed, forged, expired, or no longer matches the
 // user (the email changed, or was verified already, so a second click lands
-// here) is [ErrInvalidToken]. Without [Builder.Verification] it returns an error
+// here) is [ErrInvalidToken]. Without [Options.Verification] it returns an error
 // wrapping [ErrInvalidConfig].
 //
 // Example:
@@ -268,7 +280,7 @@ func (directory *Directory) VerifyFor(ctx context.Context, subject, signed strin
 // conditional update at the end is the single-use gate.
 func (directory *Directory) verify(ctx context.Context, only, signed string) (string, error) {
 	if !directory.VerificationEnabled() {
-		return "", fmt.Errorf("%w: Verify requires Builder.Verification", ErrInvalidConfig)
+		return "", fmt.Errorf("%w: Verify requires Options.Verification", ErrInvalidConfig)
 	}
 	target, subject, ok := web.ParseSigned(signed, verifyPath)
 	if !ok {
@@ -290,9 +302,8 @@ func (directory *Directory) verify(ctx context.Context, only, signed string) (st
 	// The conditional update is the single-use gate: it matches only the state
 	// the link was signed for, so of two concurrent clicks exactly one changes
 	// the row, and the other (or a click after the email changed) is invalid.
-	affected, err := directory.db.Exec(ctx, query.Table(directory.users, func(statement *query.Builder) {
-		statement.Where("id", subject).Where("email", row.Email).Where("verified_at", 0).Update(map[string]any{"verified_at": time.Now().Unix()})
-	}))
+	affected, err := directory.db.Exec(ctx, query.Table(directory.users).
+		Where("id", subject).Where("email", row.Email).Where("verified_at", 0).Update(map[string]any{"verified_at": time.Now().Unix()}))
 	if err != nil {
 		return "", fmt.Errorf("account: verify email: %w", err)
 	}
@@ -315,14 +326,14 @@ func (directory *Directory) verify(ctx context.Context, only, signed string) (st
 // and holds the password of (a link opened while logged out proves nothing about
 // who controls the account). A bad, expired or used link, which includes a
 // second click on the same link, is [ErrInvalidToken] (422). It panics at
-// composition without [Builder.Verification].
+// composition without [Options.Verification].
 //
 // Example:
 //
 //	web.Post("/email/verify", directory.VerifyHandler(), account.VerifyOperation)
 func (directory *Directory) VerifyHandler() router.Handler {
 	if !directory.VerificationEnabled() {
-		panic("account: VerifyHandler requires Builder.Verification")
+		panic("account: VerifyHandler requires Options.Verification")
 	}
 
 	return web.RequireJSON(func(w http.ResponseWriter, r *http.Request) error {
@@ -345,7 +356,7 @@ func (directory *Directory) VerifyHandler() router.Handler {
 // ResendHandler returns the handler of POST /email/verify/resend. It needs a
 // browser session ([auth.Identity.Session]) and asks for a new verification of
 // the logged-in user with [Directory.RequestVerification], which calls the
-// dispatch function of [Builder.Verification]; the answer is 202 whether or not
+// dispatch function of [Options.Verification]; the answer is 202 whether or not
 // anything will be sent, because the user may already be verified and the
 // worker decides. A dispatch error is returned (500), because the work was not
 // stored.
@@ -353,14 +364,14 @@ func (directory *Directory) VerifyHandler() router.Handler {
 // Requests are counted per user and per client address before anything is
 // dispatched: more than 5 per user or 20 per client address in 15 minutes is
 // [ErrThrottled] (429, with Retry-After). It panics at composition without
-// [Builder.Verification].
+// [Options.Verification].
 //
 // Example:
 //
 //	web.Post("/email/verify/resend", directory.ResendHandler(), account.ResendOperation)
 func (directory *Directory) ResendHandler() router.Handler {
 	if !directory.VerificationEnabled() {
-		panic("account: ResendHandler requires Builder.Verification")
+		panic("account: ResendHandler requires Options.Verification")
 	}
 
 	return web.RequireJSON(func(w http.ResponseWriter, r *http.Request) error {

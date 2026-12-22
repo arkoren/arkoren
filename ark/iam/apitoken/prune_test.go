@@ -19,9 +19,7 @@ import (
 func setRow(t *testing.T, db *database.Database, instance, id, column string, value int64) {
 	t.Helper()
 
-	_, err := db.Exec(testContext(t), query.Table(instance+"_api_tokens", func(statement *query.Builder) {
-		statement.Where("id", id).Update(map[string]any{column: value})
-	}))
+	_, err := db.Exec(testContext(t), query.Table(instance+"_api_tokens").Where("id", id).Update(map[string]any{column: value}))
 	if err != nil {
 		t.Fatalf("set %s of %s: %v", column, id, err)
 	}
@@ -100,7 +98,9 @@ func TestPruneKeepsIdleDeviceTokensWithoutALimit(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newSystem(t, db, instance, func(tokens *apitoken.Builder) { tokens.DeviceIdleTTL(-1) })
+		sys := newSystem(t, db, instance, apitoken.Options{
+			DeviceIdleTTL: -1,
+		})
 		issueAged(t, db, sys, instance, apitoken.KindDevice, "idle", 1000, 900)
 		issueAged(t, db, sys, instance, apitoken.KindDevice, "never-used", 1000, 0)
 		expired := issueAged(t, db, sys, instance, apitoken.KindPersonal, "expired", 10, 0)

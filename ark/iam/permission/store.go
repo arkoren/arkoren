@@ -10,6 +10,7 @@ import (
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/auth/gate"
 	"arkoren.dev/core/event"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/core/service/database/migrate"
@@ -24,7 +25,7 @@ import (
 //
 // The definitions are core [gate.Permission] and [gate.Role] values; the store
 // only records assignments of the ones it defines. [Store.Load] has the shape
-// of [auth.GuardBuilder.Grants], so a guard puts a user's expanded role names
+// of [auth.GuardOptions.Grants], so a guard puts a user's expanded role names
 // and effective permission names on every session identity, and
 // [Store.Permissions] has the shape of the apitoken grant function, so tokens
 // never carry more than their owner holds.
@@ -36,14 +37,17 @@ import (
 //
 // Example:
 //
-//	permissions, err := permission.NewStore(provider, db, store, func(policy *permission.Builder) {
-//		policy.Roles(Viewer, Editor)
+//	permissions, err := permission.NewStore(provider, db, store, {
+//		Roles: {
+//			Viewer,
+//			Editor,
+//		},
 //	})
 //	if err != nil {
 //		return err
 //	}
-//	guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-//		policy.Grants(permissions.Load)
+//	guard, err := auth.NewGuard(provider, store, {
+//		Grants: permissions.Load,
 //	})
 type Store struct {
 	// provider finds users before a grant and runs the forget hook.
@@ -58,7 +62,7 @@ type Store struct {
 	// loads names the cached grants of each subject.
 	loads cache.Namespace[[]stored]
 
-	// cacheTTL is [Builder.CacheTTL]; zero disables the cache.
+	// cacheTTL is [Options.CacheTTL]; zero disables the cache.
 	cacheTTL time.Duration
 
 	// events receives the events of this package; nil publishes nothing.
@@ -80,13 +84,13 @@ type Store struct {
 	// roles are the defined roles by name, including every role they reach.
 	roles map[string]gate.Role
 
-	// keepers maps each [Builder.KeepOne] role name to the sorted names of every
+	// keepers maps each [Options.KeepOne] role name to the sorted names of every
 	// defined role whose expansion contains it, itself included: an assignment
 	// of any of them makes its subject a holder of the protected role.
 	keepers map[string][]string
 
-	// selfService and management are [Builder.SelfService] and
-	// [Builder.Management]; managed reports whether management is enabled.
+	// selfService and management are [Options.SelfService] and
+	// [Options.Management]; managed reports whether management is enabled.
 	selfService bool
 	management  gate.Permission
 	managed     bool
@@ -104,7 +108,7 @@ type stored struct {
 // NewStore returns a permission store. provider finds users (a grant to an
 // unknown user is [auth.ErrUserNotFound]) and gets a forget hook that deletes
 // the user's grants in the caller's transaction; db holds the table; store is
-// the cache used by [Builder.CacheTTL] (required either way, so enabling the
+// the cache used by [Options.CacheTTL] (required either way, so enabling the
 // cache later changes no signature). It does no I/O: the table comes from
 // [Store.Migrations].
 //
@@ -112,24 +116,31 @@ type stored struct {
 // negative cache TTL, a definition whose Err is not nil (including
 // [gate.ErrInvalidName] and [gate.ErrDuplicateName]), two different roles with
 // one name anywhere among the roles given and the roles they include, a
-// [Builder.KeepOne] role that [Builder.Roles] does not define, or a
-// [Builder.Management] permission that is not defined. Two roles are different
+// [Options.KeepOne] role that [Options.Roles] does not define, or a
+// [Options.Management] permission that is not defined. Two roles are different
 // when their names match but the names of their included roles or of their
 // permissions differ.
 //
 // Example:
 //
-//	permissions, err := permission.NewStore(provider, db, store, func(policy *permission.Builder) {
-//		policy.Define(BillingExport).Roles(Viewer, Editor, Admin).KeepOne(Admin)
+//	permissions, err := permission.NewStore(provider, db, store, {
+//		Define: {
+//			BillingExport,
+//		},
+//		Roles: {
+//			Viewer,
+//			Editor,
+//			Admin,
+//		},
+//		KeepOne: {
+//			Admin,
+//		},
 //	})
-func NewStore(provider *auth.UserProvider, db *database.Database, store *cache.Cache, configure ...BuilderFunc) (*Store, error) {
+func NewStore(provider *auth.UserProvider, db *database.Database, store *cache.Cache, layers ...Options) (*Store, error) {
 	if provider == nil || db == nil || store == nil {
 		return nil, fmt.Errorf("%w: provider, database and store are required", ErrInvalidConfig)
 	}
-	policy := &Builder{}
-	for _, apply := range configure {
-		apply(policy)
-	}
+	policy := options.Merge(layers)
 	if err := policy.validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
@@ -137,16 +148,16 @@ func NewStore(provider *auth.UserProvider, db *database.Database, store *cache.C
 		provider:    provider,
 		db:          db,
 		cache:       store,
-		cacheTTL:    policy.cacheTTL,
-		events:      policy.events,
-		instance:    policy.instance,
-		table:       storage.Table(policy.instance, "permission_grants"),
+		cacheTTL:    policy.CacheTTL,
+		events:      policy.Events,
+		instance:    policy.Instance,
+		table:       storage.Table(policy.Instance, "permission_grants"),
 		lockable:    db.Dialect() == query.Postgres || db.Dialect() == query.MySQL,
-		selfService: policy.selfService,
-		management:  policy.management,
-		managed:     policy.managed,
-		loads: cache.NewNamespace[[]stored]("access:"+policy.instance+":permission:load", func(namespace *cache.NamespaceBuilder) {
-			namespace.TTL(policy.cacheTTL)
+		selfService: policy.SelfService,
+		management:  policy.Management,
+		managed:     policy.managed(),
+		loads: cache.NewNamespace[[]stored]("access:"+policy.Instance+":permission:load", {
+			TTL: policy.CacheTTL,
 		}),
 	}
 	if err := permissions.define(policy); err != nil {
@@ -160,23 +171,23 @@ func NewStore(provider *auth.UserProvider, db *database.Database, store *cache.C
 // define fills the catalog, the roles and the protected roles from policy, and
 // checks that every name has one definition and that the KeepOne roles and the
 // management permission are defined.
-func (store *Store) define(policy *Builder) error {
+func (store *Store) define(policy Options) error {
 	store.permissions = map[string]bool{}
-	for _, permission := range policy.defined {
+	for _, permission := range policy.Define {
 		store.permissions[permission.Name()] = true
 	}
-	if err := store.defineRoles(policy.roles); err != nil {
+	if err := store.defineRoles(policy.Roles); err != nil {
 		return err
 	}
 	store.keepers = map[string][]string{}
-	for _, role := range policy.keepOne {
+	for _, role := range policy.KeepOne {
 		if !store.definesRole(role) {
 			return fmt.Errorf("keep-one role %q is not defined by Roles", role.Name())
 		}
 		store.keepers[role.Name()] = store.including(role.Name())
 	}
-	if policy.managed && !store.definesPermission(policy.management) {
-		return fmt.Errorf("management permission %q is not defined", policy.management.Name())
+	if policy.managed() && !store.definesPermission(policy.Management) {
+		return fmt.Errorf("management permission %q is not defined", policy.Management.Name())
 	}
 	store.catalog = slices.Sorted(maps.Keys(store.permissions))
 
@@ -249,9 +260,9 @@ func (store *Store) definesRole(role gate.Role) bool {
 }
 
 // Catalog returns the names of every permission the store defines, sorted: those
-// of [Builder.Define] and those the roles of [Builder.Roles] hold. It is the
+// of [Options.Define] and those the roles of [Options.Roles] hold. It is the
 // scope catalog for API tokens:
-// apitoken.Builder.Grants(store.Permissions, store.Catalog()...).
+// apitoken.Options.Grants(store.Permissions, store.Catalog()...).
 //
 // Example:
 //
@@ -260,7 +271,7 @@ func (store *Store) Catalog() []string {
 	return slices.Clone(store.catalog)
 }
 
-// SelfService reports whether [Builder.SelfService] asked for the self-service
+// SelfService reports whether [Options.SelfService] asked for the self-service
 // route, which the facade reads to decide what to mount.
 //
 // Example:
@@ -272,7 +283,7 @@ func (store *Store) SelfService() bool {
 	return store.selfService
 }
 
-// Management returns the permission of [Builder.Management] and whether it was
+// Management returns the permission of [Options.Management] and whether it was
 // set, which the facade reads to decide what to mount.
 //
 // Example:
@@ -315,7 +326,7 @@ func (store *Store) Ping(ctx context.Context) error {
 
 // forget is the forget hook: in a transaction (joining the caller's) it deletes
 // every grant of subject, clears the subject's cache entry after commit and
-// publishes [HolderOrphaned] for each [Builder.KeepOne] role the subject held,
+// publishes [HolderOrphaned] for each [Options.KeepOne] role the subject held,
 // directly or through an including role, that is left with no holder. It locks
 // the holders of those roles first (FOR UPDATE on PostgreSQL and MySQL), so two
 // concurrent forgets of the last two holders cannot both miss the orphan.
@@ -341,9 +352,7 @@ func (store *Store) forget(ctx context.Context, subject string) error {
 				orphaned = append(orphaned, GrantEvent{Subject: subject, Kind: KindRole, Name: kept})
 			}
 		}
-		if _, err := store.db.Exec(ctx, query.Table(store.table, func(statement *query.Builder) {
-			statement.Where("subject", subject).Delete()
-		})); err != nil {
+		if _, err := store.db.Exec(ctx, query.Table(store.table).Where("subject", subject).Delete()); err != nil {
 			return fmt.Errorf("permission: forget: %w", err)
 		}
 
@@ -354,9 +363,7 @@ func (store *Store) forget(ctx context.Context, subject string) error {
 // read returns the stored grants of subject, in no particular order, straight
 // from the table.
 func (store *Store) read(ctx context.Context, subject string) ([]stored, error) {
-	rows, err := store.db.Select[stored](ctx, query.Table(store.table, func(statement *query.Builder) {
-		statement.Select("kind", "name").Where("subject", subject)
-	}))
+	rows, err := store.db.Select[stored](ctx, query.Table(store.table).Select("kind", "name").Where("subject", subject))
 	if err != nil {
 		return nil, fmt.Errorf("permission: read grants: %w", err)
 	}

@@ -1,6 +1,7 @@
 package apitoken
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json/v2"
@@ -12,6 +13,7 @@ import (
 
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/event"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/core/service/database/migrate"
@@ -23,7 +25,7 @@ import (
 
 const (
 	// DefaultPrefix starts every token text ("ark_<id>_<secret>"); change it with
-	// [Builder.Prefix] so secret scanners can recognize your tokens.
+	// [Options.Prefix] so secret scanners can recognize your tokens.
 	//
 	// Example:
 	//
@@ -36,7 +38,7 @@ const (
 	touchInterval = time.Hour
 
 	// DefaultDeviceIdleTTL is how long a device token may go unused before it
-	// stops working, unless [Builder.DeviceIdleTTL] says otherwise.
+	// stops working, unless [Options.DeviceIdleTTL] says otherwise.
 	//
 	// Example:
 	//
@@ -73,7 +75,7 @@ const (
 
 	// KindDevice marks a token issued to a first-party app when a login was
 	// exchanged; it carries every catalog scope the user may hold when it is
-	// issued ([Builder.Grants]).
+	// issued ([Options.Grants]).
 	//
 	// Example:
 	//
@@ -128,13 +130,13 @@ type Request struct {
 	Name string `json:"name"`
 
 	// Scopes are the scopes to grant, a subset of the catalog from
-	// [Builder.Grants] that the user may hold. A scope outside the catalog is
+	// [Options.Grants] that the user may hold. A scope outside the catalog is
 	// [ErrInvalidRequest]; one the user may not hold is [ErrScopeNotGranted].
 	// Empty grants none.
 	Scopes []string `json:"scopes"`
 
 	// ExpiresAt optionally ends the token; it must be in the future and within
-	// [Builder.MaxTTL] when one is set. Zero means no expiry, or MaxTTL when set.
+	// [Options.MaxTTL] when one is set. Zero means no expiry, or MaxTTL when set.
 	ExpiresAt time.Time `json:"expires_at,omitzero"`
 }
 
@@ -147,8 +149,8 @@ type Request struct {
 // so anything that changes the version (a password reset, or the application's
 // own rotation) ends it. A token never carries factors and is never a browser
 // session, so it can neither pass [auth.RequireLevel] nor change a credential.
-// Its scopes never exceed what [Builder.Grants] lets the user hold; see
-// [Builder.GrantTTL] for when that is re-checked.
+// Its scopes never exceed what [Options.Grants] lets the user hold; see
+// [GrantsOptions.TTL] for when that is re-checked.
 //
 // Example:
 //
@@ -169,7 +171,7 @@ type Issuer struct {
 
 	// catalog is the sorted scope catalog and grantable the user's ceiling in
 	// it; grantable is nil, and grants unused, without a catalog. grantTTL is
-	// [Builder.GrantTTL] and grants the namespace of the cached answers.
+	// [GrantsOptions.TTL] and grants the namespace of the cached answers.
 	catalog   []string
 	grantable func(context.Context, string) ([]string, error)
 	grantTTL  time.Duration
@@ -187,7 +189,7 @@ type Issuer struct {
 
 // NewIssuer returns a token issuer. provider finds users (to check that they
 // exist and to read the version), db holds the table and store caches the
-// users' grants when [Builder.GrantTTL] is positive (it is required either way,
+// users' grants when [GrantsOptions.TTL] is positive (it is required either way,
 // so enabling the cache later changes no signature). It does no I/O: the table
 // comes from [Issuer.Migrations]. Errors wrap [ErrInvalidConfig].
 //
@@ -196,43 +198,39 @@ type Issuer struct {
 //
 // Example:
 //
-//	issuer, err := apitoken.NewIssuer(provider, db, store, func(tokens *apitoken.Builder) {
-//		tokens.Grants(apitoken.AnyScope, "posts:read")
+//	issuer, err := apitoken.NewIssuer(provider, db, store, {
+//		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read"}),
 //	})
-func NewIssuer(provider *auth.UserProvider, db *database.Database, store *cache.Cache, configure ...BuilderFunc) (*Issuer, error) {
+func NewIssuer(provider *auth.UserProvider, db *database.Database, store *cache.Cache, layers ...Options) (*Issuer, error) {
 	if provider == nil || db == nil || store == nil {
 		return nil, fmt.Errorf("%w: provider, database and store are required", ErrInvalidConfig)
 	}
-	settings := Builder{prefix: DefaultPrefix, personal: true, device: true}
-	for _, apply := range configure {
-		apply(&settings)
-	}
+	settings := options.Merge(layers)
+	settings.Prefix = cmp.Or(settings.Prefix, DefaultPrefix)
 	if err := settings.validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
-	catalog := slices.Clone(settings.scopes)
-	slices.Sort(catalog)
 	issuer := &Issuer{
 		provider: provider,
 		db:       db,
 		store:    store,
-		instance: settings.instance,
-		table:    storage.Table(settings.instance, "api_tokens"),
-		events:   settings.events,
-		catalog:  catalog,
-		prefix:   settings.prefix,
-		maxTTL:   settings.maxTTL,
-		grantTTL: settings.grantTTL,
-		grants:   grantsNamespace(settings.instance, settings.grantTTL),
-		personal: settings.personal,
-		device:   settings.device,
+		instance: settings.Instance,
+		table:    storage.Table(settings.Instance, "api_tokens"),
+		events:   settings.Events,
+		prefix:   settings.Prefix,
+		maxTTL:   settings.MaxTTL,
+		personal: !settings.DisablePersonalTokens,
+		device:   !settings.DisableDeviceTokens,
 
 		deviceIdle: settings.deviceIdle(),
-		verified:   settings.verified,
+		verified:   settings.Verified,
 	}
-	if len(catalog) > 0 {
-		issuer.grantable = settings.grantable
+	if grants := settings.Grants; grants != nil && len(grants.scopes) > 0 {
+		issuer.catalog = slices.Sorted(slices.Values(grants.scopes))
+		issuer.grantable = grants.grantable
+		issuer.grantTTL = grants.options.TTL
 	}
+	issuer.grants = grantsNamespace(settings.Instance, max(issuer.grantTTL, 0))
 	provider.OnForget(issuer.RevokeAll)
 
 	return issuer, nil
@@ -254,7 +252,7 @@ func (issuer *Issuer) Migrations() []migrate.Definition {
 }
 
 // PersonalTokens reports whether personal tokens are enabled
-// ([Builder.PersonalTokens]), which the facade reads to decide what to mount.
+// ([Options.DisablePersonalTokens]), which the facade reads to decide what to mount.
 //
 // Example:
 //
@@ -266,7 +264,7 @@ func (issuer *Issuer) PersonalTokens() bool {
 }
 
 // DeviceTokens reports whether device tokens are enabled
-// ([Builder.DeviceTokens]), which the facade reads to decide what to mount.
+// ([Options.DisableDeviceTokens]), which the facade reads to decide what to mount.
 //
 // Example:
 //
@@ -324,7 +322,7 @@ func (row row) token() Token {
 // Issue creates a personal token for subject and returns it with its secret
 // text, which is shown once and never stored. An invalid request, including a
 // scope outside the catalog, is [ErrInvalidRequest]; a catalog scope the user
-// may not hold ([Builder.Grants]) is [ErrScopeNotGranted]; an unknown subject
+// may not hold ([Options.Grants]) is [ErrScopeNotGranted]; an unknown subject
 // returns an error wrapping
 // [auth.ErrUserNotFound]. It also removes the user's tokens that an earlier
 // version change already ended. It publishes [Issued].
@@ -385,7 +383,7 @@ func (issuer *Issuer) scopes(requested []string) ([]string, error) {
 
 // checkGranted returns [ErrScopeNotGranted] unless the user may hold every one
 // of scopes now. It asks the grant function directly, whatever
-// [Builder.GrantTTL] says: a token is rare and must not be minted from a stale
+// [GrantsOptions.TTL] says: a token is rare and must not be minted from a stale
 // answer. It calls nothing for no scopes.
 func (issuer *Issuer) checkGranted(ctx context.Context, subject string, scopes []string) error {
 	if len(scopes) == 0 {
@@ -425,8 +423,8 @@ func (issuer *Issuer) expiry(requested, now time.Time) (time.Time, error) {
 }
 
 // IssueDevice creates a device token for subject: it carries every catalog scope
-// the user may hold now ([Builder.Grants]) and expires after [Builder.MaxTTL] when one is set, and after going
-// unused for [Builder.DeviceIdleTTL] (90 days by default); its holder is also
+// the user may hold now ([Options.Grants]) and expires after [Options.MaxTTL] when one is set, and after going
+// unused for [Options.DeviceIdleTTL] (90 days by default); its holder is also
 // expected to revoke it at logout ([Issuer.DeleteCurrentHandler]). device names the device in the user's
 // list (for example "Pixel 9"). It returns the token with its secret text,
 // shown once. Call it after a fresh login only; [Issuer.ExchangeHandler] does.
@@ -482,9 +480,7 @@ func (issuer *Issuer) issue(ctx context.Context, subject string, kind Kind, name
 		if err := issuer.pruneSubject(ctx, subject, created.UserVersion); err != nil {
 			return err
 		}
-		_, err := issuer.db.Exec(ctx, query.Table(issuer.table, func(statement *query.Builder) {
-			statement.Insert(query.Values(created))
-		}))
+		_, err := issuer.db.Exec(ctx, query.Table(issuer.table).Insert(query.Values(created)))
 
 		return err
 	})
@@ -504,16 +500,12 @@ func (issuer *Issuer) issue(ctx context.Context, subject string, kind Kind, name
 // pruneSubject deletes the tokens of subject that can never authenticate again:
 // those bound to an older user version and those that expired.
 func (issuer *Issuer) pruneSubject(ctx context.Context, subject, version string) error {
-	for _, condition := range []func(*query.Builder){
-		func(statement *query.Builder) { statement.Where("user_version", "<>", version) },
-		func(statement *query.Builder) {
-			statement.Where("expires_at", ">", 0).Where("expires_at", "<=", time.Now().Unix())
-		},
+	stale := query.Table(issuer.table).Where("subject", subject)
+	for _, statement := range []query.Query{
+		stale.Where("user_version", "<>", version),
+		stale.Where("expires_at", ">", 0).Where("expires_at", "<=", time.Now().Unix()),
 	} {
-		_, err := issuer.db.Exec(ctx, query.Table(issuer.table, func(statement *query.Builder) {
-			statement.Where("subject", subject).Delete()
-			condition(statement)
-		}))
+		_, err := issuer.db.Exec(ctx, statement.Delete())
 		if err != nil {
 			return err
 		}
@@ -540,9 +532,8 @@ func (issuer *Issuer) Tokens(ctx context.Context, subject string) ([]Token, erro
 	if err != nil {
 		return nil, fmt.Errorf("apitoken: list tokens: %w", err)
 	}
-	rows, err := issuer.db.Select[row](ctx, query.Table(issuer.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).Where("user_version", storage.Hash(record.Version)).OrderByDesc("created_at").OrderByDesc("id")
-	}))
+	rows, err := issuer.db.Select[row](ctx, query.Table(issuer.table).
+		Where("subject", subject).Where("user_version", storage.Hash(record.Version)).OrderByDesc("created_at").OrderByDesc("id"))
 	if err != nil {
 		return nil, fmt.Errorf("apitoken: list tokens: %w", err)
 	}

@@ -21,7 +21,6 @@ import (
 	"arkoren.dev/ark/iam"
 	"arkoren.dev/ark/iam/apitoken"
 	"arkoren.dev/ark/iam/internal/apptest"
-	"arkoren.dev/ark/iam/twofactor"
 )
 
 // TestResetDefeatsPreRegistrationHijack verifies the whole pre-registration
@@ -33,22 +32,43 @@ func TestResetDefeatsPreRegistrationHijack(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-			identity.Tokens()
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			Tokens:    iam.NewTokens(),
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}), registering())
 		attacker := sys.client
 		register(t, attacker, "victim@example.com")
 
 		// The gate: an unverified account can attach nothing through the routes.
 		for _, route := range []struct{ method, path, body string }{
-			{http.MethodPost, "/two-factor/setup", ""},
-			{http.MethodPost, "/two-factor", `{"code":"123456"}`},
-			{http.MethodPost, "/tokens", `{"name":"x"}`},
-			{http.MethodPost, "/device-tokens", `{"device":"x"}`},
-			{http.MethodPost, "/connections/fake", ""},
+			{
+				http.MethodPost,
+				"/two-factor/setup",
+				"",
+			},
+			{
+				http.MethodPost,
+				"/two-factor",
+				`{"code":"123456"}`,
+			},
+			{
+				http.MethodPost,
+				"/tokens",
+				`{"name":"x"}`,
+			},
+			{
+				http.MethodPost,
+				"/device-tokens",
+				`{"device":"x"}`,
+			},
+			{
+				http.MethodPost,
+				"/connections/fake",
+				"",
+			},
 		} {
 			reply := attacker.Do(route.method, route.path, route.body)
 			if reply.Status != http.StatusForbidden || !strings.Contains(reply.Body, "account:email-unverified") {
@@ -129,10 +149,9 @@ func TestResetOfVerifiedAccountKeepsItsFactors(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		subject := mustSubject(t, sys)
 		enrollment, _ := sys.identity.Factors().Enroll(ctx, subject, "ada")
@@ -156,9 +175,7 @@ func TestMailGoesToTheStoredAddress(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newApp(t, db, instance, registering())
 		registerVerified(t, sys, sys.client, "bob@gmail.com")
 		if reply := sys.client.NewDevice().Post("/password/forgot", `{"email":"bob@gmaİl.com"}`); reply.Status != http.StatusAccepted {
 			t.Fatalf("forgot = %d", reply.Status)
@@ -179,13 +196,11 @@ func TestTwoFactorNeedsRecentCodeNotPassword(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			// A one-nanosecond window makes every code "old" without sleeping.
-			identity.TwoFactor(totp.New("Example"), cipher(t), func(factors *twofactor.Builder) {
-				factors.StepUpWindow(time.Nanosecond)
-			})
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t), {
+				StepUpWindow: time.Nanosecond,
+			}),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		setup := sys.client.Post("/two-factor/setup", "")
 		enable := sys.client.Post("/two-factor", `{"code":"`+code(t, secretOf(setup.Body), 0)+`"}`)
@@ -196,8 +211,14 @@ func TestTwoFactorNeedsRecentCodeNotPassword(t *testing.T) {
 			t.Fatalf("password confirm = %d %s", reply.Status, reply.Body)
 		}
 		for _, route := range []struct{ method, path string }{
-			{http.MethodDelete, "/two-factor"},
-			{http.MethodPost, "/two-factor/recovery-codes"},
+			{
+				http.MethodDelete,
+				"/two-factor",
+			},
+			{
+				http.MethodPost,
+				"/two-factor/recovery-codes",
+			},
 		} {
 			reply := sys.client.Do(route.method, route.path, "")
 			if reply.Status != http.StatusForbidden || !strings.Contains(reply.Body, `"methods":["otp"]`) {
@@ -217,10 +238,9 @@ func TestTwoFactorWithRecentCodeDisablesAndEnableEndsOtherLogins(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		other := sys.client.NewDevice()
 		if reply := other.Post("/login", `{"email":"ada@example.com","password":"correct horse"}`); reply.Status != http.StatusNoContent {
@@ -269,14 +289,11 @@ func checkEnablingTwoFactorTokens(t *testing.T, keepPersonal bool, personalStatu
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-			identity.Tokens()
-			if keepPersonal {
-				identity.KeepPersonalTokens()
-			}
-		})
+		sys := newApp(t, db, instance, registering(), with({
+			TwoFactor:          iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			Tokens:             iam.NewTokens(),
+			KeepPersonalTokens: keepPersonal,
+		}))
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		subject := mustSubject(t, sys)
 		_, personal, err := sys.identity.Issuer().Issue(ctx, subject, apitoken.Request{Name: "ci"})
@@ -327,13 +344,10 @@ func checkPasswordChangeTokens(t *testing.T, keepPersonal bool, personalStatus i
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Tokens()
-			if keepPersonal {
-				identity.KeepPersonalTokens()
-			}
-		})
+		sys := newApp(t, db, instance, registering(), with({
+			Tokens:             iam.NewTokens(),
+			KeepPersonalTokens: keepPersonal,
+		}))
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		subject := mustSubject(t, sys)
 		_, personal, err := sys.identity.Issuer().Issue(ctx, subject, apitoken.Request{Name: "ci"})
@@ -365,9 +379,7 @@ func TestForgotRegisterResendAreThrottledAndUniform(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newApp(t, db, instance, registering())
 		post := func(path, body, ip string) apptest.Reply {
 			return sys.client.Do(http.MethodPost, path, body, "X-Test-IP: "+ip)
 		}
@@ -429,9 +441,7 @@ func TestLoginLockoutNeedsTheSameAddressAndCountsOnlyFailures(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newApp(t, db, instance, registering())
 		register(t, sys.client, "ada@example.com")
 		login := func(password, ip string) int {
 			return sys.client.NewDevice().Do(http.MethodPost, "/login", `{"email":"ada@example.com","password":"`+password+`"}`, "X-Test-IP: "+ip).Status
@@ -481,27 +491,27 @@ func TestOwnUsersCreateGetsVerifiedFlagAndGateHooks(t *testing.T) {
 		var created []bool
 		proven := false
 		verified := false
-		sys := newAppWith(t, db, instance, wire{reset: true}, func(identity *iam.Builder) {
-			identity.Users(provider, func(own *iam.UsersBuilder) {
-				own.Lookup(users.lookup).Rotate(users.rotate)
-				own.Create(func(ctx context.Context, identifier string, isVerified bool) (string, error) {
+		sys := newAppWith(t, db, instance, wire{reset: true}, with({
+			Users: iam.NewUsers(provider, {
+				Lookup: users.lookup,
+				Rotate: users.rotate,
+				Create: func(ctx context.Context, identifier string, isVerified bool) (string, error) {
 					created = append(created, isVerified)
 
 					return users.create(ctx, identifier, isVerified)
-				})
-				own.Verification(
-					func(context.Context, string) (bool, error) { return verified, nil },
-					func(context.Context, string) (bool, error) {
-						proven = true
+				},
+				Verified: func(context.Context, string) (bool, error) { return verified, nil },
+				ProveEmail: func(context.Context, string) (bool, error) {
+					proven = true
 
-						return true, nil
-					},
-				)
-			})
-			identity.Password(hasher(), registration)
-			identity.Tokens()
-			identity.Provider(fakeProvider{name: "fake"}, signUp)
-		})
+					return true, nil
+				},
+			}),
+			Tokens: iam.NewTokens(),
+			Providers: {
+				iam.NewProvider(fakeProvider{name: "fake"}, signUp),
+			},
+		}), registering())
 		sys.client.NewDevice().Do(http.MethodGet, callbackPath("fake", "g1", "a@example.com", true), "")
 		if len(created) != 1 || !created[0] {
 			t.Fatalf("Create verified flags = %v, want [true]", created)
@@ -559,10 +569,9 @@ func TestSecondFactorLockoutCountsAgainstTheLoginThrottle(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		}), registering())
 		lockSecondFactor(t, sys)
 		for i := range 12 {
 			reply := sys.client.NewDevice().Post("/login", `{"email":"ada@example.com","password":"correct horse"}`)
@@ -592,11 +601,10 @@ func TestSecondFactorLockoutReachesTheApplicationBus(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("Listen: %v", err)
 		}
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-			identity.Events(bus)
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			Events:    bus,
+		}), registering())
 		lockSecondFactor(t, sys)
 		select {
 		case subject := <-locked:
@@ -633,9 +641,7 @@ func TestLoginFailsClosedWhenTheLockoutCannotBeRead(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		driver := &brokenLockouts{Driver: memorycache.New()}
-		sys := newAppOn(t, db, instance, cache.New(driver), both, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newAppOn(t, db, instance, cache.New(driver), both, registering())
 		register(t, sys.client, "ada@example.com")
 		driver.armed.Store(true)
 		reply := sys.client.NewDevice().Post("/login", `{"email":"ada@example.com","password":"correct horse"}`)

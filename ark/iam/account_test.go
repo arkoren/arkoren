@@ -17,7 +17,6 @@ import (
 	"arkoren.dev/ark/iam"
 	"arkoren.dev/ark/iam/apitoken"
 	"arkoren.dev/ark/iam/internal/apptest"
-	"arkoren.dev/ark/iam/permission"
 )
 
 // Account is an application's own user as its user driver stores it. It carries
@@ -40,7 +39,7 @@ func ownRecord(claims map[string]any, value any) auth.UserRecord {
 
 // ownUsersOf returns the application's user provider and configuration over one
 // record, found by the identifier "ada@example.com".
-func ownUsersOf(t *testing.T, record auth.UserRecord) (*auth.UserProvider, iam.UsersBuilderFunc) {
+func ownUsersOf(t *testing.T, record auth.UserRecord) (*auth.UserProvider, iam.UsersOptions) {
 	t.Helper()
 
 	driver := memoryauth.New()
@@ -52,27 +51,27 @@ func ownUsersOf(t *testing.T, record auth.UserRecord) (*auth.UserProvider, iam.U
 		t.Fatalf("NewUserProvider: %v", err)
 	}
 
-	return provider, func(users *iam.UsersBuilder) {
-		users.Lookup(func(_ context.Context, identifier string) (string, string, error) {
+	return provider, {
+		Lookup: func(_ context.Context, identifier string) (string, string, error) {
 			if identifier != "ada@example.com" {
 				return "", "", auth.ErrUserNotFound
 			}
 
 			return record.Subject, identifier, nil
-		})
-		users.Rotate(func(context.Context, string) error { return nil })
+		},
+		Rotate: func(context.Context, string) error { return nil },
 	}
 }
 
 // ownApp composes the application's users with password login and the account
 // settings, and logs ada@example.com in on a new device.
-func ownApp(t *testing.T, record auth.UserRecord, configure ...iam.BuilderFunc) (*app, *apptest.Client) {
+func ownApp(t *testing.T, record auth.UserRecord, configure ...layer) (*app, *apptest.Client) {
 	t.Helper()
 
-	sys := newAppWith(t, memoryDatabase(t), newInstance(t), wire{}, append([]iam.BuilderFunc{func(identity *iam.Builder) {
-		identity.Users(ownUsersOf(t, record))
-		identity.Password(hasher())
-	}}, configure...)...)
+	sys := newAppWith(t, memoryDatabase(t), newInstance(t), wire{}, append([]layer{with({
+		Users:    iam.NewUsers(ownUsersOf(t, record)),
+		Password: iam.NewPassword(hasher()),
+	})}, configure...)...)
 	if err := sys.identity.Verifier().Set(testContext(t), record.Subject, "correct horse"); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
@@ -87,12 +86,12 @@ func ownApp(t *testing.T, record auth.UserRecord, configure ...iam.BuilderFunc) 
 // directoryApp composes the built-in users with password login and the given
 // configuration, creates ada@example.com (verified or not) and logs it in on a
 // new device. It returns the subject too.
-func directoryApp(t *testing.T, verified bool, configure ...iam.BuilderFunc) (*app, *apptest.Client, string) {
+func directoryApp(t *testing.T, verified bool, configure ...layer) (*app, *apptest.Client, string) {
 	t.Helper()
 
-	sys := newAppWith(t, memoryDatabase(t), newInstance(t), wire{}, append([]iam.BuilderFunc{func(identity *iam.Builder) {
-		identity.Password(hasher())
-	}}, configure...)...)
+	sys := newAppWith(t, memoryDatabase(t), newInstance(t), wire{}, append([]layer{with({
+		Password: iam.NewPassword(hasher()),
+	})}, configure...)...)
 	create := sys.identity.Directory().Create
 	if verified {
 		create = sys.identity.Directory().CreateVerified
@@ -161,7 +160,9 @@ func withoutTimes(t *testing.T, body map[string]any, verified bool) {
 func TestAccountBuiltInUsers(t *testing.T) {
 	t.Parallel()
 
-	_, device, subject := directoryApp(t, true, func(identity *iam.Builder) { identity.Account() })
+	_, device, subject := directoryApp(t, true, with({
+		Account: iam.NewAccount(),
+	}))
 	body := accountOf(t, device)
 	withoutTimes(t, body, true)
 	wantAccount(t, body, `{"subject":"`+subject+`","email":"ada@example.com","email_verified":true}`)
@@ -172,7 +173,9 @@ func TestAccountBuiltInUsers(t *testing.T) {
 func TestAccountBuiltInUnverifiedEmail(t *testing.T) {
 	t.Parallel()
 
-	_, device, subject := directoryApp(t, false, func(identity *iam.Builder) { identity.Account() })
+	_, device, subject := directoryApp(t, false, with({
+		Account: iam.NewAccount(),
+	}))
 	body := accountOf(t, device)
 	withoutTimes(t, body, false)
 	wantAccount(t, body, `{"subject":"`+subject+`","email":"ada@example.com","email_verified":false}`)
@@ -184,11 +187,19 @@ func TestAccountBuiltInUnverifiedEmail(t *testing.T) {
 func TestAccountEmptyListsWhenNothingIsGranted(t *testing.T) {
 	t.Parallel()
 
-	_, device, subject := directoryApp(t, true, func(identity *iam.Builder) {
-		identity.TwoFactor(totp.New("Example"), cipher(t))
-		identity.Permissions(func(policy *permission.Builder) { policy.Roles(admin) })
-		identity.Account(func(view *iam.AccountBuilder) { view.Permissions(true).TwoFactor(true).Login(true) })
-	})
+	_, device, subject := directoryApp(t, true, with({
+		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		Permissions: iam.NewPermissions({
+			Roles: {
+				admin,
+			},
+		}),
+		Account: iam.NewAccount({
+			Permissions: true,
+			TwoFactor:   true,
+			Login:       true,
+		}),
+	}))
 	body := accountOf(t, device)
 	withoutTimes(t, body, true)
 	wantAccount(t, body, `{"subject":"`+subject+`","email":"ada@example.com","email_verified":true,
@@ -201,10 +212,14 @@ func TestAccountEmptyListsWhenNothingIsGranted(t *testing.T) {
 func TestAccountListsAbsentWhenPermissionsAreOff(t *testing.T) {
 	t.Parallel()
 
-	_, device, _ := directoryApp(t, true, func(identity *iam.Builder) {
-		identity.Permissions(func(policy *permission.Builder) { policy.Roles(admin) })
-		identity.Account()
-	})
+	_, device, _ := directoryApp(t, true, with({
+		Permissions: iam.NewPermissions({
+			Roles: {
+				admin,
+			},
+		}),
+		Account: iam.NewAccount(),
+	}))
 	body := accountOf(t, device)
 	for _, name := range []string{"roles", "permissions", "two_factor", "login"} {
 		if _, present := body[name]; present {
@@ -219,11 +234,19 @@ func TestAccountListsAbsentWhenPermissionsAreOff(t *testing.T) {
 func TestAccountShowsRolesPermissionsAndTwoFactor(t *testing.T) {
 	t.Parallel()
 
-	sys, device, subject := directoryApp(t, true, func(identity *iam.Builder) {
-		identity.TwoFactor(totp.New("Example"), cipher(t))
-		identity.Permissions(func(policy *permission.Builder) { policy.Roles(editor) })
-		identity.Account(func(view *iam.AccountBuilder) { view.Permissions(true).TwoFactor(true).Login(true) })
-	})
+	sys, device, subject := directoryApp(t, true, with({
+		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		Permissions: iam.NewPermissions({
+			Roles: {
+				editor,
+			},
+		}),
+		Account: iam.NewAccount({
+			Permissions: true,
+			TwoFactor:   true,
+			Login:       true,
+		}),
+	}))
 	if err := sys.identity.GrantRole(testContext(t), subject, editor); err != nil {
 		t.Fatalf("GrantRole: %v", err)
 	}
@@ -264,7 +287,9 @@ func TestAccountOwnUsersShowClaimsNeverTheValue(t *testing.T) {
 	t.Parallel()
 
 	claims := map[string]any{"email": "ada@example.com", "email_verified": true}
-	_, device := ownApp(t, ownRecord(claims, ownAccount), func(identity *iam.Builder) { identity.Account() })
+	_, device := ownApp(t, ownRecord(claims, ownAccount), with({
+		Account: iam.NewAccount(),
+	}))
 	wantAccount(t, accountOf(t, device), `{"subject":"42","email":"ada@example.com","email_verified":true}`)
 }
 
@@ -273,11 +298,19 @@ func TestAccountOwnUsersShowClaimsNeverTheValue(t *testing.T) {
 func TestAccountOwnUsersEverythingOn(t *testing.T) {
 	t.Parallel()
 
-	_, device := ownApp(t, ownRecord(nil, ownAccount), func(identity *iam.Builder) {
-		identity.Permissions(func(policy *permission.Builder) { policy.Roles(admin) })
-		identity.TwoFactor(totp.New("Example"), cipher(t))
-		identity.Account(func(view *iam.AccountBuilder) { view.Permissions(true).TwoFactor(true).Login(true) })
-	})
+	_, device := ownApp(t, ownRecord(nil, ownAccount), with({
+		Permissions: iam.NewPermissions({
+			Roles: {
+				admin,
+			},
+		}),
+		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		Account: iam.NewAccount({
+			Permissions: true,
+			TwoFactor:   true,
+			Login:       true,
+		}),
+	}))
 	wantAccount(t, accountOf(t, device), `{"subject":"42","roles":[],"permissions":[],"two_factor":false,
 		"login":{"session":true,"level":"single","methods":["pwd"]}}`)
 }
@@ -287,7 +320,9 @@ func TestAccountOwnUsersEverythingOn(t *testing.T) {
 func TestAccountEmptyClaimsAndNilValue(t *testing.T) {
 	t.Parallel()
 
-	_, device := ownApp(t, ownRecord(nil, nil), func(identity *iam.Builder) { identity.Account() })
+	_, device := ownApp(t, ownRecord(nil, nil), with({
+		Account: iam.NewAccount(),
+	}))
 	wantAccount(t, accountOf(t, device), `{"subject":"42"}`)
 }
 
@@ -295,7 +330,9 @@ func TestAccountEmptyClaimsAndNilValue(t *testing.T) {
 func TestAccountAnonymousIs401(t *testing.T) {
 	t.Parallel()
 
-	sys, _, _ := directoryApp(t, true, func(identity *iam.Builder) { identity.Account() })
+	sys, _, _ := directoryApp(t, true, with({
+		Account: iam.NewAccount(),
+	}))
 	if reply := sys.client.NewDevice().Do(http.MethodGet, "/account", ""); reply.Status != http.StatusUnauthorized {
 		t.Fatalf("anonymous GET /account = %d %s, want 401", reply.Status, reply.Body)
 	}
@@ -306,10 +343,10 @@ func TestAccountAnonymousIs401(t *testing.T) {
 func TestAccountPendingSecondFactorIs401(t *testing.T) {
 	t.Parallel()
 
-	sys, device, _ := directoryApp(t, true, func(identity *iam.Builder) {
-		identity.TwoFactor(totp.New("Example"), cipher(t))
-		identity.Account()
-	})
+	sys, device, _ := directoryApp(t, true, with({
+		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		Account:   iam.NewAccount(),
+	}))
 	setup := device.Post("/two-factor/setup", "")
 	if enable := device.Post("/two-factor", `{"code":"`+code(t, secretOf(setup.Body), 0)+`"}`); enable.Status != http.StatusOK {
 		t.Fatalf("enable = %d %s", enable.Status, enable.Body)
@@ -328,10 +365,12 @@ func TestAccountPendingSecondFactorIs401(t *testing.T) {
 func TestAccountTokenRequestIsNotASession(t *testing.T) {
 	t.Parallel()
 
-	sys, _, subject := directoryApp(t, true, func(identity *iam.Builder) {
-		identity.Tokens()
-		identity.Account(func(view *iam.AccountBuilder) { view.Login(true) })
-	})
+	sys, _, subject := directoryApp(t, true, with({
+		Tokens: iam.NewTokens(),
+		Account: iam.NewAccount({
+			Login: true,
+		}),
+	}))
 	_, secret, err := sys.identity.Issuer().Issue(testContext(t), subject, apitoken.Request{Name: "ci"})
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
@@ -348,28 +387,31 @@ func TestAccountTokenRequestIsNotASession(t *testing.T) {
 func TestAccountIgnoresPartsWhoseFeatureIsOff(t *testing.T) {
 	warnings := apptest.CaptureWarnings(t)
 
-	_, device, subject := directoryApp(t, true, func(identity *iam.Builder) {
-		identity.Account(func(view *iam.AccountBuilder) { view.Permissions(true).TwoFactor(true) })
-	})
+	_, device, subject := directoryApp(t, true, with({
+		Account: iam.NewAccount({
+			Permissions: true,
+			TwoFactor:   true,
+		}),
+	}))
 	body := accountOf(t, device)
 	withoutTimes(t, body, true)
 	wantAccount(t, body, `{"subject":"`+subject+`","email":"ada@example.com","email_verified":true}`)
-	want := []string{"AccountBuilder.Permissions", "AccountBuilder.TwoFactor"}
+	want := []string{"AccountOptions.Permissions", "AccountOptions.TwoFactor"}
 	if got := warnings.Settings(); !slices.Equal(got, want) {
 		t.Fatalf("warnings = %v, want %v", got, want)
 	}
 }
 
 // TestAccountMethodWorksWithoutBuilderAccount verifies IAM.Account answers with
-// the subject and the email facts when Builder.Account was never called, and
+// the subject and the email facts when Options.Account was never called, and
 // that the route is absent.
 func TestAccountMethodWorksWithoutBuilderAccount(t *testing.T) {
 	t.Parallel()
 
 	sys := newApp(t, memoryDatabase(t), newInstance(t))
 	record := ownRecord(map[string]any{"email": "ada@example.com"}, nil)
-	ctx := auth.NewContext(testContext(t), auth.NewIdentity(record.Subject, func(principal *auth.IdentityBuilder) {
-		principal.Record(record)
+	ctx := auth.NewContext(testContext(t), auth.NewIdentity(record.Subject, {
+		Record: record,
 	}))
 	view, err := sys.identity.Account(ctx)
 	if err != nil {

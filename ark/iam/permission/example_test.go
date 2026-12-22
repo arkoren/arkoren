@@ -29,23 +29,32 @@ func ExampleNewStore() {
 
 	read := gate.NewPermission("posts:read")
 	write := gate.NewPermission("posts:write")
-	viewer := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(read)
+	viewer := gate.NewRole("viewer", {
+		Grants: {
+			read,
+		},
 	})
-	editor := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(viewer).Grants(write)
+	editor := gate.NewRole("editor", {
+		Includes: {
+			viewer,
+		},
+		Grants: {
+			write,
+		},
 	})
 
-	permissions, err := permission.NewStore(provider, db, cache.New(memorycache.New()), func(policy *permission.Builder) {
-		policy.Roles(editor)
+	permissions, err := permission.NewStore(provider, db, cache.New(memorycache.New()), {
+		Roles: {
+			editor,
+		},
 	})
 	if err != nil {
 		fmt.Println(err)
 
 		return
 	}
-	migrator := migrate.New(db, func(migrator *migrate.Builder) {
-		migrator.Logger(slog.New(slog.DiscardHandler))
+	migrator := migrate.New(db, {
+		Logger: slog.New(slog.DiscardHandler),
 	})
 	_ = migrator.Add(permissions.Migrations()...)
 	_ = migrator.Up(ctx)

@@ -51,7 +51,11 @@ func Attempt(ctx context.Context, store *cache.Cache, key cache.Key[int64], limi
 func Reject(base problem.Details, wait time.Duration) error {
 	seconds := int((wait + time.Second - 1) / time.Second)
 
-	return base.Derive(func(details *problem.Builder) {
-		details.Header("Retry-After", strconv.Itoa(seconds))
+	return base.Derive({
+		Headers: {
+			"Retry-After": {
+				strconv.Itoa(seconds),
+			},
+		},
 	})
 }

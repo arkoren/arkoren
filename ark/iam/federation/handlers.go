@@ -67,7 +67,7 @@ func (links *Links) DeleteHandler(guard *auth.Guard) router.Handler {
 // [ErrUnknownProvider] (404). The intent lasts [ConnectIntentTTL] and serves one
 // callback.
 //
-// With [Builder.Verified] set, a user whose email is not verified gets 403.
+// With [Options.Verified] set, a user whose email is not verified gets 403.
 //
 // It needs a browser session and a fresh login, and it must be a POST: a
 // cross-site GET to the login route alone can then never link an identity to a

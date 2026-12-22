@@ -16,7 +16,7 @@ import (
 // would otherwise stay in the table forever: tokens past their expiry, tokens
 // that a change of the user's version ended (a password reset, or the
 // application's own rotation; all of a deleted user's tokens), device tokens
-// unused for longer than [Builder.DeviceIdleTTL] (counted from the last use) and
+// unused for longer than [Options.DeviceIdleTTL] (counted from the last use) and
 // device tokens that were never used and are older than that (counted from
 // creation). With the idle limit turned off (a negative DeviceIdleTTL) only the
 // other kinds are deleted. Personal tokens are never idle-pruned. A disabled
@@ -31,32 +31,23 @@ import (
 //
 // Example:
 //
-//	entry := schedule.NewEntry("access-prune", issuer.Prune, func(entry *schedule.EntryBuilder) {
-//		entry.When(schedule.UTC().Hour(3))
-//	})
+//	entry := schedule.NewEntry("access-prune", schedule.UTC().Hour(3), issuer.Prune)
 func (issuer *Issuer) Prune(ctx context.Context) error {
 	now := time.Now()
-	deletions := []func(*query.Builder){
-		func(statement *query.Builder) {
-			statement.Where("expires_at", ">", 0).Where("expires_at", "<=", now.Unix())
-		},
+	all := query.Table(issuer.table)
+	deletions := []query.Query{
+		all.Where("expires_at", ">", 0).Where("expires_at", "<=", now.Unix()),
 	}
 	if issuer.deviceIdle > 0 {
 		cutoff := now.Add(-issuer.deviceIdle).Unix()
+		devices := all.Where("kind", string(KindDevice))
 		deletions = append(deletions,
-			func(statement *query.Builder) {
-				statement.Where("kind", string(KindDevice)).Where("last_used_at", ">", 0).Where("last_used_at", "<", cutoff)
-			},
-			func(statement *query.Builder) {
-				statement.Where("kind", string(KindDevice)).Where("last_used_at", 0).Where("created_at", "<", cutoff)
-			},
+			devices.Where("last_used_at", ">", 0).Where("last_used_at", "<", cutoff),
+			devices.Where("last_used_at", 0).Where("created_at", "<", cutoff),
 		)
 	}
-	for _, condition := range deletions {
-		_, err := issuer.db.Exec(ctx, query.Table(issuer.table, func(statement *query.Builder) {
-			statement.Delete()
-			condition(statement)
-		}))
+	for _, statement := range deletions {
+		_, err := issuer.db.Exec(ctx, statement.Delete())
 		if err != nil {
 			return fmt.Errorf("apitoken: prune tokens: %w", err)
 		}
@@ -71,9 +62,7 @@ func (issuer *Issuer) Prune(ctx context.Context) error {
 // subject the provider no longer knows are all deleted; a disabled subject is
 // skipped.
 func (issuer *Issuer) pruneEnded(ctx context.Context) error {
-	subjects, err := issuer.db.Select[row](ctx, query.Table(issuer.table, func(statement *query.Builder) {
-		statement.Select("subject").Distinct()
-	}))
+	subjects, err := issuer.db.Select[row](ctx, query.Table(issuer.table).Select("subject").Distinct())
 	if err != nil {
 		return fmt.Errorf("apitoken: prune tokens: %w", err)
 	}
@@ -97,9 +86,7 @@ func (issuer *Issuer) pruneEnded(ctx context.Context) error {
 
 // deleteSubject deletes every token of subject.
 func (issuer *Issuer) deleteSubject(ctx context.Context, subject string) error {
-	_, err := issuer.db.Exec(ctx, query.Table(issuer.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).Delete()
-	}))
+	_, err := issuer.db.Exec(ctx, query.Table(issuer.table).Where("subject", subject).Delete())
 
 	return err
 }

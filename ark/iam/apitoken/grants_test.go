@@ -32,7 +32,7 @@ func newGrantList(scopes ...string) *grantList {
 	return &grantList{scopes: scopes}
 }
 
-// grant is the function given to [apitoken.Builder.Grants].
+// grant is the function given to [apitoken.NewGrants].
 func (list *grantList) grant(context.Context, string) ([]string, error) {
 	list.mu.Lock()
 	defer list.mu.Unlock()
@@ -65,9 +65,11 @@ func (list *grantList) called() int {
 
 // grantsOf configures a system with the catalog posts:read and posts:write
 // capped by list, with the given GrantTTL.
-func grantsOf(list *grantList, ttl time.Duration) apitoken.BuilderFunc {
-	return func(tokens *apitoken.Builder) {
-		tokens.Grants(list.grant, "posts:read", "posts:write").GrantTTL(ttl)
+func grantsOf(list *grantList, ttl time.Duration) apitoken.Options {
+	return {
+		Grants: apitoken.NewGrants(list.grant, []string{"posts:read", "posts:write"}, {
+			TTL: ttl,
+		}),
 	}
 }
 
@@ -356,9 +358,9 @@ func TestWithoutGrantsTokensCarryNoScopes(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newSystem(t, db, instance, func(tokens *apitoken.Builder) {
-			tokens.Grants(nil)
-		})
+		sys := startSystem(t, db, cache.New(memorycache.New()), []apitoken.Options{{
+			Instance: instance,
+		}})
 		if reply := sys.login(t, "1").Post("/tokens", `{"name":"CI","scopes":["posts:read"]}`); reply.Status != http.StatusUnprocessableEntity {
 			t.Fatalf("scope without a catalog = %d %s, want 422", reply.Status, reply.Body)
 		}
@@ -395,8 +397,8 @@ func TestStarFromAGrantFunctionIsNotTheWildcard(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		star := func(context.Context, string) ([]string, error) { return []string{"*"}, nil }
-		sys := newSystem(t, db, instance, func(tokens *apitoken.Builder) {
-			tokens.Grants(star, "posts:read", "posts:write")
+		sys := newSystem(t, db, instance, apitoken.Options{
+			Grants: apitoken.NewGrants(star, []string{"posts:read", "posts:write"}),
 		})
 		token, _, err := sys.issuer.IssueDevice(testContext(t), "1", "Pixel 9")
 		if err != nil || len(token.Scopes) != 0 {
@@ -415,8 +417,8 @@ func TestStarIsAScopeNameInTheCatalog(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		star := func(context.Context, string) ([]string, error) { return []string{"*"}, nil }
-		sys := newSystem(t, db, instance, func(tokens *apitoken.Builder) {
-			tokens.Grants(star, "*", "posts:write")
+		sys := newSystem(t, db, instance, apitoken.Options{
+			Grants: apitoken.NewGrants(star, []string{"*", "posts:write"}),
 		})
 		token, _, err := sys.issuer.IssueDevice(testContext(t), "1", "Pixel 9")
 		if err != nil || strings.Join(token.Scopes, ",") != "*" {

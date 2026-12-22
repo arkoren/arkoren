@@ -31,14 +31,27 @@ type system struct {
 // newSystem migrates the issuer on db and serves its handlers. Users "1" and
 // "2" exist; the scope catalog is posts:read and posts:write, granted to every
 // user (apitoken.AnyScope) unless configure says otherwise.
-func newSystem(t *testing.T, db *database.Database, instance string, configure ...apitoken.BuilderFunc) *system {
+func newSystem(t *testing.T, db *database.Database, instance string, configure ...apitoken.Options) *system {
 	t.Helper()
 
 	return newSystemOn(t, db, instance, cache.New(memorycache.New()), configure...)
 }
 
 // newSystemOn is newSystem over store, which the issuer and the guard share.
-func newSystemOn(t *testing.T, db *database.Database, instance string, store *cache.Cache, configure ...apitoken.BuilderFunc) *system {
+func newSystemOn(t *testing.T, db *database.Database, instance string, store *cache.Cache, configure ...apitoken.Options) *system {
+	t.Helper()
+
+	defaults := apitoken.Options{
+		Instance: instance,
+		Grants:   apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read", "posts:write"}),
+	}
+
+	return startSystem(t, db, store, append([]apitoken.Options{defaults}, configure...))
+}
+
+// startSystem is [newSystemOn] with every layer of the issuer's options given
+// by the caller, so a test can build an issuer without the default catalog.
+func startSystem(t *testing.T, db *database.Database, store *cache.Cache, layers []apitoken.Options) *system {
 	t.Helper()
 
 	users := memoryauth.New()
@@ -51,10 +64,7 @@ func newSystemOn(t *testing.T, db *database.Database, instance string, store *ca
 	if err != nil {
 		t.Fatalf("NewUserProvider: %v", err)
 	}
-	issuer, err := apitoken.NewIssuer(provider, db, store, append([]apitoken.BuilderFunc{func(tokens *apitoken.Builder) {
-		tokens.Instance(instance)
-		tokens.Grants(apitoken.AnyScope, "posts:read", "posts:write")
-	}}, configure...)...)
+	issuer, err := apitoken.NewIssuer(provider, db, store, layers...)
 	if err != nil {
 		t.Fatalf("NewIssuer: %v", err)
 	}

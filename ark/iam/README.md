@@ -13,11 +13,11 @@ database driver, cache, hasher and cipher, and runs `identity.Migrations()`.
 
 The module has no third-party dependencies (core, foundation and the standard
 library) and never imports `arkoren.dev/ark/oauth`: a provider joins through the
-small `iam.Provider` interface that `*oauthauth.Client` satisfies.
+small `iam.ProviderClient` interface that `*oauthauth.Client` satisfies.
 
 | Package | Owns | Tables |
 | --- | --- | --- |
-| `iam` | the facade: `New`, `Builder`, `Register`, `Provider`, `Users` | none |
+| `iam` | the facade: `New`, `Options`, `Register`, `Provider`, `Users` | none |
 | `account` | users by email, signed email verification links, the user provider | `users` |
 | `password` | login, optional register, confirm, change, forgot and reset with signed links | `password_hashes` |
 | `twofactor` | TOTP and recovery codes | `totp_secrets`, `recovery_codes` |
@@ -31,24 +31,26 @@ migrations: the module never runs DDL.
 
 ```go
 scheme := totp.New("Acme") // the name authenticator apps show for this account
-identity, err := iam.New(db, store, func(identity *iam.Builder) {
-	identity.Queue(dispatcher) // the module's emails are queue jobs
-	identity.Password(hasher, func(passwords *password.Builder) {
-		passwords.Registration(true) // off by default: omit it when you add users yourself
-		passwords.Reset(signer, mailer, "https://app.example.com/reset-password") // required with registration and the built-in users
-	})
-	identity.Directory(func(accounts *account.Builder) {
-		accounts.Verification(signer, mailer, "https://app.example.com/verify-email")
-	})
-	identity.TwoFactor(scheme, cipher)
-	identity.Tokens()
-	identity.Provider(google)
-	identity.Provider(github, func(login *iam.ProviderBuilder) {
-		login.SignUp(true) // off by default, set per provider
-	})
-	identity.Account(func(view *iam.AccountBuilder) { // GET /account
-		view.Login(true)
-	})
+identity, err := iam.New(db, store, {
+	Queue: dispatcher, // the module's emails are queue jobs
+	Password: iam.NewPassword(hasher, {
+		Registration: true, // off by default: omit it when you add users yourself
+		Reset:        iam.NewReset(signer, mailer, "https://app.example.com/reset-password"), // required with registration and the built-in users
+	}),
+	Directory: iam.NewDirectory({
+		Verification: iam.NewVerification(signer, mailer, "https://app.example.com/verify-email"),
+	}),
+	TwoFactor: iam.NewTwoFactor(scheme, cipher),
+	Tokens:    iam.NewTokens(),
+	Providers: {
+		iam.NewProvider(google),
+		iam.NewProvider(github, {
+			SignUp: true, // off by default, set per provider
+		}),
+	},
+	Account: iam.NewAccount({ // GET /account
+		Login: true,
+	}),
 })
 if err != nil {
 	return err
@@ -63,35 +65,36 @@ web := routes.With(csrf.Middleware(), identity.Middleware())
 web.Group("/", identity.Register)
 ```
 
-A feature is on when you call its method and off when you do not; wrap the call
-in an `if` to follow a configuration flag. A setting whose feature is off is
+A feature is on when its part is set and off when it is nil; build the literal
+in an `if` to follow a configuration flag. A part that no constructor built, such
+as `Password: {}`, fails `iam.New` with `iam.ErrInvalidConfig`. A setting whose feature is off is
 ignored with one `slog` warning, while missing components, invalid values and
 contradictions still fail `iam.New`. `GET /account` answers the subject, the
-email facts and the parts `iam.AccountBuilder` turns on. IAM never encodes
+email facts and the parts `iam.AccountOptions` turns on. IAM never encodes
 application data: compose your own `GET /me` from `identity.Account(ctx)` and
-your profile. `iam.ProviderBuilder.KeepClaims` stores chosen provider claims on
+your profile. `iam.ProviderOptions.KeepClaims` stores chosen provider claims on
 the connection, to prefill a profile form.
 
 IAM uses the direct request peer by default. Behind a trusted proxy, configure
-`Builder.ClientIP` using the [Client Addresses guide](../../cmd/arkoren/skills/arkoren/references/guides/http-networking/client-addresses.md).
+`Options.ClientIP` using the [Client Addresses guide](../../cmd/arkoren/skills/arkoren/references/guides/http-networking/client-addresses.md).
 The routes above require CSRF protection; the example uses core `csrf.Middleware`.
 
 Reset and verification links are signed values from core's `link.Signer`, bound to
 the password hash or the email state, so the module keeps no token tables and
 starts no goroutine. IAM queues its own jobs on the dispatcher you give
-`identity.Queue` and sends through the mailer you give `Reset` and `Verification`,
+`Options.Queue` and sends through the mailer you give `NewReset` and `NewVerification`,
 in the process that calls `identity.RegisterJobs(consumer)`; you declare no job
-or handler. The emails have default wording, and `ResetBuilder.Email` and
-`VerificationBuilder.Email` replace it. The jobs run on the queue `iam.QueueName`
-("iam"): a consumer restricted with `Queues` must list it. Enabling `Reset` or
-`Verification` without `Queue` fails `iam.New`, and without them the
+or handler. The emails have default wording, and `ResetOptions.Email` and
+`VerificationOptions.Email` replace it. The jobs run on the queue `iam.QueueName`
+("iam"): a consumer restricted with `Queues` must list it. Enabling reset or
+verification without `Queue` fails `iam.New`, and without them the
 forgot-password, reset and verification routes are not mounted.
 
 `identity.Migrations()` returns every feature's migration groups whatever is
 enabled, so turning a feature on later needs no migrator change; only your own
-`Builder.Users` removes the built-in users group. Groups are append-only.
+`Options.Users` removes the built-in users group. Groups are append-only.
 
-`identity.Permissions(...)` stores role and permission assignments for core
+`Options.Permissions` stores role and permission assignments for core
 `gate.Role` and `gate.Permission` values. The guard then loads each session's
 expanded roles and permissions on every request, so `gate.HasPermission` and
 `gate.HasRole` work without a query, and tokens are capped at the owner's
@@ -103,17 +106,14 @@ Device tokens that nobody uses, expired tokens and tokens that a password reset
 ended stay in the table until you prune them. `identity.Prune` has the shape of a scheduled function; run it daily:
 
 ```go
-schedule.NewEntry("access-prune", identity.Prune, func(entry *schedule.EntryBuilder) {
-	entry.When(schedule.UTC().Hour(3))
-})
+schedule.NewEntry("access-prune", schedule.UTC().Hour(3), identity.Prune)
 ```
 
 The hooks the facade sets on its packages (token revocation after a password
 change, the verified-email gates, the takeover, user creation, the registration
-notices) add up with the callbacks you give, so an application callback cannot
-drop them. `Provider` takes one call per provider, with that provider's own
-sign-up and creation settings; `Password`, `TwoFactor`, `Tokens` and `Permissions`
-replace their earlier call. A provider login whose email the provider verified takes over an
+notices) run before the hooks you give in the part literals, so an application
+hook cannot drop them. A later literal passed to `iam.New` replaces the lists and
+parts of an earlier one whole. A provider login whose email the provider verified takes over an
 unverified account and publishes `federation.AccountClaimed`; a first provider
 sign-up needs a proven email. A reset does not purge the connections of a verified
 user, so review them after one. Read the [IAM guide](../../cmd/arkoren/skills/arkoren/references/guides/iam/overview.md)

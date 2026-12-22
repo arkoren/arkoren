@@ -18,24 +18,24 @@ var errLostRace = errors.New("federation: lost link race")
 // identity that no connection and no takeover claims, create a user with create
 // when signUp is set and refuse with [ErrNoAccount] otherwise, and with any
 // identity store the claims that keep names. [Links] holds the one from its
-// [Builder], which keeps nothing; [Links.Resolver] makes one per provider.
+// [Options], which keeps nothing; [Links.Resolver] makes one per provider.
 type onboarding struct {
 	signUp bool
 	create func(context.Context, auth.External) (string, error)
 
 	// keep names the claims of the identity that are stored on its connection,
-	// see [ResolverBuilder.KeepClaims]. Empty keeps nothing.
+	// see [ResolverOptions.KeepClaims]. Empty keeps nothing.
 	keep []string
 }
 
 // Resolve is the [auth.Resolver] of the package: it maps a verified external
 // identity to the local subject to log in, as the protocol module's callback
-// expects, with the sign-up settings of the [Builder]. [Links.Resolver] makes
+// expects, with the sign-up settings of the [Options]. [Links.Resolver] makes
 // resolvers with their own sign-up settings over the same connections. See
 // [Links] for the rules. It reads the logged-in identity and the
 // session from ctx, which protocol modules take from the request, so the
 // callback route needs the session and auth middleware. Errors that are
-// problems ([ErrNoAccount], [ErrLinkedElsewhere], the error of [Builder.Create])
+// problems ([ErrNoAccount], [ErrLinkedElsewhere], the error of [Options.Create])
 // reach the client as problem responses.
 //
 // Example:
@@ -89,16 +89,14 @@ func (links *Links) login(ctx context.Context, found row, external auth.External
 	}
 	// The time and the claims are informational: a failed write must not fail
 	// the login.
-	_, _ = links.db.Exec(ctx, query.Table(links.table, func(statement *query.Builder) {
-		statement.Where("id", found.ID).Update(update)
-	}))
+	_, _ = links.db.Exec(ctx, query.Table(links.table).Where("id", found.ID).Update(update))
 
 	return found.Subject, nil
 }
 
 // createUser connects an unknown identity to a user, in one transaction: the
-// unverified user [Builder.TakeOver] hands over, or else a new one from
-// [Builder.Create] when [Builder.SignUp] is enabled. Without either it is
+// unverified user [Options.TakeOver] hands over, or else a new one from
+// [Options.Create] when [Options.SignUp] is enabled. Without either it is
 // [ErrNoAccount] and nothing is written. When a concurrent first login of the
 // same identity wins the insert, this one rolls back and returns the winner's
 // subject.
@@ -139,11 +137,11 @@ func (links *Links) createUser(ctx context.Context, external auth.External, onbo
 }
 
 // owner returns the user that gets an unknown identity, inside the transaction
-// of [Links.createUser]: the user [Builder.TakeOver] hands over (claimed is then
+// of [Links.createUser]: the user [Options.TakeOver] hands over (claimed is then
 // true), or a new user. A taken-over user must still be allowed in: a disabled
 // one is [auth.ErrUnauthenticated], which rolls the takeover back, so no login
 // ever re-enables or empties a disabled account. A new user needs
-// [Builder.SignUp] and an identity with a proven email ([ErrEmailUnverified]
+// [Options.SignUp] and an identity with a proven email ([ErrEmailUnverified]
 // otherwise).
 func (links *Links) owner(ctx context.Context, external auth.External, onboard onboarding) (subject string, claimed bool, err error) {
 	if links.takeOver != nil {

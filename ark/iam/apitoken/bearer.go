@@ -36,8 +36,8 @@ func (issuer *Issuer) parse(text string) (id, secret string, recognized, ok bool
 // anonymously (so another authenticator, such as a JWT one, can try); a
 // malformed, unknown, expired, revoked or outdated token is
 // [auth.ErrUnauthenticated] with a Bearer challenge. The identity carries the
-// token's scopes, narrowed to what the user may still hold ([Builder.Grants],
-// [Builder.GrantTTL]; a failing check rejects the request with 401, as any
+// token's scopes, narrowed to what the user may still hold ([Options.Grants],
+// [GrantsOptions.TTL]; a failing check rejects the request with 401, as any
 // error of a bearer check does), and
 // the user's record, and no factors: it is never a browser
 // session, [auth.RequireLevel] rejects it, and the credential handlers of this
@@ -73,8 +73,9 @@ func (issuer *Issuer) authenticate(ctx context.Context, text string) (auth.Ident
 	}
 	issuer.touch(ctx, stored, now)
 
-	return auth.NewIdentity(stored.Subject, func(principal *auth.IdentityBuilder) {
-		principal.Scopes(scopes...).Record(record)
+	return auth.NewIdentity(stored.Subject, {
+		Scopes: scopes,
+		Record: record,
 	}), nil
 }
 
@@ -90,9 +91,7 @@ func (issuer *Issuer) find(ctx context.Context, text string) (row, string, error
 	if !ok {
 		return row{}, "", auth.ErrUnauthenticated
 	}
-	stored, err := issuer.db.Find[row](ctx, query.Table(issuer.table, func(statement *query.Builder) {
-		statement.Where("id", id).Limit(1)
-	}))
+	stored, err := issuer.db.Find[row](ctx, query.Table(issuer.table).Where("id", id).Limit(1))
 	if errors.Is(err, database.ErrNoRows) {
 		return row{}, "", auth.ErrUnauthenticated
 	}
@@ -148,9 +147,7 @@ func (issuer *Issuer) touch(ctx context.Context, stored row, now int64) {
 	if stored.LastUsedAt >= now-int64(touchInterval/time.Second) {
 		return
 	}
-	_, _ = issuer.db.Exec(ctx, query.Table(issuer.table, func(statement *query.Builder) {
-		statement.Where("id", stored.ID).Update(map[string]any{"last_used_at": now})
-	}))
+	_, _ = issuer.db.Exec(ctx, query.Table(issuer.table).Where("id", stored.ID).Update(map[string]any{"last_used_at": now}))
 }
 
 // presentedID returns the id of the bearer token r presented, or false when the

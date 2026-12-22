@@ -90,18 +90,23 @@ func newSystem(t *testing.T, db *database.Database, instance string, cipher *cry
 	}); err != nil {
 		t.Fatalf("Listen: %v", err)
 	}
-	sys.factors, err = twofactor.NewFactors(provider, db, store, totp.New("Example"), cipher, func(factors *twofactor.Builder) {
-		factors.Instance(instance)
-		factors.Events(sys.events)
-		factors.RecoveryCodes(3)
+	sys.factors, err = twofactor.NewFactors(provider, db, store, totp.New("Example"), cipher, {
+		Instance:      instance,
+		Events:        sys.events,
+		RecoveryCodes: 3,
 	})
 	if err != nil {
 		t.Fatalf("NewFactors: %v", err)
 	}
 	migrateUp(t, db, sys.factors.Migrations()...)
-	sys.guard, err = auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(sys.factors.Credential(), sys.factors.RecoveryCredential())
-		policy.StepUp(sys.factors.Credential())
+	sys.guard, err = auth.NewGuard(provider, store, {
+		SecondFactor: {
+			sys.factors.Credential(),
+			sys.factors.RecoveryCredential(),
+		},
+		StepUp: {
+			sys.factors.Credential(),
+		},
 	})
 	if err != nil {
 		t.Fatalf("NewGuard: %v", err)

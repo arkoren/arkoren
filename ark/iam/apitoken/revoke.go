@@ -26,11 +26,7 @@ func (issuer *Issuer) revoke(ctx context.Context, subject string, ids []string) 
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	affected, err := issuer.db.Exec(ctx, query.Table(issuer.table, func(statement *query.Builder) {
-		statement.Where("subject", subject)
-		statement.WhereIn("id", ids...)
-		statement.Delete()
-	}))
+	affected, err := issuer.db.Exec(ctx, query.Table(issuer.table).Where("subject", subject).WhereIn("id", ids...).Delete())
 	if err != nil {
 		return 0, fmt.Errorf("apitoken: revoke: %w", err)
 	}
@@ -49,9 +45,7 @@ func (issuer *Issuer) revoke(ctx context.Context, subject string, ids []string) 
 //
 //	err := issuer.RevokeAll(ctx, subject)
 func (issuer *Issuer) RevokeAll(ctx context.Context, subject string) error {
-	affected, err := issuer.db.Exec(ctx, query.Table(issuer.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).Delete()
-	}))
+	affected, err := issuer.db.Exec(ctx, query.Table(issuer.table).Where("subject", subject).Delete())
 	if err != nil {
 		return fmt.Errorf("apitoken: revoke all: %w", err)
 	}
@@ -72,9 +66,7 @@ func (issuer *Issuer) RevokeAll(ctx context.Context, subject string) error {
 //
 //	err := issuer.RevokeDevices(ctx, subject)
 func (issuer *Issuer) RevokeDevices(ctx context.Context, subject string) error {
-	affected, err := issuer.db.Exec(ctx, query.Table(issuer.table, func(statement *query.Builder) {
-		statement.Where("subject", subject).Where("kind", string(KindDevice)).Delete()
-	}))
+	affected, err := issuer.db.Exec(ctx, query.Table(issuer.table).Where("subject", subject).Where("kind", string(KindDevice)).Delete())
 	if err != nil {
 		return fmt.Errorf("apitoken: revoke devices: %w", err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/core/service/database/migrate"
@@ -25,16 +26,18 @@ import (
 )
 
 // ErrInvalidConfig is wrapped by the errors of [New] for an unusable
-// configuration: a missing dependency (database, store or client address
-// source), a duplicate provider name, an invalid instance or scheme, an enabled
+// configuration: a missing dependency (database or store), a part that no
+// constructor built (such as the literal Password: {}, which is neither a
+// feature that is off nor one with defaults, so the error names the part), a
+// duplicate provider name, an invalid instance or scheme, an enabled
 // feature without its required components (a nil hasher or two-factor cipher,
-// or [password.Builder.Reset] or [account.Builder.Verification] without a signer,
-// a mailer, a page address or [Builder.Queue]),
-// [Builder.Directory] combined with [Builder.Users], or a failing package
+// or [password.Options.Reset] or [account.Options.Verification] without a signer,
+// a mailer, a page address or [Options.Queue]),
+// [Options.Directory] combined with [Options.Users], or a failing package
 // constructor (tokens with no kind enabled, a scope catalog without a grant
 // function, an invalid or conflicting permission definition). A setting whose
 // dependency is off is not an error: registration without users that can be
-// created or, with the built-in users, without [password.Builder.Reset], and
+// created or, with the built-in users, without [password.Options.Reset], and
 // sign-up without users that can be created, are ignored with one warning
 // logged through slog.Default naming the setting.
 //
@@ -44,7 +47,7 @@ import (
 //	fmt.Println(errors.Is(err, iam.ErrInvalidConfig)) // true
 var ErrInvalidConfig = errors.New("access: invalid configuration")
 
-// ErrIdentifierTaken is what [UsersBuilder.Create] returns, or wraps, for an identifier
+// ErrIdentifierTaken is what [UsersOptions.Create] returns, or wraps, for an identifier
 // that already belongs to a user. Registration then answers 202 like for a new
 // user and notifies the owner. It is
 // [password.ErrIdentifierTaken].
@@ -80,8 +83,8 @@ var ErrNotMigrated = storage.ErrNotMigrated
 //
 // Example:
 //
-//	identity, err := iam.New(db, store, func(identity *iam.Builder) {
-//		identity.Password(hasher)
+//	identity, err := iam.New(db, store, {
+//		Password: iam.NewPassword(hasher),
 //	})
 //	if err != nil {
 //		return err
@@ -101,20 +104,20 @@ type IAM struct {
 	permissions *permission.Store
 	links       *federation.Links
 	providers   []mountedProvider
-	account     *AccountBuilder
+	account     *AccountOptions
 	middleware  router.Middleware
 	instance    string
 	pingers     []func(context.Context) error
 
 	// verified tells whether a user's email is verified: the directory's, or
-	// the verified function of [UsersBuilder.Verification]. It is the Verified
+	// the verified function of [UsersOptions.Verified]. It is the Verified
 	// setting of the packages whose handlers connect a provider, enroll
 	// two-factor or create tokens, and is nil only with the application's own
-	// users without [UsersBuilder.Verification].
+	// users without [UsersOptions.Verified].
 	verified func(context.Context, string) (bool, error)
 
-	// emailProven and keepPersonal are [Builder.OnEmailProven] and
-	// [Builder.KeepPersonalTokens], read by the hooks when they run.
+	// emailProven and keepPersonal are [Options.OnEmailProven] and
+	// [Options.KeepPersonalTokens], read by the hooks when they run.
 	emailProven  func(context.Context, string) error
 	keepPersonal bool
 
@@ -134,7 +137,7 @@ type IAM struct {
 // host of RemoteAddr, without trusting forwarding headers. Behind a
 // reverse proxy r.RemoteAddr is the proxy, so every user shares one counter,
 // and a header read without trusting the proxy that set it lets an attacker
-// pick their own counter. Set [Builder.ClientIP] to a resolver from
+// pick their own counter. Set [Options.ClientIP] to a resolver from
 // arkoren.dev/core/http/clientip when trusted infrastructure forwards requests.
 // IAM does no I/O at construction: the application runs [IAM.Migrations] with
 // its migrator, and [IAM.Ping]
@@ -148,8 +151,8 @@ type IAM struct {
 //
 // Example:
 //
-//	identity, err := iam.New(db, store, func(identity *iam.Builder) {
-//		identity.Password(hasher)
+//	identity, err := iam.New(db, store, {
+//		Password: iam.NewPassword(hasher),
 //	})
 //	if err != nil {
 //		return err
@@ -157,13 +160,13 @@ type IAM struct {
 //	if err := migrator.Add(identity.Migrations()...); err != nil {
 //		return err
 //	}
-func New(db *database.Database, store *cache.Cache, configure ...BuilderFunc) (*IAM, error) {
+func New(db *database.Database, store *cache.Cache, layers ...Options) (*IAM, error) {
 	if db == nil || store == nil {
 		return nil, fmt.Errorf("%w: database and store are required", ErrInvalidConfig)
 	}
-	settings := Builder{clientIP: remoteClientIP}
-	for _, apply := range configure {
-		apply(&settings)
+	settings := options.Merge(layers)
+	if settings.ClientIP == nil {
+		settings.ClientIP = remoteClientIP
 	}
 	if err := settings.validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
@@ -171,12 +174,12 @@ func New(db *database.Database, store *cache.Cache, configure ...BuilderFunc) (*
 	identity := &IAM{
 		db:           db,
 		store:        store,
-		clientIP:     settings.clientIP,
-		instance:     settings.instance,
-		emailProven:  settings.emailProven,
-		keepPersonal: settings.keepPersonal,
+		clientIP:     settings.ClientIP,
+		instance:     settings.Instance,
+		emailProven:  settings.OnEmailProven,
+		keepPersonal: settings.KeepPersonalTokens,
 	}
-	if err := identity.build(&settings); err != nil {
+	if err := identity.build(settings); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
 
@@ -216,7 +219,7 @@ func (identity *IAM) UserProvider() *auth.UserProvider {
 }
 
 // Directory returns the built-in users table, or nil when the application
-// brought its own with [Builder.Users]. With registration and sign-up both off
+// brought its own with [Options.Users]. With registration and sign-up both off
 // this is how the application adds users: [account.Directory.Create] and
 // [account.Directory.CreateVerified].
 //
@@ -230,7 +233,7 @@ func (identity *IAM) Directory() *account.Directory {
 }
 
 // Verifier returns the password package's verifier, or nil without
-// [Builder.Password].
+// [Options.Password].
 //
 // Example:
 //
@@ -241,7 +244,7 @@ func (identity *IAM) Verifier() *password.Verifier {
 	return identity.verifier
 }
 
-// Factors returns the two-factor store, or nil without [Builder.TwoFactor].
+// Factors returns the two-factor store, or nil without [Options.TwoFactor].
 //
 // Example:
 //
@@ -253,7 +256,7 @@ func (identity *IAM) Factors() *twofactor.Factors {
 	return identity.factors
 }
 
-// Issuer returns the token issuer, or nil without [Builder.Tokens].
+// Issuer returns the token issuer, or nil without [Options.Tokens].
 //
 // Example:
 //
@@ -264,7 +267,7 @@ func (identity *IAM) Issuer() *apitoken.Issuer {
 	return identity.issuer
 }
 
-// Links returns the connection store, or nil without [Builder.Provider].
+// Links returns the connection store, or nil without [Options.Providers].
 //
 // Example:
 //
@@ -278,10 +281,10 @@ func (identity *IAM) Links() *federation.Links {
 
 // Resolve is the [auth.Resolver] the facade gives to its providers: it maps a
 // verified external identity to a local subject through the connection store.
-// It is nil-safe to call only with [Builder.Provider]; without providers it
+// It is nil-safe to call only with [Options.Providers]; without providers it
 // returns [federation.ErrNotLinked]. Use it to mount a provider by hand. It
 // never signs users up, because sign-up is a setting of each provider given to
-// [Builder.Provider]: a first login with an unknown identity is
+// [Options.Providers]: a first login with an unknown identity is
 // [federation.ErrNoAccount] (the takeover of an unverified user still works).
 // For a hand-mounted provider that signs up, make its resolver with
 // [federation.Links.Resolver] on [IAM.Links], which creates users with the
@@ -313,28 +316,31 @@ func (identity *IAM) MustAccept(methods ...auth.Method) {
 }
 
 // QueueName is the name of the queue every job of the module runs on. A consumer
-// that restricts its queues with queue.ConsumerBuilder.Queues must include it, or
-// the emails of [password.Builder.Reset] and [account.Builder.Verification] are
+// that restricts its queues with queue.ConsumerOptions.Queues must include it, or
+// the emails of [password.Options.Reset] and [account.Options.Verification] are
 // stored and never sent.
 //
 // Example:
 //
-//	consumer := queue.NewConsumer(driver, func(consumer *queue.ConsumerBuilder) {
-//		consumer.Queues("emails", iam.QueueName)
+//	consumer := queue.NewConsumer(driver, {
+//		Queues: {
+//			"emails",
+//			iam.QueueName,
+//		},
 //	})
 const QueueName = storage.Queue
 
 // RegisterJobs registers the handlers of the module's background jobs on
 // consumer, so the process that runs the consumer sends the emails of
-// [password.Builder.Reset] and [account.Builder.Verification]. The application
+// [password.Options.Reset] and [account.Options.Verification]. The application
 // does not name the jobs and nothing else needs wiring: new jobs of a feature
 // that is enabled register here too. Features that are off register nothing, so
 // a process that builds the same [IAM] as the one that dispatches registers
-// exactly the jobs it can receive. Job names carry the [Builder.Instance], so
+// exactly the jobs it can receive. Job names carry the [Options.Instance], so
 // several instances can share one consumer.
 //
 // The jobs run on the queue [QueueName]. RegisterJobs cannot see a queue
-// restriction of the consumer: a consumer built with queue.ConsumerBuilder.Queues
+// restriction of the consumer: a consumer built with queue.ConsumerOptions.Queues
 // must list [QueueName], or stored jobs wait unconsumed. It returns the first
 // error of the registrations, for example queue.ErrDuplicateName when the
 // consumer already handles the module's jobs. Run it at composition and let the
@@ -365,7 +371,7 @@ func (identity *IAM) RegisterJobs(consumer *queue.Consumer) error {
 // two-factor, tokens, connections, permissions. It does not depend on which
 // features are enabled, so enabling a feature later never needs a new migrator
 // call: its table already exists and its readiness check already passes. The
-// only structural choice that removes a group is [Builder.Users]: with the
+// only structural choice that removes a group is [Options.Users]: with the
 // application's own users, the built-in users group is left out.
 //
 // Each package keeps its own migration group (see the Migrations method of each
@@ -413,9 +419,9 @@ func (identity *IAM) Ping(ctx context.Context) error {
 }
 
 // Prune deletes the tokens that can no longer authenticate: expired tokens,
-// tokens a version change of their user ended, device tokens unused for longer than [apitoken.Builder.DeviceIdleTTL] and
+// tokens a version change of their user ended, device tokens unused for longer than [apitoken.Options.DeviceIdleTTL] and
 // device tokens that were never used and are older than that; see
-// [apitoken.Issuer.Prune]. Without [Builder.Tokens] there is nothing to prune
+// [apitoken.Issuer.Prune]. Without [Options.Tokens] there is nothing to prune
 // and it returns nil, so one scheduled entry works for every composition. It
 // changes no behavior (the bearer check already rejects these tokens), only
 // keeps the table small, and it is safe to run concurrently and repeatedly.
@@ -425,9 +431,7 @@ func (identity *IAM) Ping(ctx context.Context) error {
 //
 // Example:
 //
-//	err := scheduler.Add(schedule.NewEntry("access-prune", identity.Prune, func(entry *schedule.EntryBuilder) {
-//		entry.When(schedule.UTC().Hour(3))
-//	}))
+//	err := scheduler.Add(schedule.NewEntry("access-prune", schedule.UTC().Hour(3), identity.Prune))
 func (identity *IAM) Prune(ctx context.Context) error {
 	if identity.issuer == nil {
 		return nil
@@ -439,7 +443,7 @@ func (identity *IAM) Prune(ctx context.Context) error {
 // Middleware returns the middleware to install on every route that identifies
 // users: the session middleware, then the authenticators in order (the guard's
 // browser session, the token issuer's bearer tokens when enabled, and those
-// added with [Builder.Authenticator]). Apply it once per router and protect
+// added with [Options.Authenticator]). Apply it once per router and protect
 // routes with auth.Require.
 //
 // Example:

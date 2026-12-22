@@ -17,6 +17,7 @@ import (
 	"arkoren.dev/core/auth"
 	"arkoren.dev/core/event"
 	"arkoren.dev/core/http/link"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/core/service/database"
 	"arkoren.dev/core/service/database/migrate"
@@ -31,11 +32,13 @@ import (
 
 const (
 	// DefaultResetTTL is how long a password reset link stays valid when
-	// [Builder.ResetTTL] is not set.
+	// [ResetOptions.TTL] is not set.
 	//
 	// Example:
 	//
-	//	passwords.ResetTTL(password.DefaultResetTTL / 2)
+	//	reset := password.NewReset(signer, mailer, resetURL, {
+	//		TTL: password.DefaultResetTTL / 2,
+	//	})
 	DefaultResetTTL = time.Hour
 
 	// MinLength is the shortest password the default policy accepts, in bytes.
@@ -126,7 +129,7 @@ type Users struct {
 
 	// Create adds a user with identifier and returns the subject. It is used by
 	// registration and may be nil for an application that registers users
-	// elsewhere; [Builder.Registration] without it is ignored with a warning,
+	// elsewhere; [Options.Registration] without it is ignored with a warning,
 	// because nothing could create the user. Its errors
 	// (a taken identifier, an invalid one) pass through to the client. It must
 	// fail on an existing identifier and never return the existing user.
@@ -146,7 +149,7 @@ type Users struct {
 }
 
 // Verifier owns the password hashes. Reset links are signed values, not rows
-// ([Builder.Reset]). It is safe for concurrent use. Create it with [NewVerifier].
+// ([Options.Reset]). It is safe for concurrent use. Create it with [NewVerifier].
 //
 // Example:
 //
@@ -201,22 +204,19 @@ type Verifier struct {
 //		Lookup: directory.Lookup,
 //		Rotate: directory.Rotate,
 //	})
-func NewVerifier(provider *auth.UserProvider, db *database.Database, store *cache.Cache, clientIP func(*http.Request) string, hasher *hash.Hasher, users Users, configure ...BuilderFunc) (*Verifier, error) {
+func NewVerifier(provider *auth.UserProvider, db *database.Database, store *cache.Cache, clientIP func(*http.Request) string, hasher *hash.Hasher, users Users, layers ...Options) (*Verifier, error) {
 	switch {
 	case provider == nil, db == nil, store == nil, clientIP == nil, hasher == nil:
 		return nil, fmt.Errorf("%w: provider, database, store, client address source and hasher are required", ErrInvalidConfig)
 	case users.Lookup == nil, users.Rotate == nil:
 		return nil, fmt.Errorf("%w: Users.Lookup and Users.Rotate are required", ErrInvalidConfig)
 	}
-	settings := Builder{}
-	for _, apply := range configure {
-		apply(&settings)
+	settings := options.Merge(layers)
+	if settings.Registration && users.Create == nil {
+		slog.WarnContext(context.Background(), "access: setting ignored", "setting", "password.Options.Registration", "reason", "Users.Create is nil, so no user can be created")
+		settings.Registration = false
 	}
-	if settings.registration && users.Create == nil {
-		slog.WarnContext(context.Background(), "access: setting ignored", "setting", "password.Builder.Registration", "reason", "Users.Create is nil, so no user can be created")
-		settings.registration = false
-	}
-	job := storage.NewJob[ResetRequest](resetJobName, settings.instance)
+	job := storage.NewJob[ResetRequest](resetJobName, settings.Instance)
 	if err := settings.validate(job); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
@@ -226,28 +226,31 @@ func NewVerifier(provider *auth.UserProvider, db *database.Database, store *cach
 		store:        store,
 		hasher:       hasher,
 		users:        users,
-		instance:     settings.instance,
-		hashes:       storage.Table(settings.instance, "password_hashes"),
-		events:       settings.events,
-		registration: settings.registration,
-		signer:       settings.signer,
-		mailer:       settings.mailer,
-		resetURL:     settings.resetURL,
-		resetEmail:   settings.resetEmail,
-		dispatcher:   settings.dispatcher,
+		instance:     settings.Instance,
+		hashes:       storage.Table(settings.Instance, "password_hashes"),
+		events:       settings.Events,
+		registration: settings.Registration,
+		dispatcher:   settings.Queue,
 		job:          job,
-		resetTTL:     cmp.Or(settings.resetTTL, DefaultResetTTL),
-		policy:       settings.policy,
+		resetTTL:     DefaultResetTTL,
+		resetEmail:   defaultResetEmail,
+		policy:       defaultPolicy,
 		clientIP:     clientIP,
-		registered:   settings.registered,
-		taken:        settings.taken,
-		changed:      settings.changed,
+		registered:   settings.Registered,
+		taken:        settings.Taken,
+		changed:      settings.AfterChange,
 	}
-	if verifier.policy == nil {
-		verifier.policy = defaultPolicy
+	if settings.Policy != nil {
+		verifier.policy = settings.Policy
 	}
-	if verifier.resetEmail == nil {
-		verifier.resetEmail = defaultResetEmail
+	if reset := settings.Reset; reset != nil {
+		verifier.signer = reset.signer
+		verifier.mailer = reset.mailer
+		verifier.resetURL = reset.url
+		verifier.resetTTL = cmp.Or(reset.options.TTL, DefaultResetTTL)
+		if reset.options.Email != nil {
+			verifier.resetEmail = reset.options.Email
+		}
 	}
 	provider.OnForget(verifier.Remove)
 
@@ -255,7 +258,7 @@ func NewVerifier(provider *auth.UserProvider, db *database.Database, store *cach
 }
 
 // Registration reports whether self-service registration is enabled
-// ([Builder.Registration]), which the facade reads to decide whether to mount
+// ([Options.Registration]), which the facade reads to decide whether to mount
 // POST /register.
 //
 // Example:
@@ -318,9 +321,7 @@ func (verifier *Verifier) Ping(ctx context.Context) error {
 //		return verifier.Remove(ctx, subject)
 //	})
 func (verifier *Verifier) Remove(ctx context.Context, subject string) error {
-	_, err := verifier.db.Exec(ctx, query.Table(verifier.hashes, func(statement *query.Builder) {
-		statement.Where("subject", subject).Delete()
-	}))
+	_, err := verifier.db.Exec(ctx, query.Table(verifier.hashes).Where("subject", subject).Delete())
 	if err != nil {
 		return fmt.Errorf("password: forget hash: %w", err)
 	}
@@ -343,8 +344,10 @@ type credentialBody struct {
 //
 // Example:
 //
-//	guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) {
-//		policy.StepUp(verifier.Credential())
+//	guard, err := auth.NewGuard(provider, store, {
+//		StepUp: {
+//			verifier.Credential(),
+//		},
 //	})
 func (verifier *Verifier) Credential() auth.Credential {
 	return auth.Credential{
@@ -373,9 +376,7 @@ func (verifier *Verifier) Credential() auth.Credential {
 func (verifier *Verifier) load(ctx context.Context, subject string) ([]byte, bool, error) {
 	row, err := verifier.db.Find[struct {
 		Hash string `db:"hash"`
-	}](ctx, query.Table(verifier.hashes, func(statement *query.Builder) {
-		statement.Select("hash").Where("subject", subject).Limit(1)
-	}))
+	}](ctx, query.Table(verifier.hashes).Select("hash").Where("subject", subject).Limit(1))
 	if errors.Is(err, database.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -540,16 +541,13 @@ func (verifier *Verifier) save(ctx context.Context, subject, password string) er
 	}
 	now := time.Now().Unix()
 	update := func() (int64, error) {
-		return verifier.db.Exec(ctx, query.Table(verifier.hashes, func(statement *query.Builder) {
-			statement.Where("subject", subject).Update(map[string]any{"hash": encoded, "changed_at": now})
-		}))
+		return verifier.db.Exec(ctx, query.Table(verifier.hashes).Where("subject", subject).Update(map[string]any{"hash": encoded, "changed_at": now}))
 	}
 	affected, err := update()
 	if err == nil && affected == 0 {
-		affected, err = verifier.db.Exec(ctx, query.Table(verifier.hashes, func(statement *query.Builder) {
-			statement.Insert(map[string]any{"subject": subject, "hash": encoded, "changed_at": now})
-			statement.OnConflict("subject").DoNothing()
-		}))
+		affected, err = verifier.db.Exec(ctx, query.Table(verifier.hashes).
+			Insert(map[string]any{"subject": subject, "hash": encoded, "changed_at": now}).
+			OnConflict("subject").DoNothing())
 		if err == nil && affected == 0 {
 			_, err = update()
 		}

@@ -16,7 +16,7 @@ import (
 // therefore grants only a scope named "*", not the whole catalog.
 const anyScope = "\x00arkoren:any-scope"
 
-// AnyScope is a grant function for [Builder.Grants] that lets every user hold
+// AnyScope is a grant function for [Options.Grants] that lets every user hold
 // every scope of the catalog: it answers a private marker, which the [Issuer]
 // expands to the whole catalog. No other answer, "*" included, has that effect. Use it only when the scopes never grant more
 // than the user has anyway, for example scopes that merely narrow what the
@@ -34,8 +34,8 @@ func AnyScope(context.Context, string) ([]string, error) {
 // grantsNamespace returns the cache namespace of the cached grants of one
 // instance, so two instances sharing a store never read each other's answers.
 func grantsNamespace(instance string, ttl time.Duration) cache.Namespace[[]string] {
-	return cache.NewNamespace[[]string]("access:"+instance+":apitoken:grants", func(namespace *cache.NamespaceBuilder) {
-		namespace.TTL(ttl)
+	return cache.NewNamespace[[]string]("access:"+instance+":apitoken:grants", {
+		TTL: ttl,
 	})
 }
 
@@ -68,7 +68,7 @@ func (issuer *Issuer) granted(ctx context.Context, subject string) ([]string, er
 
 // effective returns the scopes a token authenticates with: the scopes stored at
 // issue, narrowed to what subject may hold now. A fixed mode
-// ([Builder.GrantTTL] negative) and an issuer without a catalog use the stored
+// ([GrantsOptions.TTL] negative) and an issuer without a catalog use the stored
 // scopes as they are. With a positive TTL the grant function's answer comes
 // from the shared store, computed at most once per TTL per subject. An error
 // from the function or the store is returned and never widens the scopes: the

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"os/exec"
 	"slices"
 	"strings"
@@ -15,16 +14,10 @@ import (
 	"arkoren.dev/foundation/totp"
 
 	"arkoren.dev/core/auth"
-	"arkoren.dev/core/service/cache"
-	"arkoren.dev/core/service/cache/memorycache"
 	"arkoren.dev/core/service/database"
-	"arkoren.dev/core/service/mail"
-	"arkoren.dev/core/service/queue"
 
 	"arkoren.dev/ark/iam"
-	"arkoren.dev/ark/iam/account"
 	"arkoren.dev/ark/iam/apitoken"
-	"arkoren.dev/ark/iam/password"
 )
 
 // secretOf extracts the "secret" member of a setup reply.
@@ -41,9 +34,7 @@ func TestRegisterVerifyAndRequireVerified(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newApp(t, db, instance, registering())
 		register(t, sys.client, "ada@example.com")
 		if reply := sys.client.Do(http.MethodGet, "/whoami", ""); !strings.HasSuffix(reply.Body, "|1|true") {
 			t.Fatalf("/me after register = %q", reply.Body)
@@ -87,10 +78,9 @@ func TestTwoFactorEnableChallengeAndRecovery(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		setup := sys.client.Post("/two-factor/setup", "")
 		if setup.Status != http.StatusOK {
@@ -144,9 +134,7 @@ func TestPasswordChangeEndsOtherDevices(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newApp(t, db, instance, registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		other := sys.client.NewDevice()
 		other.Post("/login", `{"email":"ada@example.com","password":"correct horse"}`)
@@ -169,9 +157,7 @@ func TestForgotAndResetFlow(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newApp(t, db, instance, registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		if reply := sys.client.NewDevice().Post("/password/forgot", `{"email":"ada@example.com"}`); reply.Status != http.StatusAccepted {
 			t.Fatalf("forgot = %d", reply.Status)
@@ -197,12 +183,11 @@ func TestTokensExchangeAndBearer(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Tokens(func(tokens *apitoken.Builder) {
-				tokens.Grants(apitoken.AnyScope, "posts:read")
-			})
-		})
+		sys := newApp(t, db, instance, with({
+			Tokens: iam.NewTokens({
+				Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read"}),
+			}),
+		}), registering())
 		device := sys.client.NewDevice()
 		registerVerified(t, sys, device, "ada@example.com")
 		exchange := device.Post("/device-tokens", `{"device":"Pixel 9"}`)
@@ -232,10 +217,9 @@ func TestResetEndsTokens(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Tokens()
-		})
+		sys := newApp(t, db, instance, with({
+			Tokens: iam.NewTokens(),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		_, secret, err := sys.identity.Issuer().Issue(testContext(t), mustSubject(t, sys), apitoken.Request{Name: "ci"})
 		if err != nil {
@@ -259,9 +243,7 @@ func TestSessionsListAndRevoke(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newApp(t, db, instance, registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		other := sys.client.NewDevice()
 		other.Post("/login", `{"email":"ada@example.com","password":"correct horse"}`)
@@ -292,11 +274,10 @@ func TestDeleteAccountRemovesEveryPackagesRows(t *testing.T) {
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		ctx := testContext(t)
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-			identity.Tokens()
-		})
+		sys := newApp(t, db, instance, with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			Tokens:    iam.NewTokens(),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		subject := mustSubject(t, sys)
 		setup := sys.client.Post("/two-factor/setup", "")
@@ -333,9 +314,7 @@ func TestConfirmWithPassword(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
+		sys := newApp(t, db, instance, registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		stale := sys.client.NewDevice()
 		stale.Post("/login", `{"email":"ada@example.com","password":"correct horse"}`)
@@ -355,16 +334,14 @@ func TestTwoInstancesShareOneDatabase(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		first := newApp(t, db, instance+"_a", func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-			identity.Tokens()
-		})
-		second := newApp(t, db, instance+"_b", func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.TwoFactor(totp.New("Example"), cipher(t))
-			identity.Tokens()
-		})
+		first := newApp(t, db, instance+"_a", with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			Tokens:    iam.NewTokens(),
+		}), registering())
+		second := newApp(t, db, instance+"_b", with({
+			TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+			Tokens:    iam.NewTokens(),
+		}), registering())
 		register(t, first.client, "ada@example.com")
 		register(t, second.client, "ada@example.com")
 		if reply := second.client.NewDevice().Post("/login", `{"email":"ada@example.com","password":"correct horse"}`); reply.Status != http.StatusNoContent {
@@ -380,13 +357,19 @@ func TestNewRejectsBadConfig(t *testing.T) {
 	if _, err := iam.New(nil, nil); !errors.Is(err, iam.ErrInvalidConfig) {
 		t.Errorf("missing dependencies error = %v", err)
 	}
-	if _, err := newFacade(t, func(identity *iam.Builder) { identity.Instance("Bad-Name") }); !errors.Is(err, iam.ErrInvalidConfig) {
+	if _, err := newFacade(t, with({
+		Instance: "Bad-Name",
+	})); !errors.Is(err, iam.ErrInvalidConfig) {
 		t.Errorf("invalid instance error = %v", err)
 	}
-	if _, err := newFacade(t, func(identity *iam.Builder) { identity.SessionLifetime(-1) }); !errors.Is(err, iam.ErrInvalidConfig) {
+	if _, err := newFacade(t, with({
+		SessionLifetime: -1,
+	})); !errors.Is(err, iam.ErrInvalidConfig) {
 		t.Errorf("negative lifetime error = %v", err)
 	}
-	if _, err := newFacade(t, func(identity *iam.Builder) { identity.TwoFactor(totp.New("bad:issuer"), cipher(t)) }); !errors.Is(err, iam.ErrInvalidConfig) {
+	if _, err := newFacade(t, with({
+		TwoFactor: iam.NewTwoFactor(totp.New("bad:issuer"), cipher(t)),
+	})); !errors.Is(err, iam.ErrInvalidConfig) {
 		t.Errorf("invalid issuer error = %v", err)
 	}
 }
@@ -395,10 +378,9 @@ func TestNewRejectsBadConfig(t *testing.T) {
 func TestMustAcceptPanicsForUnregisteredMethod(t *testing.T) {
 	t.Parallel()
 
-	identity, err := newFacade(t, func(identity *iam.Builder) {
-		identity.Password(hasher(), registration)
-		identity.TwoFactor(totp.New("Example"), cipher(t))
-	})
+	identity, err := newFacade(t, with({
+		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
+	}), registering())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -428,14 +410,16 @@ func migrationGroups(identity *iam.IAM) string {
 func TestMigrationsListEveryFeatureWhateverIsEnabled(t *testing.T) {
 	t.Parallel()
 
-	passwordOnly, err := newFacade(t, func(identity *iam.Builder) { identity.Password(hasher(), registration) })
+	passwordOnly, err := newFacade(t, registering())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	if got, want := migrationGroups(passwordOnly), "account,password,twofactor,apitoken,federation,permission"; got != want {
 		t.Errorf("groups = %s, want %s", got, want)
 	}
-	named, err := newFacade(t, func(identity *iam.Builder) { identity.Instance("tenant_a") })
+	named, err := newFacade(t, with({
+		Instance: "tenant_a",
+	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -449,7 +433,9 @@ func TestMigrationsListEveryFeatureWhateverIsEnabled(t *testing.T) {
 func TestMigrationsOmitBuiltInUsersWithOwnUsers(t *testing.T) {
 	t.Parallel()
 
-	own, err := newFacadeWith(t, wire{reset: true}, func(identity *iam.Builder) { identity.Users(ownUsersWithoutCreate(t)) })
+	own, err := newFacadeWith(t, wire{reset: true}, with({
+		Users: iam.NewUsers(ownUsersWithoutCreate(t)),
+	}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -464,7 +450,7 @@ func TestMigrationsOmitBuiltInUsersWithOwnUsers(t *testing.T) {
 func TestMigrationsKeepShippedIdentities(t *testing.T) {
 	t.Parallel()
 
-	identity, err := newFacade(t, func(identity *iam.Builder) { identity.Password(hasher(), registration) })
+	identity, err := newFacade(t, registering())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -492,7 +478,7 @@ func TestMigrationsKeepShippedIdentities(t *testing.T) {
 func TestPingChecksOnlyEnabledFeatures(t *testing.T) {
 	t.Parallel()
 
-	passwordOnly, err := newFacade(t, func(identity *iam.Builder) { identity.Password(hasher(), registration) })
+	passwordOnly, err := newFacade(t, registering())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -528,231 +514,6 @@ func TestPackagesDoNotImportEachOther(t *testing.T) {
 	}
 }
 
-// TestRegisterTakenAddressNotifiesTheOwner verifies registering a taken address
-// answers like a new one and sends its owner a registration notice whose token
-// resets the password, and that the notice is the only trace.
-func TestRegisterTakenAddressNotifiesTheOwner(t *testing.T) {
-	t.Parallel()
-
-	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) { identity.Password(hasher(), registration) })
-		fresh := sys.client.NewDevice().Post("/register", `{"email":"ada@example.com","password":"correct horse"}`)
-		taken := sys.client.NewDevice().Post("/register", `{"email":"Ada@example.com","password":"another horse"}`)
-		if fresh.Status != http.StatusAccepted || taken.Status != fresh.Status || taken.Body != fresh.Body {
-			t.Fatalf("new = %d %q, taken = %d %q, want the same 202", fresh.Status, fresh.Body, taken.Status, taken.Body)
-		}
-		notice := sys.box.lastNotice(t)
-		if notice.Address != "ada@example.com" || notice.Signed == "" {
-			t.Fatalf("notice = %+v, want a token for the stored address", notice)
-		}
-		if reply := sys.client.NewDevice().Post("/password/reset", `{"token":"`+notice.Signed+`","password":"reset horse ok"}`); reply.Status != http.StatusNoContent {
-			t.Fatalf("reset with the notice's token = %d %s", reply.Status, reply.Body)
-		}
-	})
-}
-
-// TestJobsSendResetForKnownUsersOnly verifies the worker the facade registers
-// sends a reset email for a known user and nothing, without an error, for an
-// unknown one, so a forgot request reveals nothing in the queue either.
-func TestJobsSendResetForKnownUsersOnly(t *testing.T) {
-	t.Parallel()
-
-	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newApp(t, db, instance, func(identity *iam.Builder) { identity.Password(hasher(), registration) })
-		register(t, sys.client, "ada@example.com")
-		sys.client.NewDevice().Post("/password/forgot", `{"email":"ada@example.com"}`)
-		sys.client.NewDevice().Post("/password/forgot", `{"email":"nobody@example.com"}`)
-		if got := len(sys.box.dispatchedResets(t)); got != 2 {
-			t.Fatalf("stored %d reset jobs, want 2: a forgot request stores one whether or not the user exists", got)
-		}
-		if resets, _ := sys.box.counts(t); resets != 1 {
-			t.Fatalf("reset emails = %d, want 1: only the known user is sent one", resets)
-		}
-		sys.box.mail.AssertSentCount(t, 2) // the verification of the registration and the reset
-	})
-}
-
-// TestDefaultEmailsCarryLinksThatWork verifies the default reset and
-// verification emails go to the stored address with the page link and a signed
-// value in its fragment, and that the value works.
-func TestDefaultEmailsCarryLinksThatWork(t *testing.T) {
-	t.Parallel()
-
-	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newAppWith(t, db, instance, wire{reset: true, verify: true, defaultEmail: true}, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-		})
-		register(t, sys.client, "ada@example.com")
-		sys.client.NewDevice().Post("/password/forgot", `{"email":"ada@example.com"}`)
-		sys.box.drain(t)
-		sent := sys.box.mail.Sent()
-		if len(sent) != 2 {
-			t.Fatalf("sent %d emails, want a verification and a reset", len(sent))
-		}
-		for index, base := range []string{verifyPage, resetPage} {
-			message := sent[index]
-			if len(message.To()) != 1 || message.To()[0].Email != "ada@example.com" || message.Subject() == "" {
-				t.Fatalf("email %d = to %v subject %q, want the stored address and a subject", index, message.To(), message.Subject())
-			}
-			fragment := linkFragment(t, message.TextBody(), base)
-			if index == 0 {
-				if reply := sys.client.Post("/email/verify", `{"token":"`+fragment+`"}`); reply.Status != http.StatusNoContent {
-					t.Fatalf("verify with the emailed value = %d %s", reply.Status, reply.Body)
-				}
-
-				continue
-			}
-			if reply := sys.client.NewDevice().Post("/password/reset", `{"token":"`+fragment+`","password":"reset horse ok"}`); reply.Status != http.StatusNoContent {
-				t.Fatalf("reset with the emailed value = %d %s", reply.Status, reply.Body)
-			}
-		}
-	})
-}
-
-// linkFragment returns the decoded fragment of the link that starts with base in
-// body, which is what a front end posts back as the token.
-func linkFragment(t *testing.T, body, base string) string {
-	t.Helper()
-
-	_, after, found := strings.Cut(body, base+"#")
-	if !found {
-		t.Fatalf("body %q has no link to %s", body, base)
-	}
-	encoded := strings.Fields(after)[0]
-	token, err := url.QueryUnescape(encoded)
-	if err != nil {
-		t.Fatalf("unescape %q: %v", encoded, err)
-	}
-
-	return token
-}
-
-// TestJobNamesCarryTheInstance verifies the jobs of a named instance are named
-// after it and run on the queue "iam", so two instances share one consumer.
-func TestJobNamesCarryTheInstance(t *testing.T) {
-	t.Parallel()
-
-	eachDatabase(t, func(t *testing.T, db *database.Database, _ string) {
-		sys := newApp(t, db, "tenant_a", func(identity *iam.Builder) { identity.Password(hasher(), registration) })
-		register(t, sys.client, "ada@example.com")
-		sys.client.NewDevice().Post("/password/forgot", `{"email":"ada@example.com"}`)
-		var names []string
-		for _, message := range sys.box.queue.Dispatched() {
-			if message.Queue != iam.QueueName {
-				t.Fatalf("job %s on queue %q, want %q", message.Name, message.Queue, iam.QueueName)
-			}
-			names = append(names, message.Name)
-		}
-		want := []string{"iam-email-verification-tenant-a", "iam-password-reset-tenant-a"}
-		if !slices.Equal(names, want) {
-			t.Fatalf("job names = %v, want %v", names, want)
-		}
-	})
-}
-
-// TestTwoInstancesShareOneConsumer verifies the jobs of two instances register
-// on one consumer without a duplicate name.
-func TestTwoInstancesShareOneConsumer(t *testing.T) {
-	t.Parallel()
-
-	box := newBox(t, both)
-	first, err := construct(box, memoryDatabase(t), cache.New(memorycache.New()), box.verification(), func(identity *iam.Builder) {
-		identity.Instance("one")
-	})
-	if err != nil {
-		t.Fatalf("first instance: %v", err)
-	}
-	second, err := iam.New(memoryDatabase(t), cache.New(memorycache.New()), func(identity *iam.Builder) {
-		identity.ClientIP(testClientIP)
-		identity.Queue(box.dispatcher)
-		identity.Instance("two")
-		box.verification()(identity)
-	})
-	if err != nil {
-		t.Fatalf("second instance: %v", err)
-	}
-	if err := second.RegisterJobs(box.consumer); err != nil {
-		t.Fatalf("RegisterJobs of a second instance = %v, want nil", err)
-	}
-	if err := first.RegisterJobs(box.consumer); !errors.Is(err, queue.ErrDuplicateName) {
-		t.Fatalf("RegisterJobs twice for one instance = %v, want ErrDuplicateName", err)
-	}
-}
-
-// TestRegisterJobsWithoutEmailFeaturesRegistersNothing verifies a facade with
-// no reset and no verification handles no job.
-func TestRegisterJobsWithoutEmailFeaturesRegistersNothing(t *testing.T) {
-	t.Parallel()
-
-	box := newBox(t, wire{})
-	if _, err := construct(box, memoryDatabase(t), cache.New(memorycache.New())); err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	if err := box.queue.Drain(testContext(t), box.consumer); !errors.Is(err, queue.ErrNoQueues) {
-		t.Fatalf("Drain = %v, want ErrNoQueues: no job is registered", err)
-	}
-}
-
-// TestResetWithoutQueueFailsConstruction verifies enabling password reset without
-// Builder.Queue is an invalid configuration, not a route that fails later.
-func TestResetWithoutQueueFailsConstruction(t *testing.T) {
-	t.Parallel()
-
-	box := newBox(t, both)
-	_, err := iam.New(memoryDatabase(t), cache.New(memorycache.New()), func(identity *iam.Builder) {
-		identity.ClientIP(testClientIP)
-		identity.Password(hasher(), func(passwords *password.Builder) {
-			passwords.Reset(box.signer, box.mailer, resetPage)
-		})
-	})
-	if !errors.Is(err, iam.ErrInvalidConfig) {
-		t.Fatalf("New = %v, want ErrInvalidConfig", err)
-	}
-}
-
-// TestVerificationWithoutQueueFailsConstruction verifies enabling email
-// verification without Builder.Queue is an invalid configuration.
-func TestVerificationWithoutQueueFailsConstruction(t *testing.T) {
-	t.Parallel()
-
-	box := newBox(t, both)
-	_, err := iam.New(memoryDatabase(t), cache.New(memorycache.New()), func(identity *iam.Builder) {
-		identity.ClientIP(testClientIP)
-		identity.Directory(func(accounts *account.Builder) {
-			accounts.Verification(box.signer, box.mailer, verifyPage)
-		})
-	})
-	if !errors.Is(err, iam.ErrInvalidConfig) {
-		t.Fatalf("New = %v, want ErrInvalidConfig", err)
-	}
-}
-
-// TestInvalidCustomEmailFailsPermanently verifies an email the
-// mailer rejects as malformed settles the job as failed instead of retrying
-// forever.
-func TestInvalidCustomEmailFailsPermanently(t *testing.T) {
-	t.Parallel()
-
-	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		sys := newAppWith(t, db, instance, both, func(identity *iam.Builder) {
-			identity.Directory(func(accounts *account.Builder) {
-				accounts.Verification(buildingBox.signer, buildingBox.mailer, verifyPage, func(verification *account.VerificationBuilder) {
-					verification.Email(func(account.VerifyMessage, string) mail.Message {
-						return mail.NewMessage(mail.Recipients{}, mail.Body{})
-					})
-				})
-			})
-			identity.Password(hasher(), registration)
-		})
-		register(t, sys.client, "ada@example.com")
-		sys.box.drain(t)
-		if got := len(sys.box.queue.Failed()); got != 1 {
-			t.Fatalf("failed jobs = %d, want 1 permanent failure", got)
-		}
-		sys.box.mail.AssertNothingSent(t)
-	})
-}
-
 // TestPruneDeletesIdleDeviceTokens verifies the facade forwards Prune to the
 // issuer, and that it is a no-op without tokens.
 func TestPruneDeletesIdleDeviceTokens(t *testing.T) {
@@ -764,19 +525,16 @@ func TestPruneDeletesIdleDeviceTokens(t *testing.T) {
 		if err := plain.identity.Prune(ctx); err != nil {
 			t.Fatalf("Prune without tokens = %v, want nil", err)
 		}
-		sys := newApp(t, db, instance, func(identity *iam.Builder) {
-			identity.Password(hasher(), registration)
-			identity.Tokens()
-		})
+		sys := newApp(t, db, instance, with({
+			Tokens: iam.NewTokens(),
+		}), registering())
 		registerVerified(t, sys, sys.client, "ada@example.com")
 		subject := strings.SplitN(sys.client.Do(http.MethodGet, "/whoami", "").Body, "|", 2)[0]
 		if _, _, err := sys.identity.Issuer().IssueDevice(ctx, subject, "phone"); err != nil {
 			t.Fatalf("IssueDevice: %v", err)
 		}
 		longAgo := time.Now().Add(-200 * 24 * time.Hour).Unix()
-		_, err := db.Exec(ctx, query.Table(instance+"_api_tokens", func(statement *query.Builder) {
-			statement.Unfiltered().Update(map[string]any{"created_at": longAgo})
-		}))
+		_, err := db.Exec(ctx, query.Table(instance+"_api_tokens").Unfiltered().Update(map[string]any{"created_at": longAgo}))
 		if err != nil {
 			t.Fatalf("age the token: %v", err)
 		}

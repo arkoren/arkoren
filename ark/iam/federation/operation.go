@@ -17,16 +17,21 @@ import (
 // Example:
 //
 //	web.Get("/connections", links.ListHandler(), federation.ListOperation)
-func ListOperation(operation *router.OperationBuilder) {
-	operation.Summary("List connected accounts")
-	operation.Description("Lists the logged-in user's connections to external identity providers. " +
+var ListOperation = web.Problems({
+	Summary: "List connected accounts",
+	Description: "Lists the logged-in user's connections to external identity providers. " +
 		"A connection shows the claims its provider's resolver kept, which are unverified suggestions for prefilling a form. " +
-		"Needs a browser session.")
-	operation.Tags("connections")
-	operation.JSONResponse(http.StatusOK, validate.Infer[[]Link]())
-	operation.Response(http.StatusOK, "The user's connections")
-	web.Problems(operation, web.SessionProblems)
-}
+		"Needs a browser session.",
+	Tags: {
+		"connections",
+	},
+	Responses: {
+		http.StatusOK: {
+			Description: "The user's connections",
+			Schema:      validate.Infer[[]Link](),
+		},
+	},
+}, web.SessionProblems)
 
 // ConnectOperation describes [Links.ConnectHandler]. It needs a browser session
 // and a fresh login, records a one-callback connect intent in the session and
@@ -36,20 +41,26 @@ func ListOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	web.Post("/connections/{provider}", links.ConnectHandler(guard, targets), federation.ConnectOperation)
-func ConnectOperation(operation *router.OperationBuilder) {
-	operation.Summary("Connect an account")
-	operation.Description("Starts connecting an external identity provider to the logged-in user: it records a connect " +
+var ConnectOperation = web.Problems({
+	Summary: "Connect an account",
+	Description: "Starts connecting an external identity provider to the logged-in user: it records a connect " +
 		"intent in the session, which lasts a few minutes and serves one callback, and redirects to the provider's login " +
 		"route. The callback then links the identity to this account. It is a POST so that a cross-site GET to the login " +
 		"route alone can never link an identity to a victim. The path segment is the provider's name, as in its login path. " +
-		"Needs a browser session and a fresh login.")
-	operation.Tags("connections")
-	operation.Response(http.StatusSeeOther, "Redirected to the provider's login route")
-	operation.ResponseHeader(http.StatusSeeOther, "Location", router.RawSchema(`{"type":"string"}`))
-	web.Cookie(operation, http.StatusSeeOther)
-	web.Problems(operation, web.ContentProblems, web.FreshProblems, web.VerifiedProblems,
-		[]problem.Details{ErrUnknownProvider})
-}
+		"Needs a browser session and a fresh login.",
+	Tags: {
+		"connections",
+	},
+	Responses: {
+		http.StatusSeeOther: {
+			Description: "Redirected to the provider's login route",
+			Headers: {
+				"Location":   router.RawSchema(`{"type":"string"}`),
+				"Set-Cookie": web.SetCookie,
+			},
+		},
+	},
+}, web.ContentProblems, web.FreshProblems, web.VerifiedProblems, []problem.Details{ErrUnknownProvider})
 
 // DeleteOperation describes [Links.DeleteHandler]. It needs a browser session
 // and a fresh login and answers 204 once the connection is removed. Another
@@ -59,12 +70,23 @@ func ConnectOperation(operation *router.OperationBuilder) {
 // Example:
 //
 //	web.Delete("/connections/{id}", links.DeleteHandler(guard), federation.DeleteOperation)
-func DeleteOperation(operation *router.OperationBuilder) {
-	operation.Summary("Remove a connected account")
-	operation.Description("Removes one of the logged-in user's connections. The user's last way to log in cannot be removed. " +
-		"Needs a browser session and a fresh login.")
-	operation.Tags("connections")
-	operation.Parameter("id", "path", router.RawSchema(`{"type":"string","description":"The connection's ID, as listed by the connections route."}`))
-	operation.Response(http.StatusNoContent, "Connection removed")
-	web.Problems(operation, web.FreshProblems, []problem.Details{ErrNotFound, ErrLastLink})
-}
+var DeleteOperation = web.Problems({
+	Summary: "Remove a connected account",
+	Description: "Removes one of the logged-in user's connections. The user's last way to log in cannot be removed. " +
+		"Needs a browser session and a fresh login.",
+	Tags: {
+		"connections",
+	},
+	Parameters: {
+		{
+			Name:   "id",
+			In:     "path",
+			Schema: router.RawSchema(`{"type":"string","description":"The connection's ID, as listed by the connections route."}`),
+		},
+	},
+	Responses: {
+		http.StatusNoContent: {
+			Description: "Connection removed",
+		},
+	},
+}, web.FreshProblems, []problem.Details{ErrNotFound, ErrLastLink})
