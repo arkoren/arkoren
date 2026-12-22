@@ -146,7 +146,9 @@ func TestHandlerExportsSelfContainedRecords(t *testing.T) {
 func TestHandlerEnabled(t *testing.T) {
 	t.Parallel()
 
-	next := slog.NewJSONHandler(&bytes.Buffer{}, &slog.HandlerOptions{Level: slog.LevelWarn})
+	next := slog.NewJSONHandler(&bytes.Buffer{}, &slog.HandlerOptions{
+		Level: slog.LevelWarn,
+	})
 
 	plain := telemetry.New(nil).Handler(next)
 

@@ -27,23 +27,25 @@ func (err callbackError) Error() string {
 	return "operation failed"
 }
 
-// TestAttrsOptionSnapshotsCallerSlice checks publication through span output.
-// Reusing the caller's slice after constructing an option must not change the
-// attributes of a later span that uses the published option.
-func TestAttrsOptionSnapshotsCallerSlice(t *testing.T) {
+// TestStartAttrsSnapshotCallerSlice checks publication through span output.
+// Reusing the caller's slice after Start must not change the initial
+// attributes of the span it started, with one attribute or several.
+func TestStartAttrsSnapshotCallerSlice(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
 	service := fake.Telemetry(t)
 	attrs := []telemetry.Attr{telemetry.String("region", "original"), telemetry.String("unit", "ms")}
-	single := telemetry.Attrs(attrs[:1]...)
-	multiple := telemetry.Attrs(attrs...)
+	_, single := service.Tracer("test").Start(t.Context(), "single", {
+		Attrs: attrs[:1],
+	})
+	_, multiple := service.Tracer("test").Start(t.Context(), "multiple", {
+		Attrs: attrs,
+	})
 	attrs[0] = telemetry.String("region", "changed")
-	_, span := service.Tracer("test").Start(t.Context(), "single", single)
-	span.End()
 
-	_, span = service.Tracer("test").Start(t.Context(), "multiple", multiple)
-	span.End()
+	single.End()
+	multiple.End()
 
 	spans := fake.Spans()
 
@@ -55,6 +57,41 @@ func TestAttrsOptionSnapshotsCallerSlice(t *testing.T) {
 		if attr, ok := recorded.Attr("region"); !ok || attr.AsString() != "original" {
 			t.Fatalf("span attribute = %v, found %v; want region=original", attr, ok)
 		}
+	}
+}
+
+// TestStartOptionsLaterLiteralReplacesEarlier checks the layering rule on the
+// span path: a later non-empty Kind or Attrs replaces the earlier one, and
+// lists are replaced whole.
+func TestStartOptionsLaterLiteralReplacesEarlier(t *testing.T) {
+	t.Parallel()
+
+	fake := telemetrytest.New()
+	service := fake.Telemetry(t)
+	_, span := service.Tracer("test").Start(t.Context(), "layered", {
+		Kind: telemetry.Client,
+		Attrs: {
+			telemetry.String("first", "1"),
+		},
+	}, {
+		Attrs: {
+			telemetry.String("second", "2"),
+		},
+	})
+	span.End()
+
+	recorded, found := fake.Span("layered")
+
+	if !found || recorded.Kind != telemetry.Client {
+		t.Fatalf("span = %+v, found %v; want kind client", recorded, found)
+	}
+
+	if _, ok := recorded.Attr("first"); ok {
+		t.Fatal("earlier attribute list was joined, want replaced")
+	}
+
+	if _, ok := recorded.Attr("second"); !ok {
+		t.Fatal("later attribute list missing")
 	}
 }
 
@@ -207,8 +244,13 @@ func TestSpanAttributeValidation(t *testing.T) {
 	fake := telemetrytest.New()
 	facade := fake.Telemetry(t)
 
-	_, span := facade.Tracer("t").Start(t.Context(), "s",
-		telemetry.Attrs(telemetry.String("", "no key"), telemetry.Attr{}, telemetry.String("ok", "v")))
+	_, span := facade.Tracer("t").Start(t.Context(), "s", {
+		Attrs: {
+			telemetry.String("", "no key"),
+			telemetry.Attr{},
+			telemetry.String("ok", "v"),
+		},
+	})
 	span.SetAttributes(telemetry.Int("", 1))
 	span.AddEvent("e", telemetry.Attr{})
 	span.End()
@@ -223,3 +265,91 @@ func TestSpanAttributeValidation(t *testing.T) {
 		t.Fatalf("event attributes = %v", recorded.Events[0].Attrs)
 	}
 }
+
+// benchTelemetry returns a telemetry service for the benchmarks: a no-op one
+// when on is false, otherwise a started in-memory one.
+func benchTelemetry(b *testing.B, on bool) *telemetry.Telemetry {
+	b.Helper()
+
+	if !on {
+		return telemetry.New(nil)
+	}
+
+	service := telemetry.New(memorytelemetry.New())
+
+	if err := service.Start(context.Background(), telemetry.Setup{}); err != nil {
+		b.Fatal(err)
+	}
+
+	b.Cleanup(func() { _ = service.Stop(context.Background()) })
+
+	return service
+}
+
+// benchStart measures Start with a kind and one attribute.
+func benchStart(b *testing.B, on bool) {
+	tracer := benchTelemetry(b, on).Tracer("bench")
+	ctx := context.Background()
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		_, span := tracer.Start(ctx, "op", {
+			Kind: telemetry.Client,
+			Attrs: {
+				telemetry.String("a", "b"),
+			},
+		})
+		span.End()
+	}
+}
+
+// benchStartMany measures Start with three attributes.
+func benchStartMany(b *testing.B, on bool) {
+	tracer := benchTelemetry(b, on).Tracer("bench")
+	ctx := context.Background()
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		_, span := tracer.Start(ctx, "op", {
+			Attrs: {
+				telemetry.String("a", "b"),
+				telemetry.Int("c", 1),
+				telemetry.Bool("d", true),
+			},
+		})
+		span.End()
+	}
+}
+
+// benchStartPlain measures Start without options.
+func benchStartPlain(b *testing.B, on bool) {
+	tracer := benchTelemetry(b, on).Tracer("bench")
+	ctx := context.Background()
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		_, span := tracer.Start(ctx, "op")
+		span.End()
+	}
+}
+
+// BenchmarkStartOff measures the span start named by the benchmark with telemetry off.
+func BenchmarkStartOff(b *testing.B) { benchStart(b, false) }
+
+// BenchmarkStartOn measures the span start named by the benchmark with telemetry on.
+func BenchmarkStartOn(b *testing.B) { benchStart(b, true) }
+
+// BenchmarkStartManyOff measures the span start named by the benchmark with telemetry off.
+func BenchmarkStartManyOff(b *testing.B) { benchStartMany(b, false) }
+
+// BenchmarkStartManyOn measures the span start named by the benchmark with telemetry on.
+func BenchmarkStartManyOn(b *testing.B) { benchStartMany(b, true) }
+
+// BenchmarkStartPlainOff measures the span start named by the benchmark with telemetry off.
+func BenchmarkStartPlainOff(b *testing.B) { benchStartPlain(b, false) }
+
+// BenchmarkStartPlainOn measures the span start named by the benchmark with telemetry on.
+func BenchmarkStartPlainOn(b *testing.B) { benchStartPlain(b, true) }

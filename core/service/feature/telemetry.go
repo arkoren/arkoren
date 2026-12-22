@@ -59,13 +59,26 @@ func newInstruments(t *telemetry.Telemetry) *instruments {
 
 	return &instruments{
 		tracer: t.Tracer(telemetryScope),
-		evaluations: meter.Counter(semconv.FeatureEvaluations,
-			telemetry.Unit("{evaluation}"), telemetry.Description("Number of feature flag evaluations."),
-			telemetry.Keys(semconv.FeatureFlagKey, semconv.FeatureFlagProviderName, semconv.FeatureFlagResultReason, semconv.ErrorType)),
-		duration: meter.Histogram(semconv.FeatureEvaluationDuration,
-			telemetry.Unit("s"), telemetry.Description("Duration of feature flag evaluations."),
-			telemetry.Keys(semconv.FeatureFlagKey, semconv.FeatureFlagProviderName, semconv.ErrorType),
-			telemetry.Buckets(durationBuckets...)),
+		evaluations: meter.Counter(semconv.FeatureEvaluations, {
+			Unit:        "{evaluation}",
+			Description: "Number of feature flag evaluations.",
+			Keys: {
+				semconv.FeatureFlagKey,
+				semconv.FeatureFlagProviderName,
+				semconv.FeatureFlagResultReason,
+				semconv.ErrorType,
+			},
+		}),
+		duration: meter.Histogram(semconv.FeatureEvaluationDuration, {
+			Unit:        "s",
+			Description: "Duration of feature flag evaluations.",
+			Keys: {
+				semconv.FeatureFlagKey,
+				semconv.FeatureFlagProviderName,
+				semconv.ErrorType,
+			},
+			Buckets: durationBuckets,
+		}),
 	}
 }
 
@@ -113,8 +126,13 @@ func (flags *Flags) begin(ctx context.Context, key string) (context.Context, *op
 	}
 
 	instruments := flags.instruments.For(t)
-	ctx, span := instruments.tracer.Start(ctx, "feature evaluate", telemetry.Kind(telemetry.Internal),
-		telemetry.Attrs(telemetry.String(semconv.FeatureFlagKey, key), telemetry.String(semconv.FeatureFlagProviderName, provider)))
+	ctx, span := instruments.tracer.Start(ctx, "feature evaluate", {
+		Kind: telemetry.Internal,
+		Attrs: {
+			telemetry.String(semconv.FeatureFlagKey, key),
+			telemetry.String(semconv.FeatureFlagProviderName, provider),
+		},
+	})
 
 	return ctx, &operation{
 		instruments: instruments,

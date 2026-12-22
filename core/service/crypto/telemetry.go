@@ -23,14 +23,32 @@ type instruments struct {
 // only bounded operation, outcome and error classes are accepted.
 func newInstruments(service *telemetry.Telemetry) *instruments {
 	meter := service.Meter("arkoren.dev/core/service/crypto")
-	keys := telemetry.Keys(semconv.CryptoOperation, semconv.CryptoOutcome, semconv.ErrorType)
+	keys := telemetry.InstrumentOptions{
+		Keys: {
+			semconv.CryptoOperation,
+			semconv.CryptoOutcome,
+			semconv.ErrorType,
+		},
+	}
 
 	return &instruments{
-		count: meter.Counter(semconv.CryptoOperations, telemetry.Unit("{operation}"), keys,
-			telemetry.Description("Number of completed encryption facade operations.")),
-		duration: meter.Histogram(semconv.CryptoOperationDuration, telemetry.Unit("s"), keys,
-			telemetry.Description("Duration of complete encryption facade operations."),
-			telemetry.Buckets(0.000001, 0.00001, 0.0001, 0.001, 0.01, 0.1, 1)),
+		count: meter.Counter(semconv.CryptoOperations, keys, {
+			Unit:        "{operation}",
+			Description: "Number of completed encryption facade operations.",
+		}),
+		duration: meter.Histogram(semconv.CryptoOperationDuration, keys, {
+			Unit:        "s",
+			Description: "Duration of complete encryption facade operations.",
+			Buckets: {
+				0.000001,
+				0.00001,
+				0.0001,
+				0.001,
+				0.01,
+				0.1,
+				1,
+			},
+		}),
 	}
 }
 

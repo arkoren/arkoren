@@ -87,7 +87,7 @@ type Log struct {
 }
 
 // Enabled reports whether Export keeps a record: the driver is started and
-// the [Builder.MaxLogs] capacity is positive. The driver keeps every level.
+// the [Options.MaxLogs] capacity is positive. The driver keeps every level.
 //
 //	if store.Enabled(ctx, slog.LevelInfo) {
 //		fmt.Println("capture accepts this record")
@@ -102,7 +102,7 @@ func (driver *Driver) Enabled(context.Context, slog.Level) bool {
 // and text-formatting callbacks before taking the driver's mutex. These
 // callbacks may block or reenter the driver; Export cannot cancel them.
 // It discards the record, and
-// assigns no Seq, when the driver is not started or the [Builder.MaxLogs] capacity is not
+// assigns no Seq, when the driver is not started or the [Options.MaxLogs] capacity is not
 // positive. The record is copied, so the caller may reuse it.
 // Stop synchronizes with the final commit, so an export whose callbacks finish
 // after Stop cannot assign a Seq, append a log, or notify followers.
@@ -168,7 +168,7 @@ func (driver *Driver) Logs() collection.Slice[Log] {
 
 // LogsAfter returns a deep copy of the records still in the ring whose
 // [Log.Seq] is greater than seq, oldest first. It returns nil when there are
-// none, including when the [Builder.MaxLogs] capacity is not positive. Mutating the result
+// none, including when the [Options.MaxLogs] capacity is not positive. Mutating the result
 // does not affect the driver.
 // The collection is eager: later exports and Reset cannot change its records
 // or copied attributes. The wrapper itself performs no additional copying.
@@ -220,7 +220,7 @@ func (driver *Driver) LogsAfter(seq uint64) collection.Slice[Log] {
 //
 // To miss no record, take the channel before reading: a record exported
 // between the two calls then closes the channel the follower already holds.
-// With a nonpositive [Builder.MaxLogs] capacity nothing is ever exported, so the
+// With a nonpositive [Options.MaxLogs] capacity nothing is ever exported, so the
 // channel closes only at Reset.
 //
 //	for {

@@ -13,10 +13,10 @@ import (
 )
 
 // start returns a started telemetry over a new driver.
-func start(t *testing.T, opts ...func(*memorytelemetry.Builder)) (*memorytelemetry.Driver, *telemetry.Telemetry) {
+func start(t *testing.T, layers ...memorytelemetry.Options) (*memorytelemetry.Driver, *telemetry.Telemetry) {
 	t.Helper()
 
-	driver := memorytelemetry.New(opts...)
+	driver := memorytelemetry.New(layers...)
 	facade := telemetry.New(driver)
 
 	if err := facade.Start(t.Context(), telemetry.Setup{
@@ -46,10 +46,18 @@ func TestSnapshotsAreImmutable(t *testing.T) {
 
 	driver, facade := start(t)
 
-	_, span := facade.Tracer("t").Start(t.Context(), "s", telemetry.Attrs(telemetry.String("k", "v")))
+	_, span := facade.Tracer("t").Start(t.Context(), "s", {
+		Attrs: {
+			telemetry.String("k", "v"),
+		},
+	})
 	span.AddEvent("event", telemetry.String("e", "v"))
 	span.End()
-	facade.Meter("t").Counter("c", telemetry.Keys("a")).Add(t.Context(), 1, telemetry.String("a", "x"))
+	facade.Meter("t").Counter("c", {
+		Keys: {
+			"a",
+		},
+	}).Add(t.Context(), 1, telemetry.String("a", "x"))
 
 	spans := driver.Spans()
 	spans[0].Attrs[0] = telemetry.String("k", "changed")
@@ -114,12 +122,16 @@ func TestResource(t *testing.T) {
 func TestConcurrentUse(t *testing.T) {
 	t.Parallel()
 
-	driver, facade := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxSpans(10)
+	driver, facade := start(t, {
+		MaxSpans: 10,
 	})
 
 	tracer := facade.Tracer("t")
-	counter := facade.Meter("t").Counter("c", telemetry.Keys("k"))
+	counter := facade.Meter("t").Counter("c", {
+		Keys: {
+			"k",
+		},
+	})
 
 	var group sync.WaitGroup
 

@@ -13,9 +13,9 @@ import (
 func TestObserverMethodsKeepNothingWhenDisabled(t *testing.T) {
 	t.Parallel()
 
-	driver := memorytelemetry.New(func(store *memorytelemetry.Builder) {
-		store.MaxSpans(0)
-		store.MaxLogs(0)
+	driver := memorytelemetry.New({
+		MaxSpans: -1,
+		MaxLogs:  -1,
 	})
 
 	if err := driver.Start(t.Context(), telemetry.Setup{}); err != nil {

@@ -12,28 +12,16 @@ import (
 	"arkoren.dev/core/service/telemetry/telemetrytest"
 )
 
-// TestNewForwardsConstructionOnce checks the fake's component-construction
-// seam, not the separate telemetrytest.Run conformance-suite options.
-func TestNewForwardsConstructionOnce(t *testing.T) {
+// TestNewForwardsLayers checks the fake's component-construction seam, not the
+// separate telemetrytest.Run conformance-suite options: later literals win.
+func TestNewForwardsLayers(t *testing.T) {
 	t.Parallel()
 
-	var retained *memorytelemetry.Builder
-	calls := 0
-	fake := telemetrytest.New(func(store *memorytelemetry.Builder) {
-		retained = store
-		calls++
-		store.MaxSpans(9)
-	}, func(store *memorytelemetry.Builder) {
-		calls++
-
-		if store != retained {
-			t.Fatal("forwarding created a second draft")
-		}
-
-		store.MaxSpans(calls)
+	fake := telemetrytest.New({
+		MaxSpans: 9,
+	}, {
+		MaxSpans: 2,
 	})
-	retained.MaxSpans(0)
-
 	facade := fake.Telemetry(t)
 
 	for range 3 {
@@ -41,56 +29,34 @@ func TestNewForwardsConstructionOnce(t *testing.T) {
 		span.End()
 	}
 
-	if calls != 2 || len(fake.Spans()) != 2 {
-		t.Fatalf("calls=%d, spans=%d", calls, len(fake.Spans()))
+	if len(fake.Spans()) != 2 {
+		t.Fatalf("spans=%d, want 2", len(fake.Spans()))
 	}
 }
 
-// TestNewNilCallbackPanics preserves the underlying memory component's
-// direct invocation contract instead of treating nil as a suite option.
-func TestNewNilCallbackPanics(t *testing.T) {
+// TestNewEmptyLayersKeepDefaults checks that omission and empty literals keep
+// the default retention.
+func TestNewEmptyLayersKeepDefaults(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	telemetrytest.New(nil)
-}
+	var omitted []memorytelemetry.Options
 
-// TestNewEmptyCallbackExpansions checks that forwarding preserves omission
-// and default retention rather than synthesizing a nil policy entry.
-func TestNewEmptyCallbackExpansions(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*memorytelemetry.Builder)
-
-	for _, configure := range [][]func(*memorytelemetry.Builder){nil, omitted, {}, {func(store *memorytelemetry.Builder) {
-	}}} {
-		fake := telemetrytest.New(configure...)
+	for _, layers := range [][]memorytelemetry.Options{
+		nil,
+		omitted,
+		{},
+		{
+			{},
+		},
+	} {
+		fake := telemetrytest.New(layers...)
 		_, span := fake.Telemetry(t).Tracer("test").Start(t.Context(), "work")
 		span.End()
 
 		if len(fake.Spans()) != 1 {
-			t.Fatal("empty callback expansion changed default retention")
+			t.Fatal("empty layers changed default retention")
 		}
 	}
-}
-
-// TestNewCallbackPanicPropagates ensures forwarding does not catch or replay
-// user policies while assembling the fake's independent runtime recorders.
-func TestNewCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "policy failed" {
-			t.Fatalf("panic=%v", got)
-		}
-	}()
-	telemetrytest.New(func(store *memorytelemetry.Builder) {
-		panic("policy failed")
-	})
 }
 
 // populated returns a fake holding one span, one metric of each kind, and
@@ -102,12 +68,26 @@ func populated(t *testing.T) *telemetrytest.Fake {
 	facade := fake.Telemetry(t)
 	meter := facade.Meter("test")
 
-	ctx, span := facade.Tracer("test").Start(t.Context(), "operation",
-		telemetry.Attrs(telemetry.String("k", "v"), telemetry.Int("n", 1)))
+	ctx, span := facade.Tracer("test").Start(t.Context(), "operation", {
+		Attrs: {
+			telemetry.String("k", "v"),
+			telemetry.Int("n", 1),
+		},
+	})
 	span.End()
 
-	meter.Counter("requests", telemetry.Keys("route", "status")).Add(ctx, 2, telemetry.String("route", "/a"), telemetry.Int("status", 200))
-	meter.Counter("requests", telemetry.Keys("route", "status")).Add(ctx, 3, telemetry.String("route", "/b"), telemetry.Int("status", 500))
+	meter.Counter("requests", {
+		Keys: {
+			"route",
+			"status",
+		},
+	}).Add(ctx, 2, telemetry.String("route", "/a"), telemetry.Int("status", 200))
+	meter.Counter("requests", {
+		Keys: {
+			"route",
+			"status",
+		},
+	}).Add(ctx, 3, telemetry.String("route", "/b"), telemetry.Int("status", 500))
 	meter.Histogram("duration").Record(ctx, 0.25)
 	meter.Gauge("depth").Set(ctx, 9)
 
@@ -176,9 +156,16 @@ func ExampleFake() {
 		_ = facade.Stop(context.Background())
 	}()
 
-	ctx, span := facade.Tracer("example").Start(context.Background(), "payment charge",
-		telemetry.Attrs(telemetry.String("currency", "EUR")))
-	facade.Meter("example").Counter("charges", telemetry.Keys("currency")).Add(ctx, 1, telemetry.String("currency", "EUR"))
+	ctx, span := facade.Tracer("example").Start(context.Background(), "payment charge", {
+		Attrs: {
+			telemetry.String("currency", "EUR"),
+		},
+	})
+	facade.Meter("example").Counter("charges", {
+		Keys: {
+			"currency",
+		},
+	}).Add(ctx, 1, telemetry.String("currency", "EUR"))
 	span.End()
 
 	_, found := fake.Span("payment charge")

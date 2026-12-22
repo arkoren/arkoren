@@ -26,10 +26,10 @@ import (
 
 // newDiagnosticTools captures tools during synchronous application composition.
 // It validates every declaration so inference/schema failures fail immediately.
-func newDiagnosticTools(t *testing.T, scope *Composer, configure ...MCPToolsBuilderFunc) []mcp.Tool {
+func newDiagnosticTools(t *testing.T, scope *Composer, layers ...MCPToolsOptions) []mcp.Tool {
 	t.Helper()
 
-	tools, err := scope.MCPTools("app", configure...)
+	tools, err := scope.MCPTools("app", layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -60,36 +60,29 @@ func startDiagnosticApp(t *testing.T, application *Application, composers ...Com
 	})
 }
 
-// TestMCPToolsCallbacksRunOnceOutsideLock checks callback ordering, reentrancy,
-// publication isolation, and limits without relying on a protocol adapter.
-func TestMCPToolsCallbacksRunOnceOutsideLock(t *testing.T) {
+// TestMCPToolsOptionsDisableEvents checks that a negative Events capacity omits
+// the events tool and a literal edited afterwards changes nothing.
+func TestMCPToolsOptionsDisableEvents(t *testing.T) {
 	t.Parallel()
 
 	application := New()
-	calls := 0
-	var retained *MCPToolsBuilder
+	limits := MCPToolsOptions{
+		Events: -1,
+	}
 	var tools []mcp.Tool
 	compose := func(scope *Composer) {
-		tools = scope.Must(scope.MCPTools("app", func(tools *MCPToolsBuilder) {
-			calls++
-			_ = application.State()
-			retained = tools
-
-			if tools.Limits(CaptureLimits{Events: -1}) != tools {
-				t.Fatal("receiver changed")
-			}
-		}))
+		tools = scope.Must(scope.MCPTools("app", limits))
 	}
 	startDiagnosticApp(t, application, compose)
-	retained.Limits(CaptureLimits{Events: 100})
+	limits.Events = 100
 
-	if calls != 1 || len(tools) != 9 {
-		t.Fatalf("calls=%d tools=%d", calls, len(tools))
+	if len(tools) != 9 {
+		t.Fatalf("tools=%d, want 9 without app.events", len(tools))
 	}
 }
 
 // TestMCPToolsRejectsExpiredComposer checks that expired scopes cannot attach
-// diagnostic capture or invoke capture configuration callbacks.
+// diagnostic capture.
 func TestMCPToolsRejectsExpiredComposer(t *testing.T) {
 	t.Parallel()
 
@@ -99,29 +92,11 @@ func TestMCPToolsRejectsExpiredComposer(t *testing.T) {
 		retained = scope
 	})
 
-	calls := 0
+	_, err := retained.MCPTools("app")
 
-	_, err := retained.MCPTools("app", func(*MCPToolsBuilder) { calls++; _ = application.State() })
-
-	if !errors.Is(err, ErrInvalidPhase) || calls != 0 {
-		t.Fatalf("err=%v calls=%d", err, calls)
+	if !errors.Is(err, ErrInvalidPhase) {
+		t.Fatalf("err=%v", err)
 	}
-}
-
-// TestMCPToolsNilCallbackPanics preserves construction misuse behavior while
-// composition is active rather than silently omitting a supplied nil callback.
-func TestMCPToolsNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	application := New()
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	_ = application.Start(t.Context(), func(scope *Composer) {
-		_, _ = scope.MCPTools("app", nil)
-	})
 }
 
 // TestMCPToolsGeneralValidationFollowsCapture preserves attachment timing;
@@ -197,17 +172,16 @@ func TestMCPToolsUsesOnePrefix(t *testing.T) {
 }
 
 // TestMCPToolsRejectsEmptyPrefix checks that a missing group is an error before
-// capture configuration runs.
+// capture is attached.
 func TestMCPToolsRejectsEmptyPrefix(t *testing.T) {
 	t.Parallel()
 
 	application := New()
-	calls := 0
 	startDiagnosticApp(t, application, func(scope *Composer) {
-		tools, err := scope.MCPTools("", func(*MCPToolsBuilder) { calls++ })
+		tools, err := scope.MCPTools("")
 
-		if !errors.Is(err, mcp.ErrInvalidTool) || tools != nil || calls != 0 {
-			t.Fatalf("tools=%v err=%v calls=%d", tools, err, calls)
+		if !errors.Is(err, mcp.ErrInvalidTool) || tools != nil {
+			t.Fatalf("tools=%v err=%v", tools, err)
 		}
 	})
 
@@ -216,30 +190,20 @@ func TestMCPToolsRejectsEmptyPrefix(t *testing.T) {
 	}
 }
 
-// TestMCPToolsCallbacksPublishCopiedLimits checks ordered callback
-// execution outside the lock and independence from a retained draft.
-func TestMCPToolsCallbacksPublishCopiedLimits(t *testing.T) {
+// TestMCPToolsLaterLiteralReplacesLimits checks that a later literal replaces
+// the capacity of an earlier one and that capture follows the merged value.
+func TestMCPToolsLaterLiteralReplacesLimits(t *testing.T) {
 	t.Parallel()
 
 	application := New()
-	var retained *MCPToolsBuilder
 	var tools []mcp.Tool
-	calls := 0
 	startDiagnosticApp(t, application, func(scope *Composer) {
-		tools = scope.Must(scope.MCPTools("app", func(tools *MCPToolsBuilder) {
-			calls++
-			_ = application.State()
-			retained = tools
-
-			if tools.Limits(CaptureLimits{Spans: 1}) != tools {
-				t.Fatal("receiver changed")
-			}
-		}, func(tools *MCPToolsBuilder) {
-			calls++
-			tools.Limits(CaptureLimits{Spans: 2})
+		tools = scope.Must(scope.MCPTools("app", {
+			Spans: 1,
+		}, {
+			Spans: 2,
 		}))
 	})
-	retained.Limits(CaptureLimits{Spans: 100})
 
 	for range 3 {
 		_, span := application.Telemetry().Tracer("test").Start(t.Context(), "work")
@@ -248,8 +212,8 @@ func TestMCPToolsCallbacksPublishCopiedLimits(t *testing.T) {
 
 	traces := mcptest.Call[diagnostic.List[map[string]any]](t, mcptest.Find(t, tools, "app.traces"), `{}`)
 
-	if calls != 2 || len(traces.Items) != 2 {
-		t.Fatalf("calls=%d traces=%+v", calls, traces)
+	if len(traces.Items) != 2 {
+		t.Fatalf("traces=%+v, want 2 retained spans", traces)
 	}
 }
 
@@ -258,7 +222,11 @@ func TestMCPToolsCallbacksPublishCopiedLimits(t *testing.T) {
 func TestMCPInfoIncludesBuildAndPairedRuntimeSizes(t *testing.T) {
 	t.Parallel()
 
-	application := New(func(application *Builder) { application.Name("shop").Version("1.2.3").Environment(Staging) })
+	application := New({
+		Name:        "shop",
+		Version:     "1.2.3",
+		Environment: Staging,
+	})
 
 	var tools []mcp.Tool
 	compose := func(scope *Composer) {
@@ -354,7 +322,9 @@ func TestMCPHealthFreshRunsChecksAndWithholdsErrors(t *testing.T) {
 func TestMCPHealthExplicitDisclosureHonorsOwnerPolicy(t *testing.T) {
 	t.Parallel()
 
-	application := New(func(application *Builder) { application.HealthDetails(true) })
+	application := New({
+		HealthDetails: true,
+	})
 
 	var tools []mcp.Tool
 	compose := func(scope *Composer) {
@@ -484,13 +454,19 @@ func TestMCPCaptureIncludesStartupAndEarlyLogger(t *testing.T) {
 func TestMCPCaptureReusesConfiguredStoreWithoutResizing(t *testing.T) {
 	t.Parallel()
 
-	store := memorytelemetry.New(func(store *memorytelemetry.Builder) { store.MaxSpans(3) })
+	store := memorytelemetry.New({
+		MaxSpans: 3,
+	})
 
-	application := New(func(application *Builder) { application.Telemetry(telemetry.New(store)) })
+	application := New({
+		Telemetry: telemetry.New(store),
+	})
 
 	var tools []mcp.Tool
 	compose := func(scope *Composer) {
-		tools = newDiagnosticTools(t, scope, func(tools *MCPToolsBuilder) { tools.Limits(CaptureLimits{Spans: 1}) })
+		tools = newDiagnosticTools(t, scope, {
+			Spans: 1,
+		})
 	}
 	startDiagnosticApp(t, application, compose)
 
@@ -548,7 +524,9 @@ func TestMCPCaptureObservesPrimaryIDs(t *testing.T) {
 	t.Parallel()
 
 	backend := telemetrytest.New()
-	application := New(func(application *Builder) { application.Telemetry(telemetry.New(backend)) })
+	application := New({
+		Telemetry: telemetry.New(backend),
+	})
 
 	var tools []mcp.Tool
 	compose := func(scope *Composer) {
@@ -581,7 +559,11 @@ func TestMCPCaptureLimitsDisableLogsAndEvents(t *testing.T) {
 	application := New()
 	var tools []mcp.Tool
 	compose := func(scope *Composer) {
-		tools = newDiagnosticTools(t, scope, func(tools *MCPToolsBuilder) { tools.Limits(CaptureLimits{Spans: 2, Logs: -1, Events: -1}) })
+		tools = newDiagnosticTools(t, scope, {
+			Spans:  2,
+			Logs:   -1,
+			Events: -1,
+		})
 	}
 	startDiagnosticApp(t, application, compose)
 
@@ -605,8 +587,8 @@ func TestMCPCaptureLimitsDisableLogsAndEvents(t *testing.T) {
 func TestMCPCaptureConcurrentWrites(t *testing.T) {
 	t.Parallel()
 
-	application := New(func(application *Builder) {
-		application.LogHandler(func(level slog.Leveler) slog.Handler { return slog.DiscardHandler })
+	application := New({
+		LogHandler: func(level slog.Leveler) slog.Handler { return slog.DiscardHandler },
 	})
 
 	var tools []mcp.Tool
@@ -700,7 +682,9 @@ func TestHealthyToolStalePass(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		app := New(func(app *Builder) { app.ReadinessInterval(time.Second) })
+		app := New({
+			ReadinessInterval: time.Second,
+		})
 
 		release := make(chan struct{})
 		var calls atomic.Int64
@@ -797,7 +781,9 @@ func TestReadyWaitObservesRecoveryWithoutExtraChecks(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		application := New(func(application *Builder) { application.ReadinessInterval(time.Second) })
+		application := New({
+			ReadinessInterval: time.Second,
+		})
 
 		var recovered atomic.Bool
 		var calls atomic.Int64
@@ -1026,7 +1012,9 @@ func TestFailFastIgnoresStaleAndPendingFailures(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		app := New(func(app *Builder) { app.ReadinessInterval(time.Second) })
+		app := New({
+			ReadinessInterval: time.Second,
+		})
 
 		release := make(chan struct{})
 		var calls atomic.Int64
@@ -1095,8 +1083,8 @@ func TestDiagnosticMetricsPreserveDeclaredHistogramPolicy(t *testing.T) {
 		Buckets:  bounds,
 	}))
 	bounds[0] = 10
-	app := New(func(app *Builder) {
-		app.Telemetry(telemetry.New(&histogramPolicy{Driver: memorytelemetry.New()}))
+	app := New({
+		Telemetry: telemetry.New(&histogramPolicy{Driver: memorytelemetry.New()}),
 	})
 
 	var tools []mcp.Tool

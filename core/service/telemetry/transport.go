@@ -31,11 +31,18 @@ func newHTTPClient(telemetry *Telemetry) *httpClient {
 	return &httpClient{
 		telemetry: telemetry,
 		tracer:    telemetry.Tracer(httpScope),
-		duration: telemetry.Meter(httpScope).Histogram(semconv.HTTPClientRequestDuration,
-			Unit("s"), Description("Duration of outgoing HTTP requests."),
-			Keys(semconv.HTTPRequestMethod, semconv.ServerAddress, semconv.ServerPort,
-				semconv.HTTPResponseStatusCode, semconv.ErrorType),
-			Buckets(httpDurationBuckets...)),
+		duration: telemetry.Meter(httpScope).Histogram(semconv.HTTPClientRequestDuration, {
+			Unit:        "s",
+			Description: "Duration of outgoing HTTP requests.",
+			Keys: {
+				semconv.HTTPRequestMethod,
+				semconv.ServerAddress,
+				semconv.ServerPort,
+				semconv.HTTPResponseStatusCode,
+				semconv.ErrorType,
+			},
+			Buckets: httpDurationBuckets,
+		}),
 	}
 }
 
@@ -54,33 +61,33 @@ type transport struct {
 	propagate func(*http.Request) bool
 }
 
-// PropagateAll is a [TransportBuilder.Propagation] predicate that injects trace
+// PropagateAll is a [TransportOptions.Propagation] predicate that injects trace
 // context into every request, third parties included.
 //
 // Example:
 //
-//	httpClient := &http.Client{Transport: telemetry.Transport(nil, func(transport *telemetry.TransportBuilder) {
-//		transport.Propagation(telemetry.PropagateAll)
+//	httpClient := &http.Client{Transport: telemetry.Transport(nil, {
+//		Propagation: telemetry.PropagateAll,
 //	})}
 //	_ = httpClient
 func PropagateAll(*http.Request) bool {
 	return true
 }
 
-// PropagateNone is a [TransportBuilder.Propagation] predicate that never
+// PropagateNone is a [TransportOptions.Propagation] predicate that never
 // injects trace context.
 //
 // Example:
 //
-//	httpClient := &http.Client{Transport: telemetry.Transport(nil, func(transport *telemetry.TransportBuilder) {
-//		transport.Propagation(telemetry.PropagateNone)
+//	httpClient := &http.Client{Transport: telemetry.Transport(nil, {
+//		Propagation: telemetry.PropagateNone,
 //	})}
 //	_ = httpClient
 func PropagateNone(*http.Request) bool {
 	return false
 }
 
-// PropagateInternal is the default [TransportBuilder.Propagation] predicate. It
+// PropagateInternal is the default [TransportOptions.Propagation] predicate. It
 // accepts requests whose host is a loopback, private, or link-local IP
 // literal, a single-label name without a dot (such as "users" or
 // "localhost", as service discovery and Compose provide), or a name ending
@@ -90,8 +97,8 @@ func PropagateNone(*http.Request) bool {
 //
 // Example:
 //
-//	httpClient := &http.Client{Transport: telemetry.Transport(nil, func(transport *telemetry.TransportBuilder) {
-//		transport.Propagation(telemetry.PropagateInternal)
+//	httpClient := &http.Client{Transport: telemetry.Transport(nil, {
+//		Propagation: telemetry.PropagateInternal,
 //	})}
 //	_ = httpClient
 func PropagateInternal(req *http.Request) bool {
@@ -106,10 +113,10 @@ func PropagateInternal(req *http.Request) bool {
 // in the request context, and the driver's propagation headers (such as
 // traceparent) are injected into a clone of the request; the caller's request
 // is never modified. Headers are injected only when
-// [TransportBuilder.Propagation] allows the destination; the default,
+// [TransportOptions.Propagation] allows the destination; the default,
 // [PropagateInternal], skips third parties so trace IDs and baggage do not
 // leak, while the span and metric are still recorded for every host. Add
-// partners with [TransportBuilder.PropagationHosts] or inject everywhere with
+// partners with [TransportOptions.PropagationHosts] or inject everywhere with
 // [PropagateAll]. The span ends when the response body is read to the end
 // or closed, so its duration covers reading the body; callers must close the
 // body, as net/http already requires. A transport error or a 5xx response
@@ -128,43 +135,37 @@ func PropagateInternal(req *http.Request) bool {
 // Example:
 //
 //	client := &http.Client{Transport: app.Telemetry().Transport(nil)}
-func (telemetry *Telemetry) Transport(base http.RoundTripper, configure ...TransportBuilderFunc) http.RoundTripper {
+func (telemetry *Telemetry) Transport(base http.RoundTripper, layers ...TransportOptions) http.RoundTripper {
 	return newTransport(base, func() *Telemetry {
 		return telemetry
-	}, configure)
+	}, layers)
 }
 
 // Transport is [Telemetry.Transport] for the [Default] telemetry, resolved on
-// every request. It takes the same role-specific construction callbacks.
+// every request. It takes the same [TransportOptions] literals.
 //
 // Example:
 //
 //	client := &http.Client{Transport: telemetry.Transport(nil)}
-func Transport(base http.RoundTripper, configure ...TransportBuilderFunc) http.RoundTripper {
-	return newTransport(base, Default, configure)
+func Transport(base http.RoundTripper, layers ...TransportOptions) http.RoundTripper {
+	return newTransport(base, Default, layers)
 }
 
 // newTransport builds a transport for the telemetry that resolve returns.
 func newTransport(
 	base http.RoundTripper,
 	resolve func() *Telemetry,
-	configure []TransportBuilderFunc,
+	layers []TransportOptions,
 ) http.RoundTripper {
 	if base == nil {
 		base = http.DefaultTransport
-	}
-
-	config := newTransportSettings(configure...)
-
-	if config.Propagate == nil {
-		config.Propagate = PropagateInternal
 	}
 
 	return &transport{
 		base:      base,
 		cache:     lazy.NewCache(newHTTPClient),
 		resolve:   resolve,
-		propagate: config.Propagate,
+		propagate: newPropagation(layers),
 	}
 }
 
@@ -195,7 +196,10 @@ func (transport *transport) RoundTrip(req *http.Request) (*http.Response, error)
 		startAttrs = append(startAttrs, Int(semconv.HTTPRequestResendCount, resends))
 	}
 
-	ctx, span := client.tracer.Start(req.Context(), httptrack.SpanName(method, ""), Kind(Client), Attrs(startAttrs...))
+	ctx, span := client.tracer.Start(req.Context(), httptrack.SpanName(method, ""), {
+		Kind:  Client,
+		Attrs: startAttrs,
+	})
 
 	outgoing := req.Clone(ctx)
 

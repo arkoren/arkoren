@@ -180,8 +180,8 @@ func TestRunChecksWithoutChecksIsNil(t *testing.T) {
 // TestRunChecksIsBoundedByReadinessTimeout checks cancellation of a slow pass.
 // The configured budget must reach the callback as a deadline error.
 func TestRunChecksIsBoundedByReadinessTimeout(t *testing.T) {
-	app := application.New(func(app *application.Builder) {
-		app.ReadinessTimeout(10 * time.Millisecond)
+	app := application.New({
+		ReadinessTimeout: 10 * time.Millisecond,
 	})
 
 	compose := func(scope *application.Composer) {
@@ -232,11 +232,11 @@ func waitForReady(t *testing.T, app *application.Application, want int) {
 }
 
 // startReadiness starts an application with fast readiness options.
-func startReadiness(t *testing.T, opts ...func(*application.Builder)) *application.Application {
+func startReadiness(t *testing.T, opts ...application.Options) *application.Application {
 	t.Helper()
 
-	app := application.New(append([]func(*application.Builder){func(app *application.Builder) {
-		app.ReadinessInterval(readinessInterval)
+	app := application.New(append([]application.Options{{
+		ReadinessInterval: readinessInterval,
 	}}, opts...)...)
 	t.Cleanup(func() {
 		_ = app.Shutdown(context.Background())
@@ -297,8 +297,8 @@ func TestReadyTurnsUnreadyWhenCheckFails(t *testing.T) {
 // Fifty requests must leave the background callback count unchanged.
 func TestReadyHandlerDoesNotRunChecks(t *testing.T) {
 	var calls atomic.Int64
-	app := startReadiness(t, func(app *application.Builder) {
-		app.ReadinessInterval(time.Hour)
+	app := startReadiness(t, {
+		ReadinessInterval: time.Hour,
 	})
 
 	compose := func(scope *application.Composer) {
@@ -357,8 +357,8 @@ func TestReadinessLoopStopsOnShutdown(t *testing.T) {
 // A once-passing result must not keep the application ready indefinitely.
 func TestReadyStaleResultIsUnready(t *testing.T) {
 	var calls atomic.Int64
-	app := startReadiness(t, func(app *application.Builder) {
-		app.ReadinessTimeout(time.Minute)
+	app := startReadiness(t, {
+		ReadinessTimeout: time.Minute,
 	})
 
 	compose := func(scope *application.Composer) {
@@ -383,8 +383,8 @@ func TestReadyStaleResultIsUnready(t *testing.T) {
 // A callback waiting for cancellation must finish within the configured budget.
 func TestReadinessPassIsBoundedByTimeout(t *testing.T) {
 	deadlines := make(chan time.Duration, 1)
-	app := startReadiness(t, func(app *application.Builder) {
-		app.ReadinessTimeout(20 * time.Millisecond)
+	app := startReadiness(t, {
+		ReadinessTimeout: 20 * time.Millisecond,
 	})
 
 	compose := func(scope *application.Composer) {

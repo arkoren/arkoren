@@ -70,10 +70,10 @@ func getInfo(t *testing.T, app *Application) (infoBody, string, http.Header) {
 // Startup timestamps must be absent while build metadata remains available.
 func TestInfoBeforeStart(t *testing.T) {
 	app := New(
-		func(app *Builder) {
-			app.Name("billing")
-			app.Version("1.4.0")
-			app.Environment(Production)
+		{
+			Name:        "billing",
+			Version:     "1.4.0",
+			Environment: Production,
 		},
 	)
 
@@ -147,10 +147,10 @@ func TestInfoFollowsLogLevel(t *testing.T) {
 // TestInfoMatchesHandlerFields checks the direct reporting API before startup.
 // It must expose the same identity and absence of uptime as the HTTP handler.
 func TestInfoMatchesHandlerFields(t *testing.T) {
-	app := New(func(app *Builder) {
-		app.Name("billing")
-		app.Version("1.4.0")
-		app.Environment(Production)
+	app := New({
+		Name:        "billing",
+		Version:     "1.4.0",
+		Environment: Production,
 	})
 
 	info := app.Info()
@@ -243,9 +243,18 @@ func TestNewBuildInfo(t *testing.T) {
 		GoVersion: "go1.27.1",
 		Main:      debug.Module{Path: "example.com/billing", Version: "v1.4.0"},
 		Settings: []debug.BuildSetting{
-			{Key: "vcs.revision", Value: "abc123"},
-			{Key: "vcs.time", Value: "2026-10-09T18:00:00Z"},
-			{Key: "vcs.modified", Value: "true"},
+			{
+				Key:   "vcs.revision",
+				Value: "abc123",
+			},
+			{
+				Key:   "vcs.time",
+				Value: "2026-10-09T18:00:00Z",
+			},
+			{
+				Key:   "vcs.modified",
+				Value: "true",
+			},
 		},
 	}, true)
 

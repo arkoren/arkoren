@@ -69,18 +69,28 @@ func Build(scope string) func(*telemetry.Telemetry) *Instruments {
 
 		return &Instruments{
 			tracer: t.Tracer(scope),
-			sent: meter.Counter(semconv.MessagingClientSentMessages,
-				telemetry.Unit("{message}"), telemetry.Description("Number of messages producer attempted to send."),
-				telemetry.Keys(metricKeys...)),
-			consumed: meter.Counter(semconv.MessagingClientConsumedMessages,
-				telemetry.Unit("{message}"), telemetry.Description("Number of messages consumed."),
-				telemetry.Keys(metricKeys...)),
-			operation: meter.Histogram(semconv.MessagingClientOperationDuration,
-				telemetry.Unit("s"), telemetry.Description("Duration of messaging operations initiated by a producer."),
-				telemetry.Keys(metricKeys...), telemetry.Buckets(durationBuckets...)),
-			process: meter.Histogram(semconv.MessagingProcessDuration,
-				telemetry.Unit("s"), telemetry.Description("Duration of processing operations."),
-				telemetry.Keys(metricKeys...), telemetry.Buckets(durationBuckets...)),
+			sent: meter.Counter(semconv.MessagingClientSentMessages, {
+				Unit:        "{message}",
+				Description: "Number of messages producer attempted to send.",
+				Keys:        metricKeys,
+			}),
+			consumed: meter.Counter(semconv.MessagingClientConsumedMessages, {
+				Unit:        "{message}",
+				Description: "Number of messages consumed.",
+				Keys:        metricKeys,
+			}),
+			operation: meter.Histogram(semconv.MessagingClientOperationDuration, {
+				Unit:        "s",
+				Description: "Duration of messaging operations initiated by a producer.",
+				Keys:        metricKeys,
+				Buckets:     durationBuckets,
+			}),
+			process: meter.Histogram(semconv.MessagingProcessDuration, {
+				Unit:        "s",
+				Description: "Duration of processing operations.",
+				Keys:        metricKeys,
+				Buckets:     durationBuckets,
+			}),
 		}
 	}
 }
@@ -252,8 +262,10 @@ func begin(
 	}
 	spanAttrs := appendOptional(append(attrs[:3:3], telemetry.String(semconv.MessagingOperationType, name)), target)
 
-	ctx, span := instruments.tracer.Start(ctx, name+" "+target.Destination,
-		telemetry.Kind(kind), telemetry.Attrs(spanAttrs...))
+	ctx, span := instruments.tracer.Start(ctx, name+" "+target.Destination, {
+		Kind:  kind,
+		Attrs: spanAttrs,
+	})
 	op := &Op{
 		instruments: instruments,
 		span:        span,

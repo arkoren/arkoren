@@ -11,14 +11,14 @@ import (
 // Emit dispatches payload like [Bus.Dispatch] for code that reports what
 // happened, where a listener must never change the outcome: a listener error
 // or panic is logged with the event name instead of returned, and the remaining
-// listeners are skipped. [Builder.Logger] selects the logger; nil resolves
+// listeners are skipped. [Options.Logger] selects the logger; nil resolves
 // [slog.Default] when the failure is logged. A nil bus does nothing, so a
 // component built without an events option pays one comparison.
 //
 // Example:
 //
-//	events := event.New(func(events *event.Builder) {
-//		events.Logger(logger)
+//	events := event.New({
+//		Logger: logger,
 //	})
 //	events.Emit(ctx, event.NewTopic[int]("orders.created"), 42)
 func (bus *Bus) Emit[T any](ctx context.Context, topic Topic[T], payload T) {

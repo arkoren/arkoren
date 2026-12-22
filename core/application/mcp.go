@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -9,76 +10,47 @@ import (
 	appdiagnostic "arkoren.dev/core/application/internal/diagnostic"
 	"arkoren.dev/core/internal/diagnostic"
 	"arkoren.dev/core/mcp"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry/memorytelemetry"
 )
 
-// CaptureLimits bounds newly attached application diagnostic capture. Zero
-// fields select defaults; negative fields disable that kind of capture.
-// Existing configured memory telemetry keeps its own capacities.
+// MCPToolsOptions configures [Composer.MCPTools]. It sizes only the diagnostic
+// capture that the call attaches; transport, authentication, authorization and
+// other owners' tools belong in composition. Every field is optional: zero
+// selects the default capacity and a negative value disables that kind of
+// capture. Existing configured memory telemetry keeps its own capacities.
+// When several literals are given, each non-zero field of a later one replaces
+// the earlier value (see [options.Merge]).
 //
-//	tools := composer.Must(composer.MCPTools("app", func(tools *application.MCPToolsBuilder) {
-//		tools.Limits(application.CaptureLimits{Spans: 100, Events: -1})
+// Example:
+//
+//	tools := composer.Must(composer.MCPTools("app", {
+//		Spans:  100,
+//		Events: -1,
 //	}))
-type CaptureLimits struct {
-	// Spans bounds finished spans; zero selects 2000.
-	// Example: limits.Spans = 100
+type MCPToolsOptions struct {
+	// Spans bounds finished spans. Zero selects 2000; negative keeps none.
 	Spans int
-	// Logs bounds log records; zero selects 5000.
-	// Example: limits.Logs = 100
+
+	// Logs bounds log records. Zero selects 5000; negative keeps none.
 	Logs int
-	// Series bounds label combinations per instrument; zero selects 1000.
-	// Example: limits.Series = 100
+
+	// Series bounds label combinations per instrument. Zero selects 1000;
+	// negative keeps no metrics.
 	Series int
-	// Events bounds event metadata records; zero selects 500, never payloads.
-	// Example: limits.Events = -1
+
+	// Events bounds event metadata records, never payloads. Zero selects 500;
+	// negative keeps none and omits the events tool.
 	Events int
 }
 
-// defaulted substitutes defaults for zero capacities without changing negative
-// values, which explicitly disable capture.
-func (limits CaptureLimits) defaulted() CaptureLimits {
-	if limits.Spans == 0 {
-		limits.Spans = 2000
-	}
-
-	if limits.Logs == 0 {
-		limits.Logs = 5000
-	}
-
-	if limits.Series == 0 {
-		limits.Series = 1000
-	}
-
-	if limits.Events == 0 {
-		limits.Events = 500
-	}
-
-	return limits
-}
-
-// MCPToolsBuilder configures application-owned capture only. Transport,
-// authentication, authorization, and other owners' tools belong in composition.
-// The completed limits are copied before capture is attached.
-//
-//	tools := composer.Must(composer.MCPTools("app", func(tools *application.MCPToolsBuilder) {
-//		tools.Limits(application.CaptureLimits{Events: 100})
-//	}))
-type MCPToolsBuilder struct {
-	// limits is copied after construction callbacks have run outside the lock.
-	limits CaptureLimits
-}
-
-// Limits replaces capture capacities and returns the same construction draft.
-// Existing configured memory drivers are reused without resizing them.
-//
-//	tools := composer.Must(composer.MCPTools("app", func(tools *application.MCPToolsBuilder) {
-//		tools.Limits(application.CaptureLimits{Logs: 500})
-//	}))
-func (tools *MCPToolsBuilder) Limits(limits CaptureLimits) *MCPToolsBuilder {
-	tools.limits = limits
-
-	return tools
-}
+// Default capture capacities used when an [MCPToolsOptions] field is zero.
+const (
+	defaultCaptureSpans  = 2000
+	defaultCaptureLogs   = 5000
+	defaultCaptureSeries = 1000
+	defaultCaptureEvents = 500
+)
 
 // MCPTools creates SDK-independent application and telemetry tools during synchronous
 // composition. Prefix must be nonempty and is used directly: "app" produces
@@ -87,10 +59,9 @@ func (tools *MCPToolsBuilder) Limits(limits CaptureLimits) *MCPToolsBuilder {
 // A negative Events limit omits the events tool. Other tools remain available
 // even when their record/series retention is disabled. Existing memory stores
 // keep their limits.
-// An empty prefix returns mcp.ErrInvalidTool before callbacks or capture.
-// Each supplied callback runs synchronously once, outside the lifecycle lock;
-// nil callbacks and callback panics propagate. Retained drafts cannot alter
-// published tools. Calling outside composition returns ErrInvalidPhase.
+// An empty prefix returns mcp.ErrInvalidTool before capture. Calling outside
+// composition returns ErrInvalidPhase. The layers are merged as [MCPToolsOptions]
+// describes.
 //
 // Capture reuses configured memory telemetry or attaches an observer preserving
 // the primary backend's trace IDs. An unconfigured app gains trace IDs and log
@@ -102,7 +73,7 @@ func (tools *MCPToolsBuilder) Limits(limits CaptureLimits) *MCPToolsBuilder {
 // Example:
 //
 //	tools := composer.Must(composer.MCPTools("app"))
-func (composer *Composer) MCPTools(prefix string, configure ...MCPToolsBuilderFunc) ([]mcp.Tool, error) {
+func (composer *Composer) MCPTools(prefix string, layers ...MCPToolsOptions) ([]mcp.Tool, error) {
 	application := composer.application
 	allowed := composer.scope.Wiring()
 
@@ -114,13 +85,11 @@ func (composer *Composer) MCPTools(prefix string, configure ...MCPToolsBuilderFu
 		return nil, fmt.Errorf("mcp tools: prefix must be nonempty: %w", mcp.ErrInvalidTool)
 	}
 
-	draft := &MCPToolsBuilder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	limits := draft.limits.defaulted()
+	limits := options.Merge(layers)
+	limits.Spans = cmp.Or(limits.Spans, defaultCaptureSpans)
+	limits.Logs = cmp.Or(limits.Logs, defaultCaptureLogs)
+	limits.Series = cmp.Or(limits.Series, defaultCaptureSeries)
+	limits.Events = cmp.Or(limits.Events, defaultCaptureEvents)
 	application.telemetryConfigured = true
 
 	store, err := application.diagnosticStore(limits)
@@ -148,15 +117,15 @@ func (composer *Composer) MCPTools(prefix string, configure ...MCPToolsBuilderFu
 
 // diagnosticStore reuses configured memory capture or starts an observer before
 // app startup. The observer owns no I/O and follows application telemetry.
-func (application *Application) diagnosticStore(limits CaptureLimits) (*memorytelemetry.Driver, error) {
+func (application *Application) diagnosticStore(limits MCPToolsOptions) (*memorytelemetry.Driver, error) {
 	if store, ok := application.telemetry.DriverAs[*memorytelemetry.Driver](); ok {
 		return store, nil
 	}
 
-	store := memorytelemetry.New(func(store *memorytelemetry.Builder) {
-		store.MaxSpans(max(limits.Spans, 0))
-		store.MaxLogs(max(limits.Logs, 0))
-		store.MaxSeries(max(limits.Series, 0))
+	store := memorytelemetry.New({
+		MaxSpans:  limits.Spans,
+		MaxLogs:   limits.Logs,
+		MaxSeries: limits.Series,
 	})
 
 	if err := store.Start(context.Background(), application.setup); err != nil {
@@ -254,11 +223,3 @@ func (application *Application) diagnosticTools(group string, events *appdiagnos
 
 	return owner.Tools(group, info, events)
 }
-
-// MCPToolsBuilderFunc configures application-owned diagnostic capture before
-// publication. Callbacks execute synchronously once outside the lifecycle lock.
-//
-//	tools := composer.Must(composer.MCPTools("app", func(tools *application.MCPToolsBuilder) {
-//		tools.Limits(application.CaptureLimits{Events: 100})
-//	}))
-type MCPToolsBuilderFunc = func(*MCPToolsBuilder)

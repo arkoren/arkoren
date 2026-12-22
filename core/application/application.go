@@ -27,8 +27,8 @@ type State string
 // unchanged and use the JSON default log handler, like Staging and Production.
 // Environment matching during composition is exact and case-sensitive.
 //
-//	app := application.New(func(app *application.Builder) {
-//		app.Environment(application.Production)
+//	app := application.New({
+//		Environment: application.Production,
 //	})
 //	fmt.Println(app.Environment())
 type Environment string
@@ -44,8 +44,8 @@ const (
 	// Like other nondevelopment environments, it selects JSON logging.
 	//
 	//
-	//	app := application.New(func(app *application.Builder) {
-	//		app.Environment(application.Staging)
+	//	app := application.New({
+	//		Environment: application.Staging,
 	//	})
 	//	fmt.Println(app.Environment())
 	Staging Environment = "staging"
@@ -54,8 +54,8 @@ const (
 	// It selects JSON logging; access controls and debug policy remain explicit.
 	//
 	//
-	//	app := application.New(func(app *application.Builder) {
-	//		app.Environment(application.Production)
+	//	app := application.New({
+	//		Environment: application.Production,
 	//	})
 	//	fmt.Println(app.Environment())
 	Production Environment = "production"
@@ -99,7 +99,7 @@ type Application struct {
 	setup telemetry.Setup
 
 	// level is the minimum level shared by the default handler and any
-	// handler built by Builder.LogHandler.
+	// handler built by Options.LogHandler.
 	level slog.LevelVar
 
 	// environment is the deployment environment.
@@ -180,17 +180,19 @@ func (state State) String() string {
 	return string(state)
 }
 
-// New creates an application in [StateNew]. Construction callbacks run
-// directly once, synchronously in order on one fresh draft. Supplied nil
-// callbacks and callback panics propagate; omitted callbacks and expanded
-// nil/empty slices make no edits. Retained drafts cannot change the result.
-// It does no lifecycle I/O; the configured LogHandler factory runs once.
+// New creates an application in [StateNew] from option literals; see [Options]
+// for every setting and its default. When several literals are given, each
+// non-zero field of a later one replaces the earlier value, and with none the
+// application uses the defaults. New does no lifecycle I/O; the configured
+// LogHandler factory runs once. Telemetry and the handler factory stay shared
+// with the caller, and editing a literal afterwards changes nothing.
 //
-//	app := application.New(func(app *application.Builder) {
-//		app.Name("billing")
+//	app := application.New({
+//		Name:        "billing",
+//		Environment: application.Production,
 //	})
-func New(configure ...BuilderFunc) *Application {
-	config := newSettings(configure...)
+func New(layers ...Options) *Application {
+	config := complete(layers)
 
 	application := &Application{
 		shutdownTimeout: config.ShutdownTimeout,
@@ -240,8 +242,8 @@ func New(configure ...BuilderFunc) *Application {
 		Logger: application.bareLogger,
 	}
 
-	application.events = event.New(func(events *event.Builder) {
-		events.Logger(application.logger)
+	application.events = event.New({
+		Logger: application.logger,
 	})
 
 	application.health = health.New(config.ReadinessInterval, config.ReadinessTimeout, application.healthTransitions)
@@ -254,7 +256,7 @@ func New(configure ...BuilderFunc) *Application {
 
 // tagLogger adds the env, service, and version attributes to logger. Service
 // and version are added only when set.
-func tagLogger(logger *slog.Logger, config settings) *slog.Logger {
+func tagLogger(logger *slog.Logger, config Options) *slog.Logger {
 	logger = logger.With("env", string(config.Environment))
 
 	if config.Name != "" {
@@ -329,7 +331,7 @@ func (application *Application) Logger() *slog.Logger {
 }
 
 // Telemetry returns the stable, non-nil application telemetry handle. Without
-// Builder.Telemetry or Composer.MCPTools it records nothing. Diagnostic capture
+// Options.Telemetry or Composer.MCPTools it records nothing. Diagnostic capture
 // enables local recording without requiring a primary export driver; recording
 // starts after composition. The application owns the handle's lifecycle.
 // This is not the process default unless SetDefaults publishes it.
@@ -577,9 +579,9 @@ func Start(ctx context.Context, app *Provider[*Application], compose ...Composer
 //
 //	// internal/bootstrap/server/app.go
 //	var App = application.Provide(func(compose *application.Composer) *application.Application {
-//		return application.New(func(app *application.Builder) {
-//			app.Name("shop")
-//			app.Telemetry(compose.Use(bootstrap.Telemetry))
+//		return application.New({
+//			Name: "shop",
+//			Telemetry: compose.Use(bootstrap.Telemetry),
 //		})
 //	})
 func Run(ctx context.Context, app *Provider[*Application], compose ...ComposerFunc) error {

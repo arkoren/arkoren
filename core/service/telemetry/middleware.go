@@ -42,35 +42,35 @@ const DefaultProblemKey = "trace_id"
 // recommended by the HTTP semantic conventions.
 var httpDurationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10}
 
-// TrustAll is a [MiddlewareBuilder.TrustRemote] predicate that trusts every
+// TrustAll is a [MiddlewareOptions.TrustRemote] predicate that trusts every
 // caller. Use it inside a service mesh or private network where only
 // trusted workloads can reach the server.
 //
 // Example:
 //
 //	r := router.New()
-//	r.Use(telemetry.Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-//		middleware.TrustRemote(telemetry.TrustAll)
+//	r.Use(telemetry.Middleware({
+//		TrustRemote: telemetry.TrustAll,
 //	}))
 func TrustAll(*http.Request) bool {
 	return true
 }
 
-// TrustNone is a [MiddlewareBuilder.TrustRemote] predicate that trusts no
+// TrustNone is a [MiddlewareOptions.TrustRemote] predicate that trusts no
 // caller, so every request starts a new root trace. It is the default,
 // including when TrustRemote is nil, and is suitable for a public edge.
 //
 // Example:
 //
 //	r := router.New()
-//	r.Use(telemetry.Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-//		middleware.TrustRemote(telemetry.TrustNone)
+//	r.Use(telemetry.Middleware({
+//		TrustRemote: telemetry.TrustNone,
 //	}))
 func TrustNone(*http.Request) bool {
 	return false
 }
 
-// TrustInternal is an opt-in [MiddlewareBuilder.TrustRemote] predicate. It
+// TrustInternal is an opt-in [MiddlewareOptions.TrustRemote] predicate. It
 // trusts a request whose r.RemoteAddr is a loopback, private (RFC 1918 or
 // IPv6 unique local fc00::/7), or link-local unicast address, and rejects
 // public and unparseable addresses. It never reads X-Forwarded-For or
@@ -81,13 +81,13 @@ func TrustNone(*http.Request) bool {
 // headers pass through unchanged. A private proxy address does not establish
 // who supplied the headers. Keep [TrustNone] unless the proxy strips untrusted
 // context and only forwards context from trusted workloads; restricting proxy
-// addresses with [MiddlewareBuilder.TrustedNetworks] alone is not sufficient.
+// addresses with [MiddlewareOptions.TrustedNetworks] alone is not sufficient.
 //
 // Example:
 //
 //	r := router.New()
-//	r.Use(telemetry.Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-//		middleware.TrustRemote(telemetry.TrustInternal)
+//	r.Use(telemetry.Middleware({
+//		TrustRemote: telemetry.TrustInternal,
 //	}))
 func TrustInternal(r *http.Request) bool {
 	addr, ok := httptrack.RemoteIP(r)
@@ -102,7 +102,7 @@ type httpServer struct {
 	telemetry *Telemetry
 
 	// config is the middleware configuration.
-	config middlewareSettings
+	config MiddlewareOptions
 
 	// tracer starts server spans.
 	tracer Tracer
@@ -115,33 +115,45 @@ type httpServer struct {
 }
 
 // newHTTPServer creates the server instrumentation for telemetry.
-func newHTTPServer(telemetry *Telemetry, config middlewareSettings) *httpServer {
+func newHTTPServer(telemetry *Telemetry, config MiddlewareOptions) *httpServer {
 	meter := telemetry.Meter(httpScope)
 
 	return &httpServer{
 		telemetry: telemetry,
 		config:    config,
 		tracer:    telemetry.Tracer(httpScope),
-		duration: meter.Histogram(semconv.HTTPServerRequestDuration,
-			Unit("s"), Description("Duration of HTTP server requests."),
-			Keys(semconv.HTTPRequestMethod, semconv.HTTPRoute, semconv.HTTPResponseStatusCode,
-				semconv.URLScheme, semconv.ErrorType),
-			Buckets(httpDurationBuckets...)),
-		active: meter.UpDownCounter(semconv.HTTPServerActiveRequests,
-			Unit("{request}"), Description("Number of in-flight HTTP server requests."),
-			Keys(semconv.HTTPRequestMethod, semconv.URLScheme)),
+		duration: meter.Histogram(semconv.HTTPServerRequestDuration, {
+			Unit:        "s",
+			Description: "Duration of HTTP server requests.",
+			Keys: {
+				semconv.HTTPRequestMethod,
+				semconv.HTTPRoute,
+				semconv.HTTPResponseStatusCode,
+				semconv.URLScheme,
+				semconv.ErrorType,
+			},
+			Buckets: httpDurationBuckets,
+		}),
+		active: meter.UpDownCounter(semconv.HTTPServerActiveRequests, {
+			Unit:        "{request}",
+			Description: "Number of in-flight HTTP server requests.",
+			Keys: {
+				semconv.HTTPRequestMethod,
+				semconv.URLScheme,
+			},
+		}),
 	}
 }
 
 // Middleware returns middleware that traces and measures requests with this instance.
 //
 // It extracts the remote parent through the driver's propagator, but only
-// from callers that [MiddlewareBuilder.TrustRemote] trusts. The default,
+// from callers that [MiddlewareOptions.TrustRemote] trusts. The default,
 // including nil, is [TrustNone]: all requests start a new root span, so a
 // caller cannot choose the trace ID, force sampling, or smuggle baggage into
 // the application's outgoing calls through incoming headers. This replaces
 // the former [TrustInternal] default. Opt in to [TrustInternal],
-// [MiddlewareBuilder.TrustedNetworks], or [TrustAll] only for trusted workloads.
+// [MiddlewareOptions.TrustedNetworks], or [TrustAll] only for trusted workloads.
 // A private proxy can forward browser-supplied context unchanged; trusting its
 // address does not authenticate that context. Keep [TrustNone] at a public
 // edge unless the proxy strips untrusted context. X-Forwarded-For is never
@@ -160,8 +172,8 @@ func newHTTPServer(telemetry *Telemetry, config middlewareSettings) *httpServer 
 // recorded. URLs, query strings, headers, bodies, and error text never are.
 //
 // When the span context is valid the middleware sets the W3C traceresponse
-// header (see [MiddlewareBuilder.TraceResponse]), the optional [MiddlewareBuilder.TraceHeader] header, and
-// the [MiddlewareBuilder.ProblemKey] property on problem responses. With a no-op or
+// header (see [MiddlewareOptions.TraceResponse]), the optional [MiddlewareOptions.TraceHeader] header, and
+// the [MiddlewareOptions.ProblemKey] property on problem responses. With a no-op or
 // not-yet-started telemetry the middleware passes requests straight through
 // and sets nothing.
 //
@@ -173,11 +185,11 @@ func newHTTPServer(telemetry *Telemetry, config middlewareSettings) *httpServer 
 // Example:
 //
 //	t := app.Telemetry()
-//	r.Use(t.Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-//		middleware.TraceHeader("X-Trace-ID")
+//	r.Use(t.Middleware({
+//		TraceHeader: "X-Trace-ID",
 //	}))
-func (telemetry *Telemetry) Middleware(configure ...MiddlewareBuilderFunc) router.Middleware {
-	return serverMiddleware(newServerCache(configure), func() *Telemetry {
+func (telemetry *Telemetry) Middleware(layers ...MiddlewareOptions) router.Middleware {
+	return serverMiddleware(newServerCache(layers), func() *Telemetry {
 		return telemetry
 	})
 }
@@ -188,14 +200,14 @@ func (telemetry *Telemetry) Middleware(configure ...MiddlewareBuilderFunc) route
 // Example:
 //
 //	r.Use(telemetry.Middleware())
-func Middleware(configure ...MiddlewareBuilderFunc) router.Middleware {
-	return serverMiddleware(newServerCache(configure), Default)
+func Middleware(layers ...MiddlewareOptions) router.Middleware {
+	return serverMiddleware(newServerCache(layers), Default)
 }
 
 // newServerCache returns a cache that builds the server instrumentation with
 // the completed construction settings describe.
-func newServerCache(configure []MiddlewareBuilderFunc) *lazy.Cache[*Telemetry, httpServer] {
-	config := newMiddlewareSettings(configure...)
+func newServerCache(layers []MiddlewareOptions) *lazy.Cache[*Telemetry, httpServer] {
+	config := newMiddlewareSettings(layers)
 
 	cache := lazy.NewCache(func(telemetry *Telemetry) *httpServer {
 		return newHTTPServer(telemetry, config)
@@ -250,7 +262,10 @@ func (server *httpServer) serve(w http.ResponseWriter, r *http.Request, next rou
 		attrs = append(attrs, String(semconv.HTTPRoute, route))
 	}
 
-	ctx, span := server.tracer.Start(ctx, httptrack.SpanName(method, route), Kind(Server), Attrs(attrs...))
+	ctx, span := server.tracer.Start(ctx, httptrack.SpanName(method, route), {
+		Kind:  Server,
+		Attrs: attrs,
+	})
 	ctx = server.correlate(ctx, w, span)
 
 	activeAttrs := []Attr{String(semconv.HTTPRequestMethod, method), String(semconv.URLScheme, scheme)}
@@ -327,7 +342,7 @@ func (server *httpServer) correlate(ctx context.Context, w http.ResponseWriter, 
 
 	traceID := spanContext.TraceID.String()
 
-	if server.config.TraceResponse {
+	if !server.config.DisableTraceResponse {
 		flags := "00"
 
 		if spanContext.Sampled {

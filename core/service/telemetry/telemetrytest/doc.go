@@ -7,9 +7,16 @@
 //
 //	fake := telemetrytest.New()
 //	service := fake.Telemetry(tb) // Started; shut down when the test ends.
-//	ctx, span := service.Tracer("example.com/billing").Start(tb.Context(), "charge",
-//		telemetry.Attrs(telemetry.String("currency", "EUR")))
-//	charges := service.Meter("example.com/billing").Counter("billing.charges", telemetry.Keys("currency"))
+//	ctx, span := service.Tracer("example.com/billing").Start(tb.Context(), "charge", {
+//		Attrs: {
+//			telemetry.String("currency", "EUR"),
+//		},
+//	})
+//	charges := service.Meter("example.com/billing").Counter("billing.charges", {
+//		Keys: {
+//			"currency",
+//		},
+//	})
 //	charges.Add(ctx, 1, telemetry.String("currency", "EUR"))
 //	span.End()
 //
@@ -22,8 +29,8 @@
 // To test the application wiring instead, pass the fake to the application,
 // which starts it:
 //
-//	app := application.New(func(app *application.Builder) {
-//		app.Telemetry(telemetry.New(telemetrytest.New()))
+//	app := application.New({
+//		Telemetry: telemetry.New(telemetrytest.New()),
 //	})
 //
 // A driver author proves a driver with the suite. A driver that cannot be

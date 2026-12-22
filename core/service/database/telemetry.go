@@ -74,11 +74,18 @@ type instruments struct {
 func newInstruments(t *telemetry.Telemetry) *instruments {
 	return &instruments{
 		tracer: t.Tracer(telemetryScope),
-		duration: t.Meter(telemetryScope).Histogram(semconv.DBClientOperationDuration,
-			telemetry.Unit("s"), telemetry.Description("Duration of database client operations."),
-			telemetry.Keys(semconv.DBSystemName, semconv.DBNamespace, semconv.DBOperationName,
-				semconv.DBCollectionName, semconv.ErrorType),
-			telemetry.Buckets(durationBuckets...)),
+		duration: t.Meter(telemetryScope).Histogram(semconv.DBClientOperationDuration, {
+			Unit:        "s",
+			Description: "Duration of database client operations.",
+			Keys: {
+				semconv.DBSystemName,
+				semconv.DBNamespace,
+				semconv.DBOperationName,
+				semconv.DBCollectionName,
+				semconv.ErrorType,
+			},
+			Buckets: durationBuckets,
+		}),
 	}
 }
 
@@ -162,8 +169,10 @@ func (database *Database) open(ctx context.Context, t *telemetry.Telemetry, name
 	}
 
 	instruments := database.instruments.For(t)
-	ctx, span := instruments.tracer.Start(ctx, spanName(database.system, name, collection),
-		telemetry.Kind(telemetry.Client), telemetry.Attrs(spanAttrs...))
+	ctx, span := instruments.tracer.Start(ctx, spanName(database.system, name, collection), {
+		Kind:  telemetry.Client,
+		Attrs: spanAttrs,
+	})
 
 	return ctx, &operation{
 		instruments: instruments,

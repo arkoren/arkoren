@@ -301,7 +301,11 @@ func (telemetry *Telemetry) Tracer(scope string) Tracer {
 // Instrument declarations are cheap and bind to the active backend on use.
 //
 //	meter := service.Meter("example.com/billing")
-//	charges := meter.Counter("charges", telemetry.Keys("currency"))
+//	charges := meter.Counter("charges", {
+//		Keys: {
+//			"currency",
+//		},
+//	})
 //	charges.Add(ctx, 1, telemetry.String("currency", "EUR"))
 func (telemetry *Telemetry) Meter(scope string) Meter {
 	return Meter{

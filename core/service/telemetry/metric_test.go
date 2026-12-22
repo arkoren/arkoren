@@ -87,7 +87,15 @@ func TestInstrumentMetadataIsOwnedByBackend(t *testing.T) {
 		spec.Buckets[0] = 99
 	}
 
-	histogram := service.Meter("test").Histogram("duration", telemetry.Keys("region"), telemetry.Buckets(1, 2))
+	histogram := service.Meter("test").Histogram("duration", {
+		Keys: {
+			"region",
+		},
+		Buckets: {
+			1,
+			2,
+		},
+	})
 	histogram.Record(t.Context(), 1, telemetry.String("region", "eu"))
 
 	if len(driver.records) != 1 {
@@ -102,36 +110,44 @@ func TestInstrumentMetadataIsOwnedByBackend(t *testing.T) {
 		t.Fatalf("observer metadata changed with backend input: %+v", observer.spec)
 	}
 
-	service.Meter("test").Histogram("duration", telemetry.Keys("region"), telemetry.Buckets(1, 2)).Record(t.Context(), 2)
+	service.Meter("test").Histogram("duration", {
+		Keys: {
+			"region",
+		},
+		Buckets: {
+			1,
+			2,
+		},
+	}).Record(t.Context(), 2)
 
 	if len(driver.specs) != 1 || len(driver.records) != 2 {
 		t.Fatalf("declarations = %d, recordings = %d; want 1, 2", len(driver.specs), len(driver.records))
 	}
 }
 
-// TestInstrumentOptionDraftCannotMutatePublishedSchema retains a public
-// InstrumentOption's draft, then edits its keys and buckets after publication.
-// Recorded labels and observer declarations must retain the normalized original.
-func TestInstrumentOptionDraftCannotMutatePublishedSchema(t *testing.T) {
+// TestInstrumentOptionsLiteralCannotMutatePublishedSchema edits the keys and
+// buckets of a literal after the instrument exists. Recorded labels and
+// observer declarations must retain the normalized original.
+func TestInstrumentOptionsLiteralCannotMutatePublishedSchema(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
 	service := fake.Telemetry(t)
 	observer := &schemaObserver{countingObserver: &countingObserver{}}
 	service.Observe(observer)
-	var retained *telemetry.InstrumentSpec
-	histogram := service.Meter("test").Histogram("duration", func(definition *telemetry.InstrumentSpec) {
-		retained = definition
-		definition.Keys = []string{"region"}
-		definition.Buckets = []float64{1, 2}
+	keys := []string{"region"}
+	buckets := []float64{1, 2}
+	histogram := service.Meter("test").Histogram("duration", {
+		Keys:    keys,
+		Buckets: buckets,
 	})
 
-	retained.Keys[0] = "changed"
-	retained.Buckets[0] = 99
+	keys[0] = "changed"
+	buckets[0] = 99
 	histogram.Record(t.Context(), 1, telemetry.String("region", "eu"))
 
 	if observer.spec.Keys[0] != "region" || observer.spec.Buckets[0] != 1 {
-		t.Fatalf("published instrument schema changed with retained option: %+v", observer.spec)
+		t.Fatalf("published instrument schema changed with edited literal: %+v", observer.spec)
 	}
 
 	metrics := fake.Metrics()
@@ -245,10 +261,16 @@ func TestDeclaredKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	counter := facade.Meter("scope").Counter("requests",
-		telemetry.Unit("{request}"), telemetry.Description("Requests."),
-		telemetry.Keys("status", "route", "status", ""),
-	)
+	counter := facade.Meter("scope").Counter("requests", {
+		Unit:        "{request}",
+		Description: "Requests.",
+		Keys: {
+			"status",
+			"route",
+			"status",
+			"",
+		},
+	})
 
 	counter.Add(t.Context(), 2,
 		telemetry.String("route", "/a"),
@@ -303,8 +325,19 @@ func TestBuckets(t *testing.T) {
 	_ = facade.Start(t.Context(), telemetry.Setup{})
 	meter := facade.Meter("scope")
 
-	meter.Histogram("h", telemetry.Buckets(5, 1, 1, 0.5)).Record(t.Context(), 1)
-	meter.Counter("c", telemetry.Buckets(1)).Add(t.Context(), 1)
+	meter.Histogram("h", {
+		Buckets: {
+			5,
+			1,
+			1,
+			0.5,
+		},
+	}).Record(t.Context(), 1)
+	meter.Counter("c", {
+		Buckets: {
+			1,
+		},
+	}).Add(t.Context(), 1)
 
 	if got := driver.specs[0].Buckets; !slices.Equal(got, []float64{0.5, 1, 5}) {
 		t.Errorf("histogram buckets = %v", got)
@@ -356,9 +389,21 @@ func TestSharedInstrumentName(t *testing.T) {
 	_ = facade.Start(t.Context(), telemetry.Setup{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	meter := facade.Meter("scope")
 
-	first := meter.Counter("c", telemetry.Keys("a"))
-	second := meter.Counter("c", telemetry.Keys("a"))
-	conflicting := meter.Counter("c", telemetry.Keys("b"))
+	first := meter.Counter("c", {
+		Keys: {
+			"a",
+		},
+	})
+	second := meter.Counter("c", {
+		Keys: {
+			"a",
+		},
+	})
+	conflicting := meter.Counter("c", {
+		Keys: {
+			"b",
+		},
+	})
 
 	first.Add(t.Context(), 1)
 	second.Add(t.Context(), 1)
@@ -405,3 +450,30 @@ func TestEmptyInstrumentName(t *testing.T) {
 		t.Fatal("unnamed instrument reached the driver")
 	}
 }
+
+// benchInstrument measures histogram creation with every option set.
+func benchInstrument(b *testing.B, on bool) {
+	meter := benchTelemetry(b, on).Meter("bench")
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		_ = meter.Histogram("duration", {
+			Unit: "s",
+			Keys: {
+				"a",
+				"b",
+			},
+			Buckets: {
+				0.1,
+				1,
+			},
+		})
+	}
+}
+
+// BenchmarkInstrumentOff measures instrument creation with telemetry off.
+func BenchmarkInstrumentOff(b *testing.B) { benchInstrument(b, false) }
+
+// BenchmarkInstrumentOn measures instrument creation with telemetry on.
+func BenchmarkInstrumentOn(b *testing.B) { benchInstrument(b, true) }

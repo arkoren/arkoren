@@ -17,12 +17,27 @@ func TestDocumentedAssertions(t *testing.T) {
 
 	fake := telemetrytest.New()
 	service := fake.Telemetry(t)
-	ctx, span := service.Tracer("example.com/cache").Start(t.Context(), "cache get",
-		telemetry.Attrs(telemetry.Bool("cached", true)))
+	ctx, span := service.Tracer("example.com/cache").Start(t.Context(), "cache get", {
+		Attrs: {
+			telemetry.Bool("cached", true),
+		},
+	})
 	meter := service.Meter("example.com/cache")
-	meter.Counter("requests", telemetry.Keys("result")).Add(ctx, 2, telemetry.String("result", "hit"))
-	meter.Histogram("duration", telemetry.Keys("result")).Record(ctx, 0.25, telemetry.String("result", "hit"))
-	meter.Gauge("depth", telemetry.Keys("queue")).Set(ctx, 12, telemetry.String("queue", "default"))
+	meter.Counter("requests", {
+		Keys: {
+			"result",
+		},
+	}).Add(ctx, 2, telemetry.String("result", "hit"))
+	meter.Histogram("duration", {
+		Keys: {
+			"result",
+		},
+	}).Record(ctx, 0.25, telemetry.String("result", "hit"))
+	meter.Gauge("depth", {
+		Keys: {
+			"queue",
+		},
+	}).Set(ctx, 12, telemetry.String("queue", "default"))
 
 	logger := slog.New(service.Handler(slog.DiscardHandler))
 	logger.InfoContext(ctx, "operation completed", slog.Group("cache", "result", "hit"))

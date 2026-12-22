@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"arkoren.dev/core/internal/name"
+	"arkoren.dev/core/options"
 )
 
 // Listener handles an in-process event.
@@ -53,6 +54,23 @@ type Bus struct {
 	// logger receives the listener failures [Bus.Emit] swallows. Nil uses
 	// [slog.Default].
 	logger *slog.Logger
+}
+
+// New creates an empty bus. Several [Options] literals are merged, each
+// non-zero field of a later one replacing the earlier value; with none the bus
+// logs to [slog.Default]. Construction copies the settings but shares the
+// logger.
+//
+//	events := event.New({
+//		Logger: slog.Default(),
+//	})
+func New(layers ...Options) *Bus {
+	settings := options.Merge(layers)
+
+	return &Bus{
+		listeners: make(map[string][]namedListener),
+		logger:    settings.Logger,
+	}
 }
 
 // Topic names one kind of event and fixes the payload type T carried by

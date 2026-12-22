@@ -159,7 +159,7 @@ func (fixture fixture) needReader(t *testing.T) Reader {
 	t.Helper()
 
 	if fixture.reader == nil {
-		t.Skip("driver exposes no Reader; pass telemetrytest.WithReader to check recorded content")
+		t.Skip("driver exposes no Reader; pass telemetrytest.Options.Reader to check recorded content")
 	}
 
 	return fixture.reader
@@ -498,17 +498,17 @@ func (suite suite) spanData(t *testing.T) {
 	fixture := suite.open(t)
 	tracer := fixture.telemetry.Tracer(scope)
 
-	_, span := tracer.Start(t.Context(), "operation",
-		telemetry.Kind(telemetry.Client),
-		telemetry.Attrs(
+	_, span := tracer.Start(t.Context(), "operation", {
+		Kind: telemetry.Client,
+		Attrs: {
 			telemetry.String("s", "text"),
 			telemetry.Int("i", 2),
 			telemetry.Float64("f", 1.5),
 			telemetry.Bool("b", true),
 			telemetry.Strings("l", []string{"x", "y"}),
 			telemetry.Attr{},
-		),
-	)
+		},
+	})
 	span.SetAttributes(telemetry.String("s", "replaced"), telemetry.String("late", "yes"))
 	span.AddEvent("progress", telemetry.Int("step", 1))
 	span.RecordError(errors.New("boom"))
@@ -749,7 +749,9 @@ func (suite suite) propagationRoundTrip(t *testing.T) {
 				t.Errorf("Inject without a span wrote %v", untouched.Keys())
 			}
 
-			ctx, span := tracer.Start(t.Context(), "sender", telemetry.Kind(telemetry.Producer))
+			ctx, span := tracer.Start(t.Context(), "sender", {
+				Kind: telemetry.Producer,
+			})
 			carrier := newCarrier()
 			fixture.telemetry.Inject(ctx, carrier)
 
@@ -768,7 +770,9 @@ func (suite suite) propagationRoundTrip(t *testing.T) {
 				t.Errorf("extracted Remote = %v, Sampled = %v; want true, %v", remote.Remote, remote.Sampled, span.Context().Sampled)
 			}
 
-			_, child := tracer.Start(received, "receiver", telemetry.Kind(telemetry.Consumer))
+			_, child := tracer.Start(received, "receiver", {
+				Kind: telemetry.Consumer,
+			})
 
 			if child.Context().TraceID != span.Context().TraceID {
 				t.Errorf("receiver started trace %v, want %v", child.Context().TraceID, span.Context().TraceID)
@@ -795,10 +799,20 @@ func (suite suite) propagationIgnoresGarbage(t *testing.T) {
 
 	garbage := []telemetry.MapCarrier{
 		{},
-		{"traceparent": "garbage"},
-		{"traceparent": "00-00000000000000000000000000000000-0000000000000000-01"},
-		{"traceparent": "zz-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "tracestate": "a=b"},
-		{"b3": "zzz", "x-amzn-trace-id": "Root=garbage"},
+		{
+			"traceparent": "garbage",
+		},
+		{
+			"traceparent": "00-00000000000000000000000000000000-0000000000000000-01",
+		},
+		{
+			"traceparent": "zz-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+			"tracestate":  "a=b",
+		},
+		{
+			"b3":              "zzz",
+			"x-amzn-trace-id": "Root=garbage",
+		},
 	}
 
 	for _, carrier := range garbage {
@@ -816,11 +830,16 @@ func (suite suite) declaredKeys(t *testing.T) {
 	fixture := suite.open(t)
 	meter := fixture.telemetry.Meter(scope)
 
-	counter := meter.Counter("conformance.requests",
-		telemetry.Unit("{request}"),
-		telemetry.Description("Requests handled."),
-		telemetry.Keys("method", "route", "method", ""),
-	)
+	counter := meter.Counter("conformance.requests", {
+		Unit:        "{request}",
+		Description: "Requests handled.",
+		Keys: {
+			"method",
+			"route",
+			"method",
+			"",
+		},
+	})
 	counter.Add(t.Context(), 1,
 		telemetry.String("route", "/a"),
 		telemetry.String("method", "GET"),
@@ -863,7 +882,15 @@ func (suite suite) instrumentKinds(t *testing.T) {
 	inFlight.Add(ctx, 3)
 	inFlight.Add(ctx, -1)
 
-	duration := meter.Histogram("conformance.duration", telemetry.Unit("s"), telemetry.Buckets(10, 1, 0.1, 1))
+	duration := meter.Histogram("conformance.duration", {
+		Unit: "s",
+		Buckets: {
+			10,
+			1,
+			0.1,
+			1,
+		},
+	})
 	duration.Record(ctx, 0.5)
 	duration.Record(ctx, 1.5)
 

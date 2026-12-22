@@ -74,8 +74,8 @@ func TestMiddlewareContinuesRemoteParent(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	app := newRouter(fake.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.TrustRemote(telemetry.TrustInternal)
+	app := newRouter(fake.Telemetry(t).Middleware({
+		TrustRemote: telemetry.TrustInternal,
 	}))
 
 	recordGet(app, "/users/7", "Traceparent", remoteTraceparent)
@@ -215,8 +215,8 @@ func TestMiddlewareExposesTraceID(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	app := newRouter(fake.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.TraceHeader("X-Trace-ID")
+	app := newRouter(fake.Telemetry(t).Middleware({
+		TraceHeader: "X-Trace-ID",
 	}))
 
 	response := recordGet(app, "/bad", "Traceparent", remoteTraceparent)
@@ -258,10 +258,10 @@ func TestMiddlewareOptionsDisableTraceID(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	app := newRouter(fake.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.TraceResponse(false)
-	}, func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.ProblemKey("request_id")
+	app := newRouter(fake.Telemetry(t).Middleware({
+		DisableTraceResponse: true,
+	}, {
+		ProblemKey: "request_id",
 	}))
 
 	response := recordGet(app, "/bad")
@@ -284,8 +284,8 @@ func TestMiddlewareOptionsDisableTraceID(t *testing.T) {
 		t.Error("custom problem key missing")
 	}
 
-	disabled := newRouter(fake.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.ProblemKey("")
+	disabled := newRouter(fake.Telemetry(t).Middleware({
+		DisableProblemKey: true,
 	}))
 
 	if err := json.UnmarshalRead(recordGet(disabled, "/bad").Body, &body); err != nil {
@@ -302,8 +302,8 @@ func TestMiddlewareOptionsDisableTraceID(t *testing.T) {
 func checkMiddlewareNoopSetsNothing(t *testing.T, instance *telemetry.Telemetry) {
 	t.Helper()
 
-	app := newRouter(instance.Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.TraceHeader("X-Trace-ID")
+	app := newRouter(instance.Middleware({
+		TraceHeader: "X-Trace-ID",
 	}))
 
 	response := recordGet(app, "/bad", "Traceparent", remoteTraceparent)
@@ -416,16 +416,15 @@ func TestMiddlewareDefaultRejectsInternalPeers(t *testing.T) {
 	}
 }
 
-// TestMiddlewareNilTrustRejectsAllPeers verifies explicit nil resets an earlier
-// opt-in to the safe default for internal, public, and malformed peers.
+// TestMiddlewareNilTrustRejectsAllPeers verifies that a nil TrustRemote is the
+// safe default, trusting no internal, public or malformed peer.
 func TestMiddlewareNilTrustRejectsAllPeers(t *testing.T) {
 	t.Parallel()
 
 	for _, remote := range []string{"127.0.0.1:1", "10.0.0.1:1", "[::1]:1", "[fd12:3456::1]:1", "169.254.1.1:1", "203.0.113.9:1", "[2001:db8::1]:1", "garbage"} {
 		fake := telemetrytest.New()
-		app := newRouter(fake.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-			middleware.TrustRemote(telemetry.TrustAll)
-			middleware.TrustRemote(nil)
+		app := newRouter(fake.Telemetry(t).Middleware({
+			TrustRemote: nil,
 		}))
 
 		recordFrom(app, remote, "/users/7", "Traceparent", remoteTraceparent)
@@ -441,8 +440,8 @@ func TestMiddlewareTrustInternalAcceptsInternalPeers(t *testing.T) {
 
 	for _, remote := range []string{"127.0.0.1:1", "10.0.0.1:1", "172.16.5.4:1", "192.168.1.1:1", "169.254.1.1:1", "[::1]:1", "[fd12:3456::1]:1", "[fe80::1%eth0]:1", "[::ffff:10.0.0.1]:1"} {
 		fake := telemetrytest.New()
-		app := newRouter(fake.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-			middleware.TrustRemote(telemetry.TrustInternal)
+		app := newRouter(fake.Telemetry(t).Middleware({
+			TrustRemote: telemetry.TrustInternal,
 		}))
 
 		recordFrom(app, remote, "/users/7", "Traceparent", remoteTraceparent)
@@ -458,8 +457,8 @@ func TestMiddlewareTrustInternalRejectsPublicPeers(t *testing.T) {
 
 	for _, remote := range []string{"203.0.113.9:1", "[2001:db8::1]:1", "[::ffff:8.8.8.8]:1", "garbage"} {
 		fake := telemetrytest.New()
-		app := newRouter(fake.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-			middleware.TrustRemote(telemetry.TrustInternal)
+		app := newRouter(fake.Telemetry(t).Middleware({
+			TrustRemote: telemetry.TrustInternal,
 		}))
 
 		recordFrom(app, remote, "/users/7", "Traceparent", remoteTraceparent, "X-Forwarded-For", "10.0.0.1")
@@ -487,15 +486,15 @@ func TestMiddlewareTrustAllAndNone(t *testing.T) {
 	t.Parallel()
 
 	all := telemetrytest.New()
-	recordFrom(newRouter(all.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.TrustRemote(telemetry.TrustAll)
+	recordFrom(newRouter(all.Telemetry(t).Middleware({
+		TrustRemote: telemetry.TrustAll,
 	})), "203.0.113.9:1", "/users/7", "Traceparent", remoteTraceparent)
 
 	requireTrace(t, all, true, "TrustAll public")
 
 	none := telemetrytest.New()
-	recordFrom(newRouter(none.Telemetry(t).Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.TrustRemote(telemetry.TrustNone)
+	recordFrom(newRouter(none.Telemetry(t).Middleware({
+		TrustRemote: telemetry.TrustNone,
 	})), "127.0.0.1:1", "/users/7", "Traceparent", remoteTraceparent)
 
 	requireTrace(t, none, false, "TrustNone loopback")
@@ -505,8 +504,11 @@ func TestMiddlewareTrustAllAndNone(t *testing.T) {
 func TestMiddlewareTrustedNetworks(t *testing.T) {
 	t.Parallel()
 
-	option := func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.TrustedNetworks(netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("2001:db8::/32"))
+	option := telemetry.MiddlewareOptions{
+		TrustedNetworks: {
+			netip.MustParsePrefix("203.0.113.0/24"),
+			netip.MustParsePrefix("2001:db8::/32"),
+		},
 	}
 
 	for remote, want := range map[string]bool{
@@ -525,10 +527,10 @@ func TestMiddlewareCustomTrustSeesRequest(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	trust := func(middleware *telemetry.MiddlewareBuilder) {
-		middleware.TrustRemote(func(request *http.Request) bool {
+	trust := telemetry.MiddlewareOptions{
+		TrustRemote: func(request *http.Request) bool {
 			return request.Header.Get("X-Mesh") == "1"
-		})
+		},
 	}
 
 	app := newRouter(fake.Telemetry(t).Middleware(trust))

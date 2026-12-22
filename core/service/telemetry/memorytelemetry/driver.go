@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"arkoren.dev/core/internal/diagnostic"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/core/service/telemetry/memorytelemetry/internal/capture"
 	"arkoren.dev/foundation/collection"
@@ -54,8 +55,9 @@ const (
 //	tools := store.MCPTools("memory")
 //	_ = tools
 type Driver struct {
-	// config owns completed capacities, detached from the construction draft.
-	config settings
+	// config owns the completed capacities: defaults applied, and a negative
+	// value means nothing of that kind is kept.
+	config Options
 
 	// active is true between Start and Stop and gates the hot path.
 	active atomic.Bool
@@ -109,24 +111,22 @@ var (
 	_ telemetry.LogDriver    = (*Driver)(nil)
 )
 
-// New returns a Driver with default recording capacities and applies callbacks
-// directly once, synchronously in order on one fresh draft. Supplied nil
-// callbacks and callback panics propagate; omitted callbacks and expanded
-// nil/empty slices make no edits. Publication copies the completed settings.
-// It performs no I/O; call Start before recording.
+// New returns a Driver recording with the capacities of [Options]; zero fields
+// select the defaults of 1000 and negative fields keep nothing of that kind.
+// Several literals are merged, later non-zero fields winning. It performs no
+// I/O; call Start before recording.
 //
-//	store := memorytelemetry.New(func(store *memorytelemetry.Builder) {
-//		store.MaxSpans(500)
+//	store := memorytelemetry.New({
+//		MaxSpans: 500,
 //	})
-func New(configure ...BuilderFunc) *Driver {
-	store := &Builder{settings: defaultConfig()}
-
-	for _, configure := range configure {
-		configure(store)
-	}
+func New(layers ...Options) *Driver {
+	config := options.Merge(layers)
+	config.MaxSpans = cmp.Or(config.MaxSpans, defaultMaxSpans)
+	config.MaxLogs = cmp.Or(config.MaxLogs, defaultMaxLogs)
+	config.MaxSeries = cmp.Or(config.MaxSeries, defaultMaxSeries)
 
 	return &Driver{
-		config:      store.settings,
+		config:      config,
 		logInstance: diagnostic.NewInstance(),
 		instruments: make(map[string]*instrumentState),
 	}
@@ -242,7 +242,7 @@ func (driver *Driver) Reset() {
 
 // StartSpan starts a span as a child of the current span of ctx. It returns
 // ctx unchanged. The span records attributes and events only when
-// the capacity set by [Builder.MaxSpans] is positive.
+// the capacity set by [Options.MaxSpans] is positive.
 // With store already started, the raw recorder exposes selected parent metadata:
 //
 //	_, recorder := store.StartSpan(ctx, telemetry.SpanStart{Name: "cache get", Kind: telemetry.Client})

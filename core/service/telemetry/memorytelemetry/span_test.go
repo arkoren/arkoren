@@ -13,8 +13,8 @@ import (
 func TestRingKeepsNewestSpans(t *testing.T) {
 	t.Parallel()
 
-	driver, facade := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxSpans(3)
+	driver, facade := start(t, {
+		MaxSpans: 3,
 	})
 
 	tracer := facade.Tracer("t")
@@ -41,11 +41,15 @@ func TestRingKeepsNewestSpans(t *testing.T) {
 func TestIDsOnly(t *testing.T) {
 	t.Parallel()
 
-	driver, facade := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxSpans(0)
+	driver, facade := start(t, {
+		MaxSpans: -1,
 	})
 
-	_, span := facade.Tracer("t").Start(t.Context(), "ids", telemetry.Attrs(telemetry.String("k", "v")))
+	_, span := facade.Tracer("t").Start(t.Context(), "ids", {
+		Attrs: {
+			telemetry.String("k", "v"),
+		},
+	})
 	span.SetAttributes(telemetry.String("late", "v"))
 	span.AddEvent("e")
 	span.End()
@@ -72,12 +76,16 @@ func TestIDsOnly(t *testing.T) {
 func TestSpanSnapshotOperationsSurviveConcurrentReset(t *testing.T) {
 	t.Parallel()
 
-	driver, facade := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxSpans(1)
+	driver, facade := start(t, {
+		MaxSpans: 1,
 	})
 
 	tracer := facade.Tracer("snapshot")
-	_, span := tracer.Start(t.Context(), "original", telemetry.Attrs(telemetry.String("key", "value")))
+	_, span := tracer.Start(t.Context(), "original", {
+		Attrs: {
+			telemetry.String("key", "value"),
+		},
+	})
 	span.AddEvent("event", telemetry.String("key", "value"))
 	span.End()
 

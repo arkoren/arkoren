@@ -273,13 +273,13 @@ func (recorder *transportRecorder) RoundTrip(req *http.Request) (*http.Response,
 // propagates sends a GET to target through a transport built with opts and
 // reports whether traceparent was injected, and whether a client span was
 // recorded.
-func propagates(t *testing.T, target string, opts ...func(*telemetry.TransportBuilder)) bool {
+func propagates(t *testing.T, target string, layers ...telemetry.TransportOptions) bool {
 	t.Helper()
 
 	fake := telemetrytest.New()
 	instance := fake.Telemetry(t)
 	recorder := &transportRecorder{}
-	client := &http.Client{Transport: instance.Transport(recorder, opts...)}
+	client := &http.Client{Transport: instance.Transport(recorder, layers...)}
 
 	ctx, parent := instance.Tracer("test").Start(t.Context(), "parent")
 	t.Cleanup(func() {
@@ -336,8 +336,11 @@ func TestTransportDefaultSkipsExternalDestinations(t *testing.T) {
 func TestTransportPropagationHosts(t *testing.T) {
 	t.Parallel()
 
-	option := func(transport *telemetry.TransportBuilder) {
-		transport.PropagationHosts("api.partner.com", "*.Example.com")
+	option := telemetry.TransportOptions{
+		PropagationHosts: {
+			"api.partner.com",
+			"*.Example.com",
+		},
 	}
 
 	for target, want := range map[string]bool{
@@ -355,22 +358,22 @@ func TestTransportPropagationHosts(t *testing.T) {
 func TestTransportPropagateAllAndNone(t *testing.T) {
 	t.Parallel()
 
-	if !propagates(t, "https://api.example.com/x", func(transport *telemetry.TransportBuilder) {
-		transport.Propagation(telemetry.PropagateAll)
+	if !propagates(t, "https://api.example.com/x", {
+		Propagation: telemetry.PropagateAll,
 	}) {
 		t.Error("PropagateAll did not inject")
 	}
 
-	if propagates(t, "http://users/x", func(transport *telemetry.TransportBuilder) {
-		transport.Propagation(telemetry.PropagateNone)
+	if propagates(t, "http://users/x", {
+		Propagation: telemetry.PropagateNone,
 	}) {
 		t.Error("PropagateNone injected")
 	}
 
-	if !propagates(t, "https://api.example.com/x", func(transport *telemetry.TransportBuilder) {
-		transport.Propagation(func(request *http.Request) bool {
+	if !propagates(t, "https://api.example.com/x", {
+		Propagation: func(request *http.Request) bool {
 			return request.URL.Path == "/x"
-		})
+		},
 	}) {
 		t.Error("custom predicate did not inject")
 	}

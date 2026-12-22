@@ -75,8 +75,8 @@ func TestLogsWithoutSpanHaveInvalidContext(t *testing.T) {
 func TestLogRingKeepsNewest(t *testing.T) {
 	t.Parallel()
 
-	driver, facade := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxLogs(3)
+	driver, facade := start(t, {
+		MaxLogs: 3,
 	})
 
 	logger := slog.New(facade.Handler(slog.DiscardHandler))
@@ -103,8 +103,8 @@ func TestLogRingKeepsNewest(t *testing.T) {
 func TestLogsDisabledWhenMaxLogsZero(t *testing.T) {
 	t.Parallel()
 
-	driver, facade := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxLogs(0)
+	driver, facade := start(t, {
+		MaxLogs: -1,
 	})
 
 	handler := facade.Handler(slog.DiscardHandler)
@@ -212,8 +212,8 @@ func TestLogsAfterReturnsOnlyNewer(t *testing.T) {
 func TestLogsAfterReportsEvictionAsGap(t *testing.T) {
 	t.Parallel()
 
-	driver, _ := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxLogs(3)
+	driver, _ := start(t, {
+		MaxLogs: 3,
 	})
 	exportN(t, driver, 10)
 
@@ -271,8 +271,8 @@ func TestLogsChangedClosesOnExportAndReset(t *testing.T) {
 func TestLogsAfterDisabledRing(t *testing.T) {
 	t.Parallel()
 
-	driver, _ := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxLogs(0)
+	driver, _ := start(t, {
+		MaxLogs: -1,
 	})
 
 	changed := driver.LogsChanged()
@@ -295,8 +295,8 @@ func TestLogsAfterDisabledRing(t *testing.T) {
 func TestLogsFollowerSeesNoDuplicatesWhenRingOverflows(t *testing.T) {
 	t.Parallel()
 
-	driver, _ := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxLogs(4)
+	driver, _ := start(t, {
+		MaxLogs: 4,
 	})
 
 	var last uint64
@@ -325,8 +325,8 @@ func TestLogsFollowerSeesNoDuplicatesWhenRingOverflows(t *testing.T) {
 func TestLogsConcurrentExportAndFollow(t *testing.T) {
 	t.Parallel()
 
-	driver, _ := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxLogs(8)
+	driver, _ := start(t, {
+		MaxLogs: 8,
 	})
 
 	const total = 500
@@ -365,8 +365,8 @@ func TestLogsConcurrentExportAndFollow(t *testing.T) {
 func TestLogSnapshotOperationsSurviveConcurrentReset(t *testing.T) {
 	t.Parallel()
 
-	driver, facade := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxLogs(2)
+	driver, facade := start(t, {
+		MaxLogs: 2,
 	})
 
 	logger := slog.New(facade.Handler(slog.DiscardHandler))

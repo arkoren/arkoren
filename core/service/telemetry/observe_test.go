@@ -90,8 +90,12 @@ func TestObserveCopiesSpansWithDriverIDs(t *testing.T) {
 	tel.Observe(copied)
 
 	tracer := tel.Tracer("test")
-	ctx, parent := tracer.Start(context.Background(), "parent", telemetry.Kind(telemetry.Server),
-		telemetry.Attrs(telemetry.String("a", "1")))
+	ctx, parent := tracer.Start(context.Background(), "parent", {
+		Kind: telemetry.Server,
+		Attrs: {
+			telemetry.String("a", "1"),
+		},
+	})
 	_, child := tracer.Start(ctx, "child")
 	child.SetAttributes(telemetry.String("b", "2"), telemetry.String("a", "replaced"))
 	child.AddEvent("note", telemetry.Int("n", 3))
@@ -153,7 +157,11 @@ func TestObserveDeliversLogsAndMeasurements(t *testing.T) {
 	tel := startTelemetry(t, primary)
 	tel.Observe(copied)
 
-	counter := tel.Meter("test").Counter("things", telemetry.Keys("k"))
+	counter := tel.Meter("test").Counter("things", {
+		Keys: {
+			"k",
+		},
+	})
 	counter.Add(context.Background(), 2, telemetry.String("k", "v"))
 
 	ctx, span := tel.Tracer("test").Start(context.Background(), "op")
@@ -296,7 +304,11 @@ func TestObserveNoObserverAddsNoAllocationsToSpanStart(t *testing.T) {
 	ctx := context.Background()
 
 	run := func() {
-		_, span := tracer.Start(ctx, "op", telemetry.Attrs(telemetry.String("a", "b")))
+		_, span := tracer.Start(ctx, "op", {
+			Attrs: {
+				telemetry.String("a", "b"),
+			},
+		})
 		span.End()
 	}
 
@@ -373,7 +385,11 @@ func TestObserveFillsInMetricDriver(t *testing.T) {
 
 	tel := startTelemetry(t, nil)
 	memory := startMemory(t)
-	counter := tel.Meter("test").Counter("things", telemetry.Keys("k"))
+	counter := tel.Meter("test").Counter("things", {
+		Keys: {
+			"k",
+		},
+	})
 
 	counter.Add(context.Background(), 5, telemetry.String("k", "ignored"))
 
@@ -602,7 +618,9 @@ func TestEmptySpanKindDefaultsForObservers(t *testing.T) {
 	observer := memorytelemetry.New()
 	t.Cleanup(service.Observe(observer))
 
-	_, span := service.Tracer("defaults").Start(t.Context(), "empty kind", telemetry.Kind(""))
+	_, span := service.Tracer("defaults").Start(t.Context(), "empty kind", {
+		Kind: "",
+	})
 	span.End()
 
 	for _, recorded := range append(fake.Spans(), observer.Spans()...) {

@@ -29,10 +29,10 @@ type captured struct {
 }
 
 // newCaptured starts local capture and validates every emitted declaration.
-func newCaptured(t *testing.T, configure ...BuilderFunc) *captured {
+func newCaptured(t *testing.T, layers ...Options) *captured {
 	t.Helper()
 
-	store := New(configure...)
+	store := New(layers...)
 	signals := telemetry.New(store)
 
 	if err := signals.Start(t.Context(), telemetry.Setup{}); err != nil {
@@ -63,7 +63,9 @@ func TestMCPTracesSummarizeErrorsAndDurations(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		capture := newCaptured(t)
-		ctx, root := capture.signals.Tracer("test").Start(t.Context(), "GET /users/{id}", telemetry.Kind(telemetry.Server))
+		ctx, root := capture.signals.Tracer("test").Start(t.Context(), "GET /users/{id}", {
+			Kind: telemetry.Server,
+		})
 		_, child := capture.signals.Tracer("test").Start(ctx, "SELECT users")
 		child.SetAttributes(telemetry.String("error.type", "timeout"))
 		child.SetStatus(telemetry.Error, "query timed out")
@@ -106,7 +108,11 @@ func TestMCPTracesFilterBeforeLimit(t *testing.T) {
 		first.End()
 		time.Sleep(time.Second)
 
-		ctx, root := capture.signals.Tracer("test").Start(t.Context(), "GET /fail", telemetry.Attrs(telemetry.String("http.route", "/fail")))
+		ctx, root := capture.signals.Tracer("test").Start(t.Context(), "GET /fail", {
+			Attrs: {
+				telemetry.String("http.route", "/fail"),
+			},
+		})
 		_, child := capture.signals.Tracer("test").Start(ctx, "db query")
 		child.SetStatus(telemetry.Error, "failed")
 		child.End()
@@ -144,10 +150,17 @@ func TestMCPTraceTreeJoinsLogsAndOmitsEmptyContainers(t *testing.T) {
 
 	capture := newCaptured(t)
 	logger := slog.New(capture.signals.Handler(slog.DiscardHandler))
-	ctx, root := capture.signals.Tracer("checkout").Start(t.Context(), "GET /pay", telemetry.Kind(telemetry.Server), telemetry.Attrs(telemetry.String("http.route", "/pay")))
+	ctx, root := capture.signals.Tracer("checkout").Start(t.Context(), "GET /pay", {
+		Kind: telemetry.Server,
+		Attrs: {
+			telemetry.String("http.route", "/pay"),
+		},
+	})
 	logger.InfoContext(ctx, "charging", "attempt", 1)
 
-	childCtx, charge := capture.signals.Tracer("checkout").Start(ctx, "charge", telemetry.Kind(telemetry.Client))
+	childCtx, charge := capture.signals.Tracer("checkout").Start(ctx, "charge", {
+		Kind: telemetry.Client,
+	})
 	charge.AddEvent("retry", telemetry.Int("n", 1))
 	charge.SetStatus(telemetry.Error, "declined")
 	logger.WarnContext(childCtx, "retrying")
@@ -339,7 +352,9 @@ func TestMCPMetricsAggregatesAndPrefix(t *testing.T) {
 func TestMCPLogCursorTailLossAndPagination(t *testing.T) {
 	t.Parallel()
 
-	capture := newCaptured(t, func(store *Builder) { store.MaxLogs(2) })
+	capture := newCaptured(t, {
+		MaxLogs: 2,
+	})
 
 	tool := mcptest.Find(t, capture.tools, "memory.logs")
 	anchor := mcptest.Call[diagnostic.Page[logView]](t, tool, `{"cursor":"tail"}`)
@@ -372,7 +387,9 @@ func TestMCPLogCursorTailLossAndPagination(t *testing.T) {
 func TestMCPLogCursorAdvancesExcludedRecords(t *testing.T) {
 	t.Parallel()
 
-	capture := newCaptured(t, func(store *Builder) { store.MaxLogs(1) })
+	capture := newCaptured(t, {
+		MaxLogs: 1,
+	})
 
 	tool := mcptest.Find(t, capture.tools, "memory.logs")
 	anchor := mcptest.Call[diagnostic.Page[logView]](t, tool, `{"cursor":"tail","level":"error"}`)
@@ -521,7 +538,12 @@ func TestMCPMetricsNameTheLabelsOfEachPoint(t *testing.T) {
 	t.Parallel()
 
 	capture := newCaptured(t)
-	capture.signals.Meter("test").Counter("shop.orders", telemetry.Keys("region", "result")).Add(t.Context(), 1, telemetry.String("region", "west"), telemetry.String("result", "ok"))
+	capture.signals.Meter("test").Counter("shop.orders", {
+		Keys: {
+			"region",
+			"result",
+		},
+	}).Add(t.Context(), 1, telemetry.String("region", "west"), telemetry.String("result", "ok"))
 	capture.signals.Meter("test").Counter("shop.plain").Add(t.Context(), 1)
 
 	result := mcptest.Call[map[string]any](t, mcptest.Find(t, capture.tools, "memory.metrics"), `{"name":"shop."}`)

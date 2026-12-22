@@ -48,8 +48,8 @@ func TestEmitLogsListenerError(t *testing.T) {
 	t.Parallel()
 
 	var buffer bytes.Buffer
-	bus := event.New(func(events *event.Builder) {
-		events.Logger(slog.New(slog.NewTextHandler(&buffer, nil)))
+	bus := event.New({
+		Logger: slog.New(slog.NewTextHandler(&buffer, nil)),
 	})
 
 	must(bus.Listen(ordersCreated, func(context.Context, busEvent) error {
@@ -69,8 +69,8 @@ func TestEmitRecoversListenerPanic(t *testing.T) {
 	t.Parallel()
 
 	var buffer bytes.Buffer
-	bus := event.New(func(events *event.Builder) {
-		events.Logger(slog.New(slog.NewTextHandler(&buffer, nil)))
+	bus := event.New({
+		Logger: slog.New(slog.NewTextHandler(&buffer, nil)),
 	})
 
 	must(bus.Listen(ordersCreated, func(context.Context, busEvent) error {
@@ -109,84 +109,64 @@ func TestSignalDeliversToSignalListeners(t *testing.T) {
 	}
 }
 
-// TestConstructionCallbacksPublishIndependentLogger verifies ordered, once-only
-// callbacks on one root and shared logger identity after draft mutation.
-func TestConstructionCallbacksPublishIndependentLogger(t *testing.T) {
+// TestLaterLiteralReplacesLogger verifies that the last literal naming a logger
+// wins and that the logger itself is shared, not copied.
+func TestLaterLiteralReplacesLogger(t *testing.T) {
 	t.Parallel()
 
 	var buffer bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buffer, nil))
-	var retained *event.Builder
-	calls := 0
-	bus := event.New(func(events *event.Builder) {
-		retained = events
-		calls++
-		events.Logger(slog.New(slog.DiscardHandler))
-	}, func(events *event.Builder) {
-		calls++
-
-		if events != retained || events.Logger(logger) != events {
-			t.Fatal("callbacks did not share one receiver")
-		}
+	bus := event.New({
+		Logger: slog.New(slog.DiscardHandler),
+	}, {
+		Logger: logger,
 	})
-	retained.Logger(nil)
 
 	must(bus.Listen(ordersCreated, func(context.Context, busEvent) error {
 		return errors.New("shared logger")
 	}))
 	bus.Emit(t.Context(), ordersCreated, busEvent{})
 
-	if calls != 2 || !strings.Contains(buffer.String(), "shared logger") {
-		t.Fatalf("calls=%d, log=%s", calls, buffer.String())
+	if !strings.Contains(buffer.String(), "shared logger") {
+		t.Fatalf("log=%s", buffer.String())
 	}
 }
 
-// TestConstructionEmptyCallbackExpansions keeps default construction valid
-// for omitted, nil-expanded, empty-expanded, and empty callback policies.
-func TestConstructionEmptyCallbackExpansions(t *testing.T) {
+// TestEmptyLiteralsKeepDefaultConstruction keeps construction valid for no
+// literal, an empty one and an empty expansion.
+func TestEmptyLiteralsKeepDefaultConstruction(t *testing.T) {
 	t.Parallel()
 
-	var omitted []func(*event.Builder)
+	var omitted []event.Options
 
-	for _, bus := range []*event.Bus{event.New(), event.New(omitted...), event.New([]func(*event.Builder){}...), event.New(func(events *event.Builder) {
-	})} {
+	for _, bus := range []*event.Bus{event.New(), event.New(omitted...), event.New([]event.Options{}...), event.New({})} {
 		if err := bus.Dispatch(t.Context(), ordersCreated, busEvent{}); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-// TestConstructionNilCallbackPanics distinguishes nil entries from omission
-// and checks invocation stops at the supplied callback's exact position.
-func TestConstructionNilCallbackPanics(t *testing.T) {
+// TestNilLaterLoggerKeepsEarlierLogger documents the layering rule: a nil
+// logger in a later literal is unset, so it neither replaces nor clears the
+// earlier logger.
+func TestNilLaterLoggerKeepsEarlierLogger(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	defer func() {
-		if recover() == nil || calls != 1 {
-			t.Fatalf("nil callback did not panic in order: calls=%d", calls)
-		}
-	}()
-	event.New(func(events *event.Builder) {
-		calls++
-	}, nil, func(events *event.Builder) {
-		calls++
+	var buffer bytes.Buffer
+	bus := event.New({
+		Logger: slog.New(slog.NewTextHandler(&buffer, nil)),
+	}, {
+		Logger: nil,
 	})
-}
 
-// TestConstructionCallbackPanicPropagates ensures constructor policies are
-// not handled like runtime listeners, whose panics Emit deliberately catches.
-func TestConstructionCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
+	must(bus.Listen(ordersCreated, func(context.Context, busEvent) error {
+		return errors.New("kept logger")
+	}))
+	bus.Emit(t.Context(), ordersCreated, busEvent{})
 
-	defer func() {
-		if got := recover(); got != "policy failed" {
-			t.Fatalf("panic=%v", got)
-		}
-	}()
-	event.New(func(events *event.Builder) {
-		panic("policy failed")
-	})
+	if !strings.Contains(buffer.String(), "kept logger") {
+		t.Fatalf("log=%s", buffer.String())
+	}
 }
 
 // TestConstructionNilLoggerResolvesDefaultAtEmission protects late default
@@ -197,9 +177,8 @@ func TestConstructionNilLoggerResolvesDefaultAtEmission(t *testing.T) {
 		slog.SetDefault(previous)
 	})
 
-	bus := event.New(func(events *event.Builder) {
-		events.Logger(slog.New(slog.DiscardHandler))
-		events.Logger(nil)
+	bus := event.New({
+		Logger: nil,
 	})
 
 	var buffer bytes.Buffer

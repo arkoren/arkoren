@@ -154,8 +154,8 @@ func TestPaymentEventsRejectPreflightWithoutNotifications(t *testing.T) {
 func TestPaymentEventsListenerFailureCannotChangeResultOrContext(t *testing.T) {
 	t.Parallel()
 
-	bus := event.New(func(events *event.Builder) {
-		events.Logger(slog.New(slog.DiscardHandler))
+	bus := event.New({
+		Logger: slog.New(slog.DiscardHandler),
 	})
 
 	// marker is a private context key used to prove metadata reaches listeners.
@@ -206,8 +206,8 @@ func TestPaymentEventsListenerFailureCannotChangeResultOrContext(t *testing.T) {
 func TestPaymentEventsListenerPanicCannotChangeError(t *testing.T) {
 	t.Parallel()
 
-	bus := event.New(func(events *event.Builder) {
-		events.Logger(slog.New(slog.DiscardHandler))
+	bus := event.New({
+		Logger: slog.New(slog.DiscardHandler),
 	})
 
 	called := 0

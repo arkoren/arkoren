@@ -59,9 +59,9 @@ func TestRootApplicationSettingsComeFromProviders(t *testing.T) {
 		return slog.DiscardHandler
 	})
 	root := application.Provide(func(compose *application.Composer) *application.Application {
-		return application.New(func(app *application.Builder) {
-			app.Name("shop")
-			app.LogHandler(func(slog.Leveler) slog.Handler { return compose.Use(handler) })
+		return application.New({
+			Name:       "shop",
+			LogHandler: func(slog.Leveler) slog.Handler { return compose.Use(handler) },
 		})
 	})
 
@@ -91,10 +91,10 @@ func TestRootApplicationAppDuringBuildIsACycle(t *testing.T) {
 		return compose.App().Logger()
 	})
 	root := application.Provide(func(compose *application.Composer) *application.Application {
-		return application.New(func(app *application.Builder) {
-			app.LogHandler(func(slog.Leveler) slog.Handler {
+		return application.New({
+			LogHandler: func(slog.Leveler) slog.Handler {
 				return compose.Use(needsApp).Handler()
-			})
+			},
 		})
 	})
 
@@ -129,8 +129,8 @@ func TestRootApplicationCleanupFromBuildRunsOnShutdown(t *testing.T) {
 		return slog.DiscardHandler
 	})
 	root := application.Provide(func(compose *application.Composer) *application.Application {
-		return application.New(func(app *application.Builder) {
-			app.LogHandler(func(slog.Leveler) slog.Handler { return compose.Use(exporter) })
+		return application.New({
+			LogHandler: func(slog.Leveler) slog.Handler { return compose.Use(exporter) },
 		})
 	})
 
@@ -159,8 +159,8 @@ func TestRootApplicationCleanupRunsWhenComposeFails(t *testing.T) {
 		return slog.DiscardHandler
 	})
 	root := application.Provide(func(compose *application.Composer) *application.Application {
-		return application.New(func(app *application.Builder) {
-			app.LogHandler(func(slog.Leveler) slog.Handler { return compose.Use(exporter) })
+		return application.New({
+			LogHandler: func(slog.Leveler) slog.Handler { return compose.Use(exporter) },
 		})
 	})
 
@@ -192,8 +192,8 @@ func TestRootApplicationCleanupRunsWhenStartupFails(t *testing.T) {
 		return slog.DiscardHandler
 	})
 	root := application.Provide(func(compose *application.Composer) *application.Application {
-		return application.New(func(app *application.Builder) {
-			app.LogHandler(func(slog.Leveler) slog.Handler { return compose.Use(exporter) })
+		return application.New({
+			LogHandler: func(slog.Leveler) slog.Handler { return compose.Use(exporter) },
 		})
 	})
 
@@ -343,8 +343,8 @@ func TestRootRunReturnsOnContextCancel(t *testing.T) {
 // runner returns.
 func ExampleRun() {
 	root := application.Provide(func(*application.Composer) *application.Application {
-		return application.New(func(app *application.Builder) {
-			app.Name("shop")
+		return application.New({
+			Name: "shop",
 		})
 	})
 

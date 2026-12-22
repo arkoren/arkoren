@@ -23,14 +23,33 @@ type instruments struct {
 // operation, outcome and error labels use the facade's bounded vocabulary.
 func newInstruments(service *telemetry.Telemetry) *instruments {
 	meter := service.Meter("arkoren.dev/core/service/hash")
-	keys := telemetry.Keys(semconv.HashOperation, semconv.HashOutcome, semconv.ErrorType)
+	keys := telemetry.InstrumentOptions{
+		Keys: {
+			semconv.HashOperation,
+			semconv.HashOutcome,
+			semconv.ErrorType,
+		},
+	}
 
 	return &instruments{
-		count: meter.Counter(semconv.HashOperations, telemetry.Unit("{operation}"), keys,
-			telemetry.Description("Number of completed hashing facade operations.")),
-		duration: meter.Histogram(semconv.HashOperationDuration, telemetry.Unit("s"), keys,
-			telemetry.Description("Duration of complete hashing facade operations."),
-			telemetry.Buckets(0.0001, 0.001, 0.01, 0.05, 0.1, 0.5, 1, 5)),
+		count: meter.Counter(semconv.HashOperations, keys, {
+			Unit:        "{operation}",
+			Description: "Number of completed hashing facade operations.",
+		}),
+		duration: meter.Histogram(semconv.HashOperationDuration, keys, {
+			Unit:        "s",
+			Description: "Duration of complete hashing facade operations.",
+			Buckets: {
+				0.0001,
+				0.001,
+				0.01,
+				0.05,
+				0.1,
+				0.5,
+				1,
+				5,
+			},
+		}),
 	}
 }
 

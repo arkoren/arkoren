@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -35,66 +36,49 @@ const (
 	GaugeKind InstrumentKind = "gauge"
 )
 
-// InstrumentOption configures an instrument created by a [Meter]. Options run
-// synchronously in order on one mutable InstrumentSpec; nil entries panic.
-// After callbacks return, publication copies normalized key and bucket
-// containers independently of the draft, so retaining it cannot change an
-// existing instrument. Strings and other scalar metadata are copied by value.
-// A zero meter or empty positional name creates a no-op without running options.
+// InstrumentOptions configures an instrument created by a [Meter]. Every field
+// is optional. When several literals are given, each non-zero field of a later
+// one replaces the earlier value, as [options.Merge] defines, and lists are
+// replaced whole, never joined. Construction copies Keys and Buckets, so editing the
+// caller's slices afterwards cannot change an existing instrument. A zero meter
+// or an empty positional name creates a no-op instrument without reading the
+// literals.
 //
-//	var option telemetry.InstrumentOption = func(definition *telemetry.InstrumentSpec) {
-//		definition.Unit = "ms"
-//	}
-//	duration := meter.Histogram("duration", option)
-//	duration.Record(ctx, 12)
-type InstrumentOption func(*InstrumentSpec)
-
-// Unit sets the UCUM unit of the instrument, such as "s", "By", or
-// "{request}".
+// Example:
 //
-//	duration := meter.Histogram("duration", telemetry.Unit("s"))
+//	duration := meter.Histogram("duration", {
+//		Unit: "s",
+//		Keys: {
+//			"result",
+//		},
+//		Buckets: {
+//			0.1,
+//			0.5,
+//			1,
+//		},
+//	})
 //	duration.Record(ctx, 0.25)
-func Unit(unit string) InstrumentOption {
-	return func(spec *InstrumentSpec) {
-		spec.Unit = unit
-	}
-}
+type InstrumentOptions struct {
+	// Unit is the UCUM unit of the instrument, such as "s", "By", or
+	// "{request}". Empty, the default, declares none.
+	Unit string
 
-// Description sets the human-readable help text of the instrument.
-// It is metadata for operators, not a per-measurement label.
-//
-//	requests := meter.Counter("requests", telemetry.Description("Completed cache operations."))
-//	requests.Add(ctx, 1)
-func Description(description string) InstrumentOption {
-	return func(spec *InstrumentSpec) {
-		spec.Description = description
-	}
-}
+	// Description is the human-readable help text of the instrument: metadata
+	// for operators, not a per-measurement label. Empty declares none.
+	Description string
 
-// Keys declares the label keys of the instrument. Recordings keep only
-// declared keys, in this order; undeclared attributes are dropped and
-// missing keys get the value "". Declaring keys is what bounds cardinality
-// and satisfies backends that need label names up front. Empty and
-// duplicate keys are ignored.
-//
-//	requests := meter.Counter("requests", telemetry.Keys("result"))
-//	requests.Add(ctx, 1, telemetry.String("result", "hit"))
-func Keys(keys ...string) InstrumentOption {
-	return func(spec *InstrumentSpec) {
-		spec.Keys = append(spec.Keys, keys...)
-	}
-}
+	// Keys declares the label keys of the instrument. Recordings keep only
+	// declared keys, in this order; undeclared attributes are dropped and
+	// missing keys get the value "". Declaring keys is what bounds cardinality
+	// and satisfies backends that need label names up front. Empty and
+	// duplicate keys are ignored. Empty, the default, declares no keys.
+	Keys []string
 
-// Buckets hints explicit histogram bucket upper bounds. Bounds are sorted
-// and deduplicated, and non-finite bounds are dropped. Drivers may ignore
-// the hint, and it has no effect on other instrument kinds.
-//
-//	duration := meter.Histogram("duration", telemetry.Unit("s"), telemetry.Buckets(0.1, 0.5, 1))
-//	duration.Record(ctx, 0.25)
-func Buckets(bounds ...float64) InstrumentOption {
-	return func(spec *InstrumentSpec) {
-		spec.Buckets = append(spec.Buckets, bounds...)
-	}
+	// Buckets hints explicit histogram bucket upper bounds. Bounds are sorted
+	// and deduplicated, and non-finite bounds are dropped. Drivers may ignore
+	// the hint, and it has no effect on other instrument kinds. Empty leaves
+	// the choice to the driver.
+	Buckets []float64
 }
 
 // Meter creates instruments for one instrumentation scope. It is a cheap
@@ -107,7 +91,11 @@ func Buckets(bounds ...float64) InstrumentOption {
 // instrument is disabled and a warning goes to [Setup.Logger].
 //
 //	meter := service.Meter("example.com/cache")
-//	requests := meter.Counter("requests", telemetry.Keys("result"))
+//	requests := meter.Counter("requests", {
+//		Keys: {
+//			"result",
+//		},
+//	})
 //	requests.Add(ctx, 1, telemetry.String("result", "hit"))
 type Meter struct {
 	// telemetry owns the driver. Nil means no-op.
@@ -119,68 +107,93 @@ type Meter struct {
 
 // Counter creates a monotonically increasing counter.
 //
-//	requests := meter.Counter("http.server.requests", telemetry.Unit("{request}"),
-//		telemetry.Keys("http.request.method", "http.route"))
+//	requests := meter.Counter("http.server.requests", {
+//		Unit: "{request}",
+//		Keys: {
+//			"http.request.method",
+//			"http.route",
+//		},
+//	})
 //	requests.Add(ctx, 1, telemetry.String("http.request.method", "GET"), telemetry.String("http.route", "/users/{id}"))
-func (meter Meter) Counter(name string, opts ...InstrumentOption) Counter {
-	return Counter{instrument: meter.instrument(CounterKind, name, opts)}
+func (meter Meter) Counter(name string, layers ...InstrumentOptions) Counter {
+	return Counter{instrument: meter.instrument(CounterKind, name, layers)}
 }
 
 // UpDownCounter creates a counter that can decrease, such as in-flight
 // requests.
 //
-//	active := meter.UpDownCounter("active", telemetry.Unit("{request}"))
+//	active := meter.UpDownCounter("active", {
+//		Unit: "{request}",
+//	})
 //	active.Add(ctx, 1)
 //	active.Add(ctx, -1)
-func (meter Meter) UpDownCounter(name string, opts ...InstrumentOption) UpDownCounter {
-	return UpDownCounter{instrument: meter.instrument(UpDownCounterKind, name, opts)}
+func (meter Meter) UpDownCounter(name string, layers ...InstrumentOptions) UpDownCounter {
+	return UpDownCounter{instrument: meter.instrument(UpDownCounterKind, name, layers)}
 }
 
 // Histogram creates a distribution instrument, such as a duration in
 // seconds.
 //
-//	duration := meter.Histogram("duration", telemetry.Unit("s"), telemetry.Buckets(0.1, 1))
+//	duration := meter.Histogram("duration", {
+//		Unit: "s",
+//		Buckets: {
+//			0.1,
+//			1,
+//		},
+//	})
 //	duration.Record(ctx, 0.25)
-func (meter Meter) Histogram(name string, opts ...InstrumentOption) Histogram {
-	return Histogram{instrument: meter.instrument(HistogramKind, name, opts)}
+func (meter Meter) Histogram(name string, layers ...InstrumentOptions) Histogram {
+	return Histogram{instrument: meter.instrument(HistogramKind, name, layers)}
 }
 
 // Gauge creates an instrument that records the current value of something,
 // such as queue depth.
 //
-//	depth := meter.Gauge("queue.depth", telemetry.Unit("{message}"))
+//	depth := meter.Gauge("queue.depth", {
+//		Unit: "{message}",
+//	})
 //	depth.Set(ctx, 12)
-func (meter Meter) Gauge(name string, opts ...InstrumentOption) Gauge {
-	return Gauge{instrument: meter.instrument(GaugeKind, name, opts)}
+func (meter Meter) Gauge(name string, layers ...InstrumentOptions) Gauge {
+	return Gauge{instrument: meter.instrument(GaugeKind, name, layers)}
 }
 
 // instrument builds the shared state of an instrument, or nil when the meter
 // is the zero Meter or name is empty. It does not require a metric driver:
-// an observer may attach later and fill in for it. Normalization is published
-// into a separate value, never back into the callback-retainable draft, so its
-// newly owned containers cannot be reached through a retained draft pointer.
-func (meter Meter) instrument(kind InstrumentKind, name string, opts []InstrumentOption) *instrument {
+// an observer may attach later and fill in for it. The literals are merged by
+// hand rather than with options.Merge: Merge costs about twice the allocations
+// and creation time (see the benchmarks), and Keys and Buckets are normalized
+// into new containers here, so the caller's slices are never retained.
+func (meter Meter) instrument(kind InstrumentKind, name string, layers []InstrumentOptions) *instrument {
 	if name == "" || meter.telemetry == nil {
 		return nil
 	}
 
-	spec := InstrumentSpec{
-		Scope: meter.scope,
-		Name:  name,
-		Kind:  kind,
-	}
+	var settings InstrumentOptions
 
-	for _, opt := range opts {
-		opt(&spec)
-	}
+	for _, layer := range layers {
+		settings.Unit = cmp.Or(layer.Unit, settings.Unit)
+		settings.Description = cmp.Or(layer.Description, settings.Description)
 
-	published := spec
-	published.Keys = normalizeKeys(spec.Keys)
-	published.Buckets = normalizeBuckets(kind, spec.Buckets)
+		if len(layer.Keys) > 0 {
+			settings.Keys = layer.Keys
+		}
+
+		if len(layer.Buckets) > 0 {
+			settings.Buckets = layer.Buckets
+		}
+	}
 
 	return &instrument{
 		telemetry: meter.telemetry,
-		spec:      published,
+		spec: InstrumentSpec{
+			Scope:       meter.scope,
+			Name:        name,
+			Kind:        kind,
+			Unit:        settings.Unit,
+			Description: settings.Description,
+			Keys:        normalizeKeys(settings.Keys),
+			Buckets:     normalizeBuckets(kind, settings.Buckets),
+		},
 	}
 }
 
@@ -302,7 +315,11 @@ func labelValues(keys []string, attrs []Attr) []string {
 // Counter is a monotonically increasing sum. The zero Counter is a no-op.
 // Create it once and reuse it; negative increments are ignored by Add.
 //
-//	requests := meter.Counter("requests", telemetry.Keys("result"))
+//	requests := meter.Counter("requests", {
+//		Keys: {
+//			"result",
+//		},
+//	})
 //	requests.Add(ctx, 1, telemetry.String("result", "hit"))
 type Counter struct {
 	// instrument is nil for a no-op counter.
@@ -335,7 +352,11 @@ type UpDownCounter struct {
 // Add changes the sum by delta, which may be negative. Attributes outside the
 // declared keys are dropped.
 //
-//	active := meter.UpDownCounter("active", telemetry.Keys("worker"))
+//	active := meter.UpDownCounter("active", {
+//		Keys: {
+//			"worker",
+//		},
+//	})
 //	active.Add(ctx, -1, telemetry.String("worker", "primary"))
 func (counter UpDownCounter) Add(ctx context.Context, delta int64, attrs ...Attr) {
 	counter.instrument.record(ctx, float64(delta), attrs)
@@ -344,7 +365,9 @@ func (counter UpDownCounter) Add(ctx context.Context, delta int64, attrs ...Attr
 // Histogram records a distribution of values. The zero Histogram is a no-op.
 // Histogram values are in the unit selected when the instrument is declared.
 //
-//	duration := meter.Histogram("duration", telemetry.Unit("s"))
+//	duration := meter.Histogram("duration", {
+//		Unit: "s",
+//	})
 //	duration.Record(ctx, 0.25)
 type Histogram struct {
 	// instrument is nil for a no-op histogram.
@@ -376,7 +399,11 @@ type Gauge struct {
 // Set records value as the current value. Attributes outside the declared
 // keys are dropped. NaN is ignored.
 //
-//	depth := meter.Gauge("queue.depth", telemetry.Keys("queue"))
+//	depth := meter.Gauge("queue.depth", {
+//		Keys: {
+//			"queue",
+//		},
+//	})
 //	depth.Set(ctx, 12, telemetry.String("queue", "default"))
 func (gauge Gauge) Set(ctx context.Context, value float64, attrs ...Attr) {
 	if math.IsNaN(value) {

@@ -53,8 +53,8 @@ shares with the `compose` callbacks and whose cleanup the application owns.
 
 ```go
 var App = application.Provide(func(compose *application.Composer) *application.Application {
-	return application.New(func(app *application.Builder) {
-		app.Telemetry(compose.Use(Telemetry))
+	return application.New({
+		Telemetry: compose.Use(Telemetry),
 	})
 })
 

@@ -39,22 +39,20 @@
 //		}
 //	}
 //
-// Set [Builder.MaxSpans] to 0 to generate IDs only and keep no spans, and
-// [Builder.MaxLogs] to 0 to keep no log records. Each ring holds 1000 entries
-// by default.
+// Set [Options.MaxSpans] to -1 to generate IDs only and keep no spans, and
+// [Options.MaxLogs] to -1 to keep no log records. Zero selects the default: each
+// ring holds 1000 entries.
 //
-//	driver := memorytelemetry.New(func(store *memorytelemetry.Builder) {
-//		store.MaxSpans(100)
-//		store.MaxLogs(500)
+//	driver := memorytelemetry.New({
+//		MaxSpans: 100,
+//		MaxLogs: 500,
 //	})
-//	app := application.New(func(app *application.Builder) {
-//		app.Telemetry(telemetry.New(driver))
+//	app := application.New({
+//		Telemetry: telemetry.New(driver),
 //	})
 //
-// New applies callbacks directly once, synchronously in order on one fresh
-// Builder. Capacity settings return that same draft and replace earlier
-// values. Publication copies the root, so retained drafts cannot resize a
-// store. Omitted callbacks and nil/empty expanded slices keep defaults;
-// supplied nil entries and callback panics propagate. telemetrytest.New
-// forwards this construction contract once, separately from its suite options.
+// New takes [Options] literals; each non-zero field of a later literal replaces
+// the earlier value. The capacities are copied, so editing a literal afterwards
+// cannot resize a store. telemetrytest.New forwards the same literals,
+// separately from the options of telemetrytest.Run.
 package memorytelemetry

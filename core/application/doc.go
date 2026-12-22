@@ -21,8 +21,8 @@
 // same composer and runs it:
 //
 //	var App = application.Provide(func(compose *application.Composer) *application.Application {
-//		return application.New(func(app *application.Builder) {
-//			app.Telemetry(compose.Use(Telemetry))
+//		return application.New({
+//			Telemetry: compose.Use(Telemetry),
 //		})
 //	})
 //
@@ -124,7 +124,7 @@
 // error or panics while not canceled fails the application and cancels the
 // others. [Application.Shutdown] cancels the runners, waits for them, and
 // then runs acquired cleanup. [Application.Run] combines Start, Wait, and
-// Shutdown. [Builder.ShutdownTimeout] supplies the runner-wait budget; cleanup
+// Shutdown. [Options.ShutdownTimeout] supplies the runner-wait budget; cleanup
 // and telemetry finalization retain their minimum budgets. Callbacks must honor
 // cancellation, so these deadlines do not forcibly interrupt user code.
 //
@@ -134,12 +134,12 @@
 // [router.Handler] probes that answer "ok" or "unavailable".
 // [Application.ReadyHandler] never runs checks per request: while the
 // application runs, a background runner runs every check every
-// [Builder.ReadinessInterval] with a context deadline from
-// [Builder.ReadinessTimeout], and the handler reads the latest result. Checks
+// [Options.ReadinessInterval] with a context deadline from
+// [Options.ReadinessTimeout], and the handler reads the latest result. Checks
 // must honor cancellation; the application waits for them rather than forcibly
 // interrupting callbacks. With ?verbose it answers the same status
 // with a JSON report of each check, withholding errors unless
-// [Builder.HealthDetails] is enabled. The runner logs each check that starts
+// [Options.HealthDetails] is enabled. The runner logs each check that starts
 // failing or recovers. Register the probes at [LivePath], [ReadyPath], and
 // [StartupPath]:
 //
@@ -193,11 +193,11 @@
 // see that package for topics, listeners, and name rules.
 //
 // The application owns a [slog.Logger], returned by [Application.Logger]
-// and tagged with an env attribute. [Builder.Environment] selects the
+// and tagged with an env attribute. [Options.Environment] selects the
 // [Environment] ([Development], [Staging], or [Production]); development
 // logs text with source locations to stderr, every other environment
-// logs JSON. [Builder.Debug] lowers the level to debug, and
-// [Application.SetLogLevel] changes it at runtime. [Builder.LogHandler]
+// logs JSON. [Options.Debug] lowers the level to debug, and
+// [Application.SetLogLevel] changes it at runtime. [Options.LogHandler]
 // replaces the handler; its factory receives the shared level. The
 // lifecycle is logged as "app started", "app stopping",
 // "app stopped", and "app failed". Shutdown wait and cleanup failures are logged
@@ -206,13 +206,13 @@
 // or recovery rather than logging it again after telemetry finalization.
 // Pass Logger() to services, never the application.
 //
-// [Builder.Name] and [Builder.Version] identify the service: when set, the logger
+// [Options.Name] and [Options.Version] identify the service: when set, the logger
 // also carries service and version attributes next to env, and telemetry
-// drivers receive them in their resource. Without [Builder.Version] the version
+// drivers receive them in their resource. Without [Options.Version] the version
 // is the main module version the go command stamped into the binary, unless
 // it is unknown ("(devel)").
 //
-// [Builder.Telemetry] enables telemetry with a [telemetry.Telemetry] built by
+// [Options.Telemetry] enables telemetry with a [telemetry.Telemetry] built by
 // [telemetry.New] from a driver (the in-process memory driver, a composed set
 // of drivers, ...). The application owns its lifecycle: telemetry starts
 // after all composition succeeds and before user Startup callbacks.
@@ -237,10 +237,10 @@
 // method so the global mutation is visible at the call site.
 //
 //	app := application.New(
-//		func(app *application.Builder) {
-//			app.Name("billing")
-//			app.Version(version)
-//			app.Telemetry(telemetry.New(memorytelemetry.New()))
+//		{
+//			Name: "billing",
+//			Version: version,
+//			Telemetry: telemetry.New(memorytelemetry.New()),
 //		},
 //	)
 //	app.SetDefaults()
@@ -250,14 +250,15 @@
 //
 // # Construction
 //
-// New invokes callbacks directly once, synchronously in order on one fresh
-// Builder, then resolves defaults and wires services. Settings return that
-// draft; retained drafts cannot reconfigure an application. Dependencies and
-// handler closures remain shared. Omitted callbacks and nil/empty expanded
-// slices make no edits; supplied nil entries and callback panics propagate.
-// [Composer.MCPTools] has its own [MCPToolsBuilder] for capture [CaptureLimits].
-// While composition is active, it runs callbacks once outside the lifecycle lock and
-// publishes SDK-independent owner tools for explicit application composition.
+// New takes [Options] literals, merges them (each non-zero field of a later
+// literal replaces the earlier value), resolves the defaults and wires the
+// services. A zero field selects its default; a zero Debug or HealthDetails
+// never exposes more than the safe default, and a later literal cannot switch
+// either back off. Telemetry and the LogHandler factory remain shared with the
+// caller, and editing a literal afterwards changes nothing.
+// [Composer.MCPTools] takes [MCPToolsOptions] for the capacities of its capture.
+// While composition is active, it publishes SDK-independent owner tools for
+// explicit application composition.
 // Authentication, capability policies, and transport registration are external.
 //
 //	err := app.Run(ctx, func(composer *application.Composer) {

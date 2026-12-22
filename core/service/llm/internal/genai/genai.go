@@ -66,14 +66,48 @@ func Build(scope string) func(*telemetry.Telemetry) *Instruments {
 
 		return &Instruments{
 			tracer: t.Tracer(scope),
-			duration: meter.Histogram(semconv.GenAIClientOperationDuration,
-				telemetry.Unit("s"), telemetry.Description("Duration of generative AI client operations."),
-				telemetry.Keys(metricKeys...),
-				telemetry.Buckets(0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92)),
-			tokens: meter.Histogram(semconv.GenAIClientTokenUsage,
-				telemetry.Unit("{token}"), telemetry.Description("Number of input and output tokens used."),
-				telemetry.Keys(append(slices.Clone(metricKeys), semconv.GenAITokenType)...),
-				telemetry.Buckets(1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864)),
+			duration: meter.Histogram(semconv.GenAIClientOperationDuration, {
+				Unit:        "s",
+				Description: "Duration of generative AI client operations.",
+				Keys:        metricKeys,
+				Buckets: {
+					0.01,
+					0.02,
+					0.04,
+					0.08,
+					0.16,
+					0.32,
+					0.64,
+					1.28,
+					2.56,
+					5.12,
+					10.24,
+					20.48,
+					40.96,
+					81.92,
+				},
+			}),
+			tokens: meter.Histogram(semconv.GenAIClientTokenUsage, {
+				Unit:        "{token}",
+				Description: "Number of input and output tokens used.",
+				Keys:        append(slices.Clone(metricKeys), semconv.GenAITokenType),
+				Buckets: {
+					1,
+					4,
+					16,
+					64,
+					256,
+					1024,
+					4096,
+					16384,
+					65536,
+					262144,
+					1048576,
+					4194304,
+					16777216,
+					67108864,
+				},
+			}),
 		}
 	}
 }
@@ -146,7 +180,10 @@ func Begin(
 
 	instruments := in.For(t)
 	attrs = append(slices.Clone(attrs), telemetry.String(semconv.GenAIOperationName, operation))
-	ctx, span := instruments.tracer.Start(ctx, operation+" "+name, telemetry.Kind(kind), telemetry.Attrs(attrs...))
+	ctx, span := instruments.tracer.Start(ctx, operation+" "+name, {
+		Kind:  kind,
+		Attrs: attrs,
+	})
 
 	return ctx, &Op{
 		instruments: instruments,

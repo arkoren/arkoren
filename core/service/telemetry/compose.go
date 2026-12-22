@@ -120,8 +120,8 @@ type Composite struct {
 //		telemetry.Traces(otel),
 //		telemetry.Metrics(prom),
 //	)
-//	app := application.New(func(app *application.Builder) {
-//		app.Telemetry(telemetry.New(driver))
+//	app := application.New({
+//		Telemetry: telemetry.New(driver),
 //	})
 //
 // When a signal is selected twice, the last selection wins and a driver that

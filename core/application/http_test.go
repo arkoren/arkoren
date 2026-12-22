@@ -352,8 +352,8 @@ func TestVerboseReadyWithholdsReason(t *testing.T) {
 // TestVerboseReadyWithHealthDetails checks explicit error disclosure.
 // Enabling HealthDetails must expose the failing check's original message.
 func TestVerboseReadyWithHealthDetails(t *testing.T) {
-	app := startReadiness(t, func(app *application.Builder) {
-		app.HealthDetails(true)
+	app := startReadiness(t, {
+		HealthDetails: true,
 	})
 
 	compose := func(scope *application.Composer) {
@@ -418,8 +418,8 @@ func TestVerboseReadyBeforeFirstPass(t *testing.T) {
 // The last successful check stays visible alongside the stale-result reason.
 func TestVerboseReadyStale(t *testing.T) {
 	var calls atomic.Int64
-	app := startReadiness(t, func(app *application.Builder) {
-		app.ReadinessTimeout(time.Minute)
+	app := startReadiness(t, {
+		ReadinessTimeout: time.Minute,
 	})
 
 	compose := func(scope *application.Composer) {
@@ -752,8 +752,9 @@ func TestOpenAPIReadySchemaDoesNotCaptureFailures(t *testing.T) {
 func TestOpenAPIInfoMatchesOutput(t *testing.T) {
 	t.Parallel()
 
-	app := application.New(func(app *application.Builder) {
-		app.Name("private-service").Version("private-version")
+	app := application.New({
+		Name:    "private-service",
+		Version: "private-version",
 	})
 
 	routes := router.New()
@@ -842,8 +843,8 @@ func TestOpenAPIReadyCachedFailureMatchesSchema(t *testing.T) {
 func TestWelcomePage(t *testing.T) {
 	t.Parallel()
 
-	app := application.New(func(app *application.Builder) {
-		app.Name("billing")
+	app := application.New({
+		Name: "billing",
 	})
 
 	routes := router.New()
@@ -1037,8 +1038,8 @@ func TestWelcomeEscapesName(t *testing.T) {
 	t.Parallel()
 
 	name := `<script>alert("billing")</script> & 'team'`
-	app := application.New(func(app *application.Builder) {
-		app.Name(name)
+	app := application.New({
+		Name: name,
 	})
 
 	recorder := httptest.NewRecorder()
@@ -1077,11 +1078,11 @@ func TestWelcomeWithoutName(t *testing.T) {
 func TestWelcomeWithholdsDiagnostics(t *testing.T) {
 	t.Parallel()
 
-	app := application.New(func(app *application.Builder) {
-		app.Name("billing")
-		app.Version("private-release-42")
-		app.Environment(application.Environment("private-deployment"))
-		app.Debug(true)
+	app := application.New({
+		Name:        "billing",
+		Version:     "private-release-42",
+		Environment: application.Environment("private-deployment"),
+		Debug:       true,
 	})
 
 	recorder := httptest.NewRecorder()

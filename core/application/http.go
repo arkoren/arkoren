@@ -46,8 +46,8 @@ func (application *Application) LiveHandler() router.Handler {
 // ReadyHandler returns a handler that answers 200 while the application is
 // live and the latest background health pass succeeded, and 503 otherwise.
 // It never runs checks itself: while running, the application runs every
-// check every [Builder.ReadinessInterval], starting immediately, and each pass
-// receives a deadline from [Builder.ReadinessTimeout]. Checks must honor it;
+// check every [Options.ReadinessInterval], starting immediately, and each pass
+// receives a deadline from [Options.ReadinessTimeout]. Checks must honor it;
 // the application cannot forcibly interrupt callbacks. It is not ready until
 // the first pass succeeds, and a result older than three intervals counts as
 // failed. Without registered checks readiness equals liveness.
@@ -65,7 +65,7 @@ func (application *Application) LiveHandler() router.Handler {
 //	  }
 //	}
 //
-// Failed checks report "reason withheld" unless [Builder.HealthDetails] is
+// Failed checks report "reason withheld" unless [Options.HealthDetails] is
 // enabled; the reason is logged when a check starts failing either way.
 // When the result cannot be trusted the report carries a reason ("not
 // live", "no health pass completed", or "health result stale"), and checks
@@ -443,8 +443,8 @@ func probeResponses(alternatives map[string]router.Representation) map[int]route
 //
 // Example:
 //
-//	app := application.New(func(app *application.Builder) {
-//		app.Name("billing")
+//	app := application.New({
+//		Name: "billing",
 //	})
 //	routes := router.New()
 //	routes.Get("/", app.WelcomeHandler(), application.WelcomeOperation)

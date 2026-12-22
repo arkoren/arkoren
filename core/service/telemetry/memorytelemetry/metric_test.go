@@ -56,16 +56,28 @@ func TestTupleIdentityMemoryScopesRemainDistinct(t *testing.T) {
 
 	want := []memorytelemetry.Metric{
 		{
-			Scope:  "checkout\x00worker",
-			Name:   "requests",
-			Kind:   telemetry.CounterKind,
-			Points: []memorytelemetry.Point{{Count: 2, Sum: 7, Last: 5}},
+			Scope: "checkout\x00worker",
+			Name:  "requests",
+			Kind:  telemetry.CounterKind,
+			Points: []memorytelemetry.Point{
+				{
+					Count: 2,
+					Sum:   7,
+					Last:  5,
+				},
+			},
 		},
 		{
-			Scope:  "checkout",
-			Name:   "worker\x00requests",
-			Kind:   telemetry.CounterKind,
-			Points: []memorytelemetry.Point{{Count: 1, Sum: 3, Last: 3}},
+			Scope: "checkout",
+			Name:  "worker\x00requests",
+			Kind:  telemetry.CounterKind,
+			Points: []memorytelemetry.Point{
+				{
+					Count: 1,
+					Sum:   3,
+					Last:  3,
+				},
+			},
 		},
 	}
 
@@ -81,8 +93,8 @@ func TestTupleIdentityMemoryScopesRemainDistinct(t *testing.T) {
 func TestTupleIdentityMemoryLabelsRespectSeriesLimit(t *testing.T) {
 	t.Parallel()
 
-	driver, service := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxSeries(2)
+	driver, service := start(t, {
+		MaxSeries: 2,
 	})
 	t.Cleanup(func() {
 		if err := service.Stop(t.Context()); err != nil {
@@ -90,7 +102,12 @@ func TestTupleIdentityMemoryLabelsRespectSeriesLimit(t *testing.T) {
 		}
 	})
 
-	counter := service.Meter("checkout").Counter("requests", telemetry.Keys("region", "result"))
+	counter := service.Meter("checkout").Counter("requests", {
+		Keys: {
+			"region",
+			"result",
+		},
+	})
 	counter.Add(t.Context(), 2, telemetry.String("region", "west\x00api"), telemetry.String("result", "ok"))
 	counter.Add(t.Context(), 3, telemetry.String("region", "west"), telemetry.String("result", "api\x00ok"))
 	counter.Add(t.Context(), 11, telemetry.String("region", "overflow"))
@@ -98,8 +115,18 @@ func TestTupleIdentityMemoryLabelsRespectSeriesLimit(t *testing.T) {
 	counter.Add(t.Context(), 7, telemetry.String("region", "west"), telemetry.String("result", "api\x00ok"))
 
 	want := []memorytelemetry.Point{
-		{Values: []string{"west\x00api", "ok"}, Count: 2, Sum: 7, Last: 5},
-		{Values: []string{"west", "api\x00ok"}, Count: 2, Sum: 10, Last: 7},
+		{
+			Values: []string{"west\x00api", "ok"},
+			Count:  2,
+			Sum:    7,
+			Last:   5,
+		},
+		{
+			Values: []string{"west", "api\x00ok"},
+			Count:  2,
+			Sum:    10,
+			Last:   7,
+		},
 	}
 
 	metrics := driver.Metrics()
@@ -126,7 +153,11 @@ func TestMetricPointOwnsReturnedValues(t *testing.T) {
 		}
 	})
 
-	service.Meter("test").Counter("requests", telemetry.Keys("region")).Add(t.Context(), 2,
+	service.Meter("test").Counter("requests", {
+		Keys: {
+			"region",
+		},
+	}).Add(t.Context(), 2,
 		telemetry.String("region", "eu"))
 
 	metrics := driver.Metrics()
@@ -155,7 +186,11 @@ func TestMetricSnapshotOperations(t *testing.T) {
 
 	driver, facade := start(t)
 	meter := facade.Meter("snapshot")
-	first := meter.Counter("zeta", telemetry.Keys("region"))
+	first := meter.Counter("zeta", {
+		Keys: {
+			"region",
+		},
+	})
 	first.Add(t.Context(), 2, telemetry.String("region", "west"))
 	meter.Counter("alpha").Add(t.Context(), 1)
 
@@ -187,11 +222,15 @@ func TestMetricSnapshotOperations(t *testing.T) {
 func TestSeriesLimit(t *testing.T) {
 	t.Parallel()
 
-	driver, facade := start(t, func(store *memorytelemetry.Builder) {
-		store.MaxSeries(2)
+	driver, facade := start(t, {
+		MaxSeries: 2,
 	})
 
-	counter := facade.Meter("t").Counter("c", telemetry.Keys("k"))
+	counter := facade.Meter("t").Counter("c", {
+		Keys: {
+			"k",
+		},
+	})
 
 	for _, value := range []string{"a", "b", "c", "a"} {
 		counter.Add(t.Context(), 1, telemetry.String("k", value))

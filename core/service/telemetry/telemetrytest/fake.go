@@ -70,7 +70,7 @@ type Log struct {
 // [memorytelemetry.Driver], so Spans, Metrics, Reset, and Resource are available and
 // the fake is a [Reader].
 //
-// Pass it to the application with application.Builder.Telemetry, which starts it, or call
+// Pass it to the application with application.Options.Telemetry, which starts it, or call
 // [Fake.Telemetry] for a ready-to-use [telemetry.Telemetry]; do not do both.
 // Like every driver it records nothing until started. It is safe for
 // concurrent use.
@@ -118,16 +118,16 @@ var (
 	_ Reader                 = (*Fake)(nil)
 )
 
-// New returns an empty fake. Callbacks configure the underlying memory driver
-// directly once, synchronously in order on one fresh draft. Supplied nil
-// callbacks and callback panics propagate. Omission and nil/empty expanded
-// slices keep defaults. The driver copies settings before publication.
+// New returns an empty fake recording into a [memorytelemetry.Driver] sized by
+// layers, which are merged exactly as [memorytelemetry.New] does: zero fields
+// select the default capacities and negative ones keep nothing of that kind.
+// The suite options of [Run] are separate and not accepted here.
 //
-//	fake := telemetrytest.New(func(store *memorytelemetry.Builder) {
-//		store.MaxSpans(100)
+//	fake := telemetrytest.New({
+//		MaxSpans: 100,
 //	})
-func New(configure ...memorytelemetry.BuilderFunc) *Fake {
-	return &Fake{Driver: memorytelemetry.New(configure...)}
+func New(layers ...memorytelemetry.Options) *Fake {
+	return &Fake{Driver: memorytelemetry.New(layers...)}
 }
 
 // Start starts the fake and its embedded memory driver with setup. Use it only

@@ -33,9 +33,17 @@ func TestRequireEventRejectsPartialAttributes(t *testing.T) {
 	t.Parallel()
 
 	recorder := &eventTB{}
-	span := memorytelemetry.Span{Events: []memorytelemetry.Event{{
-		Name: "progress", Attrs: []telemetry.Attr{telemetry.Int("step", 1), telemetry.String("state", "waiting")},
-	}}}
+	span := memorytelemetry.Span{
+		Events: []memorytelemetry.Event{
+			{
+				Name: "progress",
+				Attrs: []telemetry.Attr{
+					telemetry.Int("step", 1),
+					telemetry.String("state", "waiting"),
+				},
+			},
+		},
+	}
 
 	requireEvent(recorder, span, "progress", telemetry.Int("step", 1), telemetry.String("state", "done"))
 
@@ -50,7 +58,13 @@ func TestRequireEventAcceptsNameWithoutAttributes(t *testing.T) {
 	t.Parallel()
 
 	recorder := &eventTB{}
-	span := memorytelemetry.Span{Events: []memorytelemetry.Event{{Name: "progress"}}}
+	span := memorytelemetry.Span{
+		Events: []memorytelemetry.Event{
+			{
+				Name: "progress",
+			},
+		},
+	}
 
 	requireEvent(recorder, span, "progress")
 
@@ -65,12 +79,24 @@ func TestRequireEventAcceptsAllAttributes(t *testing.T) {
 	t.Parallel()
 
 	recorder := &eventTB{}
-	span := memorytelemetry.Span{Events: []memorytelemetry.Event{
-		{Name: "progress", Attrs: []telemetry.Attr{telemetry.Int("step", 1)}},
-		{Name: "progress", Attrs: []telemetry.Attr{
-			telemetry.Int("step", 1), telemetry.String("state", "done"), telemetry.Bool("extra", true),
-		}},
-	}}
+	span := memorytelemetry.Span{
+		Events: []memorytelemetry.Event{
+			{
+				Name: "progress",
+				Attrs: []telemetry.Attr{
+					telemetry.Int("step", 1),
+				},
+			},
+			{
+				Name: "progress",
+				Attrs: []telemetry.Attr{
+					telemetry.Int("step", 1),
+					telemetry.String("state", "done"),
+					telemetry.Bool("extra", true),
+				},
+			},
+		},
+	}
 
 	requireEvent(recorder, span, "progress", telemetry.Int("step", 1), telemetry.String("state", "done"))
 
@@ -85,10 +111,22 @@ func TestRequireEventRejectsAttributesSplitAcrossEvents(t *testing.T) {
 	t.Parallel()
 
 	recorder := &eventTB{}
-	span := memorytelemetry.Span{Events: []memorytelemetry.Event{
-		{Name: "progress", Attrs: []telemetry.Attr{telemetry.Int("step", 1)}},
-		{Name: "progress", Attrs: []telemetry.Attr{telemetry.String("state", "done")}},
-	}}
+	span := memorytelemetry.Span{
+		Events: []memorytelemetry.Event{
+			{
+				Name: "progress",
+				Attrs: []telemetry.Attr{
+					telemetry.Int("step", 1),
+				},
+			},
+			{
+				Name: "progress",
+				Attrs: []telemetry.Attr{
+					telemetry.String("state", "done"),
+				},
+			},
+		},
+	}
 
 	requireEvent(recorder, span, "progress", telemetry.Int("step", 1), telemetry.String("state", "done"))
 
@@ -103,7 +141,13 @@ func TestRequireEventRejectsDifferentName(t *testing.T) {
 	t.Parallel()
 
 	recorder := &eventTB{}
-	span := memorytelemetry.Span{Events: []memorytelemetry.Event{{Name: "other"}}}
+	span := memorytelemetry.Span{
+		Events: []memorytelemetry.Event{
+			{
+				Name: "other",
+			},
+		},
+	}
 
 	requireEvent(recorder, span, "progress")
 

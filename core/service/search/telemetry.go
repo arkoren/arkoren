@@ -85,15 +85,26 @@ type instruments struct {
 // newInstruments builds the search instruments for t.
 func newInstruments(t *telemetry.Telemetry) *instruments {
 	meter := t.Meter(telemetryScope)
-	keys := telemetry.Keys(semconv.SearchOperation, semconv.SearchName, semconv.SearchIndex, semconv.ErrorType)
+	keys := telemetry.InstrumentOptions{
+		Keys: {
+			semconv.SearchOperation,
+			semconv.SearchName,
+			semconv.SearchIndex,
+			semconv.ErrorType,
+		},
+	}
 
 	return &instruments{
 		tracer: t.Tracer(telemetryScope),
-		operations: meter.Counter(semconv.SearchOperations,
-			telemetry.Unit("{operation}"), telemetry.Description("Number of search operations."), keys),
-		duration: meter.Histogram(semconv.SearchOperationDuration,
-			telemetry.Unit("s"), telemetry.Description("Duration of search operations."), keys,
-			telemetry.Buckets(durationBuckets...)),
+		operations: meter.Counter(semconv.SearchOperations, keys, {
+			Unit:        "{operation}",
+			Description: "Number of search operations.",
+		}),
+		duration: meter.Histogram(semconv.SearchOperationDuration, keys, {
+			Unit:        "s",
+			Description: "Duration of search operations.",
+			Buckets:     durationBuckets,
+		}),
 	}
 }
 
@@ -141,8 +152,10 @@ func (engine *Engine) begin(ctx context.Context, name, index string) (context.Co
 	}
 
 	instruments := engine.instruments.For(t)
-	ctx, span := instruments.tracer.Start(ctx, "search "+name, telemetry.Kind(telemetry.Client),
-		telemetry.Attrs(attrs...))
+	ctx, span := instruments.tracer.Start(ctx, "search "+name, {
+		Kind:  telemetry.Client,
+		Attrs: attrs,
+	})
 
 	return ctx, &operation{
 		instruments: instruments,

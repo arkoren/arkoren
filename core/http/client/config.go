@@ -53,7 +53,7 @@ type settings struct {
 	Telemetry *telemetry.Telemetry
 
 	// Propagate decides, per outgoing request, whether trace context is
-	// injected; see [telemetry.TransportBuilder.Propagation]. The default, nil,
+	// injected; see [telemetry.TransportOptions.Propagation]. The default, nil,
 	// injects only to internal destinations ([telemetry.PropagateInternal]).
 	Propagate func(*http.Request) bool
 
@@ -194,7 +194,7 @@ func (transport *Builder) Telemetry(instance *telemetry.Telemetry) *Builder {
 }
 
 // Propagate decides, per outgoing request, whether trace context is
-// injected; see [telemetry.TransportBuilder.Propagation]. The default, nil,
+// injected; see [telemetry.TransportOptions.Propagation]. The default, nil,
 // injects only to internal destinations ([telemetry.PropagateInternal]).
 //
 // The setting replaces the previous value on this construction draft.

@@ -19,7 +19,7 @@
 // Arkoren components take it with their builder's Events setting.
 // They publish topics with [Bus.Emit]
 // and publish nothing without
-// it. Emit logs listener errors and panics to [Builder.Logger] instead of
+// it. Emit logs listener errors and panics to [Options.Logger] instead of
 // returning them, so a
 // listener never changes the outcome of the operation it observes. Listeners
 // run synchronously on the caller's goroutine with its context: keep them
@@ -36,13 +36,11 @@
 //
 // # Construction
 //
-// New applies callbacks directly once, synchronously in order on one fresh
-// Builder. Settings return the same draft; publication copies the root, not
-// the logger. Retained drafts cannot change a bus. Omitted callbacks and
-// nil/empty expanded slices make no edits; supplied nil entries and callback
-// panics propagate. A nil logger resolves slog.Default when a failure is logged.
+// New takes [Options] literals; the last one that names a Logger wins and the
+// logger itself is shared, not copied. A nil logger resolves slog.Default when a
+// failure is logged, so a later slog.SetDefault still takes effect.
 //
-//	events := event.New(func(events *event.Builder) {
-//		events.Logger(slog.Default())
+//	events := event.New({
+//		Logger: slog.Default(),
 //	})
 package event

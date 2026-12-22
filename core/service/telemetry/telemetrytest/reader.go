@@ -40,38 +40,24 @@ type Reader interface {
 	Metrics() collection.Slice[memorytelemetry.Metric]
 }
 
-// Option changes how [Run] exercises a driver.
-// Obtain values from WithReader rather than depending on the private suite
-// configuration representation.
+// Options configures [Run]. Every field is optional. When [Run] receives several
+// literals, each non-zero field of a later one replaces the earlier value (see
+// [options.Merge]).
 //
-//	option := telemetrytest.WithReader(func(driver telemetry.Lifecycle) telemetrytest.Reader {
-//		return driver.(*memorytelemetry.Driver)
+// Example:
+//
+//	telemetrytest.Run(t, func(*testing.T) telemetry.Lifecycle {
+//		return memorytelemetry.New()
+//	}, {
+//		Reader: func(driver telemetry.Lifecycle) telemetrytest.Reader {
+//			return driver.(*memorytelemetry.Driver)
+//		},
 //	})
-//	telemetrytest.Run(t, func(*testing.T) telemetry.Lifecycle {
-//		return memorytelemetry.New()
-//	}, option)
-type Option func(*suiteConfig)
-
-// suiteConfig holds the [Run] options.
-type suiteConfig struct {
-	// reader finds the [Reader] of a driver. Nil falls back to the driver
-	// itself.
-	reader func(driver telemetry.Lifecycle) Reader
-}
-
-// WithReader tells [Run] how to read back what a driver recorded. The
-// function receives each driver created by the suite and returns its
-// [Reader], or nil when it cannot be read. Without a Reader, and when the
-// driver is not a Reader itself, the suite checks behavior through the API
-// and skips the checks on recorded content.
-//
-//	telemetrytest.Run(t, func(*testing.T) telemetry.Lifecycle {
-//		return memorytelemetry.New()
-//	}, telemetrytest.WithReader(func(driver telemetry.Lifecycle) telemetrytest.Reader {
-//		return driver.(*memorytelemetry.Driver)
-//	}))
-func WithReader(reader func(driver telemetry.Lifecycle) Reader) Option {
-	return func(config *suiteConfig) {
-		config.reader = reader
-	}
+type Options struct {
+	// Reader tells [Run] how to read back what a driver recorded. It receives
+	// each driver created by the suite and returns its [Reader], or nil when
+	// it cannot be read. Nil, the default, and a driver that is not a Reader
+	// itself make the suite check behavior through the API and skip the checks
+	// on recorded content.
+	Reader func(driver telemetry.Lifecycle) Reader
 }

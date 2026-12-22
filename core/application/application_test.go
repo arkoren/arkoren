@@ -552,8 +552,8 @@ func TestWaitBeforeStart(t *testing.T) {
 // Caller cancellation must invoke stops and leave a stopped application.
 func TestRunStopsOnContextCancel(t *testing.T) {
 	stopped := false
-	app := application.New(func(app *application.Builder) {
-		app.ShutdownTimeout(time.Second)
+	app := application.New({
+		ShutdownTimeout: time.Second,
 	})
 
 	compose := func(scope *application.Composer) {
@@ -741,13 +741,15 @@ func (buffer *lockedBuffer) String() string {
 
 // captureLogging returns a policy logging text to buf and recording the
 // leveler it was given in got.
-func captureLogging(buf *lockedBuffer, got *slog.Leveler) func(*application.Builder) {
-	return func(app *application.Builder) {
-		app.LogHandler(func(level slog.Leveler) slog.Handler {
+func captureLogging(buf *lockedBuffer, got *slog.Leveler) application.Options {
+	return {
+		LogHandler: func(level slog.Leveler) slog.Handler {
 			*got = level
 
-			return slog.NewTextHandler(buf, &slog.HandlerOptions{Level: level})
-		})
+			return slog.NewTextHandler(buf, &slog.HandlerOptions{
+				Level: level,
+			})
+		},
 	}
 }
 
@@ -782,8 +784,8 @@ func TestDefaultsDevelopment(t *testing.T) {
 // TestDefaultsStaging checks that staging selects structured JSON output.
 // The configured environment must remain available through the application.
 func TestDefaultsStaging(t *testing.T) {
-	app := application.New(func(app *application.Builder) {
-		app.Environment(application.Staging)
+	app := application.New({
+		Environment: application.Staging,
 	})
 
 	if app.Environment() != application.Staging {
@@ -798,8 +800,8 @@ func TestDefaultsStaging(t *testing.T) {
 // TestDefaultsProduction checks that production selects a JSON handler.
 // This guards the environment-specific default without configuring a factory.
 func TestDefaultsProduction(t *testing.T) {
-	app := application.New(func(app *application.Builder) {
-		app.Environment(application.Production)
+	app := application.New({
+		Environment: application.Production,
 	})
 
 	if got := wrappedHandlerType(app.Logger()); got != reflect.TypeFor[*slog.JSONHandler]() {
@@ -810,8 +812,8 @@ func TestDefaultsProduction(t *testing.T) {
 // TestDefaultsUnknownEnvironment checks the conservative JSON fallback.
 // Custom environment names must not accidentally select development output.
 func TestDefaultsUnknownEnvironment(t *testing.T) {
-	app := application.New(func(app *application.Builder) {
-		app.Environment("qa")
+	app := application.New({
+		Environment: "qa",
 	})
 
 	if got := wrappedHandlerType(app.Logger()); got != reflect.TypeFor[*slog.JSONHandler]() {
@@ -822,9 +824,9 @@ func TestDefaultsUnknownEnvironment(t *testing.T) {
 // TestDebugLevel checks that explicit debug mode enables DEBUG records.
 // The override must work even with production's normal handler defaults.
 func TestDebugLevel(t *testing.T) {
-	app := application.New(func(app *application.Builder) {
-		app.Environment(application.Production)
-		app.Debug(true)
+	app := application.New({
+		Environment: application.Production,
+		Debug:       true,
 	})
 
 	if !app.Debug() {
@@ -866,8 +868,8 @@ func TestSetLogLevel(t *testing.T) {
 func TestCustomHandlerReceivesLevel(t *testing.T) {
 	buf := &lockedBuffer{}
 	var level slog.Leveler
-	app := application.New(func(app *application.Builder) {
-		app.Debug(true)
+	app := application.New({
+		Debug: true,
 	}, captureLogging(buf, &level))
 
 	if level == nil {
@@ -963,9 +965,9 @@ func timelessText(buf *lockedBuffer) func(slog.Leveler) slog.Handler {
 // plain handlers byte for byte, including attributes and nested groups.
 func TestLoggerWithoutTelemetryWritesTheHandlersOwnOutput(t *testing.T) {
 	got, want := &lockedBuffer{}, &lockedBuffer{}
-	app := application.New(func(app *application.Builder) {
-		app.Name("shop")
-		app.LogHandler(timelessText(got))
+	app := application.New({
+		Name:       "shop",
+		LogHandler: timelessText(got),
 	})
 
 	var level slog.LevelVar
@@ -1108,18 +1110,18 @@ func (driver *observedDriver) Stop(ctx context.Context) error {
 
 // newObserved returns an application whose logs, events, hooks, and driver
 // calls are recorded in one ordered list.
-func newObserved(t *testing.T, opts ...func(*application.Builder)) (*application.Application, *observedDriver, *orderLog) {
+func newObserved(t *testing.T, opts ...application.Options) (*application.Application, *observedDriver, *orderLog) {
 	t.Helper()
 
 	order := &orderLog{}
 	driver := &observedDriver{Fake: telemetrytest.New(), order: order}
 
-	opts = append([]func(*application.Builder){
-		func(app *application.Builder) {
-			app.Telemetry(telemetry.New(driver))
-			app.LogHandler(func(slog.Leveler) slog.Handler {
+	opts = append([]application.Options{
+		{
+			Telemetry: telemetry.New(driver),
+			LogHandler: func(slog.Leveler) slog.Handler {
 				return orderHandler{order}
-			})
+			},
 		},
 	}, opts...)
 
@@ -1160,8 +1162,8 @@ func TestTelemetryDisabledByDefault(t *testing.T) {
 // Logging must pass through telemetry while retaining the configured driver.
 func TestTelemetryWrapsLogger(t *testing.T) {
 	fake := telemetrytest.New()
-	app := application.New(func(app *application.Builder) {
-		app.Telemetry(telemetry.New(fake))
+	app := application.New({
+		Telemetry: telemetry.New(fake),
 	})
 
 	if _, ok := app.Logger().Handler().(*slog.TextHandler); ok {
@@ -1176,7 +1178,7 @@ func TestTelemetryWrapsLogger(t *testing.T) {
 // checkLoggerIdentity builds an application with opts, logs one record, and
 // fails the test unless every want substring appears in the output and no
 // missing substring does.
-func checkLoggerIdentity(t *testing.T, opts []func(*application.Builder), want, missing []string) {
+func checkLoggerIdentity(t *testing.T, opts []application.Options, want, missing []string) {
 	t.Helper()
 
 	buf := &lockedBuffer{}
@@ -1211,8 +1213,8 @@ func TestLoggerIdentityAttributesNone(t *testing.T) {
 func TestLoggerIdentityAttributesName(t *testing.T) {
 	t.Parallel()
 
-	checkLoggerIdentity(t, []func(*application.Builder){func(app *application.Builder) {
-		app.Name("billing")
+	checkLoggerIdentity(t, []application.Options{{
+		Name: "billing",
 	}},
 		[]string{"env=development", "service=billing"}, []string{"version="})
 }
@@ -1222,9 +1224,9 @@ func TestLoggerIdentityAttributesName(t *testing.T) {
 func TestLoggerIdentityAttributesBoth(t *testing.T) {
 	t.Parallel()
 
-	checkLoggerIdentity(t, []func(*application.Builder){func(app *application.Builder) {
-		app.Name("billing")
-		app.Version("1.2.3")
+	checkLoggerIdentity(t, []application.Options{{
+		Name:    "billing",
+		Version: "1.2.3",
 	}},
 		[]string{"service=billing", "version=1.2.3"}, nil)
 }
@@ -1234,8 +1236,8 @@ func TestLoggerIdentityAttributesBoth(t *testing.T) {
 func TestLoggerIdentityAttributesVersionOnly(t *testing.T) {
 	t.Parallel()
 
-	checkLoggerIdentity(t, []func(*application.Builder){func(app *application.Builder) {
-		app.Version("1.2.3")
+	checkLoggerIdentity(t, []application.Options{{
+		Version: "1.2.3",
 	}},
 		[]string{"version=1.2.3"}, []string{"service="})
 }
@@ -1244,10 +1246,10 @@ func TestLoggerIdentityAttributesVersionOnly(t *testing.T) {
 // Resource identity and the unwrapped handler must reach the setup record.
 func TestTelemetryStartsFirstWithSetup(t *testing.T) {
 	app, driver, order := newObserved(t,
-		func(app *application.Builder) {
-			app.Name("billing")
-			app.Version("1.2.3")
-			app.Environment(application.Production)
+		{
+			Name:        "billing",
+			Version:     "1.2.3",
+			Environment: application.Production,
 		})
 
 	compose := func(scope *application.Composer) {
@@ -1669,9 +1671,9 @@ func TestTelemetryStopBudgetShortBudgetRaisedToFloor(t *testing.T) {
 // TestTelemetryExportsAndCorrelatesLogs checks identity and trace propagation.
 // Captured records must retain custom attributes and the active span's trace ID.
 func TestTelemetryExportsAndCorrelatesLogs(t *testing.T) {
-	app, driver, _ := newObserved(t, func(app *application.Builder) {
-		app.Name("billing")
-		app.Version("1.2.3")
+	app, driver, _ := newObserved(t, {
+		Name:    "billing",
+		Version: "1.2.3",
 	})
 
 	mustNil(t, app.Start(t.Context()))
@@ -1706,8 +1708,8 @@ func TestSetDefaults(t *testing.T) {
 		telemetry.SetDefault(nil)
 	})
 
-	app := application.New(func(app *application.Builder) {
-		app.Telemetry(telemetry.New(telemetrytest.New()))
+	app := application.New({
+		Telemetry: telemetry.New(telemetrytest.New()),
 	})
 	app.SetDefaults()
 
@@ -1726,10 +1728,12 @@ func TestLoggerCorrelatesBeforeApplicationStartup(t *testing.T) {
 	t.Parallel()
 
 	output := &lockedBuffer{}
-	app := application.New(func(app *application.Builder) {
-		app.LogHandler(func(level slog.Leveler) slog.Handler {
-			return slog.NewJSONHandler(output, &slog.HandlerOptions{Level: level})
-		})
+	app := application.New({
+		LogHandler: func(level slog.Leveler) slog.Handler {
+			return slog.NewJSONHandler(output, &slog.HandlerOptions{
+				Level: level,
+			})
+		},
 	})
 
 	ctx := telemetry.ContextWithSpanContext(t.Context(), telemetry.SpanContext{
@@ -1762,8 +1766,8 @@ func TestLoggerCorrelatesBeforeApplicationStartup(t *testing.T) {
 func TestStoppedListenerRunsBeforeTelemetryFinalization(t *testing.T) {
 	t.Parallel()
 
-	app := application.New(func(app *application.Builder) {
-		app.Telemetry(telemetry.New(memorytelemetry.New()))
+	app := application.New({
+		Telemetry: telemetry.New(memorytelemetry.New()),
 	})
 
 	var observed application.State
@@ -1815,8 +1819,8 @@ func TestStaleHealthAgreesAcrossPublicDiagnostics(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		app := application.New(func(app *application.Builder) {
-			app.ReadinessInterval(time.Second)
+		app := application.New({
+			ReadinessInterval: time.Second,
 		})
 
 		release := make(chan struct{})
@@ -1892,9 +1896,9 @@ func TestReadinessIntervalIncludesPassExecutionTime(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		app := application.New(func(app *application.Builder) {
-			app.ReadinessInterval(time.Second)
-			app.ReadinessTimeout(2 * time.Second)
+		app := application.New({
+			ReadinessInterval: time.Second,
+			ReadinessTimeout:  2 * time.Second,
 		})
 
 		starts := make(chan time.Time, 2)
@@ -2086,8 +2090,8 @@ func TestRunExitsWhenCheckFailsFirstThenPasses(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		app := application.New(func(app *application.Builder) {
-			app.ReadinessInterval(time.Second)
+		app := application.New({
+			ReadinessInterval: time.Second,
 		})
 
 		var calls atomic.Int64

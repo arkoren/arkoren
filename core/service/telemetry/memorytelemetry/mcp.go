@@ -284,7 +284,7 @@ func traceIDSchema() validate.StringSchema[string] {
 // Applications compose these declarations explicitly with other owners' tools.
 //
 // The declarations own no resources and do not start the driver. Retention
-// follows [Builder.MaxSpans], [Builder.MaxLogs], and [Builder.MaxSeries]. Logs
+// follows [Options.MaxSpans], [Options.MaxLogs], and [Options.MaxSeries]. Logs
 // support history snapshots, immediate tail anchoring, and bounded continuation
 // polling. Reset invalidates the store generation and returns a fresh tail
 // with instance_changed. Malformed/foreign/future cursors return safe failures.

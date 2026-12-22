@@ -103,12 +103,17 @@ func Build(names Names) func(*telemetry.Telemetry) *Instruments {
 
 		return &Instruments{
 			tracer: t.Tracer(names.Scope),
-			count: meter.Counter(names.Count,
-				telemetry.Unit("{operation}"), telemetry.Description("Number of "+names.Noun+"."),
-				telemetry.Keys(names.Keys...)),
-			duration: meter.Histogram(names.Duration,
-				telemetry.Unit("s"), telemetry.Description("Duration of "+names.Noun+"."),
-				telemetry.Keys(names.Keys...), telemetry.Buckets(names.Buckets...)),
+			count: meter.Counter(names.Count, {
+				Unit:        "{operation}",
+				Description: "Number of " + names.Noun + ".",
+				Keys:        names.Keys,
+			}),
+			duration: meter.Histogram(names.Duration, {
+				Unit:        "s",
+				Description: "Duration of " + names.Noun + ".",
+				Keys:        names.Keys,
+				Buckets:     names.Buckets,
+			}),
 		}
 	}
 }
@@ -172,7 +177,10 @@ func Begin(
 	}
 
 	instruments := in.For(t)
-	ctx, span := instruments.tracer.Start(ctx, prefix+" "+suffix, telemetry.Kind(kind), telemetry.Attrs(attrs...))
+	ctx, span := instruments.tracer.Start(ctx, prefix+" "+suffix, {
+		Kind:  kind,
+		Attrs: attrs,
+	})
 
 	return ctx, &Op{
 		instruments: instruments,

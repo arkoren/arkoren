@@ -19,12 +19,18 @@
 //	tracer := t.Tracer("example.com/billing")
 //	meter := t.Meter("example.com/billing")
 //
-//	charges := meter.Counter("billing.charges",
-//		telemetry.Unit("{charge}"),
-//		telemetry.Keys("currency"),
-//	)
+//	charges := meter.Counter("billing.charges", {
+//		Unit: "{charge}",
+//		Keys: {
+//			"currency",
+//		},
+//	})
 //
-//	ctx, span := tracer.Start(ctx, "charge", telemetry.Attrs(telemetry.String("currency", "EUR")))
+//	ctx, span := tracer.Start(ctx, "charge", {
+//		Attrs: {
+//			telemetry.String("currency", "EUR"),
+//		},
+//	})
 //	charges.Add(ctx, 1, telemetry.String("currency", "EUR"))
 //	span.End()
 //	if err := t.Stop(ctx); err != nil {
@@ -71,18 +77,20 @@
 //
 // Propagated context is only as trustworthy as its sender, so both HTTP
 // boundaries are gated. [Middleware] extracts a caller's trace context only
-// when [MiddlewareBuilder.TrustRemote] allows it. The default, including nil,
+// when [MiddlewareOptions.TrustRemote] allows it. The default, including nil,
 // is [TrustNone]: incoming headers never supply the server span's parent.
 // This replaces the former [TrustInternal] default; trusted services must
-// explicitly opt in with [TrustInternal], [MiddlewareBuilder.TrustedNetworks],
-// or [TrustAll]. A private proxy address does not authenticate browser-supplied
+// explicitly opt in with [TrustInternal], [MiddlewareOptions.TrustedNetworks],
+// or [TrustAll]. Setting both TrustRemote and TrustedNetworks trusts a request
+// only when both accept it, so the pair is never more permissive than either. A private proxy address does not authenticate browser-supplied
 // headers passing through it. Keep [TrustNone] at a public edge unless the
 // proxy strips untrusted context. X-Forwarded-For is never consulted.
 // [Transport] injects headers, baggage included, only where
-// [TransportBuilder.Propagation] allows; the default, [PropagateInternal], covers
+// [TransportOptions.Propagation] allows; the default, [PropagateInternal], covers
 // private and loopback IPs, single-label names, and the suffixes .internal,
 // .local, .svc, and .cluster.local. Add partner hosts with
-// [TransportBuilder.PropagationHosts] or use [PropagateAll]. Spans and metrics are recorded
+// [TransportOptions.PropagationHosts] or use [PropagateAll]; setting both
+// Propagation and PropagationHosts injects only when both accept the request. Spans and metrics are recorded
 // either way.
 //
 // # Logs
@@ -102,8 +110,8 @@
 // header (optionally another header) and as a problem response member, so
 // clients and support can quote it. Register it before other middleware.
 //
-//	r.Use(app.Telemetry().Middleware(func(middleware *telemetry.MiddlewareBuilder) {
-//		middleware.TraceHeader("X-Trace-ID")
+//	r.Use(app.Telemetry().Middleware({
+//		TraceHeader: "X-Trace-ID",
 //	}))
 //
 //	client := &http.Client{Transport: app.Telemetry().Transport(nil)}

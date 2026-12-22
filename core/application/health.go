@@ -54,7 +54,7 @@ func (application *Application) Checks() []CheckStatus {
 // RunChecks runs every registered check now, concurrently and without
 // holding any lock, and returns one [CheckStatus] per check in registration
 // order, passing and failing alike. Each callback receives a context deadline
-// from [Builder.ReadinessTimeout] and ctx. Callbacks must honor cancellation;
+// from [Options.ReadinessTimeout] and ctx. Callbacks must honor cancellation;
 // RunChecks waits for all of them and cannot forcibly interrupt user code.
 // Since is zero, because
 // a single run has no history, and CheckedAt is when the run finished. It

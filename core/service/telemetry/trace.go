@@ -2,7 +2,6 @@ package telemetry
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -13,33 +12,45 @@ import (
 // Empty kinds select Internal when starting a span; strings do not encode SDK
 // ordinals and must be mapped explicitly by native drivers.
 //
-//	option := telemetry.Kind(telemetry.Server)
+//	options := telemetry.StartOptions{
+//		Kind: telemetry.Server,
+//	}
 type SpanKind string
 
 const (
 	// Internal is an operation inside the application. It is the default.
 	//
-	//	option := telemetry.Kind(telemetry.Internal)
+	//	options := telemetry.StartOptions{
+	//		Kind: telemetry.Internal,
+	//	}
 	Internal SpanKind = "internal"
 
 	// Server handles an incoming remote request.
 	//
-	//	option := telemetry.Kind(telemetry.Server)
+	//	options := telemetry.StartOptions{
+	//		Kind: telemetry.Server,
+	//	}
 	Server SpanKind = "server"
 
 	// Client makes an outgoing remote request.
 	//
-	//	option := telemetry.Kind(telemetry.Client)
+	//	options := telemetry.StartOptions{
+	//		Kind: telemetry.Client,
+	//	}
 	Client SpanKind = "client"
 
 	// Producer hands a message to a broker for later processing.
 	//
-	//	option := telemetry.Kind(telemetry.Producer)
+	//	options := telemetry.StartOptions{
+	//		Kind: telemetry.Producer,
+	//	}
 	Producer SpanKind = "producer"
 
 	// Consumer processes a message received from a broker.
 	//
-	//	option := telemetry.Kind(telemetry.Consumer)
+	//	options := telemetry.StartOptions{
+	//		Kind: telemetry.Consumer,
+	//	}
 	Consumer SpanKind = "consumer"
 )
 
@@ -67,52 +78,35 @@ const (
 	Error StatusCode = "error"
 )
 
-// StartOption configures a span started with [Tracer.Start]. It owns its
-// attribute containers and is safe to reuse concurrently. Passing an existing
-// option to a disabled tracer does not allocate; constructing [Attrs] with more
-// than one attribute copies its slice.
+// StartOptions configures one span started with [Tracer.Start]. Every field is
+// optional. It is a plain value: nothing in it is retained after Start returns,
+// and starting a span with a disabled tracer allocates nothing, even when the
+// literal carries attributes. When several literals are given, each non-zero
+// field of a later one replaces the earlier value, so a list is replaced whole
+// and never joined with an earlier one.
 //
-//	option := telemetry.Attrs(telemetry.String("region", "eu"))
-//	_, span := tracer.Start(ctx, "operation", option)
+// The literals are not merged with [options.Merge] on this path: a span start is
+// a hot path, and reflection would cost allocations even with telemetry off.
+//
+// Example:
+//
+//	_, span := tracer.Start(ctx, "charge", {
+//		Kind: telemetry.Client,
+//		Attrs: {
+//			telemetry.String("currency", "EUR"),
+//		},
+//	})
 //	span.End()
-type StartOption struct {
-	// kind is the requested span kind, applied when setKind is true.
-	kind SpanKind
+type StartOptions struct {
+	// Kind is the span kind. Empty, the default, is [Internal].
+	Kind SpanKind
 
-	// setKind distinguishes an explicit Internal from "not set".
-	setKind bool
-
-	// attrs are the initial attributes.
-	attrs []Attr
-
-	// attr holds a sole initial attribute inline. This preserves allocation-free
-	// construction of a single-attribute option, including disabled tracing.
-	attr Attr
-}
-
-// Kind sets the span kind. The default is [Internal].
-//
-//	tracer.Start(ctx, "GET /users", telemetry.Kind(telemetry.Server))
-func Kind(kind SpanKind) StartOption {
-	return StartOption{
-		kind:    kind,
-		setKind: true,
-	}
-}
-
-// Attrs sets the initial span attributes. Prefer it to calling
-// [Span.SetAttributes] right after Start: samplers see initial attributes.
-// The option copies the slice, so later caller edits do not change it. Attr
-// values themselves are immutable and can be shared. Empty input adds nothing;
-// invalid attributes are filtered when the span starts.
-//
-//	tracer.Start(ctx, "charge", telemetry.Attrs(telemetry.String("currency", "EUR")))
-func Attrs(attrs ...Attr) StartOption {
-	if len(attrs) == 1 {
-		return StartOption{attr: attrs[0]}
-	}
-
-	return StartOption{attrs: slices.Clone(attrs)}
+	// Attrs are the initial span attributes. Prefer them to calling
+	// [Span.SetAttributes] right after Start: samplers see initial attributes.
+	// Start copies them, so later caller edits change nothing; Attr values are
+	// immutable and can be shared. Invalid attributes are filtered when the
+	// span starts.
+	Attrs []Attr
 }
 
 // Tracer starts spans for one instrumentation scope. It is a cheap value;
@@ -139,9 +133,11 @@ type Tracer struct {
 // paths. Invalid attributes are dropped. The span name should have low
 // cardinality: "GET /users/{id}", not "GET /users/42".
 //
-//	ctx, span := tracer.Start(ctx, "invoice.send", telemetry.Kind(telemetry.Producer))
+//	ctx, span := tracer.Start(ctx, "invoice.send", {
+//		Kind: telemetry.Producer,
+//	})
 //	defer span.End()
-func (tracer Tracer) Start(ctx context.Context, name string, opts ...StartOption) (context.Context, *Span) {
+func (tracer Tracer) Start(ctx context.Context, name string, layers ...StartOptions) (context.Context, *Span) {
 	telemetry := tracer.telemetry
 
 	if telemetry == nil || !telemetry.active.Load() {
@@ -154,7 +150,7 @@ func (tracer Tracer) Start(ctx context.Context, name string, opts ...StartOption
 		return ctx, noopSpan
 	}
 
-	start := newSpanStart(tracer.scope, name, opts)
+	start := newSpanStart(tracer.scope, name, layers)
 
 	observed := len(table.spans) > 0
 
@@ -202,24 +198,27 @@ func (tracer Tracer) Start(ctx context.Context, name string, opts ...StartOption
 	return contextWithSpan(ctx, span), span
 }
 
-// newSpanStart normalizes span options into driver-owned metadata. The single
-// inline attribute and copied attribute slices preserve option order; invalid
-// attributes are omitted. Each call allocates independent output containers so
-// concurrent starts cannot mutate an option or another span's initial data.
-func newSpanStart(scope, name string, opts []StartOption) SpanStart {
+// newSpanStart normalizes span options into driver-owned metadata. Each field
+// of a later layer replaces the earlier one when it is set; invalid attributes
+// are omitted. The output containers are allocated here, independent of the
+// layers, so concurrent starts cannot mutate an option or another span's
+// initial data.
+func newSpanStart(scope, name string, layers []StartOptions) SpanStart {
 	start := SpanStart{Scope: scope, Name: name, Kind: Internal}
 
-	for _, opt := range opts {
-		if opt.setKind {
-			start.Kind = normalizeSpanKind(opt.kind)
+	var attrs []Attr
+
+	for _, layer := range layers {
+		if layer.Kind != "" {
+			start.Kind = normalizeSpanKind(layer.Kind)
 		}
 
-		if opt.attr.Valid() {
-			start.Attrs = append(start.Attrs, opt.attr)
+		if len(layer.Attrs) > 0 {
+			attrs = layer.Attrs
 		}
-
-		start.Attrs = append(start.Attrs, validAttrs(opt.attrs)...)
 	}
+
+	start.Attrs = validAttrs(attrs)
 
 	return start
 }
@@ -227,7 +226,7 @@ func newSpanStart(scope, name string, opts []StartOption) SpanStart {
 // normalizeSpanKind resolves known input to canonical constants and empty input
 // to Internal. Unknown kinds remain unchanged in value, with detached storage.
 // This prevents retained kind strings from making the caller's entire
-// StartOption (including attribute slices) escape on no-op paths.
+// StartOptions (including attribute slices) escape on no-op paths.
 func normalizeSpanKind(kind SpanKind) SpanKind {
 	switch kind {
 	case Server:

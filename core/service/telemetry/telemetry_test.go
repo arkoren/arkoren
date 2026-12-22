@@ -276,13 +276,22 @@ func TestNilDriver(t *testing.T) {
 func TestNoopDoesNotAllocate(t *testing.T) {
 	facade := telemetry.Default()
 	tracer := facade.Tracer("test")
-	counter := facade.Meter("test").Counter("requests", telemetry.Keys("route"))
+	counter := facade.Meter("test").Counter("requests", {
+		Keys: {
+			"route",
+		},
+	})
 	histogram := facade.Meter("test").Histogram("duration")
 	ctx := t.Context()
 	attr := telemetry.String("route", "/a")
 
 	allocs := testing.AllocsPerRun(100, func() {
-		ctx, span := tracer.Start(ctx, "operation", telemetry.Kind(telemetry.Server), telemetry.Attrs(attr))
+		ctx, span := tracer.Start(ctx, "operation", {
+			Kind: telemetry.Server,
+			Attrs: {
+				attr,
+			},
+		})
 		span.SetAttributes(attr)
 		span.AddEvent("event", attr)
 		span.SetStatus(telemetry.Error, "failed")
@@ -402,9 +411,16 @@ func Example() {
 		return
 	}
 
-	charges := service.Meter("example.com/billing").Counter("billing.charges", telemetry.Keys("currency"))
-	ctx, span := service.Tracer("example.com/billing").Start(ctx, "charge",
-		telemetry.Attrs(telemetry.String("currency", "EUR")))
+	charges := service.Meter("example.com/billing").Counter("billing.charges", {
+		Keys: {
+			"currency",
+		},
+	})
+	ctx, span := service.Tracer("example.com/billing").Start(ctx, "charge", {
+		Attrs: {
+			telemetry.String("currency", "EUR"),
+		},
+	})
 	charges.Add(ctx, 1, telemetry.String("currency", "EUR"))
 	span.End()
 

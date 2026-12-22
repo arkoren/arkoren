@@ -127,13 +127,26 @@ func newInstruments(t *telemetry.Telemetry) *instruments {
 
 	return &instruments{
 		tracer: t.Tracer(telemetryScope),
-		operations: meter.Counter(semconv.CacheOperations,
-			telemetry.Unit("{operation}"), telemetry.Description("Number of cache operations."),
-			telemetry.Keys(semconv.CacheOperation, semconv.CacheStore, semconv.CacheHit, semconv.ErrorType)),
-		duration: meter.Histogram(semconv.CacheOperationDuration,
-			telemetry.Unit("s"), telemetry.Description("Duration of cache operations."),
-			telemetry.Keys(semconv.CacheOperation, semconv.CacheStore, semconv.ErrorType),
-			telemetry.Buckets(durationBuckets...)),
+		operations: meter.Counter(semconv.CacheOperations, {
+			Unit:        "{operation}",
+			Description: "Number of cache operations.",
+			Keys: {
+				semconv.CacheOperation,
+				semconv.CacheStore,
+				semconv.CacheHit,
+				semconv.ErrorType,
+			},
+		}),
+		duration: meter.Histogram(semconv.CacheOperationDuration, {
+			Unit:        "s",
+			Description: "Duration of cache operations.",
+			Keys: {
+				semconv.CacheOperation,
+				semconv.CacheStore,
+				semconv.ErrorType,
+			},
+			Buckets: durationBuckets,
+		}),
 	}
 }
 
@@ -177,8 +190,13 @@ func (cache *Cache) begin(ctx context.Context, name string) (context.Context, *o
 	}
 
 	instruments := cache.instruments.For(t)
-	ctx, span := instruments.tracer.Start(ctx, "cache "+name, telemetry.Kind(telemetry.Client),
-		telemetry.Attrs(telemetry.String(semconv.CacheOperation, name), telemetry.String(semconv.CacheStore, store)))
+	ctx, span := instruments.tracer.Start(ctx, "cache "+name, {
+		Kind: telemetry.Client,
+		Attrs: {
+			telemetry.String(semconv.CacheOperation, name),
+			telemetry.String(semconv.CacheStore, store),
+		},
+	})
 
 	return ctx, &operation{
 		instruments: instruments,

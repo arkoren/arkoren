@@ -86,8 +86,8 @@ func Transport(base http.RoundTripper, configure ...BuilderFunc) http.RoundTripp
 		config.Logger = slog.Default()
 	}
 
-	propagation := func(transport *telemetry.TransportBuilder) {
-		transport.Propagation(config.Propagate)
+	propagation := telemetry.TransportOptions{
+		Propagation: config.Propagate,
 	}
 
 	next := telemetry.Transport(base, propagation)

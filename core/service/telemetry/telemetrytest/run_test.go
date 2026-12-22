@@ -35,8 +35,10 @@ func TestRunWithReader(t *testing.T) {
 		func(*testing.T) telemetry.Lifecycle {
 			return memorytelemetry.New()
 		},
-		telemetrytest.WithReader(func(driver telemetry.Lifecycle) telemetrytest.Reader {
-			return driver.(*memorytelemetry.Driver)
-		}),
+		{
+			Reader: func(driver telemetry.Lifecycle) telemetrytest.Reader {
+				return driver.(*memorytelemetry.Driver)
+			},
+		},
 	)
 }

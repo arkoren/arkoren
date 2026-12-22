@@ -228,13 +228,13 @@ func (driver *Driver) instrumentState(spec telemetry.InstrumentSpec) *instrument
 }
 
 // Record aggregates one measurement. Recordings that would exceed
-// the [Builder.MaxSeries] capacity are dropped.
+// the [Options.MaxSeries] capacity are dropped.
 func (recorder *instrumentRecorder) Record(_ context.Context, value float64, values []string) {
 	recorder.driver.record(recorder.state, value, values)
 }
 
 // record adds one measurement to state, unless the driver is stopped or the
-// label combination would exceed the [Builder.MaxSeries] capacity. It keeps no reference
+// label combination would exceed the [Options.MaxSeries] capacity. It keeps no reference
 // to values. The active check under mu synchronizes aggregate commits with
 // Stop; the initial check preserves the cheap disabled path.
 func (driver *Driver) record(state *instrumentState, value float64, values []string) {
