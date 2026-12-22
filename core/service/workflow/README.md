@@ -16,10 +16,14 @@ and the wait in the workflow. Here `User` and `sendWelcome` are your application
 type and step handler:
 
 ```go
-var SendWelcome = workflow.NewStep("send-welcome", sendWelcome, func(step *workflow.StepBuilder) {
-	step.Retry(5)
-	step.Backoff(time.Second, 2, time.Minute)
-	step.Timeout(30 * time.Second)
+var SendWelcome = workflow.NewStep("send-welcome", sendWelcome, {
+	Attempts: 5,
+	Backoff: {
+		Initial: time.Second,
+		Factor:  2,
+		Max:     time.Minute,
+	},
+	Timeout: 30 * time.Second,
 })
 
 var EmailConfirmed = workflow.NewSignal[string]("email-confirmed")
@@ -33,7 +37,9 @@ func onboard(execution *workflow.Context, user User) (string, error) {
 		return "", err
 	}
 
-	token, err := execution.Wait(EmailConfirmed, workflow.Timeout(72*time.Hour))
+	token, err := execution.Wait(EmailConfirmed, {
+		Timeout: 72 * time.Hour,
+	})
 	if errors.Is(err, workflow.ErrTimeout) {
 		return "expired", nil
 	}
@@ -45,8 +51,8 @@ func onboard(execution *workflow.Context, user User) (string, error) {
 Publish the function with its maximum duration:
 
 ```go
-var Onboard = workflow.New("onboard", onboard, func(definition *workflow.Builder) {
-	definition.MaxDuration(96 * time.Hour)
+var Onboard = workflow.New("onboard", onboard, {
+	MaxDuration: 96 * time.Hour,
 })
 ```
 
@@ -80,14 +86,14 @@ err = run.Cancel(ctx)
   end. `New` and `NewStep` keep the first invalid name, nil function, or bad
   duration on the value (`Err()`); `Handlers` returns it as
   `ErrInvalidName`, `ErrNilFunc`, or `ErrInvalidOptions`. Workflows and steps
-  share one namespace. Every workflow needs `Builder.MaxDuration`;
-  omission fails only at registration, while an explicit nonpositive duration
-  is invalid construction. `NewSignal`, which
+  share one namespace. Every workflow needs `Options.MaxDuration`;
+  omission (zero) fails only at registration, while a negative duration is
+  invalid construction. `NewSignal`, which
   has no registration step, still panics with `ErrInvalidName`.
-- Definitions are immutable snapshots. Construction callbacks share one fresh
-  draft, run directly once in order, and return no value. Settings return that
-  draft. Nil entries and callback panics propagate; expanded nil or empty slices
-  omit edits. Retaining a draft cannot change a published definition.
+- Definitions are immutable snapshots made from `Options` and `StepOptions`
+  literals. Later literals replace the non-zero fields of earlier ones. Zero is
+  the default for every setting; `-1` turns a step's backoff
+  delay, backoff cap or timeout off.
 - Change a step for one call with `Step.Derive`, which preserves its name,
   function, inherited policy, and first error. Registration snapshots the
   function and settings independently of the published pointer.
@@ -116,8 +122,8 @@ Inside a workflow, use its `execution` context to disable retries for one call
 without changing the registered default:
 
 ```go
-attempt := SendWelcome.Derive(func(step *workflow.StepBuilder) {
-	step.Retry(1)
+attempt := SendWelcome.Derive({
+	Attempts: 1,
 })
 _, err := execution.Step(attempt, user)
 ```

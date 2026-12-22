@@ -11,7 +11,7 @@ import (
 )
 
 // Step runs the step with retries, backoff, and a timeout per attempt.
-func (workflowRuntime *runtime) Step(name string, in []byte, o workflow.StepOptions) ([]byte, error) {
+func (workflowRuntime *runtime) Step(name string, in []byte, o workflow.StepSpec) ([]byte, error) {
 	handler, ok := workflowRuntime.driver.registry.Step(name)
 
 	if !ok {

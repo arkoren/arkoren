@@ -17,8 +17,12 @@ func TestRegistryNormalizesInfiniteBackoffFactor(t *testing.T) {
 
 	step := workflow.NewStep("retry", func(_ context.Context, input string) (string, error) {
 		return input, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Backoff(time.Second, math.Inf(1), 0)
+	}, {
+		Backoff: {
+			Initial: time.Second,
+			Factor:  math.Inf(1),
+			Max:     -1,
+		},
 	})
 
 	registry, err := workflow.Handlers(step)
@@ -33,51 +37,34 @@ func TestRegistryNormalizesInfiniteBackoffFactor(t *testing.T) {
 		t.Fatal("step was not registered")
 	}
 
-	if got := handler.Options.Backoff(2); got != time.Second {
+	if got := handler.Spec.Backoff(2); got != time.Second {
 		t.Fatalf("nonfinite factor did not select constant backoff: %s", got)
 	}
 }
 
-// TestStepCallbacksAndDeriveDetachDrafts verifies inherited policies and errors
-// are copied rather than reset, and neither retained draft can mutate a handle.
-func TestStepCallbacksAndDeriveDetachDrafts(t *testing.T) {
+// TestStepDeriveLayersOverStoredPolicy verifies Derive replaces only the fields
+// the literal sets, keeps the stored backoff and timeout without reapplying
+// defaults, and leaves the base policy unchanged.
+func TestStepDeriveLayersOverStoredPolicy(t *testing.T) {
 	t.Parallel()
 
-	var originalDraft, derivedDraft *workflow.StepBuilder
-	calls := 0
-	base := workflow.NewStep("draft", noopStep, func(step *workflow.StepBuilder) {
-		originalDraft = step
-		calls++
-
-		if step.Retry(4) != step {
-			t.Fatal("Retry returned a different draft")
-		}
-
-		if step.Backoff(2*time.Second, 3, time.Minute) != step {
-			t.Fatal("Backoff returned a different draft")
-		}
-	}, func(step *workflow.StepBuilder) {
-		if step != originalDraft || calls != 1 {
-			t.Fatal("callbacks did not share one ordered draft")
-		}
-
-		calls++
-
-		if step.Timeout(0) != step {
-			t.Fatal("Timeout returned a different draft")
-		}
+	base := workflow.NewStep("draft", noopStep, {
+		Attempts: 4,
+		Backoff: {
+			Initial: 2 * time.Second,
+			Factor:  3,
+			Max:     time.Minute,
+		},
+		Timeout: -1,
 	})
 
-	derived := base.Derive(func(step *workflow.StepBuilder) {
-		derivedDraft = step
-		step.Retry(2)
-	}, func(step *workflow.StepBuilder) {
-		if step != derivedDraft || step == originalDraft {
-			t.Fatal("Derive did not use its own shared draft")
-		}
+	derived := base.Derive({
+		Attempts: 2,
+	}, {
+		Backoff: {
+			Max: -1,
+		},
 	})
-	originalDraft.Retry(9)
-	derivedDraft.Timeout(time.Hour)
 
 	registry, err := workflow.Handlers(derived)
 
@@ -86,15 +73,14 @@ func TestStepCallbacksAndDeriveDetachDrafts(t *testing.T) {
 	}
 
 	handler, _ := registry.Step("draft")
-	want := workflow.StepOptions{
+	want := workflow.StepSpec{
 		Attempts: 2,
 		Initial:  2 * time.Second,
 		Factor:   3,
-		Max:      time.Minute,
 	}
 
-	if calls != 2 || handler.Options != want {
-		t.Fatalf("calls = %d; derived options = %+v", calls, handler.Options)
+	if handler.Spec != want {
+		t.Fatalf("derived options = %+v", handler.Spec)
 	}
 
 	baseRegistry, err := workflow.Handlers(base.Derive())
@@ -105,8 +91,8 @@ func TestStepCallbacksAndDeriveDetachDrafts(t *testing.T) {
 
 	baseHandler, _ := baseRegistry.Step("draft")
 
-	if baseHandler.Options.Attempts != 4 || baseHandler.Options.Timeout != 0 {
-		t.Fatalf("base changed: %+v", baseHandler.Options)
+	if baseHandler.Spec.Attempts != 4 || baseHandler.Spec.Timeout != 0 || baseHandler.Spec.Max != time.Minute {
+		t.Fatalf("base changed: %+v", baseHandler.Spec)
 	}
 }
 
@@ -115,8 +101,12 @@ func TestStepCallbacksAndDeriveDetachDrafts(t *testing.T) {
 func TestStepBackoffNormalizesNaNAndKeepsZeroCap(t *testing.T) {
 	t.Parallel()
 
-	step := workflow.NewStep("backoff", noopStep, func(step *workflow.StepBuilder) {
-		step.Backoff(0, math.NaN(), 0)
+	step := workflow.NewStep("backoff", noopStep, {
+		Backoff: {
+			Initial: -1,
+			Factor:  math.NaN(),
+			Max:     -1,
+		},
 	})
 
 	registry, err := workflow.Handlers(step)
@@ -126,14 +116,14 @@ func TestStepBackoffNormalizesNaNAndKeepsZeroCap(t *testing.T) {
 	}
 
 	handler, _ := registry.Step("backoff")
-	want := workflow.StepOptions{
+	want := workflow.StepSpec{
 		Attempts: 1,
 		Factor:   1,
 		Timeout:  time.Minute,
 	}
 
-	if handler.Options != want {
-		t.Fatalf("backoff options = %+v", handler.Options)
+	if handler.Spec != want {
+		t.Fatalf("backoff options = %+v", handler.Spec)
 	}
 }
 
@@ -142,32 +132,17 @@ func TestStepBackoffNormalizesNaNAndKeepsZeroCap(t *testing.T) {
 func TestStepBackoffRejectsNegativeCap(t *testing.T) {
 	t.Parallel()
 
-	step := workflow.NewStep("backoff", noopStep, func(step *workflow.StepBuilder) {
-		step.Backoff(time.Second, 2, -time.Second)
+	step := workflow.NewStep("backoff", noopStep, {
+		Backoff: {
+			Initial: time.Second,
+			Factor:  2,
+			Max:     -time.Second,
+		},
 	})
 
 	if _, err := workflow.Handlers(step); !errors.Is(err, workflow.ErrInvalidOptions) {
 		t.Fatalf("negative cap = %v", err)
 	}
-}
-
-// TestStepNilCallbackPanics requires NewStep to invoke supplied callbacks
-// directly, rather than filtering nil entries or recovering application panics.
-func TestStepNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	callbackMustPanic(t, func() {
-		workflow.NewStep("step", noopStep, nil)
-	})
-}
-
-// TestStepDeriveNilCallbackPanics applies the same callback contract to Derive.
-func TestStepDeriveNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	callbackMustPanic(t, func() {
-		workflow.NewStep("step", noopStep).Derive(nil)
-	})
 }
 
 // TestRegisteredDerivedStepSnapshotsFunction proves deriving preserves the
@@ -179,10 +154,10 @@ func TestRegisteredDerivedStepSnapshotsFunction(t *testing.T) {
 		return "original:" + input, nil
 	})
 
-	derived := base.Derive(func(step *workflow.StepBuilder) {
-		*base = *workflow.NewStep("base-replacement", noopStep)
-		step.Retry(3)
+	derived := base.Derive({
+		Attempts: 3,
 	})
+	*base = *workflow.NewStep("base-replacement", noopStep)
 
 	registry, err := workflow.Handlers(derived)
 
@@ -211,8 +186,8 @@ func TestRegisteredDerivedStepSnapshotsFunction(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if result != "original:input" || handler.Options.Attempts != 3 {
-		t.Fatalf("registered step changed: %q, %+v", result, handler.Options)
+	if result != "original:input" || handler.Spec.Attempts != 3 {
+		t.Fatalf("registered step changed: %q, %+v", result, handler.Spec)
 	}
 }
 
@@ -220,8 +195,8 @@ func TestRegisteredDerivedStepSnapshotsFunction(t *testing.T) {
 // handle while preserving the base registration and shared step identity.
 func TestDeriveReturnsCopy(t *testing.T) {
 	base := workflow.NewStep("copy", noopStep)
-	derived := base.Derive(func(step *workflow.StepBuilder) {
-		step.Retry(3)
+	derived := base.Derive({
+		Attempts: 3,
 	})
 
 	if base == derived {
@@ -234,8 +209,8 @@ func TestDeriveReturnsCopy(t *testing.T) {
 		t.Fatalf("Handlers: %v", err)
 	}
 
-	if handler, _ := registry.Step("copy"); handler.Options.Attempts != 1 {
-		t.Fatalf("base attempts = %d; the setter mutated the receiver", handler.Options.Attempts)
+	if handler, _ := registry.Step("copy"); handler.Spec.Attempts != 1 {
+		t.Fatalf("base attempts = %d; the setter mutated the receiver", handler.Spec.Attempts)
 	}
 
 	if derived.Name() != "copy" {
@@ -246,14 +221,18 @@ func TestDeriveReturnsCopy(t *testing.T) {
 // TestStepOptions checks publication and retry-delay calculation for a custom
 // step policy, including normalization of zero attempts to one execution.
 func TestStepOptions(t *testing.T) {
-	step := workflow.NewStep("opts", noopStep, func(step *workflow.StepBuilder) {
-		step.Retry(4)
-		step.Backoff(time.Second, 3, 10*time.Second)
-		step.Timeout(5 * time.Second)
+	step := workflow.NewStep("opts", noopStep, {
+		Attempts: 4,
+		Backoff: {
+			Initial: time.Second,
+			Factor:  3,
+			Max:     10 * time.Second,
+		},
+		Timeout: 5 * time.Second,
 	})
 
 	registry, _ := workflow.Handlers(step)
-	options := registry.Steps()[0].Options
+	options := registry.Steps()[0].Spec
 
 	if options.Attempts != 4 || options.Initial != time.Second || options.Factor != 3 ||
 		options.Max != 10*time.Second || options.Timeout != 5*time.Second {
@@ -268,13 +247,13 @@ func TestStepOptions(t *testing.T) {
 		}
 	}
 
-	retry := workflow.NewStep("zero", noopStep, func(step *workflow.StepBuilder) {
-		step.Retry(0)
+	retry := workflow.NewStep("zero", noopStep, {
+		Attempts: 0,
 	})
 
 	registry, _ = workflow.Handlers(retry)
 
-	if got := registry.Steps()[0].Options.Attempts; got != 1 {
+	if got := registry.Steps()[0].Spec.Attempts; got != 1 {
 		t.Fatalf("Retry(0) attempts = %d; want 1", got)
 	}
 }

@@ -37,8 +37,8 @@ var (
 		}
 
 		return in + "-ok", nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
+	}, {
+		Attempts: 3,
 	})
 
 	// immediateFlow invokes the affected step once. It does not implement a
@@ -48,13 +48,17 @@ var (
 			return "", err
 		}
 
-		step := immediateStep.Derive(func(step *workflow.StepBuilder) {
-			step.Backoff(0, 1, 0)
+		step := immediateStep.Derive({
+			Backoff: {
+				Initial: -1,
+				Factor:  1,
+				Max:     -1,
+			},
 		})
 
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// immediateOnceStep registers multiple attempts, deliberately differing
@@ -63,21 +67,25 @@ var (
 		counter(&immediateOnceCalls, in).Add(1)
 
 		return in + "-once", nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
+	}, {
+		Attempts: 3,
 	})
 
 	// immediateOnceFlow proves the opt-out is scoped to completed multi-attempt
 	// policies, not all zero delays or the registered step's default attempts.
 	immediateOnceFlow = workflow.New("conf-immediate-once", func(ctx *workflow.Context, in string) (string, error) {
-		step := immediateOnceStep.Derive(func(step *workflow.StepBuilder) {
-			step.Retry(1)
-			step.Backoff(0, 1, 0)
+		step := immediateOnceStep.Derive({
+			Attempts: 1,
+			Backoff: {
+				Initial: -1,
+				Factor:  1,
+				Max:     -1,
+			},
 		})
 
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 )
 
@@ -98,7 +106,7 @@ func testImmediateRetries(s *suite) {
 		s.t.Errorf("workflow entry step ran %d times; want 1 (not whole-workflow retries)", calls)
 	}
 
-	if s.opts.withoutImmediateStepRetries {
+	if s.opts.DisableImmediateStepRetries {
 		if !errors.Is(err, workflow.ErrUnsupported) {
 			s.t.Errorf("Result error = %v; want ErrUnsupported", err)
 		}

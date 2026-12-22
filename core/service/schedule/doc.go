@@ -3,12 +3,9 @@
 //
 //	scheduler := schedule.New(driver)
 //	err := scheduler.Add(
-//		schedule.NewEntry("prune", prune, func(entry *schedule.EntryBuilder) {
-//			entry.When(schedule.UTC().Every(5 * time.Minute))
-//		}),
-//		schedule.NewEntry("report", report, func(entry *schedule.EntryBuilder) {
-//			entry.When(schedule.UTC().Hour(3))
-//			entry.Timeout(time.Hour)
+//		schedule.NewEntry("prune", schedule.UTC().Every(5*time.Minute), prune),
+//		schedule.NewEntry("report", schedule.UTC().Hour(3), report, {
+//			Timeout: time.Hour,
 //		}),
 //	)
 //	if err != nil {
@@ -31,14 +28,13 @@
 //
 //	compose.Run(scheduler.Run)
 //
-// Entries are immutable snapshots. [NewEntry] invokes its construction
-// callbacks directly once, in order on one fresh [EntryBuilder], then checks
-// the completed declaration. Supply [EntryBuilder.When]; there is no default
-// schedule. Names, nil execution functions, invalid specs, and negative timeouts
-// are ordinary errors reported by [Entry.Err] and [Scheduler.Add]. The first
-// error is kept. Supplied nil construction callbacks and callback panics
-// propagate; expanded nil or empty callback slices supply no edits. Retained
-// drafts cannot change published entries. [Spec] keeps its immutable fluent API.
+// Entries are immutable snapshots. [NewEntry] takes the name, the required
+// timing [Spec], the function and optional [EntryOptions] literals; there is no
+// default schedule. Names, nil execution functions, invalid specs, and negative
+// timeouts are ordinary errors reported by [Entry.Err] and [Scheduler.Add]. The
+// first error is kept. Later literals replace the non-zero fields of earlier
+// ones. Overlap is allowed by default; set [EntryOptions.DisableOverlap] to
+// forbid it. [Spec] keeps its immutable fluent API.
 // [Scheduler.Entries] returns an eager collection snapshot in registration
 // order. Filtering it does not change registrations or observe later Add calls;
 // immutable entries retain shared execution functions and their captures.
@@ -71,7 +67,7 @@
 //
 // # Telemetry
 //
-// With [Builder.Telemetry], or [telemetry.Default] when it is not set, every run
+// With [Options.Telemetry], or [telemetry.Default] when it is not set, every run
 // emits a root span "schedule run", labeled with the entry or task name,
 // whose outcome is ok, skipped or failed, plus the arkoren.schedule.run.count
 // and arkoren.schedule.run.duration metrics. Spans that cache, database and
@@ -79,18 +75,17 @@
 // payloads, error text and job identifiers are never recorded. Disabled
 // telemetry costs nothing.
 //
-//	sched := schedule.New(driver, func(scheduler *schedule.Builder) {
-//		scheduler.Telemetry(app.Telemetry())
+//	sched := schedule.New(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
 //
-// Scheduler construction uses Builder callbacks, separate from EntryBuilder
-// definitions. Callbacks run directly once in order on one fresh draft; nil
-// entries panic and nil/empty slice expansion omits edits. Publication detaches
-// retained roots while keeping logger, telemetry and event services shared.
+// Scheduler construction takes [Options] literals, separate from the
+// [EntryOptions] of entries. Later literals replace the non-zero fields of
+// earlier ones, and the logger, telemetry and event services stay shared.
 //
 // # Events
 //
-// With [Builder.Events], every failed run publishes [RunFailed]
+// With [Options.Events], every failed run publishes [RunFailed]
 // ("schedule.run.failed") with the name, duration, and error, and every run
 // that returns [ErrSkipped] publishes [RunSkipped] ("schedule.run.skipped")
 // with the name and duration, for every driver. Successful runs publish
@@ -101,7 +96,7 @@
 // including for an unknown or finished identifier, because the driver cannot
 // tell those apart.
 //
-//	sched := schedule.New(driver, func(scheduler *schedule.Builder) {
-//		scheduler.Events(app.Events())
+//	sched := schedule.New(driver, {
+//		Events: app.Events(),
 //	})
 package schedule

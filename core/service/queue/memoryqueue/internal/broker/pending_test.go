@@ -35,8 +35,8 @@ func TestMemoryDriverCanceledConsumerPreservesBacklog(t *testing.T) {
 		}
 
 		consumer := queue.NewConsumer(driver)
-		job := queue.NewJob[string]("work", func(job *queue.JobBuilder) {
-			job.OnQueue("work")
+		job := queue.NewJob[string]("work", {
+			Queue: "work",
 		})
 
 		handled := make(chan string, 3)

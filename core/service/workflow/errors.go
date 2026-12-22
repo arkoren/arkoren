@@ -91,7 +91,7 @@ var ErrAlreadyStarted = NewError("workflow.already_started", "workflow: already 
 var ErrCanceled = NewError("workflow.canceled", "workflow: canceled")
 
 // ErrTimeout reports an expired wait, step timeout, or workflow
-// [Builder.MaxDuration].
+// [Options.MaxDuration].
 // Match the error rather than its persisted human-readable text.
 //
 //	if errors.Is(err, workflow.ErrTimeout) {
@@ -139,10 +139,9 @@ var ErrInvalidID = errors.New("invalid run id")
 
 // ErrInvalidOptions reports an out-of-range duration in workflow or step
 // settings.
-// Later declaration edits cannot clear the first invalid setting.
 //
-//	definition := workflow.New("onboard", onboard, func(definition *workflow.Builder) {
-//		definition.MaxDuration(-time.Second)
+//	definition := workflow.New("onboard", onboard, {
+//		MaxDuration: -time.Second,
 //	})
 //	if errors.Is(definition.Err(), workflow.ErrInvalidOptions) {
 //		return definition.Err()
@@ -159,7 +158,7 @@ var ErrInvalidOptions = errors.New("invalid options")
 var ErrDuplicateName = errors.New("duplicate workflow name")
 
 // ErrMissingMaxDuration reports a workflow registered without
-// [Builder.MaxDuration].
+// [Options.MaxDuration].
 // Err deliberately leaves this required worker registration check to Handlers.
 //
 //	_, err := workflow.Handlers(workflow.New("onboard", onboard))

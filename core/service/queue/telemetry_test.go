@@ -45,16 +45,18 @@ func newTracedQueue(t *testing.T, fn func(context.Context, email) error, system 
 	fake := telemetrytest.New()
 	service := fake.Telemetry(t)
 	driver := queuetest.New()
-	consumer := queue.NewConsumer(driver, func(consumer *queue.ConsumerBuilder) {
-		consumer.Telemetry(service).System(system)
+	consumer := queue.NewConsumer(driver, {
+		Telemetry: service,
+		System:    system,
 	})
 
 	if err := consumer.Handle(emailJob, fn); err != nil {
 		t.Fatal(err)
 	}
 
-	dispatcher := queue.NewDispatcher(driver, func(dispatcher *queue.DispatcherBuilder) {
-		dispatcher.Telemetry(service).System(system)
+	dispatcher := queue.NewDispatcher(driver, {
+		Telemetry: service,
+		System:    system,
 	})
 
 	return tracedQueue{
@@ -150,8 +152,8 @@ func TestMemoryDriverNamesItsSystem(t *testing.T) {
 
 	fake := telemetrytest.New()
 	driver := memoryqueue.New()
-	dispatcher := queue.NewDispatcher(driver, func(dispatcher *queue.DispatcherBuilder) {
-		dispatcher.Telemetry(fake.Telemetry(t))
+	dispatcher := queue.NewDispatcher(driver, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if err := dispatcher.Dispatch(t.Context(), emailJob, email{}); err != nil {
@@ -206,8 +208,8 @@ func TestUnknownJobIsAnError(t *testing.T) {
 		return nil
 	}, "")
 
-	other := queue.NewJob[email]("other-job", func(job *queue.JobBuilder) {
-		job.OnQueue("emails")
+	other := queue.NewJob[email]("other-job", {
+		Queue: "emails",
 	})
 
 	if err := traced.dispatcher.Dispatch(t.Context(), other, email{}); err != nil {
@@ -236,8 +238,8 @@ func TestSuccessfulJobKeepsSuccessfulTelemetryWhenAcknowledgementFails(t *testin
 				return io.ErrClosedPipe
 			},
 		},
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.Telemetry(fake.Telemetry(t))
+	}, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if err := consumer.Handle(emailJob, failWith(nil)); err != nil {
@@ -280,8 +282,8 @@ func TestFailedSettlementKeepsHandlerTelemetryCause(t *testing.T) {
 				return context.DeadlineExceeded
 			},
 		},
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.Telemetry(fake.Telemetry(t))
+	}, {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if err := consumer.Handle(emailJob, failWith(queue.Permanent(io.ErrUnexpectedEOF))); err != nil {
@@ -413,8 +415,8 @@ func (discardDriver) Dispatch(context.Context, queue.Message) error {
 // instrumentation, allowing only the race detector's existing pool variance.
 func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 	ctx := context.Background()
-	plain := queue.NewDispatcher(discardDriver{}, func(dispatcher *queue.DispatcherBuilder) {
-		dispatcher.Telemetry(telemetry.New(nil))
+	plain := queue.NewDispatcher(discardDriver{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	bare := queue.NewDispatcher(discardDriver{})
@@ -447,8 +449,8 @@ func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 // BenchmarkDispatchNoTelemetry measures dispatch cost and allocations with
 // instrumentation disabled and no transport work.
 func BenchmarkDispatchNoTelemetry(b *testing.B) {
-	dispatcher := queue.NewDispatcher(discardDriver{}, func(dispatcher *queue.DispatcherBuilder) {
-		dispatcher.Telemetry(telemetry.New(nil))
+	dispatcher := queue.NewDispatcher(discardDriver{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	ctx := context.Background()
@@ -479,8 +481,8 @@ func (driver deliveryDriver) Consume(ctx context.Context, _ string, handler queu
 func BenchmarkHandleNoTelemetry(b *testing.B) {
 	consumer := queue.NewConsumer(deliveryDriver{
 		delivery: ackDelivery{},
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.Telemetry(telemetry.New(nil))
+	}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	_ = consumer.Handle(emailJob, func(context.Context, email) error {

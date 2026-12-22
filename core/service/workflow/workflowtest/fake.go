@@ -23,8 +23,8 @@ type StartCall struct {
 	// Input is the encoded input, as produced by [workflow.EncodeValue].
 	Input []byte
 
-	// Options are the start options.
-	Options workflow.StartOptions
+	// Spec is the raw start record the driver received.
+	Spec workflow.StartSpec
 }
 
 // SignalCall is one recorded [workflow.Driver.Signal].
@@ -180,8 +180,8 @@ func (fake *Fake) Reset() {
 // Other record members retain their existing shallow-copy ownership.
 //
 //	calls := fake.Started()
-//	if len(calls) != 0 && calls[0].Options.Trace != nil {
-//		calls[0].Options.Trace["traceparent"] = "local-edit"
+//	if len(calls) != 0 && calls[0].Spec.Trace != nil {
+//		calls[0].Spec.Trace["traceparent"] = "local-edit"
 //	}
 func (fake *Fake) Started() []StartCall {
 	fake.mu.Lock()
@@ -190,7 +190,7 @@ func (fake *Fake) Started() []StartCall {
 	calls := slices.Clone(fake.starts)
 
 	for index := range calls {
-		calls[index].Options.Trace = maps.Clone(calls[index].Options.Trace)
+		calls[index].Spec.Trace = maps.Clone(calls[index].Spec.Trace)
 	}
 
 	return calls
@@ -325,7 +325,7 @@ func (fake *Fake) lookup(key runKey) (*fakeRun, error) {
 // Start records the call and creates a running run, or one that is already
 // finished when its outcome was scripted. It returns an error wrapping the
 // context error when ctx is already done.
-func (fake *Fake) Start(ctx context.Context, name, id string, in []byte, o workflow.StartOptions) error {
+func (fake *Fake) Start(ctx context.Context, name, id string, in []byte, o workflow.StartSpec) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("start %s %s: %w", name, id, err)
 	}
@@ -364,10 +364,10 @@ func (fake *Fake) Start(ctx context.Context, name, id string, in []byte, o workf
 	options.Metadata = maps.Clone(o.Metadata)
 	options.Trace = maps.Clone(o.Trace)
 	fake.starts = append(fake.starts, StartCall{
-		Name:    name,
-		ID:      id,
-		Input:   slices.Clone(in),
-		Options: options,
+		Name:  name,
+		ID:    id,
+		Input: slices.Clone(in),
+		Spec:  options,
 	})
 
 	return nil

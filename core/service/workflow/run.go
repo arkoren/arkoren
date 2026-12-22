@@ -49,7 +49,7 @@ func (run *Run[Out]) ID() string {
 
 // Result waits for the run to end and returns its output, or the failure of
 // the run: [ErrCanceled] after a cancel, [ErrTimeout] after
-// [Builder.MaxDuration], or the error of the workflow. ctx bounds only the wait; when
+// [Options.MaxDuration], or the error of the workflow. ctx bounds only the wait; when
 // it ends Result returns its error and the run continues.
 // Telemetry measures this wait, including decoding, not workflow execution.
 // Repeated waits are separate observations and never emit terminal events.

@@ -17,72 +17,10 @@ import (
 	"arkoren.dev/core/internal/name"
 	"arkoren.dev/core/internal/semconv"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/foundation/collection"
 )
-
-// settings holds completed scheduler construction state. Its pointers refer
-// to shared services; copying it detaches the draft, not those services.
-type settings struct {
-	// Logger receives scheduler logs. A nil value uses [slog.Default].
-	Logger *slog.Logger
-
-	// Telemetry receives the span and metrics of every scheduled run. Nil uses
-	// [telemetry.Default], resolved each time a run starts, so calling
-	// [telemetry.SetDefault] after [New] still takes effect.
-	Telemetry *telemetry.Telemetry
-
-	// Events receives [RunFailed], [RunSkipped], [TaskDeferred], and
-	// [TaskCanceled]. Nil, the default, publishes nothing.
-	Events *event.Bus
-}
-
-// Builder edits scheduler construction settings. New copies the final draft;
-// retaining it cannot change the published scheduler or its registrations.
-//
-//	scheduler := schedule.New(driver, func(scheduler *schedule.Builder) {
-//		scheduler.Logger(app.Logger())
-//	})
-type Builder struct {
-	// config contains settings, not scheduled entries or runtime state.
-	config settings
-}
-
-// Logger replaces the shared logger. A final nil uses slog.Default at
-// construction. It returns the same draft and performs no logging.
-//
-//	scheduler := schedule.New(driver, func(scheduler *schedule.Builder) {
-//		scheduler.Logger(app.Logger())
-//	})
-func (scheduler *Builder) Logger(value *slog.Logger) *Builder {
-	scheduler.config.Logger = value
-
-	return scheduler
-}
-
-// Telemetry selects the shared instrumentation service. Nil follows
-// telemetry.Default each time a run starts, rather than at construction.
-//
-//	scheduler := schedule.New(driver, func(scheduler *schedule.Builder) {
-//		scheduler.Telemetry(app.Telemetry())
-//	})
-func (scheduler *Builder) Telemetry(value *telemetry.Telemetry) *Builder {
-	scheduler.config.Telemetry = value
-
-	return scheduler
-}
-
-// Events selects the shared bus for run and deferred-task outcomes. Nil
-// publishes nothing. It replaces the previous bus and returns the same draft.
-//
-//	scheduler := schedule.New(driver, func(scheduler *schedule.Builder) {
-//		scheduler.Events(app.Events())
-//	})
-func (scheduler *Builder) Events(value *event.Bus) *Builder {
-	scheduler.config.Events = value
-
-	return scheduler
-}
 
 // taskRunner decodes a payload and calls the task handler.
 type taskRunner = func(ctx context.Context, payload []byte) error
@@ -130,28 +68,20 @@ type Scheduler struct {
 // run's context become children of the run span. Task payloads, error text
 // and job identifiers are never recorded.
 //
-// Callbacks run directly once in order on one fresh draft. Nil entries panic;
-// expanded nil/empty slices omit edits. The final settings are independent of
-// retained drafts; loggers, telemetry and event services remain shared.
+// The optional layers are merged in order, later non-zero fields winning (see
+// [Options]). Loggers, telemetry and event services remain shared.
 //
-//	sched := schedule.New(driver, func(scheduler *schedule.Builder) {
-//		scheduler.Telemetry(app.Telemetry())
+//	sched := schedule.New(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
-func New(driver Driver, configure ...BuilderFunc) *Scheduler {
-	draft := &Builder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	config := draft.config
-	config.Logger = cmp.Or(config.Logger, slog.Default())
+func New(driver Driver, layers ...Options) *Scheduler {
+	settings := options.Merge(layers)
 
 	return &Scheduler{
 		driver:      driver,
-		logger:      config.Logger,
-		telemetry:   config.Telemetry,
-		events:      config.Events,
+		logger:      cmp.Or(settings.Logger, slog.Default()),
+		telemetry:   settings.Telemetry,
+		events:      settings.Events,
 		instruments: telemetry.NewInstruments(clientop.Build(runNames)),
 		tasks:       map[string]taskRunner{},
 	}
@@ -193,9 +123,7 @@ func (scheduler *Scheduler) taken(entryName string) bool {
 // after [Scheduler.Run] started. Entries in a non-UTC zone are checked for
 // daylight saving transitions; see the package documentation.
 //
-//	if err := scheduler.Add(schedule.NewEntry("report", report, func(entry *schedule.EntryBuilder) {
-//		entry.When(schedule.UTC().Hour(3))
-//	})); err != nil {
+//	if err := scheduler.Add(schedule.NewEntry("report", schedule.UTC().Hour(3), report)); err != nil {
 //		return err
 //	}
 func (scheduler *Scheduler) Add(entries ...Entry) error {
@@ -538,15 +466,3 @@ func protect(fn func() error) (err error) {
 
 	return fn()
 }
-
-// BuilderFunc edits the fresh construction draft used by [New]. Callbacks run
-// synchronously once in order; retaining the draft cannot reconfigure the
-// published scheduler. A supplied nil callback panics.
-//
-// Example:
-//
-//	policy := schedule.BuilderFunc(func(scheduler *schedule.Builder) {
-//		scheduler.Logger(slog.Default())
-//	})
-//	scheduler := schedule.New(driver, policy)
-type BuilderFunc = func(*Builder)

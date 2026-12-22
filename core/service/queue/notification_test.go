@@ -30,8 +30,8 @@ func newEventWorker(t *testing.T, delivery queue.Delivery, fn func(context.Conte
 
 	consumer := queue.NewConsumer(jobConsumerDriver{
 		delivery: delivery,
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.Events(bus)
+	}, {
+		Events: bus,
 	})
 
 	if err := consumer.Handle(emailJob, fn); err != nil {
@@ -168,8 +168,8 @@ func newBusWorker(t *testing.T, bus *event.Bus, delivery queue.Delivery, job que
 
 	consumer := queue.NewConsumer(jobConsumerDriver{
 		delivery: delivery,
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.Events(bus)
+	}, {
+		Events: bus,
 	})
 
 	if err := consumer.Handle(job, fn); err != nil {
@@ -318,8 +318,8 @@ func TestJobTimedOutPublishedBeforeRetry(t *testing.T) {
 			},
 		}
 
-		job := queue.NewJob[email]("emails-send", emailPolicy, func(job *queue.JobBuilder) {
-			job.Timeout(time.Second)
+		job := queue.NewJob[email]("emails-send", emailPolicy, {
+			Timeout: time.Second,
 		})
 
 		err := newBusWorker(t, bus, delivery, job, func(ctx context.Context, _ email) error {
@@ -360,8 +360,8 @@ func TestJobTimedOutNotPublishedForOrdinaryFailure(t *testing.T) {
 		},
 	}
 
-	job := queue.NewJob[email]("emails-send", emailPolicy, func(job *queue.JobBuilder) {
-		job.Timeout(time.Hour)
+	job := queue.NewJob[email]("emails-send", emailPolicy, {
+		Timeout: time.Hour,
 	})
 
 	if err := newBusWorker(t, bus, delivery, job, failWith(errors.New("boom"))).Run(context.Background()); err != nil {
@@ -390,8 +390,8 @@ func TestSuccessfulJobPublishesNothing(t *testing.T) {
 		},
 	}
 
-	job := queue.NewJob[email]("emails-send", emailPolicy, func(job *queue.JobBuilder) {
-		job.Timeout(time.Hour)
+	job := queue.NewJob[email]("emails-send", emailPolicy, {
+		Timeout: time.Hour,
 	})
 
 	if err := newBusWorker(t, bus, delivery, job, failWith(nil)).Run(context.Background()); err != nil {
@@ -421,48 +421,6 @@ func TestJobEventsWithoutBusStillSettle(t *testing.T) {
 	}
 }
 
-// TestConsumerEventsCanRestoreNil checks later callbacks can disable an earlier
-// event policy without changing permanent-failure settlement.
-func TestConsumerEventsCanRestoreNil(t *testing.T) {
-	t.Parallel()
-
-	bus := event.New()
-
-	if _, err := bus.Listen(queue.JobFailed, func(context.Context, queue.JobFailedEvent) error {
-		t.Error("disabled events bus received a failure")
-
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	delivery := &jobDelivery{
-		message: queue.Message{
-			Name:    emailJob.Name(),
-			Payload: []byte(`{}`),
-		},
-	}
-	consumer := queue.NewConsumer(jobConsumerDriver{
-		delivery: delivery,
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.Events(bus)
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.Events(nil)
-	})
-
-	if err := consumer.Handle(emailJob, failWith(queue.Permanent(errors.New("failed")))); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := consumer.Run(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if delivery.failed == nil {
-		t.Fatal("failure was not settled")
-	}
-}
-
 // TestShutdownRetryRetainsReportedAttemptCount characterizes the existing
 // protocol: shutdown bypasses the immediate cap but does not discount the
 // driver's count when an ordinary failure arrives on a later delivery.
@@ -471,8 +429,8 @@ func TestShutdownRetryRetainsReportedAttemptCount(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		driver := memoryqueue.New()
-		job := queue.NewJob[string]("send", func(job *queue.JobBuilder) {
-			job.Retry(2)
+		job := queue.NewJob[string]("send", {
+			Attempts: 2,
 		})
 
 		first := queue.NewConsumer(driver)
@@ -510,8 +468,8 @@ func TestShutdownRetryRetainsReportedAttemptCount(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		second := queue.NewConsumer(driver, func(consumer *queue.ConsumerBuilder) {
-			consumer.Events(bus)
+		second := queue.NewConsumer(driver, {
+			Events: bus,
 		})
 
 		cause := errors.New("ordinary failure")

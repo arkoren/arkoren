@@ -30,11 +30,11 @@ type Driver interface {
 	// through durable child/spawn scheduling, and extract it only at actual
 	// step attempts. Never merge it with Metadata or retain the caller context.
 	//
-	//	err := driver.Start(ctx, "onboard", "user-42", input, workflow.StartOptions{})
+	//	err := driver.Start(ctx, "onboard", "user-42", input, workflow.StartSpec{})
 	//	if err != nil && !errors.Is(err, workflow.ErrAlreadyStarted) {
 	//		return err
 	//	}
-	Start(ctx context.Context, name, id string, in []byte, o StartOptions) error
+	Start(ctx context.Context, name, id string, in []byte, o StartSpec) error
 
 	// Result blocks until the run ends, or until ctx is done, and returns the
 	// encoded output or the failure of the run. [ErrNotFound] for an unknown
@@ -106,13 +106,13 @@ type Runtime interface {
 	// it must not substitute a positive delay or retry the whole workflow instead.
 	// This policy rejection does not disable single attempts or positive backoff.
 	//
-	//	policy := workflow.StepOptions{Attempts: 3, Initial: 0, Factor: 1}
+	//	policy := workflow.StepSpec{Attempts: 3, Initial: 0, Factor: 1}
 	//	output, err := runtime.Step("charge", input, policy)
 	//	if err != nil {
 	//		return err
 	//	}
 	//	_ = output
-	Step(name string, in []byte, o StepOptions) ([]byte, error)
+	Step(name string, in []byte, o StepSpec) ([]byte, error)
 
 	// Child atomically creates or joins run id of workflow name and waits for
 	// its result. Only creation acquires cancellation ownership: cancellation
@@ -169,22 +169,22 @@ type RawCase struct {
 	After time.Duration
 }
 
-// StartOptions are the settings of one [Driver.Start]. Trace is transport
+// StartSpec are the settings of one [Driver.Start]. Trace is transport
 // propagation state, not application metadata; Client.Start supplies it after
 // applying start options. Drivers retain copies rather than caller contexts.
 //
-//	options := workflow.StartOptions{Metadata: map[string]string{"source": "signup"}}
+//	options := workflow.StartSpec{Metadata: map[string]string{"source": "signup"}}
 //	err := driver.Start(ctx, "onboard", "user-42", input, options)
 //	if err != nil && !errors.Is(err, workflow.ErrAlreadyStarted) {
 //		return err
 //	}
-type StartOptions struct {
+type StartSpec struct {
 	// Trace carries injected trace fields separately from application metadata.
 	// Drivers copy retained maps and forward fields without invoking telemetry
 	// in replayed orchestration. Nil means no propagated parent. This is not an
 	// authorization boundary; only trusted submitters should reach workers.
 	//
-	//	options := workflow.StartOptions{Trace: map[string]string{"traceparent": parent}}
+	//	options := workflow.StartSpec{Trace: map[string]string{"traceparent": parent}}
 	Trace map[string]string
 	// Delay postpones the start of the run.
 	Delay time.Duration
@@ -193,17 +193,17 @@ type StartOptions struct {
 	Metadata map[string]string
 }
 
-// StepOptions are the settings of one step execution.
-// NewStep publishes completed defaults. Raw adapters retain finite factors;
+// StepSpec are the settings of one step execution.
+// NewStep publishes the completed policy. Raw adapters retain finite factors;
 // Backoff normalizes nonfinite factors to one before calculating a delay.
 //
 //	handler, ok := registry.Step("charge")
 //	if !ok {
 //		return workflow.ErrNotFound
 //	}
-//	delay := handler.Options.Backoff(1)
+//	delay := handler.Spec.Backoff(1)
 //	_ = delay
-type StepOptions struct {
+type StepSpec struct {
 	// Attempts is the maximum number of executions. One means no retry.
 	Attempts int
 
@@ -212,7 +212,7 @@ type StepOptions struct {
 	// with multiple attempts rejects the completed policy with ErrUnsupported
 	// before affected step scheduling or execution; see Runtime.Step.
 	//
-	//	policy := workflow.StepOptions{Attempts: 3, Initial: 0, Factor: 1}
+	//	policy := workflow.StepSpec{Attempts: 3, Initial: 0, Factor: 1}
 	//	fmt.Println(policy.Backoff(1)) // 0s
 	Initial time.Duration
 
@@ -231,13 +231,13 @@ type StepOptions struct {
 //
 // Example:
 //
-//	policy := workflow.StepOptions{
+//	policy := workflow.StepSpec{
 //		Initial: time.Second,
 //		Factor:  2,
 //		Max:     time.Minute,
 //	}
 //	delay := policy.Backoff(2)
-func (options StepOptions) Backoff(n int) time.Duration {
+func (options StepSpec) Backoff(n int) time.Duration {
 	delay := float64(max(options.Initial, 0))
 	factor := backoffFactor(options.Factor)
 
@@ -262,7 +262,7 @@ func (options StepOptions) Backoff(n int) time.Duration {
 
 // backoffFactor completes the shared declaration/raw-policy finite invariant.
 // Nonfinite input means constant delay; ordinary finite raw factors retain
-// their existing arithmetic. Builders separately clamp factors below one.
+// their existing arithmetic. [NewStep] separately clamps factors below one.
 func backoffFactor(factor float64) float64 {
 	if math.IsNaN(factor) || math.IsInf(factor, 0) {
 		return 1
@@ -271,17 +271,17 @@ func backoffFactor(factor float64) float64 {
 	return factor
 }
 
-// WorkflowOptions are the settings of a workflow definition.
-// Configure definitions through Builder; engine adapters read this completed
+// WorkflowSpec are the settings of a workflow definition.
+// Configure definitions through [Options]; engine adapters read this completed
 // reporting record from registered WorkflowHandler values.
 //
 //	handler, ok := registry.Workflow("onboard")
 //	if !ok {
 //		return workflow.ErrNotFound
 //	}
-//	limit := handler.Options.MaxDuration
+//	limit := handler.Spec.MaxDuration
 //	_ = limit
-type WorkflowOptions struct { //nolint:revive // preserve the public raw record paired with StepOptions
+type WorkflowSpec struct { //nolint:revive // preserve the public raw record paired with StepSpec
 	// MaxDuration bounds the whole run. Required.
 	MaxDuration time.Duration
 

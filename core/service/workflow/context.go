@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"arkoren.dev/core/options"
 )
 
 // Context is what a workflow function uses to run steps, wait for signals,
@@ -20,8 +22,8 @@ import (
 //			return "", err
 //		}
 //		return user, nil
-//	}, func(definition *workflow.Builder) {
-//		definition.MaxDuration(time.Hour)
+//	}, {
+//		MaxDuration: time.Hour,
 //	})
 //	_ = definition.Err()
 type Context struct {
@@ -148,8 +150,8 @@ func (workflowContext *Context) Raw() any {
 //
 // Example:
 //
-//	singleAttempt := charge.Derive(func(step *workflow.StepBuilder) {
-//		step.Retry(1)
+//	singleAttempt := charge.Derive({
+//		Attempts: 1,
 //	})
 //	receipt, err := workflowContext.Step(singleAttempt, order)
 //	if err != nil {
@@ -168,7 +170,7 @@ func (workflowContext *Context) Step[In, Out any](s *Step[In, Out], in In) (Out,
 		return zero, fmt.Errorf("step %s: %w", s.name, err)
 	}
 
-	out, err := workflowContext.rt.Step(s.name, raw, s.options)
+	out, err := workflowContext.rt.Step(s.name, raw, s.spec)
 
 	if err != nil {
 		return zero, fmt.Errorf("step %s: %w", s.name, err)
@@ -271,32 +273,29 @@ func (workflowContext *Context) checkChildID(name, id string) error {
 // Wait blocks until signal s arrives and returns its value. A signal resolves
 // once per run: the first value received per signal name is kept, and every
 // later Wait or Select for the same signal returns that value at once, even if
-// the sender sent more. [Timeout] bounds the wait and yields [ErrTimeout]; zero
-// or no Timeout waits without limit.
+// the sender sent more. [WaitOptions.Timeout] bounds the wait and yields [ErrTimeout]; zero
+// or no timeout waits without limit.
 //
 // Example:
 //
 //	confirmed := workflow.NewSignal[string]("confirmed")
-//	token, err := workflowContext.Wait(confirmed, workflow.Timeout(time.Minute))
+//	token, err := workflowContext.Wait(confirmed, {
+//		Timeout: time.Minute,
+//	})
 //	if err != nil {
 //		return "", err
 //	}
-func (workflowContext *Context) Wait[T any](s Signal[T], opts ...WaitOption) (T, error) {
-	var (
-		zero   T
-		config waitConfig
-	)
+func (workflowContext *Context) Wait[T any](s Signal[T], layers ...WaitOptions) (T, error) {
+	var zero T
 
-	for _, opt := range opts {
-		opt(&config)
-	}
+	settings := options.Merge(layers)
 
 	raw, ok := workflowContext.remembered(s.name)
 
 	if !ok {
 		var err error
 
-		raw, err = workflowContext.rt.Wait(s.name, config.timeout)
+		raw, err = workflowContext.rt.Wait(s.name, settings.Timeout)
 
 		if err != nil {
 			return zero, fmt.Errorf("wait %s: %w", s.name, err)

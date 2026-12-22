@@ -17,5 +17,7 @@ func TestFakeConformance(t *testing.T) {
 			Dispatcher: fake,
 			Consumer:   fake,
 		}
-	}, queuetest.WithSynctest())
+	}, {
+		Synctest: true,
+	})
 }

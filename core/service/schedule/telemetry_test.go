@@ -21,8 +21,8 @@ func newTraced(t *testing.T) (*schedule.Scheduler, *telemetrytest.Fake) {
 
 	fake := telemetrytest.New()
 
-	return schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Telemetry(fake.Telemetry(t))
+	return schedule.New(scheduletest.New(), quiet(), {
+		Telemetry: fake.Telemetry(t),
 	}), fake
 }
 
@@ -160,8 +160,8 @@ func TestTaskRunUsesTaskKindAndHidesPayload(t *testing.T) {
 
 	driver := scheduletest.New()
 	fake := telemetrytest.New()
-	scheduler := schedule.New(driver, quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Telemetry(fake.Telemetry(t))
+	scheduler := schedule.New(driver, quiet(), {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	remind := schedule.NewTask[reminder]("remind")

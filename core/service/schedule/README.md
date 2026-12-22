@@ -20,21 +20,20 @@ To prune old records every five minutes, register your `prune` function
 scheduler := schedule.New(driver)
 
 err := scheduler.Add(
-	schedule.NewEntry("prune", prune, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Every(5 * time.Minute))
-	}),
+	schedule.NewEntry("prune", schedule.UTC().Every(5*time.Minute), prune),
 )
 ```
 
-Choose a different specification in the entry callback when the timing changes:
+Pass a different specification as the second argument when the timing changes:
 
 - `schedule.UTC().Hour(3)` runs daily at 03:00 UTC.
 - `schedule.In(amsterdam).Weekdays().Hour(9)` runs at 09:00 on weekdays in a
   location loaded with `time.LoadLocation("Europe/Amsterdam")`.
 - `schedule.UTC().Cron("0 */6 * * *")` runs every six hours.
 
-Set `entry.Timeout(time.Hour)` to bound a run, or `entry.WithoutOverlapping()`
-to prevent a new run while the previous one is still active.
+Add an `EntryOptions` literal such as `{Timeout: time.Hour}` to bound a run, or
+`{DisableOverlap: true}` to prevent a new run while the previous one is still
+active.
 
 Overlap coordination belongs to the driver. A manual `RunNow` bypasses it;
 use application-level locking when manual and scheduled runs must not overlap.
@@ -61,15 +60,12 @@ compose.Run(scheduler.Run)
 Here `compose` is the `*application.Composer` passed to your bootstrap function.
 The runner launches after composition and startup both succeed.
 
-`NewEntry(name, fn, configure...)` publishes an immutable entry. Callbacks run
-directly once, synchronously in order on one fresh `*schedule.EntryBuilder`;
-its settings return that same draft. Retaining it cannot change the published
-entry. `When` is required, and a nil execution function, invalid name or spec,
-or negative timeout remains a normal error from `Err` and `Add`. Callbacks
-still run for invalid declarations; their panics, including supplied nil
-callbacks, propagate. Expanded nil or empty slices supply zero callbacks.
-`Spec` remains immutable and fluent. Overlap is allowed and timeout is unlimited
-by default; `Timeout(0)` explicitly removes a limit.
+`NewEntry(name, when, fn, layers...)` publishes an immutable entry. The timing
+`when` is required: a zero `Spec`, a nil execution function, an invalid name or
+spec, or a negative timeout remains a normal error from `Err` and `Add`. Later
+`EntryOptions` literals replace the non-zero fields of earlier ones. `Spec`
+remains immutable and fluent. Overlap is allowed and timeout is unlimited by
+default.
 
 Timeouts are cooperative, not forced termination. In particular, memory driver
 shutdown stops timers but keeps admitted execution contexts detached from runner

@@ -39,7 +39,7 @@ var ErrDuplicateName = errors.New("duplicate job name")
 var ErrInvalidName = errors.New("invalid job name")
 
 // ErrNoQueues reports that [Consumer.Run] has no queue to consume: no handler
-// is registered, or [ConsumerBuilder.Queues] excludes every handled queue.
+// is registered, or [ConsumerOptions.Queues] excludes every handled queue.
 //
 //	consumer := queue.NewConsumer(driver)
 //	err := consumer.Run(ctx)

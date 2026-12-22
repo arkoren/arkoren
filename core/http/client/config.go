@@ -26,7 +26,7 @@ type BuilderFunc = func(*Builder)
 // settings configures [Transport].
 type settings struct {
 	// Attempts is the total number of attempts, including the first, as in
-	// queue.JobBuilder.Retry and workflow.StepBuilder.Retry. The default, zero, is 3. A
+	// queue.JobOptions.Attempts and workflow.StepOptions.Attempts. The default, zero, is 3. A
 	// negative value disables retries: every request is attempted once.
 	Attempts int
 
@@ -96,7 +96,7 @@ func newSettings(configure ...BuilderFunc) settings {
 }
 
 // Attempts is the total number of attempts, including the first, as in
-// queue.JobBuilder.Retry and workflow.StepBuilder.Retry. The default, zero, is 3. A
+// queue.JobOptions.Attempts and workflow.StepOptions.Attempts. The default, zero, is 3. A
 // negative value disables retries: every request is attempted once.
 //
 // The setting replaces the previous value on this construction draft.

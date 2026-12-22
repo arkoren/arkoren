@@ -50,7 +50,9 @@ func ExampleFake_Drain() {
 
 	fmt.Println("attempts:", attempts, "pending:", len(fake.Pending()))
 
-	if err := fake.Drain(ctx, consumer, queuetest.WithScheduled()); err != nil {
+	if err := fake.Drain(ctx, consumer, {
+		Scheduled: true,
+	}); err != nil {
 		fmt.Println(err)
 
 		return
@@ -151,7 +153,9 @@ func TestDrainScheduled(t *testing.T) {
 		t.Fatalf("after default drain: calls = %d, pending = %d, want 1 and 1", calls, len(fake.Pending()))
 	}
 
-	if err := fake.Drain(ctx, consumer, queuetest.WithScheduled()); err != nil {
+	if err := fake.Drain(ctx, consumer, {
+		Scheduled: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -182,7 +186,9 @@ func TestDrainGuardsAgainstEndlessRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = fake.Drain(ctx, consumer, queuetest.WithMaxAttempts(5))
+	err = fake.Drain(ctx, consumer, {
+		MaxAttempts: 5,
+	})
 
 	if !errors.Is(err, queuetest.ErrDrainLimit) {
 		t.Fatalf("Drain = %v, want ErrDrainLimit", err)
@@ -291,12 +297,12 @@ func TestDrainFollowsDispatchesAcrossQueues(t *testing.T) {
 
 	fake, dispatcher, consumer := newPair()
 	ctx := context.Background()
-	first := queue.NewJob[email]("first-job", func(job *queue.JobBuilder) {
-		job.OnQueue("one")
+	first := queue.NewJob[email]("first-job", {
+		Queue: "one",
 	})
 
-	second := queue.NewJob[email]("second-job", func(job *queue.JobBuilder) {
-		job.OnQueue("two")
+	second := queue.NewJob[email]("second-job", {
+		Queue: "two",
 	})
 
 	var reached atomic.Bool

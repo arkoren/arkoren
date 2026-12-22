@@ -19,5 +19,7 @@ func TestConformance(t *testing.T) {
 		})
 
 		return driver
-	}, workflowtest.WithSynctest())
+	}, {
+		Synctest: true,
+	})
 }

@@ -22,11 +22,10 @@
 //		log.Fatal(err)
 //	}
 //
-// New takes Builder policies for MaxConcurrentDeliveries and Logger. Policies
-// run directly once in order on a fresh draft; nil entries panic and expanded
-// nil/empty slices supply no edits. Nonpositive limits normalize to the default
-// after all policies. Retained drafts cannot reconfigure a running broker;
-// logger dependencies remain shared and construction starts no runners.
+// New takes [Options] literals for MaxConcurrentDeliveries and Logger; later
+// literals replace the non-zero fields of earlier ones. Zero and negative
+// limits select the default. The logger stays shared and construction starts no
+// runners.
 //
 // # Admission and shutdown
 //

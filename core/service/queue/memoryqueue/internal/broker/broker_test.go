@@ -359,8 +359,8 @@ func TestMemoryDriverStopDiscardsScheduledRetry(t *testing.T) {
 func TestMemoryDriverRejectsInvalidConfigurationInputs(t *testing.T) {
 	t.Parallel()
 
-	driver := memoryqueue.New(func(consumer *memoryqueue.Builder) {
-		consumer.RetryDelay(time.Millisecond)
+	driver := memoryqueue.New({
+		RetryDelay: time.Millisecond,
 	})
 
 	check.NoError(t, driver.Start(context.Background()))
@@ -400,8 +400,9 @@ type failingPayload struct {
 }
 
 // failingJob routes to the work queue and allows two attempts.
-var failingJob = queue.NewJob[failingPayload]("failing", func(job *queue.JobBuilder) {
-	job.OnQueue("work").Retry(2)
+var failingJob = queue.NewJob[failingPayload]("failing", {
+	Queue:    "work",
+	Attempts: 2,
 })
 
 // TestMemoryDriverStopWithoutStart verifies Stop does not wait for a

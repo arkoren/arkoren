@@ -11,8 +11,8 @@ import "encoding/json/v2"
 // equal bytes.
 //
 //	var codec workflow.Codec = workflow.JSON{}
-//	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-//		client.Codec(codec)
+//	client := workflow.NewClient(driver, {
+//		Codec: codec,
 //	})
 //	_ = client.Driver()
 type Codec interface {

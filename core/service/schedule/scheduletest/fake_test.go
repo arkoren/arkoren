@@ -73,7 +73,9 @@ func TestFakeRecordsDeferAndDrains(t *testing.T) {
 			t.Fatalf("Drain of a future job = %v, handled %d; want nothing", err, got.Load())
 		}
 
-		if err := fake.Drain(ctx, scheduletest.WithScheduled()); err != nil || got.Load() != 42 {
+		if err := fake.Drain(ctx, {
+			Scheduled: true,
+		}); err != nil || got.Load() != 42 {
 			t.Fatalf("Drain = %v, handled %d; want 42", err, got.Load())
 		}
 
@@ -200,10 +202,8 @@ func TestFakeCancelAndFailure(t *testing.T) {
 // the entries supplied by the scheduler without executing them.
 func TestFakeRunRecordsEntries(t *testing.T) {
 	fake := scheduletest.New()
-	entry := schedule.NewEntry("tick", func(context.Context) error {
+	entry := schedule.NewEntry("tick", schedule.UTC().Every(time.Minute), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Every(time.Minute))
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())

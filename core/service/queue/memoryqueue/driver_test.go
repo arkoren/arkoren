@@ -27,14 +27,16 @@ func TestConformance(t *testing.T) {
 			Dispatcher: driver,
 			Consumer:   driver,
 		}
-	}, queuetest.WithSynctest())
+	}, {
+		Synctest: true,
+	})
 }
 
 // Example adds a default delay for deliveries that request an immediate retry.
 // Construction starts no consumers; this example only configures the driver.
 func Example() {
-	driver := memoryqueue.New(func(consumer *memoryqueue.Builder) {
-		consumer.RetryDelay(time.Second)
+	driver := memoryqueue.New({
+		RetryDelay: time.Second,
 	})
 
 	_ = driver

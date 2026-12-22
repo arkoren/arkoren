@@ -6,10 +6,14 @@
 // for a job, and a [Consumer] registers one handler per job and runs every
 // queue with a handled job through [Consumer.Run]:
 //
-//	var SendWelcome = queue.NewJob[Welcome]("send-welcome", func(job *queue.JobBuilder) {
-//		job.OnQueue("emails")
-//		job.Retry(5)
-//		job.Backoff(time.Second, 2, time.Minute)
+//	var SendWelcome = queue.NewJob[Welcome]("send-welcome", {
+//		Queue:    "emails",
+//		Attempts: 5,
+//		Backoff: {
+//			Initial: time.Second,
+//			Factor:  2,
+//			Max:     time.Minute,
+//		},
 //	})
 //
 // Dispatch from a request or service operation, using an existing dispatcher:
@@ -27,16 +31,16 @@
 // [Job.Err] reports it, and [Consumer.Handle] and [Dispatcher.Dispatch] reject
 // it with [ErrInvalidName] before registration or payload encoding.
 //
-// Configuration is fixed at construction through role-specific [JobBuilder],
-// [ConsumerBuilder], and [DispatcherBuilder] callbacks. Callbacks run directly
-// once, synchronously in order on one fresh draft; supplied nil callbacks panic,
-// while expanded nil or empty slices supply no callbacks. Constructors detach
-// completed drafts. [ConsumerBuilder.Queues] also copies its input slice.
-// Reusing a callback does not share mutable restrictions between consumers.
-// Each Queues call replaces the restriction; an empty list restores
-// consumption of all handled queues. Telemetry and event-bus pointers remain
+// Configuration is fixed at construction through the trailing literals of
+// [NewJob] ([JobOptions]), [NewConsumer] ([ConsumerOptions]) and
+// [NewDispatcher] ([DispatcherOptions]). Later literals replace the non-zero
+// fields of earlier ones, so a shared policy can be refined per job. Zero is
+// the default for every field. Constructors copy the lists they keep, so
+// editing a literal afterwards changes nothing, and reusing a literal does not
+// share mutable restrictions between consumers. A later literal cannot clear
+// an earlier [ConsumerOptions.Queues]. Telemetry and event-bus pointers remain
 // shared services, and nil telemetry follows [telemetry.Default] per operation.
-//
+
 // A handler settles a delivery by returning: nil acknowledges, an ordinary
 // error retries within the job's limits, and [RetryAfter], [Reject], and
 // [Permanent] choose the outcome explicitly.
@@ -49,10 +53,10 @@
 // [Message.Metadata] travels beside each payload; when telemetry is enabled
 // [Dispatcher.Dispatch] injects the trace context into it and [Consumer]
 // continues that trace in a consumer span per delivery attempt. Both component
-// builders expose Telemetry and System settings; dispatchers have no consumer-
-// only Queues, UnknownNameAttempts, or Events settings.
+// literals have Telemetry and System fields; dispatchers have no consumer-only
+// Queues, UnknownNameAttempts, or Events fields.
 //
-// With [ConsumerBuilder.Events], a [Consumer] publishes, for every driver, [JobFailed]
+// With [ConsumerOptions.Events], a [Consumer] publishes, for every driver, [JobFailed]
 // ("queue.job.failed") when it fails a delivery for good, [JobRetried]
 // ("queue.job.retried") when it schedules another attempt, [JobRejected]
 // ("queue.job.rejected") when a job rejects its message, and [JobTimedOut]

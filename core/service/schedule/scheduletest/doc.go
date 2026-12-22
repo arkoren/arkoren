@@ -30,7 +30,9 @@
 //	func TestConformance(t *testing.T) {
 //		scheduletest.Run(t, func(t *testing.T) schedule.Driver {
 //			return memoryschedule.New()
-//		}, scheduletest.WithSynctest())
+//		}, {
+//			Synctest: true,
+//		})
 //	}
 //
 // Drivers backed by an engine run the suite from a test gated like their other

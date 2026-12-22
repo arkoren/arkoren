@@ -3,6 +3,7 @@ package memoryqueue
 import (
 	"context"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/queue"
 	"arkoren.dev/core/service/queue/memoryqueue/internal/broker"
 )
@@ -55,6 +56,19 @@ var (
 type Driver struct {
 	// broker owns all queue state and admission/settlement locks.
 	broker *broker.Broker
+}
+
+// New creates a non-durable in-memory job driver. It starts no goroutines and
+// does no I/O. The optional layers are merged in order, later non-zero fields
+// winning (see [Options]); the logger stays shared.
+//
+//	driver := memoryqueue.New({
+//		RetryDelay: time.Second,
+//	})
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers)
+
+	return &Driver{broker: broker.NewBroker(settings.RetryDelay, settings.Logger)}
 }
 
 var _ queue.DispatcherDriver = (*Driver)(nil)

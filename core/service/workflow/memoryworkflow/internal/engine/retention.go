@@ -5,7 +5,7 @@ import (
 )
 
 // defaultRetention is how long a finished run stays when the workflow sets no
-// [workflow.Builder.Retention].
+// [workflow.Options.Retention].
 const defaultRetention = time.Hour
 
 // forgetAfter removes the finished run after its retention, or when the driver

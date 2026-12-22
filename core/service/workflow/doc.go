@@ -5,9 +5,13 @@
 // restarts. A [Client] starts runs and talks to them. Workflow signals are
 // unrelated to the payload-less signals of package arkoren.dev/core/event.
 //
-//	var SendWelcome = workflow.NewStep("send-welcome", sendWelcome, func(step *workflow.StepBuilder) {
-//		step.Retry(5)
-//		step.Backoff(time.Second, 2, time.Minute)
+//	var SendWelcome = workflow.NewStep("send-welcome", sendWelcome, {
+//		Attempts: 5,
+//		Backoff: {
+//			Initial: time.Second,
+//			Factor:  2,
+//			Max:     time.Minute,
+//		},
 //	})
 //	var EmailConfirmed = workflow.NewSignal[string]("email-confirmed")
 //
@@ -16,14 +20,16 @@
 //			return "", err
 //		}
 //
-//		token, err := c.Wait(EmailConfirmed, workflow.Timeout(72*time.Hour))
+//		token, err := c.Wait(EmailConfirmed, {
+//			Timeout: 72 * time.Hour,
+//		})
 //		if errors.Is(err, workflow.ErrTimeout) {
 //			return "expired", nil
 //		}
 //
 //		return token, err
-//	}, func(definition *workflow.Builder) {
-//		definition.MaxDuration(96 * time.Hour)
+//	}, {
+//		MaxDuration: 96 * time.Hour,
 //	})
 //
 // A worker process registers the definitions with the driver:
@@ -84,50 +90,51 @@
 // # Registration
 //
 // Definitions are closures registered by name in every worker process. [New]
-// and [NewStep] publish immutable definitions from [Builder] and
-// [StepBuilder] callbacks. Settings return the same draft, and the first error (an invalid
-// name, a nil function, a bad duration) is kept and reported by [Workflow.Err]
-// and [Step.Err] and returned by [Handlers] as [ErrInvalidName], [ErrNilFunc],
-// or [ErrInvalidOptions]. Callbacks run directly once, synchronously in order on
-// one fresh draft; supplied nil entries and application panics propagate.
-// Expanded nil or empty callback slices omit edits. Publication detaches the
-// settings, so retained drafts cannot change definitions. Registration captures
-// the name, function, and settings independently of the published pointer.
+// and [NewStep] publish immutable definitions from [Options] and
+// [StepOptions] literals; later literals replace the non-zero fields of earlier
+// ones. The first error (an invalid name, a nil function, a bad duration) is
+// kept and reported by [Workflow.Err] and [Step.Err] and returned by
+// [Handlers] as [ErrInvalidName], [ErrNilFunc], or [ErrInvalidOptions]. Nothing
+// panics: the literals are copied, so retained values cannot change definitions,
+// and registration captures the name, function, and settings independently of
+// the published pointer.
 // Names are 1-64 lowercase letters,
 // digits, or hyphens with no hyphen at either end, and share one namespace for
 // workflows and steps. Run ids are free-form but not empty and free of ASCII
 // control characters, else [ErrInvalidID]. A workflow must set
-// [Builder.MaxDuration]; omission is rejected only at registration.
+// [Options.MaxDuration]; it has no default and omission is rejected only at
+// registration. Zero is the default for every other setting and -1
+// turns a step's backoff delay, backoff cap or timeout off.
 // Zero workflows and steps are invalid and report ErrInvalidName. Client.Start,
 // Context.Step, Context.Child, and Context.Spawn reject stored declaration errors
 // before encoding or dispatch, even when a worker registered a valid definition
 // under that same name. Deriving a zero step preserves its declaration error.
 // To change the settings of one step call, use [Step.Derive]:
 //
-//	singleAttempt := SendWelcome.Derive(func(step *workflow.StepBuilder) {
-//		step.Retry(1)
+//	singleAttempt := SendWelcome.Derive({
+//		Attempts: 1,
 //	})
 //	_, err := workflowContext.Step(singleAttempt, user)
 //
 // Derive preserves the name, function, inherited policy, and first error.
-// Backoff initial zero requests immediate step retries without a deliberate
-// positive delay. An engine unable to express the completed multi-attempt policy
-// returns ErrUnsupported before scheduling or executing the affected step. It
-// must not substitute a positive default or retry the whole workflow instead.
-// Single attempts and positive backoff retain their normal support. Provider
-// duration limits remain provider constraints; this defines no new core maximum.
+// A backoff initial delay of -1 requests immediate step retries without
+// a deliberate positive delay. An engine unable to express the completed
+// multi-attempt policy returns ErrUnsupported before scheduling or executing the
+// affected step. It must not substitute a positive default or retry the whole
+// workflow instead. Single attempts and positive backoff retain their normal
+// support. Provider duration limits remain provider constraints; this defines
+// no new core maximum.
 // Names, JSON payloads, and an explicit serialized trace carrier cross the driver;
 // context.Context itself never crosses processes.
 //
 // # Events
 //
-// NewClient uses ClientBuilder callbacks for Codec, Telemetry, and Events,
-// separate from definition and per-start options. Callbacks run once in order on
-// one fresh draft; nil entries panic and nil/empty slice expansion omits edits.
-// Publication detaches retained roots, not shared codecs or event buses. A final
-// nil codec selects JSON and must match the worker registry's encoding.
+// NewClient takes [ClientOptions] literals for Codec, Telemetry, and Events,
+// separate from definition and per-start options. Later literals replace the
+// non-zero fields of earlier ones; codecs and event buses stay shared. A nil
+// codec selects JSON and must match the worker registry's encoding.
 //
-// With [ClientBuilder.Events], a [Client] publishes [RunStarted] ("workflow.run.started")
+// With [ClientOptions.Events], a [Client] publishes [RunStarted] ("workflow.run.started")
 // after [Client.Start] starts a run, [RunSignaled] ("workflow.run.signaled")
 // after [Client.Signal] delivers a signal, and [RunCanceled]
 // ("workflow.run.canceled") after [Run.Cancel] on a run from that client.
@@ -139,14 +146,13 @@
 //
 // # Telemetry
 //
-// ClientBuilder.Telemetry observes start, signal, cancel, status, and result
+// ClientOptions.Telemetry observes start, signal, cancel, status, and result
 // calls. Result duration is wait latency, not execution time. Configure worker
-// observations separately through NewRegistry and RegistryBuilder.Telemetry:
+// observations separately through NewRegistry and RegistryOptions.Telemetry:
 //
-//	registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome},
-//		func(worker *workflow.RegistryBuilder) {
-//			worker.Telemetry(observations)
-//		})
+//	registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, {
+//		Telemetry: observations,
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -160,7 +166,7 @@
 // output, metadata, run ID, or raw error text enters automatic telemetry; metric
 // labels contain only operation, outcome, and classified error type.
 //
-// StartOptions.Trace carries propagation independently of application metadata.
+// StartSpec.Trace carries propagation independently of application metadata.
 // Drivers forward it as deterministic data to children/spawns where supported,
 // then Registry.NewTraceContext extracts it onto each native attempt context.
 // Signals do not replace this start parent. Configure an exporter in every pod

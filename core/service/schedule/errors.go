@@ -23,7 +23,7 @@ var ErrInvalidEntry = errors.New("invalid schedule entry")
 // ErrInvalidName reports an entry or task name that is not 1-64 lowercase
 // letters, digits, or hyphens, or that starts or ends with a hyphen.
 //
-//	entry := schedule.NewEntry("Bad Name", report)
+//	entry := schedule.NewEntry("Bad Name", schedule.UTC().Hour(3), report)
 //	fmt.Println(errors.Is(entry.Err(), schedule.ErrInvalidName)) // true
 var ErrInvalidName = errors.New("invalid schedule name")
 

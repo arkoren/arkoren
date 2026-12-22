@@ -109,8 +109,8 @@ type email struct {
 }
 
 // emailJob is the job of the test jobs.
-var emailJob = queue.NewJob[email]("email-send", func(job *queue.JobBuilder) {
-	job.OnQueue("mail")
+var emailJob = queue.NewJob[email]("email-send", {
+	Queue: "mail",
 })
 
 // newPair returns a fake with a dispatcher and a consumer on it.

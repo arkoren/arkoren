@@ -1,122 +1,68 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
 	"arkoren.dev/core/event"
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 )
 
-// clientSettings holds the completed client construction state. Codec and bus
-// implementations stay shared; copying this record detaches the root draft.
-type clientSettings struct {
-	// Telemetry observes client calls; nil follows the current process default.
+// ClientOptions configures [NewClient]. Every field is optional. A later
+// literal replaces the non-zero fields of an earlier one (see
+// [options.Merge]). The codec and bus stay shared with the caller.
+//
+// Example:
+//
+//	client := workflow.NewClient(driver, {
+//		Codec:  workflow.JSON{},
+//		Events: app.Events(),
+//	})
+type ClientOptions struct {
+	// Telemetry observes client calls and injects the start carrier. It does
+	// not configure workers in this or another process. Nil, the default,
+	// follows the process default on each call. A panic still propagates
+	// unchanged; an interrupted call closes its started observation as
+	// workflow.panic without recording the panic value or type.
 	Telemetry *telemetry.Telemetry
-	// Codec encodes payloads. Nil uses [JSON]. It must match the codec of
-	// the worker's [Registry].
+
+	// Codec encodes payloads. Nil, the default, uses [JSON]. It must match the
+	// codec of the worker's [Registry].
 	Codec Codec
 
-	// Events receives [RunStarted], [RunSignaled], and [RunCanceled]. The
-	// default, nil, publishes nothing.
+	// Events receives [RunStarted], [RunSignaled], and [RunCanceled]. Nil, the
+	// default, publishes nothing; it does not affect per-start metadata.
 	Events *event.Bus
 }
 
-// ClientBuilder edits client-only settings, not workflow definitions or starts.
-// NewClient copies the final draft while keeping codecs and event buses shared.
+// StartOptions configures one [Client.Start]. Later literals replace the
+// non-zero fields of earlier ones and do not reconfigure the client.
 //
-//	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-//		client.Codec(workflow.JSON{})
+// Example:
+//
+//	run, err := client.Start(ctx, Onboard, "user-42", user, {
+//		Delay:    time.Minute,
+//		Metadata: map[string]string{"source": "signup"},
 //	})
-type ClientBuilder struct {
-	// config contains the shared codec and bus until publication.
-	config clientSettings
-}
-
-// Telemetry selects client-call observation and start-carrier injection. It
-// does not configure workers in this or another process. Nil follows the
-// process default on each call. The service remains shared after publication.
-// Panics still propagate unchanged; an interrupted call closes its started
-// observation as workflow.panic without recording the panic value or type.
-//
-//	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-//		client.Telemetry(observations)
-//	})
-func (client *ClientBuilder) Telemetry(value *telemetry.Telemetry) *ClientBuilder {
-	client.config.Telemetry = value
-
-	return client
-}
-
-// Codec replaces the payload codec. A final nil selects JSON at construction;
-// use the same codec for the worker Registry. It returns the same draft.
-//
-//	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-//		client.Codec(workflow.JSON{})
-//	})
-func (client *ClientBuilder) Codec(value Codec) *ClientBuilder {
-	client.config.Codec = value
-
-	return client
-}
-
-// Events selects the shared bus for run outcomes. Nil publishes nothing;
-// it does not affect per-start metadata. It returns the same draft.
-//
-//	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-//		client.Events(app.Events())
-//	})
-func (client *ClientBuilder) Events(value *event.Bus) *ClientBuilder {
-	client.config.Events = value
-
-	return client
-}
-
-// StartOption changes one [StartOptions] setting of [Client.Start].
-// Options run in call order before trace injection and do not reconfigure the
-// client. Custom options must not retain the per-call settings pointer.
-//
-//	var option workflow.StartOption = workflow.Delay(time.Minute)
-//	run, err := client.Start(ctx, Onboard, "user-42", user, option)
 //	if err != nil {
 //		return err
 //	}
 //	_ = run.ID()
-type StartOption func(*StartOptions)
+type StartOptions struct {
+	// Delay postpones the start of the run. Zero, the default, starts at once.
+	// The driver owns scheduling; Client.Start does not sleep.
+	Delay time.Duration
 
-// Delay postpones the start of the run by d.
-// The driver owns scheduling; this does not sleep in Client.Start.
-//
-//	run, err := client.Start(ctx, Onboard, "user-42", user, workflow.Delay(time.Minute))
-//	if err != nil {
-//		return err
-//	}
-//	_ = run.ID()
-func Delay(d time.Duration) StartOption {
-	return func(options *StartOptions) {
-		options.Delay = d
-	}
-}
-
-// Metadata attaches free-form data to the run.
-// Applying the option copies the outer map. Keep sensitive data out of metadata
-// that the selected engine exposes in its operational interfaces.
-//
-//	run, err := client.Start(ctx, Onboard, "user-42", user,
-//		workflow.Metadata(map[string]string{"source": "signup"}))
-//	if err != nil {
-//		return err
-//	}
-//	_ = run.ID()
-func Metadata(data map[string]string) StartOption {
-	return func(options *StartOptions) {
-		options.Metadata = maps.Clone(data)
-	}
+	// Metadata is free-form data kept with the run. The map is copied. Keep
+	// sensitive data out of it: the selected engine may expose it in its
+	// operational interfaces.
+	Metadata map[string]string
 }
 
 // Client starts workflows and talks to their runs through a [Driver]. Create
@@ -143,31 +89,20 @@ type Client struct {
 }
 
 // NewClient returns a client using driver without invoking handlers or doing I/O.
-// Callbacks run directly once in order on one fresh draft. Nil entries panic;
-// expanded nil/empty slices omit edits. Retaining a draft cannot change clients.
-// A final nil codec uses JSON; registry compatibility remains the caller's job.
+// The layers are merged in order, later non-zero fields winning. A nil codec
+// uses JSON; registry compatibility remains the caller's job.
 //
-//	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-//		client.Codec(workflow.JSON{})
+//	client := workflow.NewClient(driver, {
+//		Codec: workflow.JSON{},
 //	})
-func NewClient(driver Driver, configure ...ClientBuilderFunc) *Client {
-	draft := &ClientBuilder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	config := draft.config
-
-	if config.Codec == nil {
-		config.Codec = JSON{}
-	}
+func NewClient(driver Driver, layers ...ClientOptions) *Client {
+	settings := options.Merge(layers)
 
 	return &Client{
-		telemetry: config.Telemetry,
+		telemetry: settings.Telemetry,
 		driver:    driver,
-		codec:     config.Codec,
-		events:    config.Events,
+		codec:     cmp.Or(settings.Codec, Codec(JSON{})),
+		events:    settings.Events,
 	}
 }
 
@@ -211,7 +146,7 @@ func (client *Client) DriverAs[T any]() (T, bool) {
 //		return err
 //	}
 //	_ = run.ID()
-func (client *Client) Start[In, Out any](ctx context.Context, w *Workflow[In, Out], id string, in In, opts ...StartOption) (_ *Run[Out], err error) {
+func (client *Client) Start[In, Out any](ctx context.Context, w *Workflow[In, Out], id string, in In, layers ...StartOptions) (_ *Run[Out], err error) {
 	service := telemetryService(client.telemetry)
 	ctx, observation := beginObservation(ctx, service, "start", telemetry.Client)
 	defer finishClientObservation(ctx, observation, &err, endStartObservation)
@@ -224,17 +159,15 @@ func (client *Client) Start[In, Out any](ctx context.Context, w *Workflow[In, Ou
 		return nil, fmt.Errorf("start %s: %w", w.name, ErrInvalidID)
 	}
 
-	var options StartOptions
-
-	for _, opt := range opts {
-		opt(&options)
+	settings := options.Merge(layers)
+	spec := StartSpec{
+		Delay:    settings.Delay,
+		Metadata: settings.Metadata,
 	}
 
-	options.Trace = nil
-
 	if service.Enabled() {
-		options.Trace = map[string]string{}
-		service.Inject(ctx, telemetry.MapCarrier(options.Trace))
+		spec.Trace = map[string]string{}
+		service.Inject(ctx, telemetry.MapCarrier(spec.Trace))
 	}
 
 	raw, err := EncodeValue(client.codec, in)
@@ -245,7 +178,7 @@ func (client *Client) Start[In, Out any](ctx context.Context, w *Workflow[In, Ou
 
 	run := client.Run(w, id)
 
-	if err := client.driver.Start(ctx, w.name, id, raw, options); err != nil {
+	if err := client.driver.Start(ctx, w.name, id, raw, spec); err != nil {
 		if errors.Is(err, ErrAlreadyStarted) {
 			return run, fmt.Errorf("start %s %s: %w", w.name, id, err)
 		}
@@ -326,15 +259,3 @@ func (client *Client) Signal[In, Out, T any](ctx context.Context, w *Workflow[In
 
 	return nil
 }
-
-// ClientBuilderFunc edits the fresh construction draft used by [NewClient].
-// Callbacks run synchronously once in order; retaining a draft cannot replace
-// the published client's settings. A supplied nil callback panics.
-//
-// Example:
-//
-//	policy := workflow.ClientBuilderFunc(func(client *workflow.ClientBuilder) {
-//		client.Codec(workflow.JSON{})
-//	})
-//	client := workflow.NewClient(driver, policy)
-type ClientBuilderFunc = func(*ClientBuilder)

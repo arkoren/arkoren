@@ -60,12 +60,12 @@ func TestClientPublishesRunStarted(t *testing.T) {
 
 	bus := event.New()
 	got := collect(t, bus, workflow.RunStarted)
-	w := workflow.New("evt-start", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	w := workflow.New("evt-start", noopWorkflow, {
+		MaxDuration: time.Minute,
 	})
 
-	client := workflow.NewClient(workflowtest.New(), func(client *workflow.ClientBuilder) {
-		client.Events(bus)
+	client := workflow.NewClient(workflowtest.New(), {
+		Events: bus,
 	})
 
 	if _, err := client.Start(t.Context(), w, "run-1", "secret-input"); err != nil {
@@ -88,12 +88,12 @@ func TestClientPublishesNoRunStartedWhenStartFails(t *testing.T) {
 	bus := event.New()
 	got := collect(t, bus, workflow.RunStarted)
 	driver := workflowtest.New()
-	w := workflow.New("evt-fail", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	w := workflow.New("evt-fail", noopWorkflow, {
+		MaxDuration: time.Minute,
 	})
 
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Events(bus)
+	client := workflow.NewClient(driver, {
+		Events: bus,
 	})
 
 	if _, err := client.Start(t.Context(), w, "run-1", "in"); err != nil {
@@ -116,13 +116,13 @@ func TestClientPublishesRunSignaled(t *testing.T) {
 
 	bus := event.New()
 	got := collect(t, bus, workflow.RunSignaled)
-	w := workflow.New("evt-sig", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	w := workflow.New("evt-sig", noopWorkflow, {
+		MaxDuration: time.Minute,
 	})
 
 	note := workflow.NewSignal[string]("note")
-	client := workflow.NewClient(workflowtest.New(), func(client *workflow.ClientBuilder) {
-		client.Events(bus)
+	client := workflow.NewClient(workflowtest.New(), {
+		Events: bus,
 	})
 
 	if _, err := client.Start(t.Context(), w, "run-1", "in"); err != nil {
@@ -152,13 +152,13 @@ func TestClientPublishesNoRunSignaledWhenSignalFails(t *testing.T) {
 	bus := event.New()
 	got := collect(t, bus, workflow.RunSignaled)
 	driver := workflowtest.New()
-	w := workflow.New("evt-sigfail", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	w := workflow.New("evt-sigfail", noopWorkflow, {
+		MaxDuration: time.Minute,
 	})
 
 	note := workflow.NewSignal[string]("note")
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Events(bus)
+	client := workflow.NewClient(driver, {
+		Events: bus,
 	})
 
 	driver.FailNext(errors.New("down"))
@@ -181,8 +181,8 @@ func TestClientWithoutBusPublishesNothing(t *testing.T) {
 	started := collect(t, bus, workflow.RunStarted)
 	signaled := collect(t, bus, workflow.RunSignaled)
 	canceled := collect(t, bus, workflow.RunCanceled)
-	w := workflow.New("evt-nil", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	w := workflow.New("evt-nil", noopWorkflow, {
+		MaxDuration: time.Minute,
 	})
 
 	note := workflow.NewSignal[string]("note")

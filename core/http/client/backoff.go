@@ -10,7 +10,7 @@ import (
 // full jitter. The delay before the first retry (attempt 2) is drawn
 // uniformly from [0, initial), and the bound is multiplied by factor for each
 // later retry and capped at maximum. The argument order matches
-// queue.JobBuilder.Backoff.
+// queue.Backoff.
 //
 // Backoff never panics or fails. A negative initial or maximum counts as zero,
 // a zero maximum omits the configured cap, and a factor below one (or NaN)

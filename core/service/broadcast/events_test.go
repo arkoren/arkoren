@@ -32,8 +32,8 @@ func newEventConsumer(t *testing.T, bus *event.Bus, payload string) (*broadcast.
 				Payload: []byte(payload),
 			})
 		},
-	}, func(consumer *broadcast.ConsumerBuilder) {
-		consumer.Events(bus)
+	}, {
+		Events: bus,
 	})
 
 	return consumer, &got

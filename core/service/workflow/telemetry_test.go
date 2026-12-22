@@ -65,7 +65,7 @@ type panickingDriver struct {
 
 // Start panics after the facade has encoded input and begun its observation.
 // This detects a nil named error left by successful encoding.
-func (driver panickingDriver) Start(context.Context, string, string, []byte, workflow.StartOptions) error {
+func (driver panickingDriver) Start(context.Context, string, string, []byte, workflow.StartSpec) error {
 	panic(driver.cause)
 }
 
@@ -95,14 +95,16 @@ func (driver panickingDriver) Cancel(context.Context, string, string) error {
 
 // observedPanicClient builds a client with an independently started recording
 // service. Optional policies select codecs without replacing that service.
-func observedPanicClient(t *testing.T, driver workflow.Driver, configure ...workflow.ClientBuilderFunc) (*workflow.Client, *telemetrytest.Fake) {
+func observedPanicClient(t *testing.T, driver workflow.Driver, configure ...workflow.ClientOptions) (*workflow.Client, *telemetrytest.Fake) {
 	t.Helper()
 
 	recording := telemetrytest.New()
 	service := recording.Telemetry(t)
-	policies := append([]workflow.ClientBuilderFunc{func(client *workflow.ClientBuilder) {
-		client.Telemetry(service)
-	}}, configure...)
+	policies := append([]workflow.ClientOptions{
+		{
+			Telemetry: service,
+		},
+	}, configure...)
 
 	return workflow.NewClient(driver, policies...), recording
 }
@@ -140,50 +142,14 @@ func assertPanickedObservation(t *testing.T, recording *telemetrytest.Fake, caus
 	assertRedactedObservations(t, recording)
 }
 
-// TestStartOptionPanicPreservesNonErrorValue checks pointer identity for panic
-// values that do not implement error, without exposing their sensitive contents.
-func TestStartOptionPanicPreservesNonErrorValue(t *testing.T) {
-	t.Parallel()
-
-	client, recording := observedPanicClient(t, workflowtest.New())
-	cause := &[]string{"secret-non-error-panic"}
-	definition := workflow.New("panic", func(_ *workflow.Context, in string) (string, error) {
-		return in, nil
-	})
-
-	assertPanickedObservation(t, recording, cause, func() {
-		_, _ = client.Start(t.Context(), definition, "run", "input", func(*workflow.StartOptions) {
-			panic(cause)
-		})
-	})
-}
-
-// TestStartOptionPanicClosesFailedObservation covers per-call policy execution
-// before encoding or driver submission.
-func TestStartOptionPanicClosesFailedObservation(t *testing.T) {
-	t.Parallel()
-
-	client, recording := observedPanicClient(t, workflowtest.New())
-	cause := errors.New("secret-option-panic")
-	definition := workflow.New("panic", func(_ *workflow.Context, in string) (string, error) {
-		return in, nil
-	})
-
-	assertPanickedObservation(t, recording, cause, func() {
-		_, _ = client.Start(t.Context(), definition, "run", "input", func(*workflow.StartOptions) {
-			panic(cause)
-		})
-	})
-}
-
 // TestStartCodecPanicClosesFailedObservation covers a custom encoder panic.
 // The exact codec panic remains visible to the caller only.
 func TestStartCodecPanicClosesFailedObservation(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("secret-codec-panic")
-	client, recording := observedPanicClient(t, workflowtest.New(), func(client *workflow.ClientBuilder) {
-		client.Codec(panickingCodec{cause: cause})
+	client, recording := observedPanicClient(t, workflowtest.New(), {
+		Codec: panickingCodec{cause: cause},
 	})
 
 	definition := workflow.New("panic", func(_ *workflow.Context, in string) (string, error) {
@@ -216,8 +182,8 @@ func TestSignalCodecPanicClosesFailedObservation(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("secret-codec-panic")
-	client, recording := observedPanicClient(t, workflowtest.New(), func(client *workflow.ClientBuilder) {
-		client.Codec(panickingCodec{cause: cause})
+	client, recording := observedPanicClient(t, workflowtest.New(), {
+		Codec: panickingCodec{cause: cause},
 	})
 
 	definition := workflow.New("panic", func(_ *workflow.Context, in string) (string, error) {
@@ -251,7 +217,7 @@ func completedPanicDriver(t *testing.T) *workflowtest.Fake {
 
 	driver := workflowtest.New()
 
-	if err := driver.Start(t.Context(), "panic", "run", []byte(`{"v":"input"}`), workflow.StartOptions{}); err != nil {
+	if err := driver.Start(t.Context(), "panic", "run", []byte(`{"v":"input"}`), workflow.StartSpec{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -266,8 +232,8 @@ func TestResultCodecPanicClosesFailedObservation(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("secret-codec-panic")
-	client, recording := observedPanicClient(t, completedPanicDriver(t), func(client *workflow.ClientBuilder) {
-		client.Codec(panickingCodec{cause: cause})
+	client, recording := observedPanicClient(t, completedPanicDriver(t), {
+		Codec: panickingCodec{cause: cause},
 	})
 
 	definition := workflow.New("panic", func(_ *workflow.Context, in string) (string, error) {
@@ -382,18 +348,20 @@ func TestClientTelemetryPreservesStartOutcomes(t *testing.T) {
 	recording := telemetrytest.New()
 	service := recording.Telemetry(t)
 	driver := workflowtest.New()
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Telemetry(service)
+	client := workflow.NewClient(driver, {
+		Telemetry: service,
 	})
 
 	definition := workflow.New("observed", func(_ *workflow.Context, input string) (string, error) {
 		return input, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	run, err := client.Start(t.Context(), definition, "secret-run-id", "secret-payload",
-		workflow.Metadata(map[string]string{"traceparent": "user-metadata"}))
+		{
+			Metadata: map[string]string{"traceparent": "user-metadata"},
+		})
 
 	if err != nil {
 		t.Fatal(err)
@@ -414,8 +382,8 @@ func TestClientTelemetryPreservesStartOutcomes(t *testing.T) {
 
 	started := driver.Started()[0]
 
-	if started.Options.Trace["traceparent"] == "" || started.Options.Metadata["traceparent"] != "user-metadata" {
-		t.Fatalf("carrier/metadata ownership: %#v", started.Options)
+	if started.Spec.Trace["traceparent"] == "" || started.Spec.Metadata["traceparent"] != "user-metadata" {
+		t.Fatalf("carrier/metadata ownership: %#v", started.Spec)
 	}
 
 	assertRedactedObservations(t, recording)
@@ -429,8 +397,8 @@ func TestResultObservesWaitWithoutChangingRun(t *testing.T) {
 	recording := telemetrytest.New()
 	service := recording.Telemetry(t)
 	driver := workflowtest.New()
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Telemetry(service)
+	client := workflow.NewClient(driver, {
+		Telemetry: service,
 	})
 
 	definition := workflow.New("observed", func(_ *workflow.Context, input string) (string, error) {
@@ -502,19 +470,23 @@ func TestWorkerTelemetryIsSeparateAndParentsRetries(t *testing.T) {
 		}
 
 		return input, nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(2)
-		step.Backoff(time.Nanosecond, 1, time.Nanosecond)
+	}, {
+		Attempts: 2,
+		Backoff: {
+			Initial: time.Nanosecond,
+			Factor:  1,
+			Max:     time.Nanosecond,
+		},
 	})
 
 	definition := workflow.New("observed-flow", func(ctx *workflow.Context, input string) (string, error) {
 		return ctx.Step(step, input)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
-	registry, err := workflow.NewRegistry([]workflow.Definition{definition, step}, func(worker *workflow.RegistryBuilder) {
-		worker.Telemetry(workerService)
+	registry, err := workflow.NewRegistry([]workflow.Definition{definition, step}, {
+		Telemetry: workerService,
 	})
 
 	if err != nil {
@@ -528,8 +500,8 @@ func TestWorkerTelemetryIsSeparateAndParentsRetries(t *testing.T) {
 		}
 	})
 
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Telemetry(producerService)
+	client := workflow.NewClient(driver, {
+		Telemetry: producerService,
 	})
 
 	run, err := client.Start(t.Context(), definition, "independent-worker", "secret-input")
@@ -668,8 +640,8 @@ func TestResultDeadlineIsWaitFailure(t *testing.T) {
 	recording := telemetrytest.New()
 	service := recording.Telemetry(t)
 	driver := workflowtest.New()
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Telemetry(service)
+	client := workflow.NewClient(driver, {
+		Telemetry: service,
 	})
 
 	definition := workflow.New("deadline-observed", func(_ *workflow.Context, in string) (string, error) {
@@ -709,8 +681,8 @@ func TestRejectedCallPreservesCauseAndRedactsError(t *testing.T) {
 	cause := errors.New("secret-provider-detail")
 	driver.FailNext(cause)
 
-	client := workflow.NewClient(driver, func(client *workflow.ClientBuilder) {
-		client.Telemetry(service)
+	client := workflow.NewClient(driver, {
+		Telemetry: service,
 	})
 
 	definition := workflow.New("rejected", func(_ *workflow.Context, in string) (string, error) {
@@ -735,7 +707,7 @@ type recordedStepRuntime struct {
 
 // Step returns the already-recorded envelope unchanged. The identity result
 // keeps this replay test independent of encoding or transport behavior.
-func (*recordedStepRuntime) Step(_ string, input []byte, _ workflow.StepOptions) ([]byte, error) {
+func (*recordedStepRuntime) Step(_ string, input []byte, _ workflow.StepSpec) ([]byte, error) {
 	return input, nil
 }
 
@@ -754,12 +726,12 @@ func TestRestoredOrchestrationDoesNotObserveAttempts(t *testing.T) {
 
 	definition := workflow.New("restored-flow", func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
-	registry, err := workflow.NewRegistry([]workflow.Definition{definition, step}, func(worker *workflow.RegistryBuilder) {
-		worker.Telemetry(service)
+	registry, err := workflow.NewRegistry([]workflow.Definition{definition, step}, {
+		Telemetry: service,
 	})
 
 	if err != nil {

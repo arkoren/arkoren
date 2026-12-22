@@ -14,6 +14,7 @@ import (
 	"arkoren.dev/core/service/queue/internal/execution"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/internal/messaging"
 	"arkoren.dev/core/service/telemetry"
 )
@@ -68,8 +69,8 @@ type Consumer struct {
 	// driver receives broker deliveries for the consumer.
 	driver ConsumerDriver
 
-	// config holds the telemetry settings.
-	config settings
+	// config holds the merged construction options. Queues is a private copy.
+	config ConsumerOptions
 
 	// instruments caches the telemetry instruments.
 	instruments *telemetry.Instruments[messaging.Instruments]
@@ -82,34 +83,23 @@ type Consumer struct {
 }
 
 // NewConsumer creates a [Consumer] that consumes through driver. Register
-// handlers with [Consumer.Handle]. Callbacks configure its telemetry: every
-// delivery attempt emits a consumer span "process {queue}", parented to the
-// trace context in [Message.Metadata], and the
-// messaging.client.consumed.messages and messaging.process.duration metrics
+// handlers with [Consumer.Handle]. Every delivery attempt emits a consumer span
+// "process {queue}", parented to the trace context in [Message.Metadata], and
+// the messaging.client.consumed.messages and messaging.process.duration metrics
 // when the telemetry is enabled. It costs nothing otherwise.
 //
-// Callbacks run directly once, synchronously in order on one fresh draft. Nil
-// entries panic; expanded nil or empty slices omit configuration. Construction
-// performs no I/O. Publication detaches the draft and queue restrictions, but
-// telemetry and event buses remain shared services. Nil telemetry resolves
-// telemetry.Default at each operation; nil events publish nothing.
+// The optional layers are merged in order, later non-zero fields winning (see
+// [ConsumerOptions]). Construction performs no I/O and copies the queue
+// restriction; telemetry and event buses remain shared services. Nil telemetry
+// resolves telemetry.Default at each operation; nil events publish nothing.
 //
-//	consumer := queue.NewConsumer(driver, func(consumer *queue.ConsumerBuilder) {
-//		consumer.Telemetry(app.Telemetry())
+//	consumer := queue.NewConsumer(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
-func NewConsumer(driver ConsumerDriver, configure ...ConsumerBuilderFunc) *Consumer {
-	consumer := ConsumerBuilder{}
-
-	for _, configure := range configure {
-		configure(&consumer)
-	}
-
-	config := consumer.settings
-	config.Queues = slices.Clone(config.Queues)
-
+func NewConsumer(driver ConsumerDriver, layers ...ConsumerOptions) *Consumer {
 	return &Consumer{
 		driver:      driver,
-		config:      config,
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(newInstruments),
 		handlers:    map[string]handler{},
 	}
@@ -117,7 +107,7 @@ func NewConsumer(driver ConsumerDriver, configure ...ConsumerBuilderFunc) *Consu
 
 // Handle registers fn as the handler of job. A nil result acknowledges the
 // delivery. An ordinary error requests retry according to the job's
-// [JobBuilder.Retry] and [JobBuilder.Backoff] settings. Use [RetryAfter], [Reject], or
+// [JobOptions.Attempts] and [JobOptions.Backoff] settings. Use [RetryAfter], [Reject], or
 // [Permanent] to request an explicit settlement. An invalid job returns
 // [ErrInvalidName] wrapping [Job.Err]; registering one name twice returns
 // [ErrDuplicateName]. Run discovers handled queues once at startup. A handler
@@ -178,12 +168,14 @@ func (consumer *Consumer) Driver() ConsumerDriver {
 }
 
 // Queues returns a copy of the queue restriction set with
-// [ConsumerBuilder.Queues]. An empty result means the consumer consumes every
+// [ConsumerOptions.Queues]. An empty result means the consumer consumes every
 // handled queue. Modules that register their own jobs read it to refuse a
 // consumer whose restriction would never run those jobs.
 //
-//	consumer := queue.NewConsumer(driver, func(consumer *queue.ConsumerBuilder) {
-//		consumer.Queues("emails")
+//	consumer := queue.NewConsumer(driver, {
+//		Queues: {
+//			"emails",
+//		},
 //	})
 //	fmt.Println(consumer.Queues())
 //	// Output: [emails]
@@ -207,7 +199,7 @@ func (consumer *Consumer) DriverAs[T any]() (T, bool) {
 // job, with one [ConsumerDriver.Consume] call per queue, until ctx is
 // canceled or any consume fails. The first failure cancels the others and is
 // returned once they all stop; cancellation returns the error the driver
-// reports for it. Use [ConsumerBuilder.Queues] to restrict the queues. It returns
+// reports for it. Use [ConsumerOptions.Queues] to restrict the queues. It returns
 // [ErrNoQueues] when there is nothing to consume.
 //
 // Register a runner during application composition:

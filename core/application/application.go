@@ -391,8 +391,8 @@ func (application *Application) SetLogLevel(level slog.Level) {
 // passing the application. Only the application dispatches the lifecycle
 // and readiness topics.
 //
-//	consumer := queue.NewConsumer(driver, func(consumer *queue.ConsumerBuilder) {
-//		consumer.Events(app.Events())
+//	consumer := queue.NewConsumer(driver, {
+//		Events: app.Events(),
 //	})
 func (application *Application) Events() *event.Bus {
 	return application.events

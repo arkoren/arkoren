@@ -26,100 +26,11 @@ func (driver wrapperDriver) Unwrap() schedule.Driver {
 	return driver.Driver
 }
 
-// TestSchedulerConstructionPoliciesRunOnceInOrder checks all setting receivers
-// and publication without starting a scheduler or running a handler.
-func TestSchedulerConstructionPoliciesRunOnceInOrder(t *testing.T) {
-	t.Parallel()
-
-	var retained *schedule.Builder
-	calls := 0
-	scheduler := schedule.New(scheduletest.New(), func(scheduler *schedule.Builder) {
-		calls++
-		retained = scheduler
-
-		if scheduler.Logger(nil) != scheduler {
-			t.Fatal("Logger changed receiver")
-		}
-
-		if scheduler.Telemetry(nil) != scheduler {
-			t.Fatal("Telemetry changed receiver")
-		}
-
-		if scheduler.Events(nil) != scheduler {
-			t.Fatal("Events changed receiver")
-		}
-	}, func(scheduler *schedule.Builder) {
-		calls++
-
-		if retained != scheduler {
-			t.Fatal("callbacks received different drafts")
-		}
-	})
-	retained.Logger(slog.New(slog.DiscardHandler))
-
-	if calls != 2 || len(scheduler.Entries()) != 0 {
-		t.Fatalf("callbacks=%d entries=%v", calls, scheduler.Entries())
-	}
-}
-
-// TestSchedulerConstructionEmptyPoliciesUseFreshDrafts covers zero callbacks
-// from omitted arguments and nil/empty expansion independently of nil entries.
-func TestSchedulerConstructionEmptyPoliciesUseFreshDrafts(t *testing.T) {
-	t.Parallel()
-
-	var policies []func(*schedule.Builder)
-	schedule.New(nil, policies...)
-	schedule.New(nil, []func(*schedule.Builder){}...)
-	var first *schedule.Builder
-	schedule.New(nil, func(scheduler *schedule.Builder) {
-		first = scheduler
-	})
-	schedule.New(nil, func(scheduler *schedule.Builder) {
-		if scheduler == first {
-			t.Fatal("construction reused a draft")
-		}
-	})
-}
-
-// TestSchedulerConstructionNilPolicyPanics proves callback misuse stops
-// subsequent policies without being translated into scheduler runtime errors.
-func TestSchedulerConstructionNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	defer func() {
-		if recover() == nil || calls != 1 {
-			t.Fatalf("nil policy did not interrupt in order: calls=%d", calls)
-		}
-	}()
-	schedule.New(nil, func(scheduler *schedule.Builder) {
-		calls++
-	}, nil, func(scheduler *schedule.Builder) {
-		calls++
-	})
-}
-
-// TestSchedulerConstructionApplicationPanicPropagates keeps application panic
-// identity distinct from the runtime handler recovery boundary.
-func TestSchedulerConstructionApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	failure := "construction policy"
-	defer func() {
-		if recover() != failure {
-			t.Fatal("application panic was replaced")
-		}
-	}()
-	schedule.New(nil, func(scheduler *schedule.Builder) {
-		panic(failure)
-	})
-}
-
-// quiet returns a construction policy that discards scheduler logs without
-// changing task execution or telemetry behavior.
-func quiet() func(*schedule.Builder) {
-	return func(scheduler *schedule.Builder) {
-		scheduler.Logger(slog.New(slog.DiscardHandler))
+// quiet returns options that discard scheduler logs without changing task
+// execution or telemetry behavior.
+func quiet() schedule.Options {
+	return {
+		Logger: slog.New(slog.DiscardHandler),
 	}
 }
 
@@ -152,12 +63,10 @@ func dispatch(t *testing.T, fake *scheduletest.Fake, name string, payload []byte
 	return fake.Drain(t.Context())
 }
 
-// daily declares a 03:00 UTC entry, then applies local construction policy.
-// The handler is retained, not invoked, and additional callbacks run in order.
-func daily(name string, fn func(context.Context) error, configure ...func(*schedule.EntryBuilder)) schedule.Entry {
-	return schedule.NewEntry(name, fn, append([]func(*schedule.EntryBuilder){func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
-	}}, configure...)...)
+// daily declares a 03:00 UTC entry with the given options. The handler is
+// retained, not invoked.
+func daily(name string, fn func(context.Context) error, layers ...schedule.EntryOptions) schedule.Entry {
+	return schedule.NewEntry(name, schedule.UTC().Hour(3), fn, layers...)
 }
 
 // reminder is the typed payload used to exercise scheduling and dispatch.
@@ -219,7 +128,7 @@ func TestSchedulerAddRejectsInvalidEntry(t *testing.T) {
 
 	scheduler := schedule.New(scheduletest.New(), quiet())
 
-	err := scheduler.Add(schedule.NewEntry("no-spec", noop))
+	err := scheduler.Add(schedule.NewEntry("no-spec", schedule.Spec{}, noop))
 
 	if !errors.Is(err, schedule.ErrInvalidEntry) {
 		t.Fatalf("got %v, want ErrInvalidEntry", err)
@@ -237,7 +146,7 @@ func TestSchedulerAddValidatesWholeBatchBeforeRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := scheduler.Add(daily("valid", noop), schedule.NewEntry("missing-spec", noop))
+	err := scheduler.Add(daily("valid", noop), schedule.NewEntry("missing-spec", schedule.Spec{}, noop))
 
 	if !errors.Is(err, schedule.ErrInvalidEntry) {
 		t.Fatalf("Add error = %v", err)
@@ -281,16 +190,13 @@ func TestSchedulerDriverReceivesEntriesInRegistrationOrder(t *testing.T) {
 	}
 }
 
-// TestSchedulerDriverReceivesPublishedEntry freezes declaration policy before
-// registration and driver handoff, despite edits through a retained draft.
+// TestSchedulerDriverReceivesPublishedEntry checks that the driver receives the
+// entry with its declared timing, timeout and default overlap policy.
 func TestSchedulerDriverReceivesPublishedEntry(t *testing.T) {
 	t.Parallel()
 
-	var retained *schedule.EntryBuilder
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		retained = entry
-		entry.When(schedule.UTC().Hour(3))
-		entry.Timeout(time.Hour)
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), noop, {
+		Timeout: time.Hour,
 	})
 
 	driver := scheduletest.New()
@@ -300,9 +206,6 @@ func TestSchedulerDriverReceivesPublishedEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	retained.When(schedule.UTC().Hour(4))
-	retained.Timeout(-time.Second)
-	retained.WithoutOverlapping()
 	start(t, scheduler)
 
 	entries := driver.Entries()
@@ -320,7 +223,7 @@ func TestSchedulerDriverReceivesPublishedEntry(t *testing.T) {
 	}
 
 	if !entries[0].Overlapping() {
-		t.Fatal("retained draft changed overlap policy")
+		t.Fatal("overlap is allowed by default")
 	}
 }
 
@@ -432,8 +335,8 @@ func TestSchedulerDispatchAppliesTimeout(t *testing.T) {
 		return ctx.Err()
 	}
 
-	if err := scheduler.Add(daily("slow", slow, func(entry *schedule.EntryBuilder) {
-		entry.Timeout(10 * time.Millisecond)
+	if err := scheduler.Add(daily("slow", slow, {
+		Timeout: 10 * time.Millisecond,
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -454,8 +357,8 @@ func TestSchedulerDispatchSkipped(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 	}))
-	scheduler := schedule.New(scheduletest.New(), func(scheduler *schedule.Builder) {
-		scheduler.Logger(logger)
+	scheduler := schedule.New(scheduletest.New(), {
+		Logger: logger,
 	})
 
 	skip := func(context.Context) error {
@@ -484,8 +387,8 @@ func TestSchedulerDispatchLogsFailureAndSuccess(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 	}))
-	scheduler := schedule.New(scheduletest.New(), func(scheduler *schedule.Builder) {
-		scheduler.Logger(logger)
+	scheduler := schedule.New(scheduletest.New(), {
+		Logger: logger,
 	})
 
 	failure := errors.New("disk full")
@@ -590,7 +493,9 @@ func TestSchedulerTaskRoundTrip(t *testing.T) {
 
 	start(t, scheduler)
 
-	if err := driver.Drain(t.Context(), scheduletest.WithScheduled()); err != nil {
+	if err := driver.Drain(t.Context(), {
+		Scheduled: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -757,19 +662,12 @@ func TestSchedulerRunNowIgnoresTasks(t *testing.T) {
 	}
 }
 
-// TestSchedulerLoggerReset verifies that the final nil selection restores
-// normal logging without leaving construction state attached to the scheduler.
-func TestSchedulerLoggerReset(t *testing.T) {
+// TestSchedulerDefaultLogger verifies that a nil logger selects the default
+// and the scheduler runs entries normally.
+func TestSchedulerDefaultLogger(t *testing.T) {
 	t.Parallel()
 
-	logger := slog.New(slog.DiscardHandler)
-	var retained *schedule.Builder
-	scheduler := schedule.New(scheduletest.New(), func(scheduler *schedule.Builder) {
-		retained = scheduler
-		scheduler.Logger(logger)
-		scheduler.Logger(nil)
-	})
-	retained.Logger(logger)
+	scheduler := schedule.New(scheduletest.New())
 
 	if err := scheduler.Add(daily("reset", noop)); err != nil {
 		t.Fatal(err)
@@ -791,16 +689,12 @@ func TestEntriesSnapshotOperations(t *testing.T) {
 		t.Fatal("empty inventory must remain nil")
 	}
 
-	first := schedule.NewEntry("zeta", func(context.Context) error {
+	first := schedule.NewEntry("zeta", schedule.UTC().Hour(3), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
 	})
 
-	second := schedule.NewEntry("alpha", func(context.Context) error {
+	second := schedule.NewEntry("alpha", schedule.UTC().Hour(4), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(4))
 	})
 
 	if err := scheduler.Add(first); err != nil {

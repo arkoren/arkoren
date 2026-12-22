@@ -14,85 +14,6 @@ import (
 	"arkoren.dev/core/service/queue/memoryqueue"
 )
 
-// TestHandleCapturesPublishedWorkerPolicy proves retained draft edits after
-// registration cannot alter retry attempts or the backoff function used at run.
-func TestHandleCapturesPublishedWorkerPolicy(t *testing.T) {
-	t.Parallel()
-
-	var draft *queue.JobBuilder
-	definition := queue.NewJob[email]("email", emailPolicy, func(job *queue.JobBuilder) {
-		draft = job
-	})
-
-	delivery := &jobDelivery{
-		message: queue.Message{
-			Name:     "email",
-			Payload:  []byte(`{}`),
-			Attempts: 2,
-		},
-	}
-	consumer := queue.NewConsumer(jobConsumerDriver{
-		delivery: delivery,
-	})
-
-	if err := consumer.Handle(definition, failWith(errors.New("retry"))); err != nil {
-		t.Fatal(err)
-	}
-
-	draft.Retry(1).BackoffFunc(nil)
-
-	if err := consumer.Run(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if !delivery.retried || delivery.retryDelay != 3*time.Minute {
-		t.Fatalf("settlement = %+v", delivery)
-	}
-}
-
-// TestHandleCapturesPublishedTimeout uses virtual time to prove a retained
-// draft cannot remove the attempt timeout after registration.
-func TestHandleCapturesPublishedTimeout(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		var draft *queue.JobBuilder
-		definition := queue.NewJob[email]("email", func(job *queue.JobBuilder) {
-			draft = job
-			job.Timeout(time.Second).Retry(1)
-		})
-
-		delivery := &jobDelivery{
-			message: queue.Message{
-				Name:     "email",
-				Payload:  []byte(`{}`),
-				Attempts: 1,
-			},
-		}
-		consumer := queue.NewConsumer(jobConsumerDriver{
-			delivery: delivery,
-		})
-
-		if err := consumer.Handle(definition, func(ctx context.Context, _ email) error {
-			<-ctx.Done()
-
-			return ctx.Err()
-		}); err != nil {
-			t.Fatal(err)
-		}
-
-		draft.Timeout(0)
-
-		if err := consumer.Run(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-
-		if !errors.Is(delivery.failed, context.DeadlineExceeded) {
-			t.Fatalf("failure = %v", delivery.failed)
-		}
-	})
-}
-
 // email is the payload of the email job.
 type email struct {
 	// ID identifies the payload for JSON serialization.
@@ -104,10 +25,12 @@ var emailJob = queue.NewJob[email]("emails-send", emailPolicy)
 
 // emailPolicy is reusable worker policy; timeout variants reconstruct a fresh
 // definition with this policy followed by a local override.
-func emailPolicy(job *queue.JobBuilder) {
-	job.OnQueue("emails").Retry(3).BackoffFunc(func(attempt int) time.Duration {
+var emailPolicy = queue.JobOptions{
+	Queue:    "emails",
+	Attempts: 3,
+	BackoffFunc: func(attempt int) time.Duration {
 		return time.Duration(attempt) * time.Minute
-	})
+	},
 }
 
 // newEmailWorker returns a consumer whose email handler is fn.
@@ -524,8 +447,8 @@ func TestWorkerUnknownJobCapIsConfigurable(t *testing.T) {
 	}
 	consumer := queue.NewConsumer(jobConsumerDriver{
 		delivery: delivery,
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.UnknownNameAttempts(3)
+	}, {
+		UnknownNameAttempts: 3,
 	})
 
 	if err := consumer.Handle(emailJob, failWith(nil)); err != nil {
@@ -550,8 +473,8 @@ func TestWorkerRetriesUnknownJobForeverWhenCapNegative(t *testing.T) {
 	}
 	consumer := queue.NewConsumer(jobConsumerDriver{
 		delivery: delivery,
-	}, func(consumer *queue.ConsumerBuilder) {
-		consumer.UnknownNameAttempts(-1)
+	}, {
+		UnknownNameAttempts: -1,
 	})
 
 	if err := consumer.Handle(emailJob, failWith(nil)); err != nil {
@@ -584,8 +507,11 @@ func TestWorkerRejectsDuplicateHandler(t *testing.T) {
 func TestConsumerQueuesReturnsDetachedRestriction(t *testing.T) {
 	t.Parallel()
 
-	consumer := queue.NewConsumer(jobConsumerDriver{}, func(consumer *queue.ConsumerBuilder) {
-		consumer.Queues("emails", "iam")
+	consumer := queue.NewConsumer(jobConsumerDriver{}, {
+		Queues: {
+			"emails",
+			"iam",
+		},
 	})
 
 	queues := consumer.Queues()
@@ -711,8 +637,8 @@ func TestWorkerFailsPermanentError(t *testing.T) {
 func TestWorkerTimeoutCountsAsFailedAttempt(t *testing.T) {
 	t.Parallel()
 
-	job := queue.NewJob[email]("emails-send", emailPolicy, func(job *queue.JobBuilder) {
-		job.Timeout(time.Millisecond)
+	job := queue.NewJob[email]("emails-send", emailPolicy, {
+		Timeout: time.Millisecond,
 	})
 
 	delivery := &jobDelivery{
@@ -815,8 +741,12 @@ func TestLongRetryableJobRetries(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 
-		job := queue.NewJob[email]("retry", func(job *queue.JobBuilder) {
-			job.Retry(2).Backoff(2*time.Second, 1, 0)
+		job := queue.NewJob[email]("retry", {
+			Attempts: 2,
+			Backoff: {
+				Initial: 2 * time.Second,
+				Factor:  1,
+			},
 		})
 
 		dispatcher := queue.NewDispatcher(driver)
@@ -970,8 +900,8 @@ func TestLongTimedOutJobFails(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		job := queue.NewJob[email]("emails-send", emailPolicy, func(job *queue.JobBuilder) {
-			job.Timeout(40 * time.Second)
+		job := queue.NewJob[email]("emails-send", emailPolicy, {
+			Timeout: 40 * time.Second,
 		})
 
 		delivery := &jobDelivery{
@@ -1253,14 +1183,14 @@ func TestRunConsumesEveryHandledQueue(t *testing.T) {
 	consumer := queue.NewConsumer(driver)
 
 	for _, job := range []queue.Job[email]{
-		queue.NewJob[email]("a", func(job *queue.JobBuilder) {
-			job.OnQueue("one")
+		queue.NewJob[email]("a", {
+			Queue: "one",
 		}),
-		queue.NewJob[email]("b", func(job *queue.JobBuilder) {
-			job.OnQueue("one")
+		queue.NewJob[email]("b", {
+			Queue: "one",
 		}),
-		queue.NewJob[email]("c", func(job *queue.JobBuilder) {
-			job.OnQueue("two")
+		queue.NewJob[email]("c", {
+			Queue: "two",
 		}),
 	} {
 		if err := consumer.Handle(job, failWith(nil)); err != nil {
@@ -1288,16 +1218,19 @@ func TestRunRestrictsToWithQueues(t *testing.T) {
 	t.Parallel()
 
 	driver := &recordingDriver{}
-	consumer := queue.NewConsumer(driver, func(consumer *queue.ConsumerBuilder) {
-		consumer.Queues("two", "absent")
+	consumer := queue.NewConsumer(driver, {
+		Queues: {
+			"two",
+			"absent",
+		},
 	})
 
 	jobs := []queue.Job[email]{
-		queue.NewJob[email]("a", func(job *queue.JobBuilder) {
-			job.OnQueue("one")
+		queue.NewJob[email]("a", {
+			Queue: "one",
 		}),
-		queue.NewJob[email]("c", func(job *queue.JobBuilder) {
-			job.OnQueue("two")
+		queue.NewJob[email]("c", {
+			Queue: "two",
 		}),
 	}
 
@@ -1338,11 +1271,11 @@ func TestRunStopsAllQueuesOnFirstFailure(t *testing.T) {
 	}
 	consumer := queue.NewConsumer(driver)
 	jobs := []queue.Job[email]{
-		queue.NewJob[email]("a", func(job *queue.JobBuilder) {
-			job.OnQueue("one")
+		queue.NewJob[email]("a", {
+			Queue: "one",
 		}),
-		queue.NewJob[email]("c", func(job *queue.JobBuilder) {
-			job.OnQueue("two")
+		queue.NewJob[email]("c", {
+			Queue: "two",
 		}),
 	}
 

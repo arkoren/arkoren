@@ -1,6 +1,7 @@
 package scheduletest
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -11,52 +12,37 @@ import (
 	"testing/synctest"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/schedule"
 )
 
-// Option changes how [Run] executes the suite. Options describe the
-// capabilities of the driver under test, never the expected behavior.
-type Option func(*options)
+// Options changes how [Run] executes the suite. The fields describe the
+// capabilities of the driver under test, never the expected behavior. Every
+// field is optional; later literals replace the non-zero fields of earlier
+// ones (see [options.Merge]).
+//
+// Example:
+//
+//	scheduletest.Run(t, newDriver, {
+//		Synctest: true,
+//	})
+type Options struct {
+	// Synctest runs every subtest inside a testing/synctest bubble, so waits
+	// take no real time. Use it for drivers that live in the process and use
+	// the time package, such as the memory driver. Never use it with a driver
+	// that talks to an external engine. The default is real time.
+	Synctest bool
 
-// options holds the settings of one [Run].
-type options struct {
-	// synctest runs scenarios with a virtual clock inside isolated bubbles.
-	synctest bool
+	// DisableDefer declares that the driver has no deferred jobs. The suite
+	// then checks that Defer returns [schedule.ErrUnsupported] instead of
+	// running the subtests about deferred jobs.
+	DisableDefer bool
 
-	// withoutDefer requires explicit rejection of deferred-job submission.
-	withoutDefer bool
-
-	// minInterval is the shortest calendar cadence supported by the driver.
-	minInterval time.Duration
-}
-
-// WithSynctest runs every subtest inside a testing/synctest bubble, so waits
-// take no real time. Use it for drivers that live in the process and use the
-// time package, such as the memory driver. Never use it with a driver that
-// talks to an external engine.
-func WithSynctest() Option {
-	return func(opts *options) {
-		opts.synctest = true
-	}
-}
-
-// WithoutDefer declares that the driver has no deferred jobs. The suite then
-// checks that Defer returns [schedule.ErrUnsupported] instead of running the
-// subtests about deferred jobs.
-func WithoutDefer() Option {
-	return func(opts *options) {
-		opts.withoutDefer = true
-	}
-}
-
-// WithMinInterval sets the shortest period at which the driver can fire an
-// entry, for engines with a coarse clock, such as one minute for a cron
-// engine. The default is one second. The entry subtest waits for several
-// periods.
-func WithMinInterval(d time.Duration) Option {
-	return func(opts *options) {
-		opts.minInterval = d
-	}
+	// MinInterval is the shortest period at which the driver can fire an entry,
+	// for engines with a coarse clock, such as one minute for a cron engine.
+	// Zero, the default, is one second. The entry subtest waits for several
+	// periods.
+	MinInterval time.Duration
 }
 
 // suite is the state of one subtest.
@@ -67,8 +53,9 @@ type suite struct {
 	// driver is the fresh implementation exercised by this scenario.
 	driver schedule.Driver
 
-	// opts holds the capability and timing settings selected by Run.
-	opts options
+	// opts holds the capability and timing settings selected by Run, with the
+	// defaults applied.
+	opts Options
 
 	// name returns a name for an entry or job that is unique to this run of
 	// the suite, so the suite can run again against an engine that keeps its
@@ -152,17 +139,14 @@ func (dispatcher *dispatcher) dispatch(_ context.Context, name string, payload [
 //
 //	scheduletest.Run(t, func(t *testing.T) schedule.Driver {
 //		return memoryschedule.New()
-//	}, scheduletest.WithSynctest())
-func Run(t *testing.T, newDriver func(t *testing.T) schedule.Driver, opts ...Option) {
+//	}, {
+//		Synctest: true,
+//	})
+func Run(t *testing.T, newDriver func(t *testing.T) schedule.Driver, layers ...Options) {
 	t.Helper()
 
-	settings := options{
-		minInterval: time.Second,
-	}
-
-	for _, opt := range opts {
-		opt(&settings)
-	}
+	settings := options.Merge(layers)
+	settings.MinInterval = cmp.Or(settings.MinInterval, time.Second)
 
 	var token [4]byte
 
@@ -191,7 +175,7 @@ func Run(t *testing.T, newDriver func(t *testing.T) schedule.Driver, opts ...Opt
 		},
 	}
 
-	if settings.withoutDefer {
+	if settings.DisableDefer {
 		cases = append(cases, struct {
 			// name describes the unsupported-operation assertion.
 			name string
@@ -210,7 +194,7 @@ func Run(t *testing.T, newDriver func(t *testing.T) schedule.Driver, opts ...Opt
 		name := fmt.Sprintf("conf-%s-%d", hex.EncodeToString(token[:]), index)
 
 		t.Run(tc.name, func(t *testing.T) {
-			if settings.synctest {
+			if settings.Synctest {
 				synctest.Test(t, func(t *testing.T) {
 					tc.run(&suite{
 						t:      t,
@@ -349,10 +333,8 @@ func (suite *suite) expectNone(dispatched *dispatcher, name string, d time.Durat
 // interval. Conformance tests pass the immutable entry to the raw driver's Run;
 // no handler or timer runs during construction.
 func (suite *suite) entry(interval time.Duration) schedule.Entry {
-	return schedule.NewEntry(suite.name, func(context.Context) error {
+	return schedule.NewEntry(suite.name, schedule.UTC().Every(interval), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Every(interval))
 	})
 }
 
@@ -379,9 +361,9 @@ func testRunBlocks(s *suite) {
 // carries no task payload at the driver's supported minimum cadence.
 func testEntryFires(s *suite) {
 	d := newDispatcher()
-	r := s.start(d, s.entry(s.opts.minInterval))
+	r := s.start(d, s.entry(s.opts.MinInterval))
 
-	got := s.expect(d, s.name, s.fireTimeout(3*s.opts.minInterval))
+	got := s.expect(d, s.name, s.fireTimeout(3*s.opts.MinInterval))
 
 	if len(got.payload) != 0 {
 		s.t.Fatalf("entry payload = %q; want none", got.payload)

@@ -59,8 +59,8 @@ func TestByteOwnershipDelayedStartInput(t *testing.T) {
 	}
 	definition := workflow.New("owned-start", func(_ *workflow.Context, input string) (string, error) {
 		return input, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.HandlersWith(codec, definition)
@@ -79,7 +79,7 @@ func TestByteOwnershipDelayedStartInput(t *testing.T) {
 	client := workflow.NewClient(driver)
 	input := []byte(`{"v":"original"}`)
 
-	if err := client.Driver().Start(t.Context(), definition.Name(), "run-1", input, workflow.StartOptions{
+	if err := client.Driver().Start(t.Context(), definition.Name(), "run-1", input, workflow.StartSpec{
 		Delay: time.Nanosecond,
 	}); err != nil {
 		t.Fatal(err)
@@ -108,8 +108,8 @@ func TestByteOwnershipResultReread(t *testing.T) {
 
 	definition := workflow.New("owned-result", func(_ *workflow.Context, input string) (string, error) {
 		return input, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.Handlers(definition)
@@ -166,8 +166,8 @@ func TestByteOwnershipResultReread(t *testing.T) {
 func TestStartContextCanceled(t *testing.T) {
 	w := workflow.New("noop", func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	client := setup(t, w)
@@ -186,7 +186,7 @@ func TestUnknownWorkflow(t *testing.T) {
 	registry, _ := workflow.Handlers()
 	driver := memoryworkflow.New(registry)
 
-	err := driver.Start(t.Context(), "missing", "r", nil, workflow.StartOptions{})
+	err := driver.Start(t.Context(), "missing", "r", nil, workflow.StartSpec{})
 
 	if !errors.Is(err, workflow.ErrNotFound) {
 		t.Fatalf("Start error = %v; want ErrNotFound", err)

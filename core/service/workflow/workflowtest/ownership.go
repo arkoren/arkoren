@@ -35,20 +35,20 @@ var ownershipChild = workflow.New("conf-ownership-child", func(ctx *workflow.Con
 	value, err := ctx.Wait(ownershipRelease)
 
 	return input + value, err
-}, func(definition *workflow.Builder) {
-	definition.MaxDuration(maxDuration)
+}, {
+	MaxDuration: maxDuration,
 })
 
 // ownershipParent reaches Child after an observable entry step. The target ID
 // is supplied by the test, which decides whether it prestarts the child.
-var ownershipParent = workflow.New("conf-ownership-parent", ownershipJoin, func(definition *workflow.Builder) {
-	definition.MaxDuration(maxDuration)
+var ownershipParent = workflow.New("conf-ownership-parent", ownershipJoin, {
+	MaxDuration: maxDuration,
 })
 
 // ownershipTimeoutParent has less execution time than its target child. Two
 // seconds permits native scheduling while keeping engine integration bounded.
-var ownershipTimeoutParent = workflow.New("conf-ownership-timeout", ownershipJoin, func(definition *workflow.Builder) {
-	definition.MaxDuration(2 * time.Second)
+var ownershipTimeoutParent = workflow.New("conf-ownership-timeout", ownershipJoin, {
+	MaxDuration: 2 * time.Second,
 })
 
 // ownershipJoin records parent entry through a step, then creates or joins the
@@ -153,7 +153,7 @@ func testChildJoinCancel(s *suite) {
 
 	parent := startOwnershipParent(s, ownershipParent)
 
-	if s.opts.withoutChild {
+	if s.opts.DisableChild {
 		if _, err := parent.Result(s.ctx); !errors.Is(err, workflow.ErrUnsupported) {
 			s.t.Fatalf("parent Result = %v; want ErrUnsupported", err)
 		}
@@ -182,7 +182,7 @@ func testChildJoinTimeout(s *suite) {
 	parent := startOwnershipParent(s, ownershipTimeoutParent)
 	want := workflow.ErrTimeout
 
-	if s.opts.withoutChild {
+	if s.opts.DisableChild {
 		want = workflow.ErrUnsupported
 	}
 
@@ -198,7 +198,7 @@ func testChildJoinTimeout(s *suite) {
 func testChildCreatedCancel(s *suite) {
 	parent := startOwnershipParent(s, ownershipParent)
 
-	if s.opts.withoutChild {
+	if s.opts.DisableChild {
 		_, err := parent.Result(s.ctx)
 
 		if err := unsupportedResult(s.ctx, s.client.Driver(), ownershipChild.Name(), s.id+"-child", err); err != nil {
@@ -231,7 +231,7 @@ func testChildCreatedTimeout(s *suite) {
 
 	_, err := parent.Result(s.ctx)
 
-	if s.opts.withoutChild {
+	if s.opts.DisableChild {
 		if err := unsupportedResult(s.ctx, s.client.Driver(), ownershipChild.Name(), s.id+"-child", err); err != nil {
 			s.t.Fatal(err)
 		}

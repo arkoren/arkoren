@@ -24,13 +24,17 @@ func TestDerivedStepOverridesRegisteredPolicy(t *testing.T) {
 			calls.Add(1)
 
 			return "", failure
-		}, func(step *workflow.StepBuilder) {
-			step.Retry(3)
-			step.Backoff(0, 1, 0)
+		}, {
+			Attempts: 3,
+			Backoff: {
+				Initial: -1,
+				Factor:  1,
+				Max:     -1,
+			},
 		})
 
-		singleAttempt := charge.Derive(func(step *workflow.StepBuilder) {
-			step.Retry(1)
+		singleAttempt := charge.Derive({
+			Attempts: 1,
 		})
 
 		checkout := workflow.New("checkout", func(workflowContext *workflow.Context, input string) (string, error) {
@@ -39,8 +43,8 @@ func TestDerivedStepOverridesRegisteredPolicy(t *testing.T) {
 			}
 
 			return workflowContext.Step(charge, input)
-		}, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Minute)
+		}, {
+			MaxDuration: time.Minute,
 		})
 
 		run, err := setup(t, checkout, charge).Start(t.Context(), checkout, "override", "")
@@ -69,16 +73,20 @@ func TestBackoffThenFailure(t *testing.T) {
 			attempts = append(attempts, time.Now())
 
 			return "", errors.New("nope")
-		}, func(step *workflow.StepBuilder) {
-			step.Retry(3)
-			step.Backoff(time.Minute, 2, time.Hour)
-			step.Timeout(0)
+		}, {
+			Attempts: 3,
+			Backoff: {
+				Initial: time.Minute,
+				Factor:  2,
+				Max:     time.Hour,
+			},
+			Timeout: -1,
 		})
 
 		w := workflow.New("retrier", func(c *workflow.Context, in string) (string, error) {
 			return c.Step(step, in)
-		}, func(definition *workflow.Builder) {
-			definition.MaxDuration(24 * time.Hour)
+		}, {
+			MaxDuration: 24 * time.Hour,
 		})
 
 		run, err := setup(t, w, step).Start(t.Context(), w, "r", "")

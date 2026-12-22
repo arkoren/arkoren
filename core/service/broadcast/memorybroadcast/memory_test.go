@@ -17,8 +17,8 @@ import (
 // Example limits concurrent deliveries in an in-process broker. Construction
 // starts no consumers; this example only configures the broker.
 func Example() {
-	broker := memorybroadcast.New(func(broker *memorybroadcast.Builder) {
-		broker.MaxConcurrentDeliveries(8)
+	broker := memorybroadcast.New({
+		MaxConcurrentDeliveries: 8,
 	})
 
 	_ = broker
@@ -75,7 +75,9 @@ func TestConformance(t *testing.T) {
 			Publisher: driver,
 			Consumer:  driver,
 		}
-	}, broadcasttest.WithSynctest())
+	}, {
+		Synctest: true,
+	})
 }
 
 // admissionContext provides a public context-protocol rendezvous after the
@@ -236,8 +238,8 @@ func TestConsumeCancellationInterruptsDeliveryAdmission(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		driver := memorybroadcast.New(func(broker *memorybroadcast.Builder) {
-			broker.MaxConcurrentDeliveries(1)
+		driver := memorybroadcast.New({
+			MaxConcurrentDeliveries: 1,
 		})
 
 		ctx, cancel := context.WithCancel(context.Background())
@@ -308,8 +310,8 @@ func TestStopInterruptsDeliveryAdmissionBeforeDraining(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		driver := memorybroadcast.New(func(broker *memorybroadcast.Builder) {
-			broker.MaxConcurrentDeliveries(1)
+		driver := memorybroadcast.New({
+			MaxConcurrentDeliveries: 1,
 		})
 
 		started := make(chan broadcast.Message, 2)
@@ -385,8 +387,8 @@ func TestExpiredStopPreventsPendingDelivery(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		driver := memorybroadcast.New(func(broker *memorybroadcast.Builder) {
-			broker.MaxConcurrentDeliveries(1)
+		driver := memorybroadcast.New({
+			MaxConcurrentDeliveries: 1,
 		})
 
 		started := make(chan broadcast.Message, 2)

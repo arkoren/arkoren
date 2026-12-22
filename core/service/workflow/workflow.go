@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"arkoren.dev/core/internal/name"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/workflow/internal/execution"
 )
 
@@ -29,20 +30,20 @@ type Definition interface {
 
 // Workflow is a named, typed, durable function together with the run settings
 // that are application code rather than transport data. Create it with [New],
-// configure it through [Builder], pass it to [Handlers] on the worker, and
-// start it with [Client.Start].
+// configure it with [Options] literals, pass it to [Handlers] on the worker,
+// and start it with [Client.Start].
 //
-// A Workflow is an immutable published definition: callbacks edit a draft, and
-// the first error found is kept and reported by [Workflow.Err]. [Handlers]
-// rejects a workflow whose Err is not nil. Always create workflows with [New];
-// the zero value has no name and no function.
+// A Workflow is an immutable published definition: the first error found is
+// kept and reported by [Workflow.Err]. [Handlers] rejects a workflow whose Err
+// is not nil. Always create workflows with [New]; the zero value has no name
+// and no function.
 //
 // Example:
 //
-//	var Onboard = workflow.New("onboard", onboard, func(definition *workflow.Builder) {
-//		definition.MaxDuration(24 * time.Hour)
-//		definition.Retention(7 * 24 * time.Hour)
-//		definition.Description("Welcomes a new user and waits for confirmation.")
+//	var Onboard = workflow.New("onboard", onboard, {
+//		MaxDuration: 24 * time.Hour,
+//		Retention:   7 * 24 * time.Hour,
+//		Description: "Welcomes a new user and waits for confirmation.",
 //	})
 type Workflow[In, Out any] struct {
 	// name is the stable identifier of the workflow.
@@ -51,11 +52,40 @@ type Workflow[In, Out any] struct {
 	// fn is the workflow body.
 	fn func(*Context, In) (Out, error)
 
-	// options are the run settings.
-	options WorkflowOptions
+	// spec is the completed run settings.
+	spec WorkflowSpec
 
 	// err is the first error found while building the workflow.
 	err error
+}
+
+// Options configures [New]. Every field is optional except MaxDuration, which
+// has no default and must be set before the workflow is registered. A later
+// literal replaces the non-zero fields of an earlier one (see
+// [options.Merge]), so a shared policy can be refined per workflow.
+//
+// Example:
+//
+//	var Onboard = workflow.New("onboard", onboard, {
+//		MaxDuration: 24 * time.Hour,
+//		Description: "Welcomes a new user.",
+//	})
+type Options struct {
+	// MaxDuration bounds the whole run. When it expires the run fails with
+	// [ErrTimeout]. It has no default: [Handlers] and [NewRegistry] fail with
+	// [ErrMissingMaxDuration] for a workflow that leaves it zero, while
+	// [Workflow.Err] does not check it. A negative value makes [Workflow.Err]
+	// report [ErrInvalidOptions].
+	MaxDuration time.Duration
+
+	// Retention is how long the engine keeps a finished run. Zero, the default,
+	// uses the engine default. A negative value makes [Workflow.Err] report
+	// [ErrInvalidOptions].
+	Retention time.Duration
+
+	// Description is free text that documents the workflow. The default is
+	// empty.
+	Description string
 }
 
 // New returns the workflow called identity that runs fn. The name must satisfy
@@ -64,132 +94,47 @@ type Workflow[In, Out any] struct {
 // on the value and reported by [Workflow.Err] and [Handlers] as
 // [ErrInvalidName] or [ErrNilFunc]. fn must use the
 // [Context] for time, randomness, and side effects, so a driver can replay it.
-// Set [Builder.MaxDuration] before registering: it is required.
-// Callbacks run directly once, synchronously in order on one fresh, nonnil
-// draft, even when name or fn is invalid. Nil entries and callback panics
-// propagate; expanded nil or empty slices supply no edits. Publication copies
-// the completed settings; retained drafts cannot change the result.
+// Set [Options.MaxDuration] before registering: it is required.
+//
+// The optional layers are merged in order, later non-zero fields winning. The
+// first invalid input, in the order name, fn, retention, max duration, is kept
+// on the value; nothing panics. fn and its captures stay shared.
 //
 // Example:
 //
-//	onboard := workflow.New("onboard", onboardUser, func(definition *workflow.Builder) {
-//		definition.MaxDuration(24 * time.Hour)
+//	onboard := workflow.New("onboard", onboardUser, {
+//		MaxDuration: 24 * time.Hour,
 //	})
 //	registry, err := workflow.Handlers(onboard)
 //	if err != nil {
 //		return err
 //	}
 //	_ = registry
-func New[In, Out any](identity string, fn func(*Context, In) (Out, error), configure ...BuilderFunc) *Workflow[In, Out] {
-	def := &Workflow[In, Out]{
+func New[In, Out any](identity string, fn func(*Context, In) (Out, error), layers ...Options) *Workflow[In, Out] {
+	settings := options.Merge(layers)
+
+	definition := &Workflow[In, Out]{
 		name: identity,
 		fn:   fn,
+		spec: WorkflowSpec{
+			MaxDuration: settings.MaxDuration,
+			Retention:   settings.Retention,
+			Description: settings.Description,
+		},
 	}
 
-	if err := name.Identifier(identity); err != nil {
-		def.err = fmt.Errorf("workflow name %q: %w: %w", identity, ErrInvalidName, err)
-	} else if fn == nil {
-		def.err = fmt.Errorf("workflow %s: %w", identity, ErrNilFunc)
+	nameErr := name.Identifier(identity)
+
+	switch {
+	case nameErr != nil:
+		definition.err = fmt.Errorf("workflow name %q: %w: %w", identity, ErrInvalidName, nameErr)
+	case fn == nil:
+		definition.err = fmt.Errorf("workflow %s: %w", identity, ErrNilFunc)
+	case settings.Retention < 0:
+		definition.err = fmt.Errorf("workflow %s: negative retention %s: %w", identity, settings.Retention, ErrInvalidOptions)
+	case settings.MaxDuration < 0:
+		definition.err = fmt.Errorf("workflow %s: max duration %s: %w", identity, settings.MaxDuration, ErrInvalidOptions)
 	}
-
-	definition := &Builder{
-		name: identity,
-		err:  def.err,
-	}
-
-	for _, configure := range configure {
-		configure(definition)
-	}
-
-	def.options = definition.options
-
-	def.err = definition.err
-
-	return def
-}
-
-// Builder configures one workflow declaration before [New] publishes
-// its immutable snapshot. Retaining this draft does not permit later changes
-// to the published workflow. Settings preserve the first declaration error.
-//
-// Example:
-//
-//	workflow.New("onboard", onboard, func(definition *workflow.Builder) {
-//		definition.MaxDuration(24 * time.Hour)
-//	})
-type Builder struct {
-	// name identifies the declaration in validation errors.
-	name string
-	// options holds the draft's scalar settings, copied at publication.
-	options WorkflowOptions
-	// err retains the first construction or setting error.
-	err error
-}
-
-// MaxDuration bounds the whole run. It is required: [Handlers] fails for a
-// workflow without it. When it expires the run fails with [ErrTimeout]. A
-// value of zero or less is an error.
-// It returns the same draft and preserves any earlier declaration error.
-//
-// Example:
-//
-//	workflow.New("onboard", onboard, func(definition *workflow.Builder) {
-//		definition.MaxDuration(24 * time.Hour)
-//	})
-func (definition *Builder) MaxDuration(duration time.Duration) *Builder {
-	if definition.err != nil {
-		return definition
-	}
-
-	if duration <= 0 {
-		definition.err = fmt.Errorf("workflow %s: max duration %s: %w", definition.name, duration, ErrInvalidOptions)
-
-		return definition
-	}
-
-	definition.options.MaxDuration = duration
-
-	return definition
-}
-
-// Retention sets how long the engine keeps a finished run. Zero uses the
-// engine default and a negative value is an error.
-// It returns the same draft and preserves the first declaration error.
-//
-// Example:
-//
-//	workflow.New("onboard", onboard, func(definition *workflow.Builder) {
-//		definition.MaxDuration(time.Hour)
-//		definition.Retention(7 * 24 * time.Hour)
-//	})
-func (definition *Builder) Retention(duration time.Duration) *Builder {
-	if definition.err != nil {
-		return definition
-	}
-
-	if duration < 0 {
-		definition.err = fmt.Errorf("workflow %s: negative retention %s: %w", definition.name, duration, ErrInvalidOptions)
-
-		return definition
-	}
-
-	definition.options.Retention = duration
-
-	return definition
-}
-
-// Description sets free text that documents the workflow, replacing any earlier
-// description. Empty text clears it. It returns the same draft without clearing
-// an earlier validation error.
-//
-// Example:
-//
-//	workflow.New("onboard", onboard, func(definition *workflow.Builder) {
-//		definition.MaxDuration(time.Hour)
-//		definition.Description("Welcomes a new user.")
-//	})
-func (definition *Builder) Description(text string) *Builder {
-	definition.options.Description = text
 
 	return definition
 }
@@ -239,7 +184,7 @@ func (workflow *Workflow[In, Out]) register(registry *Registry) error {
 		return fmt.Errorf("register workflow: %w", err)
 	}
 
-	if workflow.options.MaxDuration <= 0 {
+	if workflow.spec.MaxDuration <= 0 {
 		return fmt.Errorf("register workflow %s: %w", workflow.name, ErrMissingMaxDuration)
 	}
 
@@ -251,8 +196,8 @@ func (workflow *Workflow[In, Out]) register(registry *Registry) error {
 	identity, fn := workflow.name, workflow.fn
 
 	registry.workflows[identity] = WorkflowHandler{
-		Name:    identity,
-		Options: workflow.options,
+		Name: identity,
+		Spec: workflow.spec,
 		Handle: func(rt Runtime, raw []byte) (out []byte, err error) {
 			// Runtime carries no context.Context, so the panic log cannot be correlated.
 			defer execution.Protect(context.Background(), rt.Logger(), execution.Repanicker(rt), nil, &err)
@@ -275,18 +220,3 @@ func (workflow *Workflow[In, Out]) register(registry *Registry) error {
 
 	return nil
 }
-
-// BuilderFunc edits the fresh workflow declaration draft used by [New].
-// Callbacks run synchronously once in order, even for invalid declarations;
-// supplied nil callbacks panic. Set MaxDuration before registering the result.
-//
-// Example:
-//
-//	policy := workflow.BuilderFunc(func(definition *workflow.Builder) {
-//		definition.MaxDuration(time.Minute)
-//	})
-//	onboard := workflow.New("onboard", onboardUser, policy)
-//	if err := onboard.Err(); err != nil {
-//		return err
-//	}
-type BuilderFunc = func(*Builder)

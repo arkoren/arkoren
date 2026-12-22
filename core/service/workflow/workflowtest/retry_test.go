@@ -41,7 +41,7 @@ func TestImmediateStepRetryFixtureUsesPerCallZeroBackoff(t *testing.T) {
 
 		startedAt := time.Now()
 
-		if err := driver.Start(t.Context(), "conf-immediate-retry", "fixture-run", input, workflow.StartOptions{}); err != nil {
+		if err := driver.Start(t.Context(), "conf-immediate-retry", "fixture-run", input, workflow.StartSpec{}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -82,7 +82,7 @@ func TestImmediateSingleAttemptFixtureRemainsSupported(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := driver.Start(t.Context(), "conf-immediate-once", "single-run", input, workflow.StartOptions{}); err != nil {
+		if err := driver.Start(t.Context(), "conf-immediate-once", "single-run", input, workflow.StartSpec{}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -120,7 +120,10 @@ func TestImmediateRetryOptionRejectsSupportingDriver(t *testing.T) {
 			})
 
 			return driver
-		}, workflowtest.WithSynctest(), workflowtest.WithoutImmediateStepRetries())
+		}, {
+			Synctest:                    true,
+			DisableImmediateStepRetries: true,
+		})
 
 		return
 	}

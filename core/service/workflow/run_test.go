@@ -16,12 +16,12 @@ func TestRunCancelPublishesRunCanceled(t *testing.T) {
 
 	bus := event.New()
 	got := collect(t, bus, workflow.RunCanceled)
-	w := workflow.New("evt-cancel", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	w := workflow.New("evt-cancel", noopWorkflow, {
+		MaxDuration: time.Minute,
 	})
 
-	client := workflow.NewClient(workflowtest.New(), func(client *workflow.ClientBuilder) {
-		client.Events(bus)
+	client := workflow.NewClient(workflowtest.New(), {
+		Events: bus,
 	})
 
 	run, err := client.Start(t.Context(), w, "run-1", "in")
@@ -46,8 +46,8 @@ func TestRunCancelPublishesRunCanceled(t *testing.T) {
 // it can query and cancel the already known driver-side run.
 func TestRunWithoutDriver(t *testing.T) {
 	driver := workflowtest.New()
-	w := workflow.New("rw", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	w := workflow.New("rw", noopWorkflow, {
+		MaxDuration: time.Minute,
 	})
 
 	client := workflow.NewClient(driver)

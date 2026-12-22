@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/broadcast"
 )
 
@@ -66,33 +67,21 @@ type Driver struct {
 	Consumer broadcast.ConsumerDriver
 }
 
-// Option declares how [Run] runs the suite.
-type Option func(*suiteConfig)
-
-// suiteConfig holds the settings declared by [Option] values.
-type suiteConfig struct {
-	// synctest runs every subtest in a testing/synctest bubble.
-	synctest bool
-}
-
-// WithSynctest runs every subtest inside a testing/synctest bubble, so waits
-// take no real time. newDriver is called inside the bubble. Use it for drivers
-// that live in the process and use the time package, such as the memory
-// driver. Never use it with a driver that talks to an external system.
+// Options declares how [Run] runs the suite. Every field is optional; later
+// literals replace the non-zero fields of earlier ones.
 //
-// # Examples
+// Example:
 //
-//	broadcasttest.Run(t, func(t *testing.T) broadcasttest.Driver {
-//		driver := memorybroadcast.New()
-//		t.Cleanup(func() {
-//			_ = driver.Stop(context.Background())
-//		})
-//		return broadcasttest.Driver{Publisher: driver, Consumer: driver}
-//	}, broadcasttest.WithSynctest())
-func WithSynctest() Option {
-	return func(config *suiteConfig) {
-		config.synctest = true
-	}
+//	broadcasttest.Run(t, newDriver, {
+//		Synctest: true,
+//	})
+type Options struct {
+	// Synctest runs every subtest inside a testing/synctest bubble, so waits
+	// take no real time. newDriver is called inside the bubble. Use it for
+	// drivers that live in the process and use the time package, such as the
+	// memory driver. Never use it with a driver that talks to an external
+	// system. The default is real time.
+	Synctest bool
 }
 
 // Run is the conformance suite for broadcast drivers. It runs one subtest per
@@ -104,16 +93,22 @@ func WithSynctest() Option {
 //
 // Transports may drop messages published before a consumer's subscription is
 // active, so the suite publishes repeatedly until a message arrives and
-// tolerates duplicates. Unless [WithSynctest] is given it uses real time, so
+// tolerates duplicates. Unless [Options.Synctest] is given it uses real time, so
 // infrastructure backed drivers should run it only outside short mode.
-func Run(t *testing.T, newDriver func(t *testing.T) Driver, opts ...Option) {
+//
+//	broadcasttest.Run(t, func(t *testing.T) broadcasttest.Driver {
+//		driver := memorybroadcast.New()
+//		t.Cleanup(func() {
+//			_ = driver.Stop(context.Background())
+//		})
+//		return broadcasttest.Driver{Publisher: driver, Consumer: driver}
+//	}, {
+//		Synctest: true,
+//	})
+func Run(t *testing.T, newDriver func(t *testing.T) Driver, layers ...Options) {
 	t.Helper()
 
-	var config suiteConfig
-
-	for _, opt := range opts {
-		opt(&config)
-	}
+	config := options.Merge(layers)
 
 	subtests := []struct {
 		// name labels the transport behavior checked by the subtest.
@@ -169,7 +164,7 @@ func Run(t *testing.T, newDriver func(t *testing.T) Driver, opts ...Option) {
 
 	for _, subtest := range subtests {
 		t.Run(subtest.name, func(t *testing.T) {
-			if config.synctest {
+			if config.Synctest {
 				synctest.Test(t, func(t *testing.T) {
 					subtest.run(newHarness(t, newDriver))
 				})

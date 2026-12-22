@@ -12,18 +12,15 @@ import (
 	"arkoren.dev/core/service/schedule/scheduletest"
 )
 
-// TestConstructionRetainedDraftCannotReplaceEvents exercises the final shared
-// bus after retained-root mutation, keeping callback execution outside RunNow.
-func TestConstructionRetainedDraftCannotReplaceEvents(t *testing.T) {
+// TestConstructionPublishesToConfiguredBus exercises the shared bus selected by
+// a later literal on top of the quiet logger options.
+func TestConstructionPublishesToConfiguredBus(t *testing.T) {
 	t.Parallel()
 
 	bus, failed := failedRuns(t)
-	var retained *schedule.Builder
-	scheduler := schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-		retained = scheduler
-		scheduler.Events(bus)
+	scheduler := schedule.New(scheduletest.New(), quiet(), {
+		Events: bus,
 	})
-	retained.Events(nil)
 
 	failure := errors.New("scheduled failure")
 
@@ -67,8 +64,8 @@ func TestRunFailedPublishedForFailedEntry(t *testing.T) {
 	t.Parallel()
 
 	bus, failed := failedRuns(t)
-	scheduler := schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Events(bus)
+	scheduler := schedule.New(scheduletest.New(), quiet(), {
+		Events: bus,
 	})
 
 	failure := errors.New("disk full")
@@ -94,8 +91,8 @@ func TestRunFailedNotPublishedForSuccessOrSkip(t *testing.T) {
 	t.Parallel()
 
 	bus, failed := failedRuns(t)
-	scheduler := schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Events(bus)
+	scheduler := schedule.New(scheduletest.New(), quiet(), {
+		Events: bus,
 	})
 
 	if err := scheduler.Add(
@@ -144,8 +141,8 @@ func TestTaskDeferredPublishedByAfter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		bus := event.New()
 		deferred := collect(t, bus, schedule.TaskDeferred)
-		scheduler := schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-			scheduler.Events(bus)
+		scheduler := schedule.New(scheduletest.New(), quiet(), {
+			Events: bus,
 		})
 
 		remind := schedule.NewTask[reminder]("remind")
@@ -183,8 +180,8 @@ func TestTaskDeferredPublishedByAt(t *testing.T) {
 
 	bus := event.New()
 	deferred := collect(t, bus, schedule.TaskDeferred)
-	scheduler := schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Events(bus)
+	scheduler := schedule.New(scheduletest.New(), quiet(), {
+		Events: bus,
 	})
 
 	remind := schedule.NewTask[reminder]("remind")
@@ -224,8 +221,8 @@ func TestTaskDeferredNotPublishedOnFailure(t *testing.T) {
 	bus := event.New()
 	deferred := collect(t, bus, schedule.TaskDeferred)
 	driver := scheduletest.New()
-	scheduler := schedule.New(driver, quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Events(bus)
+	scheduler := schedule.New(driver, quiet(), {
+		Events: bus,
 	})
 
 	remind := schedule.NewTask[reminder]("remind")
@@ -277,8 +274,8 @@ func TestTaskCanceledPublishedByCancel(t *testing.T) {
 
 	bus := event.New()
 	canceled := collect(t, bus, schedule.TaskCanceled)
-	scheduler := schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Events(bus)
+	scheduler := schedule.New(scheduletest.New(), quiet(), {
+		Events: bus,
 	})
 
 	if err := scheduler.Cancel(t.Context(), "job-1"); err != nil {
@@ -298,8 +295,8 @@ func TestTaskCanceledNotPublishedOnFailure(t *testing.T) {
 	bus := event.New()
 	canceled := collect(t, bus, schedule.TaskCanceled)
 	driver := scheduletest.New()
-	scheduler := schedule.New(driver, quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Events(bus)
+	scheduler := schedule.New(driver, quiet(), {
+		Events: bus,
 	})
 	driver.FailNext(errors.New("store down"))
 
@@ -320,8 +317,8 @@ func TestRunSkippedPublishedForSkippedEntry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		bus := event.New()
 		skipped := collect(t, bus, schedule.RunSkipped)
-		scheduler := schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-			scheduler.Events(bus)
+		scheduler := schedule.New(scheduletest.New(), quiet(), {
+			Events: bus,
 		})
 
 		if err := scheduler.Add(daily("skip", func(context.Context) error {
@@ -354,8 +351,8 @@ func TestRunSkippedNotPublishedForSuccessOrFailure(t *testing.T) {
 
 	bus := event.New()
 	skipped := collect(t, bus, schedule.RunSkipped)
-	scheduler := schedule.New(scheduletest.New(), quiet(), func(scheduler *schedule.Builder) {
-		scheduler.Events(bus)
+	scheduler := schedule.New(scheduletest.New(), quiet(), {
+		Events: bus,
 	})
 
 	if err := scheduler.Add(

@@ -20,11 +20,11 @@ func TestWorkflowSnapshotOperations(t *testing.T) {
 	}
 
 	registry, err := workflow.Handlers(
-		workflow.New("zeta", orchestrate, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Minute)
+		workflow.New("zeta", orchestrate, {
+			MaxDuration: time.Minute,
 		}),
-		workflow.New("alpha", orchestrate, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Minute)
+		workflow.New("alpha", orchestrate, {
+			MaxDuration: time.Minute,
 		}),
 	)
 
@@ -33,16 +33,16 @@ func TestWorkflowSnapshotOperations(t *testing.T) {
 	}
 
 	workflows := registry.Workflows().Filter(func(_ int, handler workflow.WorkflowHandler) bool {
-		return handler.Options.MaxDuration == time.Minute
+		return handler.Spec.MaxDuration == time.Minute
 	})
 
 	if workflows.Len() != 2 || workflows[0].Name != "alpha" {
 		t.Fatalf("workflows = %+v", workflows)
 	}
 
-	workflows[0].Options.MaxDuration = time.Hour
+	workflows[0].Spec.MaxDuration = time.Hour
 
-	if registry.Workflows()[0].Options.MaxDuration != time.Minute {
+	if registry.Workflows()[0].Spec.MaxDuration != time.Minute {
 		t.Fatal("snapshot changed workflow policy")
 	}
 }
@@ -67,7 +67,7 @@ func TestStepSnapshotOperations(t *testing.T) {
 
 	steps := registry.Steps()
 	grouped := steps.GroupBy(func(_ int, handler workflow.StepHandler) int {
-		return handler.Options.Attempts
+		return handler.Spec.Attempts
 	})
 
 	if grouped[1].Len() != 2 || steps[0].Name != "step-a" {
@@ -130,10 +130,10 @@ func TestRegistryRejectsZeroWorkflowBeforeMissingDuration(t *testing.T) {
 // TestHandlersValidation checks published handler defaults and validation of
 // missing workflow duration and name clashes within one registry namespace.
 func TestHandlersValidation(t *testing.T) {
-	good := workflow.New("good", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
-		definition.Description("d")
-		definition.Retention(time.Hour)
+	good := workflow.New("good", noopWorkflow, {
+		MaxDuration: time.Minute,
+		Description: "d",
+		Retention:   time.Hour,
 	})
 
 	step := workflow.NewStep("step-a", noopStep)
@@ -146,14 +146,14 @@ func TestHandlersValidation(t *testing.T) {
 
 	workflows := registry.Workflows()
 
-	if len(workflows) != 1 || workflows[0].Options.MaxDuration != time.Minute ||
-		workflows[0].Options.Description != "d" || workflows[0].Options.Retention != time.Hour {
+	if len(workflows) != 1 || workflows[0].Spec.MaxDuration != time.Minute ||
+		workflows[0].Spec.Description != "d" || workflows[0].Spec.Retention != time.Hour {
 		t.Fatalf("Workflows = %+v", workflows)
 	}
 
 	steps := registry.Steps()
 
-	if len(steps) != 1 || steps[0].Options.Attempts != 1 || steps[0].Options.Timeout != time.Minute {
+	if len(steps) != 1 || steps[0].Spec.Attempts != 1 || steps[0].Spec.Timeout != time.Minute {
 		t.Fatalf("Steps = %+v", steps)
 	}
 
@@ -161,8 +161,8 @@ func TestHandlersValidation(t *testing.T) {
 		t.Fatalf("missing MaxDuration error = %v", err)
 	}
 
-	dup := workflow.New("good", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	dup := workflow.New("good", noopWorkflow, {
+		MaxDuration: time.Minute,
 	})
 
 	if _, err := workflow.Handlers(good, dup); !errors.Is(err, workflow.ErrDuplicateName) {
@@ -180,11 +180,11 @@ func TestHandlersValidation(t *testing.T) {
 // step listings regardless of definition registration order.
 func TestRegistrySorted(t *testing.T) {
 	registry, err := workflow.Handlers(
-		workflow.New("zeta", noopWorkflow, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Second)
+		workflow.New("zeta", noopWorkflow, {
+			MaxDuration: time.Second,
 		}),
-		workflow.New("alpha", noopWorkflow, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Second)
+		workflow.New("alpha", noopWorkflow, {
+			MaxDuration: time.Second,
 		}),
 		workflow.NewStep("s2", noopStep),
 		workflow.NewStep("s1", noopStep),
@@ -220,8 +220,8 @@ func TestHandlersRejectsTypedNil(t *testing.T) {
 // TestHandlersRejectsNegativeStepTimeout checks that invalid step execution
 // policy remains a registration error rather than reaching the runtime.
 func TestHandlersRejectsNegativeStepTimeout(t *testing.T) {
-	step := workflow.NewStep("neg", noopStep, func(step *workflow.StepBuilder) {
-		step.Timeout(-time.Second)
+	step := workflow.NewStep("neg", noopStep, {
+		Timeout: -time.Second,
 	})
 
 	if _, err := workflow.Handlers(step); !errors.Is(err, workflow.ErrInvalidOptions) {

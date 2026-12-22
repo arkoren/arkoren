@@ -1,6 +1,7 @@
 package memorybroadcast
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"sync"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/broadcast"
 )
 
@@ -20,30 +22,15 @@ import (
 var ErrBrokerClosed = errors.New("broker is closed")
 
 // DefaultMaxConcurrentDeliveries is the default delivery limit.
-// Nonpositive Builder limits select this value after callbacks complete.
+// Zero and negative [Options.MaxConcurrentDeliveries] select this value.
 //
-//	driver := memorybroadcast.New(func(broker *memorybroadcast.Builder) {
-//		broker.MaxConcurrentDeliveries(memorybroadcast.DefaultMaxConcurrentDeliveries)
+//	driver := memorybroadcast.New({
+//		MaxConcurrentDeliveries: memorybroadcast.DefaultMaxConcurrentDeliveries,
 //	})
 const DefaultMaxConcurrentDeliveries = 1024
 
 // memoryQueueCapacity is the buffer size of each consumer.
 const memoryQueueCapacity = 1024
-
-// settings configures an in-memory asynchronous broadcast broker.
-type settings struct {
-	// MaxConcurrentDeliveries limits concurrent handlers.
-	MaxConcurrentDeliveries int
-	// Logger records recovered delivery panics.
-	Logger *slog.Logger
-}
-
-// defaultConfig returns the default configuration.
-func defaultConfig() settings {
-	return settings{
-		MaxConcurrentDeliveries: DefaultMaxConcurrentDeliveries,
-	}
-}
 
 // Driver provides asynchronous in-process broadcast delivery. Every running
 // Consume call receives its own copy of each published message. Shutdown
@@ -85,33 +72,22 @@ type Driver struct {
 var _ broadcast.PublisherDriver = (*Driver)(nil)
 var _ broadcast.ConsumerDriver = (*Driver)(nil)
 
-// New creates an asynchronous memory broker. A nil Logger uses slog.Default.
+// New creates an asynchronous memory broker. The optional layers are merged in
+// order, later non-zero fields winning (see [Options]). A nil Logger uses
+// slog.Default and a limit below one uses [DefaultMaxConcurrentDeliveries].
+// Construction starts no goroutine; the logger stays shared.
 //
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
-//
-// Example:
-//
-//	memorybroadcast.New(func(broker *memorybroadcast.Builder) {
-//		broker.MaxConcurrentDeliveries(8)
+//	driver := memorybroadcast.New({
+//		MaxConcurrentDeliveries: 8,
 //	})
-func New(configure ...BuilderFunc) *Driver {
-	config := newSettings(configure...)
-
-	if config.MaxConcurrentDeliveries <= 0 {
-		config.MaxConcurrentDeliveries = DefaultMaxConcurrentDeliveries
-	}
-
-	if config.Logger == nil {
-		config.Logger = slog.Default()
-	}
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers)
 
 	return &Driver{
 		done:        make(chan struct{}),
 		subscribers: map[chan broadcast.Message]struct{}{},
-		logger:      config.Logger,
-		limit:       make(chan struct{}, config.MaxConcurrentDeliveries),
+		logger:      cmp.Or(settings.Logger, slog.Default()),
+		limit:       make(chan struct{}, cmp.Or(max(settings.MaxConcurrentDeliveries, 0), DefaultMaxConcurrentDeliveries)),
 	}
 }
 

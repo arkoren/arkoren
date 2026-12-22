@@ -21,12 +21,12 @@ func TestChildRejectsInvalidDeclarationBeforeDispatch(t *testing.T) {
 		return input, nil
 	}
 
-	child := workflow.New("child", body, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	child := workflow.New("child", body, {
+		MaxDuration: time.Minute,
 	})
 
-	invalid := workflow.New("child", body, func(definition *workflow.Builder) {
-		definition.Retention(-time.Second)
+	invalid := workflow.New("child", body, {
+		Retention: -time.Second,
 	})
 
 	parent := workflow.New("parent", func(ctx *workflow.Context, input string) (string, error) {
@@ -35,8 +35,8 @@ func TestChildRejectsInvalidDeclarationBeforeDispatch(t *testing.T) {
 		}
 
 		return "rejected", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.Handlers(parent, child)
@@ -72,12 +72,12 @@ func TestSpawnRejectsInvalidDeclarationBeforeDispatch(t *testing.T) {
 		return input, nil
 	}
 
-	child := workflow.New("spawned", body, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	child := workflow.New("spawned", body, {
+		MaxDuration: time.Minute,
 	})
 
-	invalid := workflow.New("spawned", body, func(definition *workflow.Builder) {
-		definition.Retention(-time.Second)
+	invalid := workflow.New("spawned", body, {
+		Retention: -time.Second,
 	})
 
 	parent := workflow.New("spawner", func(ctx *workflow.Context, input string) (string, error) {
@@ -86,8 +86,8 @@ func TestSpawnRejectsInvalidDeclarationBeforeDispatch(t *testing.T) {
 		}
 
 		return "rejected", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.Handlers(parent, child)
@@ -165,7 +165,9 @@ func TestWaitTimeoutError(t *testing.T) {
 	}
 
 	_, err := contextOf(t, rt, func(c *workflow.Context) (string, error) {
-		_, err := c.Wait(sig, workflow.Timeout(time.Second))
+		_, err := c.Wait(sig, {
+			Timeout: time.Second,
+		})
 
 		return "", err
 	})

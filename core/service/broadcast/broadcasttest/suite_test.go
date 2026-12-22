@@ -17,5 +17,7 @@ func TestFakeConformance(t *testing.T) {
 			Publisher: fake,
 			Consumer:  fake,
 		}
-	}, broadcasttest.WithSynctest())
+	}, {
+		Synctest: true,
+	})
 }

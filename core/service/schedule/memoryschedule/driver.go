@@ -1,6 +1,7 @@
 package memoryschedule
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/schedule"
 )
 
@@ -66,28 +68,18 @@ type Driver struct {
 	pending map[string]schedule.Job
 }
 
-// New creates an in-process driver without starting timers. Callbacks run
-// directly once in order on one fresh draft; nil entries panic and expanded
-// nil/empty slices omit edits. Publication detaches retained drafts.
+// New creates an in-process driver without starting timers. The optional
+// layers are merged in order, later non-zero fields winning (see [Options]).
+// The logger stays shared.
 //
-//	driver := memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-//		scheduler.Logger(slog.Default())
+//	driver := memoryschedule.New({
+//		Logger: slog.Default(),
 //	})
-func New(configure ...BuilderFunc) *Driver {
-	draft := &Builder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	logger := draft.logger
-
-	if logger == nil {
-		logger = slog.Default()
-	}
+func New(layers ...Options) *Driver {
+	settings := options.Merge(layers)
 
 	return &Driver{
-		logger:  logger,
+		logger:  cmp.Or(settings.Logger, slog.Default()),
 		timers:  map[string]*time.Timer{},
 		pending: map[string]schedule.Job{},
 	}
@@ -102,7 +94,7 @@ func New(configure ...BuilderFunc) *Driver {
 // Runner cancellation stops timer admission, not executions. Their contexts
 // retain values but no runner deadline or cancellation. Draining has no driver
 // timeout: default entry timeouts are unlimited. Handlers must finish through
-// application work or a positive [schedule.EntryBuilder.Timeout]. A handler
+// application work or a positive [schedule.EntryOptions.Timeout]. A handler
 // waiting only for its detached context can prevent Run from returning; timeouts
 // require the execution to cooperate with its context.
 // Application shutdown bounds its own runner wait, not this execution lifetime,
@@ -319,38 +311,3 @@ func (driver *Driver) Cancel(ctx context.Context, id string) error {
 
 	return nil
 }
-
-// Builder edits an in-process driver's construction draft. New copies its
-// logger selection; retaining the draft cannot reconfigure a published driver.
-//
-//	driver := memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-//		scheduler.Logger(slog.Default())
-//	})
-type Builder struct {
-	// logger is shared, not cloned; a final nil selects slog.Default.
-	logger *slog.Logger
-}
-
-// Logger selects the shared run logger without logging or starting timers.
-// A final nil selects slog.Default in New. It returns the same draft.
-//
-//	driver := memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-//		scheduler.Logger(slog.Default())
-//	})
-func (scheduler *Builder) Logger(value *slog.Logger) *Builder {
-	scheduler.logger = value
-
-	return scheduler
-}
-
-// BuilderFunc edits the fresh draft used by [New] without starting timers.
-// Callbacks run synchronously once in order; supplied nil callbacks panic.
-// Later edits through a retained draft do not replace the driver's logger.
-//
-// Example:
-//
-//	policy := memoryschedule.BuilderFunc(func(scheduler *memoryschedule.Builder) {
-//		scheduler.Logger(slog.Default())
-//	})
-//	driver := memoryschedule.New(policy)
-type BuilderFunc = func(*Builder)

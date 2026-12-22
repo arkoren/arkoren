@@ -20,16 +20,16 @@ const secretText = "alice@example.com"
 
 // deliverTraced publishes one message and delivers it to a listener that
 // returns listenerErr, all traced by the returned fake.
-func deliverTraced(t *testing.T, listenerErr error, opts ...func(*broadcast.ConsumerBuilder)) (*broadcasttest.Fake, *telemetrytest.Fake) {
+func deliverTraced(t *testing.T, listenerErr error, layers ...broadcast.ConsumerOptions) (*broadcasttest.Fake, *telemetrytest.Fake) {
 	t.Helper()
 
 	fake := telemetrytest.New()
-	opts = append([]func(*broadcast.ConsumerBuilder){func(consumer *broadcast.ConsumerBuilder) {
-		consumer.Telemetry(fake.Telemetry(t))
-	}}, opts...)
+	layers = append([]broadcast.ConsumerOptions{{
+		Telemetry: fake.Telemetry(t),
+	}}, layers...)
 
 	driver := broadcasttest.New()
-	consumer := broadcast.NewConsumer(driver, opts...)
+	consumer := broadcast.NewConsumer(driver, layers...)
 
 	if _, err := consumer.Listen(topicString, func(ctx context.Context, _ string) error {
 		if !telemetry.SpanFromContext(ctx).IsRecording() {
@@ -41,9 +41,9 @@ func deliverTraced(t *testing.T, listenerErr error, opts ...func(*broadcast.Cons
 		t.Fatal(err)
 	}
 
-	if err := broadcast.NewPublisher(driver, func(publisher *broadcast.PublisherBuilder) {
-		publisher.Telemetry(fake.Telemetry(t))
-		publisher.System("custom")
+	if err := broadcast.NewPublisher(driver, {
+		Telemetry: fake.Telemetry(t),
+		System:    "custom",
 	}).Publish(t.Context(), topicString, secretText); err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +58,8 @@ func deliverTraced(t *testing.T, listenerErr error, opts ...func(*broadcast.Cons
 func TestPublishAndConsumeShareOneTrace(t *testing.T) {
 	t.Parallel()
 
-	driver, fake := deliverTraced(t, nil, func(consumer *broadcast.ConsumerBuilder) {
-		consumer.System("custom")
+	driver, fake := deliverTraced(t, nil, {
+		System: "custom",
 	})
 
 	sent, found := fake.Span("send users.created")
@@ -105,8 +105,8 @@ func TestMemoryDriverNamesItsSystem(t *testing.T) {
 	t.Parallel()
 
 	fake := telemetrytest.New()
-	publisher := broadcast.NewPublisher(memorybroadcast.New(), func(publisher *broadcast.PublisherBuilder) {
-		publisher.Telemetry(fake.Telemetry(t))
+	publisher := broadcast.NewPublisher(memorybroadcast.New(), {
+		Telemetry: fake.Telemetry(t),
 	})
 
 	if err := publisher.Publish(t.Context(), topicString, "x"); err != nil {
@@ -141,8 +141,8 @@ func TestPublishFailureMarksProducerSpan(t *testing.T) {
 	driver := broadcasttest.New()
 	driver.FailNext(io.ErrClosedPipe)
 
-	err := broadcast.NewPublisher(driver, func(publisher *broadcast.PublisherBuilder) {
-		publisher.Telemetry(fake.Telemetry(t))
+	err := broadcast.NewPublisher(driver, {
+		Telemetry: fake.Telemetry(t),
 	}).Publish(t.Context(), topicString, "x")
 
 	if !errors.Is(err, io.ErrClosedPipe) {
@@ -207,8 +207,8 @@ func (discardPublisher) Publish(context.Context, broadcast.Message) error {
 // with the unconfigured facade to detect instrumentation allocations.
 func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 	ctx := context.Background()
-	plain := broadcast.NewPublisher(discardPublisher{}, func(publisher *broadcast.PublisherBuilder) {
-		publisher.Telemetry(telemetry.New(nil))
+	plain := broadcast.NewPublisher(discardPublisher{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	bare := broadcast.NewPublisher(discardPublisher{})
@@ -229,8 +229,8 @@ func TestDisabledTelemetryAllocatesNothing(t *testing.T) {
 // BenchmarkPublishNoTelemetry measures publication allocations and execution
 // cost with instrumentation disabled and no transport work.
 func BenchmarkPublishNoTelemetry(b *testing.B) {
-	publisher := broadcast.NewPublisher(discardPublisher{}, func(publisher *broadcast.PublisherBuilder) {
-		publisher.Telemetry(telemetry.New(nil))
+	publisher := broadcast.NewPublisher(discardPublisher{}, {
+		Telemetry: telemetry.New(nil),
 	})
 
 	ctx := context.Background()

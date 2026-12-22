@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/internal/messaging"
 	"arkoren.dev/core/service/telemetry"
 )
@@ -140,31 +141,30 @@ type Publisher struct {
 	// driver publishes the envelopes.
 	driver PublisherDriver
 
-	// config holds the telemetry settings.
-	config settings
+	// config holds the merged construction options.
+	config PublisherOptions
 
 	// instruments caches the telemetry instruments.
 	instruments *telemetry.Instruments[messaging.Instruments]
 }
 
-// NewPublisher creates a publisher around driver. Construction policies configure its
-// telemetry: every publish emits a producer span "send {name}" and the
-// messaging.client.sent.messages and messaging.client.operation.duration
-// metrics, and injects the trace context into [Message.Metadata], when the
-// telemetry is enabled. It costs nothing otherwise. Payloads and metadata
-// values are never recorded.
+// NewPublisher creates a publisher around driver. Every publish emits a
+// producer span "send {name}" and the messaging.client.sent.messages and
+// messaging.client.operation.duration metrics, and injects the trace context
+// into [Message.Metadata], when the telemetry is enabled. It costs nothing
+// otherwise. Payloads and metadata values are never recorded.
 //
-//		publisher := broadcast.NewPublisher(driver, func(publisher *broadcast.PublisherBuilder) {
-//		publisher.Telemetry(app.Telemetry())
+// The optional layers are merged in order, later non-zero fields winning (see
+// [PublisherOptions]). Construction performs no I/O; the telemetry service stays
+// shared.
+//
+//	publisher := broadcast.NewPublisher(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
-func NewPublisher(driver PublisherDriver, configure ...PublisherBuilderFunc) *Publisher {
+func NewPublisher(driver PublisherDriver, layers ...PublisherOptions) *Publisher {
 	return &Publisher{
 		driver:      driver,
-		config:      newPublisherSettings(configure...),
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(newInstruments),
 	}
 }
@@ -250,8 +250,8 @@ type Consumer struct {
 	// driver supplies messages; routing and listener registration stay in the facade.
 	driver ConsumerDriver
 
-	// config holds the telemetry settings.
-	config settings
+	// config holds the merged construction options.
+	config ConsumerOptions
 
 	// instruments caches the telemetry instruments.
 	instruments *telemetry.Instruments[messaging.Instruments]
@@ -279,23 +279,23 @@ type consumerListener struct {
 	invoke func(context.Context, Message) error
 }
 
-// NewConsumer creates a consumer around driver. Construction policies configure its
-// telemetry: every received message emits a consumer span "process {name}",
-// parented to the trace context in [Message.Metadata], and the
-// messaging.client.consumed.messages and messaging.process.duration metrics
-// when the telemetry is enabled. It costs nothing otherwise.
+// NewConsumer creates a consumer around driver. Every received message emits a
+// consumer span "process {name}", parented to the trace context in
+// [Message.Metadata], and the messaging.client.consumed.messages and
+// messaging.process.duration metrics when the telemetry is enabled. It costs
+// nothing otherwise.
 //
-//		consumer := broadcast.NewConsumer(driver, func(consumer *broadcast.ConsumerBuilder) {
-//		consumer.Telemetry(app.Telemetry())
+// The optional layers are merged in order, later non-zero fields winning (see
+// [ConsumerOptions]). Construction performs no I/O; the telemetry service and
+// the event bus stay shared.
+//
+//	consumer := broadcast.NewConsumer(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
-//
-// Construction callbacks run directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil or empty slices omit edits.
-// Publication detaches owned settings, not live dependencies or captures.
-func NewConsumer(driver ConsumerDriver, configure ...ConsumerBuilderFunc) *Consumer {
+func NewConsumer(driver ConsumerDriver, layers ...ConsumerOptions) *Consumer {
 	return &Consumer{
 		driver:      driver,
-		config:      newSettings(configure...),
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(newInstruments),
 	}
 }

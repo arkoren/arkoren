@@ -11,10 +11,10 @@ It is included in `go get arkoren.dev/core`. Import
 [memory workflow guide](../../../../cmd/arkoren/skills/arkoren/references/guides/workflows/drivers.md#memory)
 covers cancellation, signal limits, and cleanup ownership.
 
-Declare workflows with `workflow.New(name, fn, configure...)` and steps with
-`workflow.NewStep(name, fn, configure...)`. Configure
-`workflow.Builder.MaxDuration` before registration; omission fails in
-`workflow.Handlers`. Definition callbacks publish detached settings, and
+Declare workflows with `workflow.New(name, fn, layers...)` and steps with
+`workflow.NewStep(name, fn, layers...)`. Configure
+`workflow.Options.MaxDuration` before registration; omission fails in
+`workflow.Handlers`. Definition literals publish detached settings, and
 `Step.Derive` supplies a local policy override without changing the base step.
 
 Given the [onboarding definitions](../README.md), construct the process-local

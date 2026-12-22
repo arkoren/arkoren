@@ -16,7 +16,7 @@ import (
 //	}
 //	_ = output
 func (workflowRuntime *runtime) Child(name, id string, in []byte) ([]byte, error) {
-	child, err := workflowRuntime.driver.startRun(workflowRuntime.run.ctx, name, id, in, workflow.StartOptions{Trace: workflowRuntime.run.trace})
+	child, err := workflowRuntime.driver.startRun(workflowRuntime.run.ctx, name, id, in, workflow.StartSpec{Trace: workflowRuntime.run.trace})
 
 	if err != nil && !errors.Is(err, workflow.ErrAlreadyStarted) {
 		return nil, err
@@ -33,7 +33,7 @@ func (workflowRuntime *runtime) Child(name, id string, in []byte) ([]byte, error
 // Spawn starts a workflow that outlives this run. An existing run yields
 // [workflow.ErrAlreadyStarted].
 func (workflowRuntime *runtime) Spawn(name, id string, in []byte) error {
-	_, err := workflowRuntime.driver.startRun(workflowRuntime.driver.root, name, id, in, workflow.StartOptions{Trace: workflowRuntime.run.trace})
+	_, err := workflowRuntime.driver.startRun(workflowRuntime.driver.root, name, id, in, workflow.StartSpec{Trace: workflowRuntime.run.trace})
 
 	return err
 }

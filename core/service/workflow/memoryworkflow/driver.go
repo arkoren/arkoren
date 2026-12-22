@@ -3,6 +3,7 @@ package memoryworkflow
 import (
 	"context"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/workflow"
 	"arkoren.dev/core/service/workflow/memoryworkflow/internal/engine"
 )
@@ -28,7 +29,7 @@ var ErrQueueFull = engine.ErrQueueFull
 // [workflow.Registry] in goroutines of the process.
 //
 // It is single-process only: runs are lost on restart, and finished runs stay
-// in memory for [workflow.WorkflowOptions.Retention], one hour when zero, and
+// in memory for [workflow.WorkflowSpec.Retention], one hour when zero, and
 // are then forgotten. A run with a Delay is Running while it waits. Each
 // signal name buffers at most 1024 values per run; Signal then returns
 // [ErrQueueFull].
@@ -49,21 +50,16 @@ type Driver struct {
 }
 
 // New creates a driver that runs the handlers of registry. A nil registry
-// runs nothing. It never fails or invokes handlers during construction.
-// Callbacks run directly once in order on one fresh draft. Nil entries panic;
-// expanded nil/empty slices omit edits. Retaining the draft cannot change it.
+// runs nothing. It never fails or invokes handlers during construction. The
+// layers are merged in order, later non-zero fields winning.
 //
-//	driver := memoryworkflow.New(registry, func(driver *memoryworkflow.Builder) {
-//		driver.Logger(slog.Default())
+//	driver := memoryworkflow.New(registry, {
+//		Logger: slog.Default(),
 //	})
-func New(registry *workflow.Registry, configure ...BuilderFunc) *Driver {
-	draft := &Builder{}
+func New(registry *workflow.Registry, layers ...Options) *Driver {
+	settings := options.Merge(layers)
 
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	return &Driver{engine: engine.NewEngine(registry, draft.logger)}
+	return &Driver{engine: engine.NewEngine(registry, settings.Logger)}
 }
 
 // Stop cancels every run and waits for their goroutines, or until ctx is
@@ -72,7 +68,7 @@ func New(registry *workflow.Registry, configure ...BuilderFunc) *Driver {
 //
 // A run is only as stoppable as its code: a workflow function or step that
 // ignores its context keeps its goroutine after a cancel or a
-// [workflow.Builder.MaxDuration] timeout, although the run itself is already
+// [workflow.Options.MaxDuration] timeout, although the run itself is already
 // reported as canceled or failed. Stop waits for such goroutines until they
 // return or ctx ends, and in the latter case returns the error of ctx and
 // leaves them running. Give Stop a context with a deadline.
@@ -95,11 +91,11 @@ func (driver *Driver) Stop(ctx context.Context) error {
 // execution. Copying does not validate or change the encoded payload.
 //
 //	input := []byte(`{"v":"welcome"}`)
-//	if err := driver.Start(ctx, "onboard", "user-42", input, workflow.StartOptions{}); err != nil {
+//	if err := driver.Start(ctx, "onboard", "user-42", input, workflow.StartSpec{}); err != nil {
 //		return err
 //	}
 //	clear(input) // The run keeps its own encoded input.
-func (driver *Driver) Start(ctx context.Context, name, id string, in []byte, o workflow.StartOptions) error {
+func (driver *Driver) Start(ctx context.Context, name, id string, in []byte, o workflow.StartSpec) error {
 	return driver.engine.Start(ctx, name, id, in, o)
 }
 

@@ -18,23 +18,18 @@ import (
 	"arkoren.dev/core/service/schedule/scheduletest"
 )
 
-// TestConstructionRetainedDraftCannotReplaceLogger exercises the selected
+// TestConstructionUsesSelectedLogger exercises the selected
 // logger through a timer dispatch failure, with virtual time and joined work.
-func TestConstructionRetainedDraftCannotReplaceLogger(t *testing.T) {
+func TestConstructionUsesSelectedLogger(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		var logs bytes.Buffer
-		var retained *memoryschedule.Builder
-		driver := memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-			retained = scheduler
-			scheduler.Logger(slog.New(slog.NewTextHandler(&logs, nil)))
+		driver := memoryschedule.New({
+			Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 		})
-		retained.Logger(slog.New(slog.DiscardHandler))
 
-		entry := schedule.NewEntry("tick", noop, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Every(time.Second))
-		})
+		entry := schedule.NewEntry("tick", schedule.UTC().Every(time.Second), noop)
 
 		stop, done := start(t, driver, []schedule.Entry{entry}, func(context.Context, string, []byte) error {
 			return errors.New("dispatch failure")
@@ -52,94 +47,14 @@ func TestConstructionRetainedDraftCannotReplaceLogger(t *testing.T) {
 	})
 }
 
-// TestConstructionPoliciesRunOnceInOrder checks fresh owned drafts and Logger
-// receiver identity without starting timers or dispatching scheduled work.
-func TestConstructionPoliciesRunOnceInOrder(t *testing.T) {
-	t.Parallel()
-
-	var retained *memoryschedule.Builder
-	calls := 0
-	memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-		retained = scheduler
-		calls++
-
-		if scheduler.Logger(slog.New(slog.DiscardHandler)) != scheduler {
-			t.Fatal("Logger changed receiver")
-		}
-	}, func(scheduler *memoryschedule.Builder) {
-		calls++
-
-		if scheduler != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		scheduler.Logger(nil)
-	})
-	retained.Logger(nil)
-
-	if calls != 2 {
-		t.Fatalf("callbacks=%d", calls)
-	}
-
-	memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-		if scheduler == retained {
-			t.Fatal("construction reused a draft")
-		}
-	})
-}
-
-// TestConstructionEmptyPolicies preserves defaults for omitted callbacks and
-// expanded nil or empty lists, without starting runtime timer goroutines.
-func TestConstructionEmptyPolicies(t *testing.T) {
-	t.Parallel()
-
-	var policies []func(*memoryschedule.Builder)
-	memoryschedule.New(policies...)
-	memoryschedule.New([]func(*memoryschedule.Builder){}...)
-	memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-	})
-}
-
-// TestConstructionNilPolicyPanics preserves direct invocation and prevents
-// later callbacks from running after a supplied nil entry.
-func TestConstructionNilPolicyPanics(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	defer func() {
-		if recover() == nil || calls != 1 {
-			t.Fatalf("nil policy did not interrupt in order: calls=%d", calls)
-		}
-	}()
-	memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-		calls++
-	}, nil, func(scheduler *memoryschedule.Builder) {
-		calls++
-	})
-}
-
-// TestConstructionApplicationPanicPropagates preserves application panic
-// identity, independently of the driver's runtime scheduling behavior.
-func TestConstructionApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	failure := "construction policy"
-	defer func() {
-		if recover() != failure {
-			t.Fatal("application panic was replaced")
-		}
-	}()
-	memoryschedule.New(func(scheduler *memoryschedule.Builder) {
-		panic(failure)
-	})
-}
-
 // TestConformance runs the shared scheduling contract with a fresh in-process
 // driver per scenario and virtual time for calendar and deferred execution.
 func TestConformance(t *testing.T) {
 	scheduletest.Run(t, func(*testing.T) schedule.Driver {
 		return memoryschedule.New()
-	}, scheduletest.WithSynctest())
+	}, {
+		Synctest: true,
+	})
 }
 
 // recorder collects dispatched names with their fake time offsets.
@@ -219,9 +134,7 @@ func TestDriverEveryFiresOnTick(t *testing.T) {
 		recorder := &recorder{
 			start: time.Now(),
 		}
-		entry := schedule.NewEntry("tick", noop, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Every(10 * time.Second))
-		})
+		entry := schedule.NewEntry("tick", schedule.UTC().Every(10*time.Second), noop)
 
 		stop, done := start(t, memoryschedule.New(), []schedule.Entry{entry}, recorder.dispatch)
 
@@ -261,9 +174,8 @@ func TestDriverSkipsOverlappingRun(t *testing.T) {
 			return nil
 		}
 
-		entry := schedule.NewEntry("slow", noop, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Every(10 * time.Second))
-			entry.WithoutOverlapping()
+		entry := schedule.NewEntry("slow", schedule.UTC().Every(10*time.Second), noop, {
+			DisableOverlap: true,
 		})
 
 		stop, done := start(t, memoryschedule.New(), []schedule.Entry{entry}, dispatch)
@@ -571,9 +483,7 @@ func TestDriverShutdownWaitsForRun(t *testing.T) {
 			return nil
 		}
 
-		entry := schedule.NewEntry("slow", noop, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Every(10 * time.Second))
-		})
+		entry := schedule.NewEntry("slow", schedule.UTC().Every(10*time.Second), noop)
 
 		stop, done := start(t, memoryschedule.New(), []schedule.Entry{entry}, dispatch)
 
@@ -631,12 +541,10 @@ func TestDriverWithSchedulerRunsDeferredTask(t *testing.T) {
 
 		var ticks atomic.Int32
 
-		entry := schedule.NewEntry("tick", func(context.Context) error {
+		entry := schedule.NewEntry("tick", schedule.UTC().Every(10*time.Second), func(context.Context) error {
 			ticks.Add(1)
 
 			return nil
-		}, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Every(10 * time.Second))
 		})
 
 		if err := scheduler.Add(entry); err != nil {
@@ -741,14 +649,13 @@ func TestSchedulerDrainRetainsEntryDeadline(t *testing.T) {
 		scheduler := schedule.New(memoryschedule.New())
 		started := make(chan context.Context, 1)
 
-		if err := scheduler.Add(schedule.NewEntry("work", func(ctx context.Context) error {
+		if err := scheduler.Add(schedule.NewEntry("work", schedule.UTC().Every(time.Second), func(ctx context.Context) error {
 			started <- ctx
 			<-ctx.Done()
 
 			return ctx.Err()
-		}, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Every(time.Second))
-			entry.Timeout(5 * time.Second)
+		}, {
+			Timeout: 5 * time.Second,
 		})); err != nil {
 			t.Fatal(err)
 		}

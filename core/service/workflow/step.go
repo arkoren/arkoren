@@ -7,17 +7,26 @@ import (
 	"time"
 
 	"arkoren.dev/core/internal/name"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/core/service/workflow/internal/execution"
 )
 
-// defaultStepTimeout bounds one step execution unless [StepBuilder.Timeout] says
-// otherwise.
-const defaultStepTimeout = time.Minute
+// defaultStepSpec is the policy of a step that sets nothing: run once, with a
+// one minute timeout and, should retries be enabled, a backoff that starts at
+// one second, doubles, and stops growing at 30 seconds. [NewStep] resolves its
+// literals over it and [Step.Derive] over the stored policy.
+var defaultStepSpec = StepSpec{
+	Attempts: 1,
+	Initial:  time.Second,
+	Factor:   2,
+	Max:      30 * time.Second,
+	Timeout:  time.Minute,
+}
 
 // Step is a named, typed unit of side-effecting work that a workflow runs
 // through [Context.Step]. A driver may retry and record it. Create it with
-// [NewStep] and configure it through [StepBuilder].
+// [NewStep] and configure it with [StepOptions] literals.
 //
 // A Step is an immutable definition: [Step.Derive] returns a modified copy that
 // keeps the name, and the first error found is kept and reported by
@@ -28,15 +37,19 @@ const defaultStepTimeout = time.Minute
 //
 // Example:
 //
-//	var Charge = workflow.NewStep("charge-card", charge, func(step *workflow.StepBuilder) {
-//		step.Retry(5)
-//		step.Backoff(time.Second, 2, time.Minute)
-//		step.Timeout(30 * time.Second)
+//	var Charge = workflow.NewStep("charge-card", charge, {
+//		Attempts: 5,
+//		Backoff: {
+//			Initial: time.Second,
+//			Factor:  2,
+//			Max:     time.Minute,
+//		},
+//		Timeout: 30 * time.Second,
 //	})
 //
 //	// Inside a workflow, for this call only:
-//	singleAttempt := Charge.Derive(func(step *workflow.StepBuilder) {
-//		step.Retry(1)
+//	singleAttempt := Charge.Derive({
+//		Attempts: 1,
 //	})
 //	receipt, err := workflowContext.Step(singleAttempt, order)
 type Step[In, Out any] struct {
@@ -46,199 +59,186 @@ type Step[In, Out any] struct {
 	// fn is the step body.
 	fn func(context.Context, In) (Out, error)
 
-	// options are the settings of the step.
-	options StepOptions
+	// spec is the completed policy of the step.
+	spec StepSpec
 
 	// err is the first error found while building the step.
 	err error
+}
+
+// StepOptions configures [NewStep] and [Step.Derive]. Every field is optional;
+// zero selects the default (for [Step.Derive], the value the step already
+// has), and where an explicit zero means something the setting says which
+// value to use instead. A later literal replaces the non-zero fields of an
+// earlier one (see [options.Merge]); a [Backoff] group replaces the earlier
+// group whole.
+//
+// Example:
+//
+//	var Charge = workflow.NewStep("charge", charge, {
+//		Attempts: 3,
+//		Timeout:  30 * time.Second,
+//	})
+type StepOptions struct {
+	// Attempts is the maximum number of executions. Zero, the default, is one:
+	// no retry. A negative value also counts as one.
+	Attempts int
+
+	// Backoff is the delay policy between attempts. It is used only when
+	// Attempts allows retries. A group left empty keeps the default.
+	Backoff Backoff
+
+	// Timeout bounds one execution. Zero, the default, is one minute;
+	// -1 means no limit. Any other negative value makes [Step.Err]
+	// report [ErrInvalidOptions].
+	Timeout time.Duration
+}
+
+// Backoff is the retry delay policy of a step (see [StepOptions.Backoff]).
+// In [NewStep] a zero field takes its default; in [Step.Derive] it keeps the
+// value of the step being derived. A negative value other than -1
+// makes [Step.Err] report [ErrInvalidOptions].
+//
+// Example:
+//
+//	var policy = workflow.StepOptions{
+//		Attempts: 3,
+//		Backoff: {
+//			Initial: 2 * time.Second,
+//			Max:     -1,
+//		},
+//	}
+type Backoff struct {
+	// Initial is the delay before the first retry. Zero, the default, is one
+	// second. -1 requests no deliberate positive delay, not an engine
+	// default: engines unable to express it with multiple attempts return
+	// [ErrUnsupported] before scheduling or executing that call; the
+	// declaration itself remains valid.
+	Initial time.Duration
+
+	// Factor multiplies the delay after each retry. Zero, the default, is two.
+	// A value below one, NaN and infinities count as one (a constant delay), so
+	// the published policy stays usable by native engines and the memory
+	// driver.
+	Factor float64
+
+	// Max caps the delay between retries. Zero, the default, is 30 seconds;
+	// -1 means no cap.
+	Max time.Duration
 }
 
 // NewStep returns the step called identity that runs fn. The name must satisfy
 // the shared identifier rule of 1-64 lowercase letters, digits, or hyphens
 // with no hyphen at either end, and fn must not be nil. Violations are kept
 // on the value and reported by [Step.Err], [Handlers], and [Context.Step] as
-// [ErrInvalidName] or [ErrNilFunc]. Steps run once by
-// default with a one minute timeout. Return [Permanent] from fn to stop
-// retries.
+// [ErrInvalidName] or [ErrNilFunc]. Steps run once by default with a one
+// minute timeout. Return [Permanent] from fn to stop retries.
 // The default retry backoff starts at one second, multiplies by two, and caps
 // at 30 seconds; it is used only when the configured attempts allow retries.
-// Callbacks run directly once, synchronously in order on one fresh, nonnil
-// draft, including invalid declarations. Nil entries and callback panics
-// propagate; expanded nil or empty slices supply no edits. Publication copies
-// the settings so a retained draft cannot change the step.
+//
+// The optional layers are merged in order, later non-zero fields winning. The
+// first invalid input, in the order name, fn, backoff, timeout, is kept on the
+// value; nothing panics. fn and its captures stay shared.
 //
 // Example:
 //
-//	charge := workflow.NewStep("charge", chargeCard, func(step *workflow.StepBuilder) {
-//		step.Retry(3)
+//	charge := workflow.NewStep("charge", chargeCard, {
+//		Attempts: 3,
 //	})
 //	registry, err := workflow.Handlers(charge)
 //	if err != nil {
 //		return err
 //	}
 //	_ = registry
-func NewStep[In, Out any](identity string, fn func(context.Context, In) (Out, error), configure ...StepBuilderFunc) *Step[In, Out] {
+func NewStep[In, Out any](identity string, fn func(context.Context, In) (Out, error), layers ...StepOptions) *Step[In, Out] {
 	step := &Step[In, Out]{
 		name: identity,
 		fn:   fn,
-		options: StepOptions{
-			Attempts: 1,
-			Initial:  time.Second,
-			Factor:   2,
-			Max:      30 * time.Second,
-			Timeout:  defaultStepTimeout,
-		},
 	}
 
-	if err := name.Identifier(identity); err != nil {
-		step.err = fmt.Errorf("step name %q: %w: %w", identity, ErrInvalidName, err)
-	} else if fn == nil {
+	nameErr := name.Identifier(identity)
+
+	switch {
+	case nameErr != nil:
+		step.err = fmt.Errorf("step name %q: %w: %w", identity, ErrInvalidName, nameErr)
+	case fn == nil:
 		step.err = fmt.Errorf("step %s: %w", identity, ErrNilFunc)
 	}
 
-	draft := &StepBuilder{
-		name:    identity,
-		options: step.options,
-		err:     step.err,
-	}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	step.options = draft.options
-
-	step.err = draft.err
+	step.spec, step.err = resolveStep(identity, defaultStepSpec, step.err, options.Merge(layers))
 
 	return step
 }
 
-// StepBuilder configures the retry policy of a step before [NewStep] or
-// [Step.Derive] publishes it. Each setting returns the same draft; publication
-// copies its scalar settings so a retained draft cannot change the step.
-//
-// Example:
-//
-//	workflow.NewStep("charge", charge, func(step *workflow.StepBuilder) {
-//		step.Retry(3)
-//	})
-type StepBuilder struct {
-	// name identifies the step in validation errors.
-	name string
-	// options holds the retry and timeout policy copied at publication.
-	options StepOptions
-	// err retains the first construction or setting error.
-	err error
-}
-
 // Derive returns a detached step with the same name, function, policy, and
-// first error, followed by the supplied edits. Callbacks run directly once,
-// synchronously in order on one fresh draft. Nil entries panic; expanded nil
-// or empty slices supply no edits. The base is never mutated, and defaults
-// are not reapplied. Use the result for one [Context.Step] call.
-// The base is captured before callbacks run, including its typed function.
+// first error, followed by the supplied edits. The layers are merged in order
+// and each non-zero field replaces the stored value, including the fields of a
+// [Backoff] group, so a literal that sets only Attempts keeps the stored
+// backoff and timeout. Defaults are not reapplied and the base is never
+// mutated. Use the result for one [Context.Step] call. An invalid base keeps
+// its error whatever the layers say.
 //
 // Example:
 //
-//	singleAttempt := charge.Derive(func(step *workflow.StepBuilder) {
-//		step.Retry(1)
+//	singleAttempt := charge.Derive({
+//		Attempts: 1,
 //	})
 //	receipt, err := workflowContext.Step(singleAttempt, order)
-func (step *Step[In, Out]) Derive(configure ...StepBuilderFunc) *Step[In, Out] {
+func (step *Step[In, Out]) Derive(layers ...StepOptions) *Step[In, Out] {
 	derived := *step
-
-	derived.err = step.Err()
-	draft := &StepBuilder{
-		name:    derived.name,
-		options: derived.options,
-		err:     derived.err,
-	}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	derived.options = draft.options
-
-	derived.err = draft.err
+	derived.spec, derived.err = resolveStep(step.name, step.spec, step.Err(), options.Merge(layers))
 
 	return &derived
 }
 
-// Retry sets the maximum number of executions of a step. One means no retry,
-// which is the default. A smaller value counts as one.
-// Retry returns the same draft and does not clear earlier errors.
-//
-// Example:
-//
-//	workflow.NewStep("charge", charge, func(step *workflow.StepBuilder) {
-//		step.Retry(3)
-//	})
-func (step *StepBuilder) Retry(attempts int) *StepBuilder {
-	step.options.Attempts = max(attempts, 1)
+// resolveStep completes settings over base and returns the resulting policy
+// with the first error. base supplies every zero field: the defaults for a new
+// step, the stored policy for a derived one. An error already found (first)
+// wins and leaves the base policy untouched. -1 becomes the zero
+// value the engines read as "no delay", "no cap" or "no limit".
+func resolveStep(identity string, base StepSpec, first error, settings StepOptions) (StepSpec, error) {
+	if first != nil {
+		return base, first
+	}
 
-	return step
+	spec := base
+
+	if settings.Attempts != 0 {
+		spec.Attempts = max(settings.Attempts, 1)
+	}
+
+	backoff := settings.Backoff
+
+	if backoff.Initial < -1 || backoff.Max < -1 {
+		return base, fmt.Errorf("step %s: negative backoff: %w", identity, ErrInvalidOptions)
+	}
+
+	if settings.Timeout < -1 {
+		return base, fmt.Errorf("step %s: negative timeout %s: %w", identity, settings.Timeout, ErrInvalidOptions)
+	}
+
+	spec.Initial = settingOr(backoff.Initial, spec.Initial)
+	spec.Max = settingOr(backoff.Max, spec.Max)
+	spec.Timeout = settingOr(settings.Timeout, spec.Timeout)
+
+	if backoff.Factor != 0 {
+		spec.Factor = max(backoffFactor(backoff.Factor), 1)
+	}
+
+	return spec, nil
 }
 
-// Backoff sets the delay before the first retry, the factor that multiplies
-// it after each retry, and the cap on the delay. A zero maximum means no cap.
-// A factor below one counts as one (constant delay). A negative initial or
-// maximum is an error.
-// Initial zero requests no deliberate positive delay, not an engine default.
-// Engines unable to express it with multiple attempts return ErrUnsupported
-// before scheduling or executing that call; the declaration itself remains valid.
-// Defaults are an initial delay of one second, factor two, and a 30-second cap.
-// Backoff returns the same draft and preserves the first error. NaN and
-// infinite factors are normalized to one, like a factor below one, so the
-// published policy remains usable by native engines and the memory driver.
-//
-// Example:
-//
-//	workflow.NewStep("charge", charge, func(step *workflow.StepBuilder) {
-//		step.Retry(3)
-//		step.Backoff(time.Second, 2, time.Minute)
-//	})
-func (step *StepBuilder) Backoff(initial time.Duration, factor float64, maximum time.Duration) *StepBuilder {
-	if step.err != nil {
-		return step
+// settingOr returns current when setting is zero, zero when it is -1,
+// and setting otherwise.
+func settingOr(setting, current time.Duration) time.Duration {
+	switch setting {
+	case 0:
+		return current
+	case -1:
+		return 0
+	default:
+		return setting
 	}
-
-	if initial < 0 || maximum < 0 {
-		step.err = fmt.Errorf("step %s: negative backoff: %w", step.name, ErrInvalidOptions)
-
-		return step
-	}
-
-	step.options.Initial = initial
-	step.options.Factor = max(backoffFactor(factor), 1)
-	step.options.Max = maximum
-
-	return step
-}
-
-// Timeout bounds one execution of a step. The default is one minute. Zero
-// means no limit and a negative value is an error.
-// Timeout returns the same draft and preserves the first declaration error.
-//
-// Example:
-//
-//	workflow.NewStep("charge", charge, func(step *workflow.StepBuilder) {
-//		step.Timeout(30 * time.Second)
-//	})
-func (step *StepBuilder) Timeout(duration time.Duration) *StepBuilder {
-	if step.err != nil {
-		return step
-	}
-
-	if duration < 0 {
-		step.err = fmt.Errorf("step %s: negative timeout %s: %w", step.name, duration, ErrInvalidOptions)
-
-		return step
-	}
-
-	step.options.Timeout = duration
-
-	return step
 }
 
 // Name returns the stable identifier supplied to [NewStep]. Deriving a policy
@@ -295,8 +295,8 @@ func (step *Step[In, Out]) register(registry *Registry) error {
 	service := registry.telemetry
 
 	registry.steps[identity] = StepHandler{
-		Name:    identity,
-		Options: step.options,
+		Name: identity,
+		Spec: step.spec,
 		Handle: func(ctx context.Context, raw []byte) (out []byte, err error) {
 			ctx, observation := beginObservation(ctx, service, "step_attempt", telemetry.Internal)
 			defer func() {
@@ -322,18 +322,3 @@ func (step *Step[In, Out]) register(registry *Registry) error {
 
 	return nil
 }
-
-// StepBuilderFunc edits a step draft during [NewStep] or [Step.Derive].
-// Callbacks run synchronously once in order on one independent draft;
-// supplied nil callbacks panic. Edits preserve an inherited declaration error.
-//
-// Example:
-//
-//	policy := workflow.StepBuilderFunc(func(step *workflow.StepBuilder) {
-//		step.Retry(3)
-//	})
-//	charge := workflow.NewStep("charge", chargeCard, policy)
-//	if err := charge.Err(); err != nil {
-//		return err
-//	}
-type StepBuilderFunc = func(*StepBuilder)

@@ -23,40 +23,18 @@ func noopStep(context.Context, string) (string, error) {
 	return "", nil
 }
 
-// TestWorkflowCallbacksPublishDetachedSettings covers callback ordering, shared
-// draft identity, same-receiver settings, and isolation after publication.
-func TestWorkflowCallbacksPublishDetachedSettings(t *testing.T) {
+// TestWorkflowLayersPublishSettings covers layer order: a later literal
+// replaces the fields it sets and keeps the others from earlier literals.
+func TestWorkflowLayersPublishSettings(t *testing.T) {
 	t.Parallel()
 
-	var retained *workflow.Builder
-	calls := 0
-	definition := workflow.New("draft", noopWorkflow, func(definition *workflow.Builder) {
-		retained = definition
-		calls++
-
-		if definition.MaxDuration(time.Hour) != definition {
-			t.Fatal("MaxDuration returned a different draft")
-		}
-
-		if definition.Retention(time.Hour) != definition {
-			t.Fatal("Retention returned a different draft")
-		}
-	}, func(definition *workflow.Builder) {
-		if definition != retained || calls != 1 {
-			t.Fatal("callbacks did not run in order on one draft")
-		}
-
-		calls++
-
-		if definition.Description("published") != definition {
-			t.Fatal("Description returned a different draft")
-		}
-
-		definition.MaxDuration(time.Minute)
+	definition := workflow.New("draft", noopWorkflow, {
+		MaxDuration: time.Hour,
+		Retention:   time.Hour,
+	}, {
+		Description: "published",
+		MaxDuration: time.Minute,
 	})
-	retained.MaxDuration(time.Second)
-	retained.Retention(0)
-	retained.Description("changed")
 
 	registry, err := workflow.Handlers(definition)
 
@@ -65,24 +43,24 @@ func TestWorkflowCallbacksPublishDetachedSettings(t *testing.T) {
 	}
 
 	handler, _ := registry.Workflow("draft")
-	want := workflow.WorkflowOptions{
+	want := workflow.WorkflowSpec{
 		MaxDuration: time.Minute,
 		Retention:   time.Hour,
 		Description: "published",
 	}
 
-	if calls != 2 || handler.Options != want {
-		t.Fatalf("calls = %d; options = %+v", calls, handler.Options)
+	if handler.Spec != want {
+		t.Fatalf("options = %+v", handler.Spec)
 	}
 }
 
-// TestDefinitionEmptyCallbackExpansion preserves omitted-setting validation and
-// defaults when callers expand nil or empty callback slices.
-func TestDefinitionEmptyCallbackExpansion(t *testing.T) {
+// TestDefinitionOmittedOptions preserves omitted-setting validation and
+// defaults: a workflow without MaxDuration is rejected at registration and a
+// step without options gets the documented defaults.
+func TestDefinitionOmittedOptions(t *testing.T) {
 	t.Parallel()
 
-	var workflowCallbacks []func(*workflow.Builder)
-	definition := workflow.New("empty", noopWorkflow, workflowCallbacks...)
+	definition := workflow.New("empty", noopWorkflow)
 
 	if definition.Err() != nil {
 		t.Fatal(definition.Err())
@@ -92,24 +70,20 @@ func TestDefinitionEmptyCallbackExpansion(t *testing.T) {
 		t.Fatalf("missing duration = %v", err)
 	}
 
-	workflowCallbacks = []func(*workflow.Builder){}
-
-	if _, err := workflow.Handlers(workflow.New("empty", noopWorkflow, workflowCallbacks...)); !errors.Is(err, workflow.ErrMissingMaxDuration) {
-		t.Fatalf("empty callbacks = %v", err)
+	if _, err := workflow.Handlers(workflow.New("empty", noopWorkflow, {})); !errors.Is(err, workflow.ErrMissingMaxDuration) {
+		t.Fatalf("empty literal = %v", err)
 	}
 
-	var stepCallbacks []func(*workflow.StepBuilder)
-	base := workflow.NewStep("empty", noopStep, stepCallbacks...)
-	stepCallbacks = []func(*workflow.StepBuilder){}
+	base := workflow.NewStep("empty", noopStep)
 
-	registry, err := workflow.Handlers(base.Derive(stepCallbacks...))
+	registry, err := workflow.Handlers(base.Derive())
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	handler, _ := registry.Step("empty")
-	want := workflow.StepOptions{
+	want := workflow.StepSpec{
 		Attempts: 1,
 		Initial:  time.Second,
 		Factor:   2,
@@ -117,36 +91,38 @@ func TestDefinitionEmptyCallbackExpansion(t *testing.T) {
 		Timeout:  time.Minute,
 	}
 
-	if handler.Options != want {
-		t.Fatalf("defaults = %+v", handler.Options)
+	if handler.Spec != want {
+		t.Fatalf("defaults = %+v", handler.Spec)
 	}
 }
 
-// TestDefinitionErrorsRemainSticky checks invalid declarations still call their
-// supplied callbacks and subsequent settings or Derive cannot clear an error.
+// TestDefinitionErrorsRemainSticky checks invalid declarations keep their first
+// error and that Derive cannot clear an error.
 func TestDefinitionErrorsRemainSticky(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	definition := workflow.New[string, string]("Bad", nil, func(definition *workflow.Builder) {
-		calls++
-		definition.MaxDuration(0)
-		definition.Retention(-time.Second)
+	definition := workflow.New[string, string]("Bad", nil, {
+		MaxDuration: -time.Second,
+		Retention:   -time.Second,
 	})
 
-	if calls != 1 || !errors.Is(definition.Err(), workflow.ErrInvalidName) {
-		t.Fatalf("calls = %d; error = %v", calls, definition.Err())
+	if !errors.Is(definition.Err(), workflow.ErrInvalidName) {
+		t.Fatalf("error = %v", definition.Err())
 	}
 
-	invalid := workflow.NewStep("bad", noopStep, func(step *workflow.StepBuilder) {
-		step.Timeout(-time.Second)
-		step.Backoff(-time.Second, 2, 0)
+	invalid := workflow.NewStep("bad", noopStep, {
+		Timeout: -time.Second,
+		Backoff: {
+			Initial: -time.Second,
+			Factor:  2,
+			Max:     -1,
+		},
 	})
 
 	first := invalid.Err()
-	derived := invalid.Derive(func(step *workflow.StepBuilder) {
-		step.Timeout(time.Minute)
-		step.Retry(2)
+	derived := invalid.Derive({
+		Attempts: 2,
+		Timeout:  time.Minute,
 	})
 
 	if !errors.Is(first, workflow.ErrInvalidOptions) || !errors.Is(derived.Err(), first) {
@@ -154,91 +130,56 @@ func TestDefinitionErrorsRemainSticky(t *testing.T) {
 	}
 }
 
-// TestWorkflowExplicitZeroDurationIsInvalid distinguishes an explicitly invalid
-// setting from a missing required setting, which is rejected at registration.
-func TestWorkflowExplicitZeroDurationIsInvalid(t *testing.T) {
+// TestWorkflowOptionValidation separates an invalid setting from a missing
+// required one: negative durations are ErrInvalidOptions at construction, zero
+// MaxDuration is ErrMissingMaxDuration at registration and zero Retention is
+// the engine default.
+func TestWorkflowOptionValidation(t *testing.T) {
 	t.Parallel()
 
-	definition := workflow.New("zero", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(0)
-		definition.MaxDuration(time.Hour)
+	negative := workflow.New("negative", noopWorkflow, {
+		MaxDuration: -time.Hour,
 	})
 
-	if _, err := workflow.Handlers(definition); !errors.Is(err, workflow.ErrInvalidOptions) {
-		t.Fatalf("explicit zero duration = %v", err)
+	if !errors.Is(negative.Err(), workflow.ErrInvalidOptions) {
+		t.Fatalf("negative duration = %v", negative.Err())
+	}
+
+	retention := workflow.New("retention", noopWorkflow, {
+		MaxDuration: time.Hour,
+		Retention:   -time.Hour,
+	})
+
+	if !errors.Is(retention.Err(), workflow.ErrInvalidOptions) {
+		t.Fatalf("negative retention = %v", retention.Err())
+	}
+
+	zero := workflow.New("zero", noopWorkflow, {
+		MaxDuration: 0,
+		Retention:   0,
+	})
+
+	if _, err := workflow.Handlers(zero); !errors.Is(err, workflow.ErrMissingMaxDuration) {
+		t.Fatalf("zero duration = %v", err)
 	}
 }
 
-// TestNilBodiesStillInvokeCallbacks checks the initial function error remains
-// sticky while both constructors still execute the supplied configuration.
-func TestNilBodiesStillInvokeCallbacks(t *testing.T) {
+// TestNilBodiesAreDomainErrors checks a nil function is reported by Err for
+// both constructors, ahead of invalid options.
+func TestNilBodiesAreDomainErrors(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	definition := workflow.New[string, string]("nil", nil, func(definition *workflow.Builder) {
-		calls++
-		definition.MaxDuration(time.Minute)
+	definition := workflow.New[string, string]("nil", nil, {
+		MaxDuration: time.Minute,
 	})
 
-	step := workflow.NewStep[string, string]("nil", nil, func(step *workflow.StepBuilder) {
-		calls++
-		step.Timeout(-time.Second)
+	step := workflow.NewStep[string, string]("nil", nil, {
+		Timeout: -time.Second,
 	})
-
-	if calls != 2 {
-		t.Fatalf("callback calls = %d", calls)
-	}
 
 	if !errors.Is(definition.Err(), workflow.ErrNilFunc) || !errors.Is(step.Err(), workflow.ErrNilFunc) {
 		t.Fatalf("nil body errors = %v, %v", definition.Err(), step.Err())
 	}
-}
-
-// callbackMustPanic checks direct invocation without assuming the runtime's nil
-// function panic type or message. The caller supplies only callback misuse.
-func callbackMustPanic(t *testing.T, invoke func()) {
-	t.Helper()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("supplied nil callback did not panic")
-		}
-	}()
-	invoke()
-}
-
-// TestWorkflowNilCallbackPanics distinguishes a supplied nil entry from an
-// expanded nil slice, including declarations that already have an error.
-func TestWorkflowNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	callbackMustPanic(t, func() {
-		workflow.New("Bad", noopWorkflow, nil)
-	})
-}
-
-// TestDefinitionCallbackPanicsPropagate preserves the application's original
-// panic rather than treating it as a definition validation or runtime failure.
-func TestDefinitionCallbackPanicsPropagate(t *testing.T) {
-	t.Parallel()
-
-	failure := errors.New("callback failed")
-
-	mustPanic(t, failure, func() {
-		workflow.New("flow", noopWorkflow, func(definition *workflow.Builder) {
-			panic(failure)
-		})
-	})
-	mustPanic(t, failure, func() {
-		workflow.NewStep("step", noopStep, func(step *workflow.StepBuilder) {
-			panic(failure)
-		})
-	})
-	mustPanic(t, failure, func() {
-		workflow.NewStep("step", noopStep).Derive(func(step *workflow.StepBuilder) {
-			panic(failure)
-		})
-	})
 }
 
 // TestRegisteredWorkflowSnapshotsFunction replays a registered handler after
@@ -248,8 +189,8 @@ func TestRegisteredWorkflowSnapshotsFunction(t *testing.T) {
 
 	definition := workflow.New("snapshot", func(_ *workflow.Context, input string) (string, error) {
 		return "original:" + input, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	registry, err := workflow.Handlers(definition)
@@ -285,7 +226,7 @@ func TestRegisteredWorkflowSnapshotsFunction(t *testing.T) {
 		}
 	}
 
-	if handler.Name != "snapshot" || handler.Options.MaxDuration != time.Hour {
+	if handler.Name != "snapshot" || handler.Spec.MaxDuration != time.Hour {
 		t.Fatalf("registered metadata changed: %+v", handler)
 	}
 }
@@ -314,8 +255,8 @@ func mustPanic(t *testing.T, want error, fn func()) {
 // and the separate panic contract of invalid signals and select cases.
 func TestInvalidDefinitionsAreReportedNotPanicked(t *testing.T) {
 	for _, name := range []string{"", "Upper", "under_score", "sp ace", "dot.name", "-edge", "edge-", strings.Repeat("a", 65)} {
-		workflowDef := workflow.New(name, noopWorkflow, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Minute)
+		workflowDef := workflow.New(name, noopWorkflow, {
+			MaxDuration: time.Minute,
 		})
 
 		stepDef := workflow.NewStep(name, noopStep)
@@ -335,8 +276,8 @@ func TestInvalidDefinitionsAreReportedNotPanicked(t *testing.T) {
 		})
 	}
 
-	nilWorkflow := workflow.New[string, string]("ok", nil, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	nilWorkflow := workflow.New[string, string]("ok", nil, {
+		MaxDuration: time.Minute,
 	})
 
 	nilStep := workflow.NewStep[string, string]("ok", nil)
@@ -354,15 +295,15 @@ func TestInvalidDefinitionsAreReportedNotPanicked(t *testing.T) {
 		workflow.After(time.Second, nil)
 	})
 
-	if err := workflow.New("bad-retention", noopWorkflow, func(definition *workflow.Builder) {
-		definition.Retention(-1)
+	if err := workflow.New("bad-retention", noopWorkflow, {
+		Retention: -1,
 	}).Err(); !errors.Is(err, workflow.ErrInvalidOptions) {
 		t.Errorf("negative retention error = %v; want ErrInvalidOptions", err)
 	}
 
-	first := workflow.New("Bad", noopWorkflow, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
-		definition.Retention(-1)
+	first := workflow.New("Bad", noopWorkflow, {
+		MaxDuration: time.Minute,
+		Retention:   -1,
 	})
 
 	if !errors.Is(first.Err(), workflow.ErrInvalidName) {
@@ -429,8 +370,8 @@ func TestRegisteredWorkflowPreservesReplayPanic(t *testing.T) {
 	signal := errors.New("yield")
 	definition := workflow.New("replay", func(*workflow.Context, string) (string, error) {
 		panic(signal)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.Handlers(definition)
@@ -505,7 +446,7 @@ func (*stubRuntime) Raw() any {
 
 // Step rejects execution because this scripted runtime models signal
 // reception only; real step execution belongs to driver conformance tests.
-func (*stubRuntime) Step(string, []byte, workflow.StepOptions) ([]byte, error) {
+func (*stubRuntime) Step(string, []byte, workflow.StepSpec) ([]byte, error) {
 	return nil, workflow.ErrUnsupported
 }
 
@@ -556,8 +497,8 @@ func contextOf(t *testing.T, rt workflow.Runtime, fn func(*workflow.Context) (st
 
 	w := workflow.New("probe", func(c *workflow.Context, _ string) (string, error) {
 		return fn(c)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.Handlers(w)
@@ -590,8 +531,8 @@ func contextOf(t *testing.T, rt workflow.Runtime, fn func(*workflow.Context) (st
 func TestHandlerRecoversPanicAndDecodeFailure(t *testing.T) {
 	boom := workflow.New("boom", func(*workflow.Context, string) (string, error) {
 		panic("kaput")
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	number := workflow.NewStep("number", func(_ context.Context, n int) (int, error) {

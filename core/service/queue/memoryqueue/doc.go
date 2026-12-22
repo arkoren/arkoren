@@ -23,9 +23,8 @@
 //	compose.Cleanup(driver.Stop)
 //	compose.Run(consumer.Run)
 //
-// New takes Builder policies for RetryDelay and Logger. They run directly once
-// in order on a fresh draft; nil entries panic and expanded nil/empty slices
-// supply no edits. Publication detaches settings, not the logger. RetryDelay
-// retains its existing meaning for a retry requesting zero delay. Construction
-// starts no consumer or goroutine and retained drafts cannot alter scheduling.
+// New takes an [Options] literal for RetryDelay and Logger; later literals
+// replace the non-zero fields of earlier ones. RetryDelay keeps its meaning for
+// a retry requesting zero delay. Construction starts no consumer or goroutine
+// and publication detaches settings, not the logger.
 package memoryqueue

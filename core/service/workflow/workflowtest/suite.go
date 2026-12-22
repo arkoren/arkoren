@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/workflow"
 )
 
@@ -32,119 +33,80 @@ type suite struct {
 
 	// opts declares unsupported capabilities for this invocation. Every other
 	// operation retains the default contract assertions.
-	opts options
+	opts Options
 }
 
-// Option declares driver capabilities or controls execution of [Run]. An absent
-// capability is tested for ErrUnsupported, not silently skipped; all remaining
-// operations must satisfy the ordinary workflow contract.
+// Options declares driver capabilities or controls execution of [Run]. An
+// absent capability is tested for ErrUnsupported, not silently skipped; all
+// remaining operations must satisfy the ordinary workflow contract. The zero
+// value requires full functionality and uses ordinary parallel subtests. Later
+// literals replace the non-zero fields of earlier ones.
 //
-//	options := []workflowtest.Option{workflowtest.WithoutImmediateStepRetries()}
-//	workflowtest.Run(t, newDriver, options...)
-type Option func(*options)
+//	workflowtest.Run(t, newDriver, {
+//		DisableImmediateStepRetries: true,
+//	})
+type Options struct {
+	// Synctest runs every subtest inside a testing/synctest bubble, so sleeps,
+	// delays, and timeouts take no real time. Use it for drivers that live in
+	// the process and use the time package, such as the memory driver. Because
+	// goroutines of the driver must belong to the bubble, [Run] then calls
+	// newDriver once per subtest, inside the bubble, and subtests run one after
+	// another. Never use it with a driver that talks to an external engine.
+	Synctest bool
 
-// options holds capability declarations and execution settings for one [Run].
-// Zero values require full functionality and use ordinary parallel subtests.
-type options struct {
-	// synctest creates a fresh driver inside each virtual-time test bubble.
-	synctest bool
+	// DisableChild declares that the driver cannot run child workflows. The
+	// suite checks ErrUnsupported and absence of a newly submitted child
+	// instead of Child success/error semantics, and checks rejection when the
+	// target already exists. Ownership scenarios still require the independent
+	// target to remain running and finish with its original input after
+	// rejection; no test assumes a child that the driver has explicitly refused
+	// to submit can be canceled. Facade self-ID validation and every Spawn
+	// assertion remain enabled. False keeps the success, failure, ownership,
+	// and existing-run joining assertions.
+	DisableChild bool
 
-	// withoutChild requires Child to reject before submission. False keeps
-	// the success, failure, ownership, and existing-run joining assertions.
-	withoutChild bool
+	// DisableSpawn declares that the driver cannot spawn detached workflows.
+	// The suite requires ErrUnsupported and no submitted child rather than
+	// omitting the Spawn case. Child behavior remains required unless
+	// DisableChild is also set. False keeps the detached lifetime and
+	// idempotency assertions.
+	DisableSpawn bool
 
-	// withoutSpawn requires Spawn to reject before submission. False keeps
-	// the detached lifetime and idempotency assertions.
-	withoutSpawn bool
-
-	// withoutImmediateStepRetries requires completed multi-attempt policies
-	// with Initial zero to fail before executing the affected step handler.
-	// Single attempts and positive-backoff retry assertions remain enabled.
-	withoutImmediateStepRetries bool
-}
-
-// WithSynctest runs every subtest inside a testing/synctest bubble, so
-// sleeps, delays, and timeouts take no real time. Use it for drivers that
-// live in the process and use the time package, such as the memory driver.
-// Because goroutines of the driver must belong to the bubble, [Run] then calls
-// newDriver once per subtest, inside the bubble, and subtests run one after
-// another. Never use it with a driver that talks to an external engine.
-func WithSynctest() Option {
-	return func(opts *options) {
-		opts.synctest = true
-	}
-}
-
-// WithoutChild declares that the driver cannot run child workflows. The suite
-// checks ErrUnsupported and absence of a newly submitted child instead of Child
-// success/error semantics, and checks rejection when the target already exists.
-// Ownership scenarios still require the independent target to remain running
-// and finish with its original input after rejection; no test assumes a child
-// that the driver has explicitly refused to submit can be canceled.
-// Facade self-ID validation and every Spawn assertion remain enabled.
-//
-// Example:
-//
-//	workflowtest.Run(t, newDriver, workflowtest.WithoutChild())
-func WithoutChild() Option {
-	return func(opts *options) {
-		opts.withoutChild = true
-	}
-}
-
-// WithoutSpawn declares that the driver cannot spawn detached workflows. The
-// suite requires ErrUnsupported and no submitted child rather than omitting the
-// Spawn case. Child behavior remains required unless [WithoutChild] is also set.
-//
-// Example:
-//
-//	workflowtest.Run(t, newDriver, workflowtest.WithoutSpawn())
-func WithoutSpawn() Option {
-	return func(opts *options) {
-		opts.withoutSpawn = true
-	}
-}
-
-// WithoutImmediateStepRetries declares that the engine cannot express a
-// completed per-call step policy with Attempts > 1 and Initial == 0. The suite
-// requires ErrUnsupported and zero affected-handler executions, not a skipped
-// case, a substituted positive delay, or retries of the whole workflow.
-// Single-attempt zero-backoff and positive-backoff cases remain required.
-// Register every Definitions entry even when selecting this option.
-//
-//	workflowtest.Run(t, newDriver, workflowtest.WithoutImmediateStepRetries())
-func WithoutImmediateStepRetries() Option {
-	return func(opts *options) {
-		opts.withoutImmediateStepRetries = true
-	}
+	// DisableImmediateStepRetries declares that the engine cannot express a
+	// completed per-call step policy with Attempts > 1 and Initial == 0. The
+	// suite requires ErrUnsupported and zero affected-handler executions, not a
+	// skipped case, a substituted positive delay, or retries of the whole
+	// workflow. Single-attempt zero-backoff and positive-backoff cases remain
+	// required. Register every Definitions entry even when setting it.
+	DisableImmediateStepRetries bool
 }
 
 // Run runs the conformance suite against the drivers that newDriver returns.
 // Every driver must run the workflows and steps of [Definitions]; build its
-// registry with [Registry]. Without [WithSynctest], newDriver is called once
+// registry with [Registry]. Without [Options.Synctest], newDriver is called once
 // with the t of Run, and the subtests run in parallel against that driver.
 // Register cleanup of the driver with t.Cleanup.
 //
 // The suite uses short durations, up to a few hundred milliseconds, so engines
 // with real clocks can run it. Every run id has a random prefix, so the suite
 // can run again against an engine that keeps its history.
-// [WithoutChild] and [WithoutSpawn] require rejection without submission for
-// those operations; they do not relax any other contract assertions.
-// WithoutImmediateStepRetries similarly asserts rejection before affected step
-// execution for zero-initial multi-attempt policies. It does not disable the
-// immediate single-attempt or existing positive-backoff retry controls.
+// [Options.DisableChild] and [Options.DisableSpawn] require rejection without
+// submission for those operations; they do not relax any other contract
+// assertions. DisableImmediateStepRetries similarly asserts rejection before
+// affected step execution for zero-initial multi-attempt policies. It does not
+// disable the immediate single-attempt or existing positive-backoff retry
+// controls.
 //
 // Example:
 //
-//	workflowtest.Run(t, newDriver, workflowtest.WithoutChild(), workflowtest.WithoutSpawn())
-func Run(t *testing.T, newDriver func(t *testing.T) workflow.Driver, opts ...Option) {
+//	workflowtest.Run(t, newDriver, {
+//		DisableChild: true,
+//		DisableSpawn: true,
+//	})
+func Run(t *testing.T, newDriver func(t *testing.T) workflow.Driver, layers ...Options) {
 	t.Helper()
 
-	var settings options
-
-	for _, opt := range opts {
-		opt(&settings)
-	}
+	settings := options.Merge(layers)
 
 	var token [4]byte
 
@@ -156,7 +118,7 @@ func Run(t *testing.T, newDriver func(t *testing.T) workflow.Driver, opts ...Opt
 
 	var shared workflow.Driver
 
-	if !settings.synctest {
+	if !settings.Synctest {
 		shared = newDriver(t)
 	}
 
@@ -333,7 +295,7 @@ func Run(t *testing.T, newDriver func(t *testing.T) workflow.Driver, opts ...Opt
 		id := prefix + "-" + strconv.Itoa(i)
 
 		t.Run(tc.name, func(t *testing.T) {
-			if settings.synctest {
+			if settings.Synctest {
 				synctest.Test(t, func(t *testing.T) {
 					runCase(t, newDriver(t), id, tc.run, settings)
 				})
@@ -350,7 +312,7 @@ func Run(t *testing.T, newDriver func(t *testing.T) workflow.Driver, opts ...Opt
 
 // runCase runs one subtest against driver with a bounded context. Capability
 // declarations travel with the case so unsupported operations are still checked.
-func runCase(t *testing.T, driver workflow.Driver, id string, run func(*suite), opts options) {
+func runCase(t *testing.T, driver workflow.Driver, id string, run func(*suite), opts Options) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -512,7 +474,7 @@ func testChild(s *suite) {
 
 	got, err := run.Result(s.ctx)
 
-	if s.opts.withoutChild {
+	if s.opts.DisableChild {
 		if err := unsupportedResult(s.ctx, s.client.Driver(), childFlow.Name(), s.id+"-child", err); err != nil {
 			t.Fatal(err)
 		}
@@ -807,7 +769,7 @@ func testChildError(s *suite) {
 
 	_, err = run.Result(s.ctx)
 
-	if s.opts.withoutChild {
+	if s.opts.DisableChild {
 		if err := unsupportedResult(s.ctx, s.client.Driver(), childFailFlow.Name(), s.id+"-child", err); err != nil {
 			t.Fatal(err)
 		}
@@ -845,7 +807,7 @@ func testChildJoin(s *suite) {
 
 	got, err := parent.Result(s.ctx)
 
-	if s.opts.withoutChild {
+	if s.opts.DisableChild {
 		if !errors.Is(err, workflow.ErrUnsupported) {
 			t.Fatalf("parent Result = %q, %v; want ErrUnsupported for an existing child", got, err)
 		}
@@ -887,7 +849,7 @@ func testSpawn(s *suite) {
 
 	childID, err := parent.Result(s.ctx)
 
-	if s.opts.withoutSpawn {
+	if s.opts.DisableSpawn {
 		if err := unsupportedResult(s.ctx, s.client.Driver(), duplicateFlow.Name(), s.id+"-spawned", err); err != nil {
 			t.Fatal(err)
 		}
@@ -1122,7 +1084,9 @@ func testPanic(s *suite) {
 func testDelay(s *suite) {
 	t := s.t
 
-	run, err := s.client.Start(s.ctx, delayFlow, s.id, "", workflow.Delay(100*time.Millisecond))
+	run, err := s.client.Start(s.ctx, delayFlow, s.id, "", {
+		Delay: 100 * time.Millisecond,
+	})
 
 	if err != nil {
 		t.Fatalf("Start: %v", err)

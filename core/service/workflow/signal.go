@@ -28,7 +28,9 @@ type Signal[T any] struct {
 // The constructor does no I/O; use a shared definition for senders and waiters.
 //
 //	approved := workflow.NewSignal[bool]("approved")
-//	value, err := workflowContext.Wait(approved, workflow.Timeout(time.Minute))
+//	value, err := workflowContext.Wait(approved, {
+//		Timeout: time.Minute,
+//	})
 //	if err != nil {
 //		return "", err
 //	}
@@ -141,39 +143,24 @@ func After(d time.Duration, fn func()) Case {
 	}
 }
 
-// WaitOption changes one setting of [Context.Wait].
-// It affects only this wait and cannot change the workflow's MaxDuration.
+// WaitOptions configures one [Context.Wait]. It affects only this wait and
+// cannot change the workflow's MaxDuration. Later literals replace the
+// non-zero fields of earlier ones.
 //
-//	var option workflow.WaitOption = workflow.Timeout(time.Minute)
-//	value, err := workflowContext.Wait(Approved, option)
+// Example:
+//
+//	value, err := workflowContext.Wait(Approved, {
+//		Timeout: time.Minute,
+//	})
 //	if err != nil {
 //		return "", err
 //	}
 //	_ = value
-type WaitOption func(*waitConfig)
-
-// waitConfig holds the settings of one wait.
-type waitConfig struct {
-	// timeout bounds one wait; zero leaves it limited only by the run lifetime.
-	timeout time.Duration
-}
-
-// Timeout limits [Context.Wait]. When it expires Wait returns [ErrTimeout].
-// Without it Wait blocks until the signal arrives or the run ends.
-// Zero or a negative duration disables the per-wait timeout; neither disables
-// cancellation or the workflow's MaxDuration. An already remembered signal
-// value returns immediately without scheduling another timer.
-//
-//	value, err := workflowContext.Wait(Approved, workflow.Timeout(time.Minute))
-//	if errors.Is(err, workflow.ErrTimeout) {
-//		return "expired", nil
-//	}
-//	if err != nil {
-//		return "", err
-//	}
-//	_ = value
-func Timeout(d time.Duration) WaitOption {
-	return func(config *waitConfig) {
-		config.timeout = d
-	}
+type WaitOptions struct {
+	// Timeout limits the wait. When it expires Wait returns [ErrTimeout]. Zero,
+	// the default, blocks until the signal arrives or the run ends; neither
+	// zero nor a negative duration disables cancellation or the workflow's
+	// MaxDuration. An already remembered signal value returns immediately
+	// without scheduling another timer.
+	Timeout time.Duration
 }

@@ -12,8 +12,8 @@ import (
 func TestSpawn(t *testing.T) {
 	child := workflow.New("spawned", func(_ *workflow.Context, in string) (string, error) {
 		return in + "!", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	parent := workflow.New("spawner", func(c *workflow.Context, in string) (string, error) {
@@ -24,8 +24,8 @@ func TestSpawn(t *testing.T) {
 		}
 
 		return id, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	client := setup(t, parent, child)

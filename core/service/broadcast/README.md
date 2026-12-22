@@ -37,4 +37,4 @@ context ends, and does not forcibly cancel them or join Consume calls. A later
 Stop can wait again. Memory fan-out is not durable or atomic across subscribers.
 
 See the [`broadcast` API](https://pkg.go.dev/arkoren.dev/core/service/broadcast)
-for routing patterns, construction policies, and event payloads.
+for routing patterns, construction options, and event payloads.

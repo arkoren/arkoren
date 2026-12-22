@@ -17,18 +17,12 @@ import (
 
 // schedulerWith registers a calendar entry while leaving the scheduler stopped.
 // Manual tools can execute entries without starting the calendar driver.
-func schedulerWith(t *testing.T, name string, fn func(context.Context) error, configure ...schedule.EntryBuilderFunc) *schedule.Scheduler {
+func schedulerWith(t *testing.T, name string, fn func(context.Context) error, layers ...schedule.EntryOptions) *schedule.Scheduler {
 	t.Helper()
 
 	scheduler := schedule.New(memoryschedule.New())
 
-	if err := scheduler.Add(schedule.NewEntry(name, fn, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Cron("0 3 * * *"))
-
-		for _, apply := range configure {
-			apply(entry)
-		}
-	})); err != nil {
+	if err := scheduler.Add(schedule.NewEntry(name, schedule.UTC().Cron("0 3 * * *"), fn, layers...)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -122,13 +116,12 @@ func TestMCPEntriesLiveValues(t *testing.T) {
 		scheduler := schedule.New(memoryschedule.New())
 		tool := scheduler.MCPTools("jobs")[0]
 
-		if err := scheduler.Add(schedule.NewEntry("report", func(context.Context) error {
+		if err := scheduler.Add(schedule.NewEntry("report", schedule.UTC().Cron("*/5 * * * *"), func(context.Context) error {
 			return nil
-		}, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Cron("*/5 * * * *"))
-			entry.Description("builds the report")
-			entry.Timeout(90 * time.Second)
-			entry.WithoutOverlapping()
+		}, {
+			Description:    "builds the report",
+			Timeout:        90 * time.Second,
+			DisableOverlap: true,
 		})); err != nil {
 			t.Fatal(err)
 		}
@@ -172,8 +165,8 @@ func TestMCPEntriesOmitDefaultsAndPutDescriptionLast(t *testing.T) {
 
 		scheduler = schedulerWith(t, "report", func(context.Context) error {
 			return nil
-		}, func(entry *schedule.EntryBuilder) {
-			entry.Description("builds the report")
+		}, {
+			Description: "builds the report",
 		})
 
 		raw = callTool[map[string]jsontext.Value](t, scheduler.MCPTools("jobs")[0], `{}`)
@@ -279,12 +272,10 @@ func TestMCPRunPreservesNestedUnknownTask(t *testing.T) {
 	scheduler := schedule.New(memoryschedule.New())
 	missing := schedule.NewTask[string]("missing-task")
 
-	if err := scheduler.Add(schedule.NewEntry("report", func(ctx context.Context) error {
+	if err := scheduler.Add(schedule.NewEntry("report", schedule.UTC().Hour(3), func(ctx context.Context) error {
 		_, err := scheduler.At(ctx, missing, "payload", time.Now())
 
 		return err
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -308,13 +299,12 @@ func TestMCPRunHonorsEntryTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		scheduler := schedule.New(memoryschedule.New())
 
-		if err := scheduler.Add(schedule.NewEntry("slow", func(ctx context.Context) error {
+		if err := scheduler.Add(schedule.NewEntry("slow", schedule.UTC().Every(time.Minute), func(ctx context.Context) error {
 			<-ctx.Done()
 
 			return ctx.Err()
-		}, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Every(time.Minute))
-			entry.Timeout(time.Second)
+		}, {
+			Timeout: time.Second,
 		})); err != nil {
 			t.Fatal(err)
 		}

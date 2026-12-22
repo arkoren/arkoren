@@ -37,8 +37,8 @@ func TestByteOwnershipQueuedSignal(t *testing.T) {
 		}
 
 		return first + ":" + repeated, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Minute)
+	}, {
+		MaxDuration: time.Minute,
 	})
 
 	registry, err := workflow.Handlers(definition)
@@ -96,8 +96,8 @@ func TestSignalQueueFull(t *testing.T) {
 	sig := workflow.NewSignal[int]("n")
 	w := workflow.New("queue", func(c *workflow.Context, _ string) (int, error) {
 		return c.Wait(workflow.NewSignal[int]("other"))
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	client := setup(t, w)

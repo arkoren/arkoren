@@ -15,9 +15,9 @@ func TestRetentionForgetsFinishedRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := workflow.New("short-lived", func(*workflow.Context, string) (string, error) {
 			return "ok", nil
-		}, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Hour)
-			definition.Retention(time.Minute)
+		}, {
+			MaxDuration: time.Hour,
+			Retention:   time.Minute,
 		})
 
 		run, err := setup(t, w).Start(t.Context(), w, "r", "")

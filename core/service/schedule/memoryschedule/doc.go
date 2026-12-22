@@ -5,9 +5,8 @@
 // It uses the time package, so tests can run it inside
 // testing/synctest.
 //
-// New accepts Builder callbacks for its shared logger. They run directly once
-// in order on one fresh draft. Nil entries panic; nil/empty slice expansion
-// supplies no edits. Retained drafts cannot change the driver after publication.
+// New accepts [Options] literals for its shared logger; later literals replace
+// the non-zero fields of earlier ones. The logger stays shared.
 //
 //	scheduler := schedule.New(memoryschedule.New())
 //	compose.Run(scheduler.Run)

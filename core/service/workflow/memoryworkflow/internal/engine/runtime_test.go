@@ -38,8 +38,8 @@ func TestSleepTakesWorkflowTime(t *testing.T) {
 			err := c.Sleep(time.Hour)
 
 			return int64(c.Now().Sub(started)), err
-		}, func(definition *workflow.Builder) {
-			definition.MaxDuration(24 * time.Hour)
+		}, {
+			MaxDuration: 24 * time.Hour,
 		})
 
 		run, err := setup(t, w).Start(t.Context(), w, "r", "")

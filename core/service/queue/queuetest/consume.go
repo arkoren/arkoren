@@ -10,11 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/queue"
 )
 
 // ErrDrainLimit is returned by [Fake.Drain] when a message is retried more
-// times than the limit set by [WithMaxAttempts], which stops handlers that
+// times than the limit set by [DrainOptions.MaxAttempts], which stops handlers that
 // retry forever.
 var ErrDrainLimit = errors.New("queuetest: drain attempt limit reached")
 
@@ -23,29 +24,29 @@ var ErrDrainLimit = errors.New("queuetest: drain attempt limit reached")
 var ErrForeignConsumer = errors.New("queuetest: consumer is not backed by this fake")
 
 // DefaultMaxAttempts is the attempt limit of [Fake.Drain] when
-// [WithMaxAttempts] is not used.
+// [DrainOptions.MaxAttempts] is not used.
 const DefaultMaxAttempts = 100
 
-// DrainOption changes how [Fake.Drain] runs pending messages.
-type DrainOption func(*drainState)
+// DrainOptions configures one [Fake.Drain]. Every field is optional and its
+// zero value is the default. Later literals replace the non-zero fields of
+// earlier ones (see [options.Merge]).
+//
+// Example:
+//
+//	err := fake.Drain(ctx, consumer, {
+//		Scheduled:   true,
+//		MaxAttempts: 5,
+//	})
+type DrainOptions struct {
+	// Scheduled makes Drain also run messages whose delivery lies in the
+	// future, such as retries requested with a delay. Time does not advance;
+	// the delays are skipped. The default runs only messages that are due.
+	Scheduled bool
 
-// WithScheduled makes Drain also run messages whose delivery lies in the
-// future, such as retries requested with a delay. Time does not advance; the
-// delays are skipped.
-func WithScheduled() DrainOption {
-	return func(state *drainState) {
-		state.scheduled = true
-	}
-}
-
-// WithMaxAttempts sets how often one message may be delivered during a Drain
-// before it fails with [ErrDrainLimit]. Values below one are ignored.
-func WithMaxAttempts(attempts int) DrainOption {
-	return func(state *drainState) {
-		if attempts > 0 {
-			state.maxAttempts = attempts
-		}
-	}
+	// MaxAttempts is how often one message may be delivered during a Drain
+	// before it fails with [ErrDrainLimit]. Zero, and any value below one, use
+	// [DefaultMaxAttempts].
+	MaxAttempts int
 }
 
 // drainState configures one Drain and marks its context.
@@ -73,7 +74,7 @@ type drainKey struct{}
 //
 // By default only messages due now run, including immediate retries; messages
 // delayed by [queue.RetryAfter] or a backoff stay pending until
-// [WithScheduled] is used. A message delivered more than [DefaultMaxAttempts]
+// [DrainOptions.Scheduled] is used. A message delivered more than [DefaultMaxAttempts]
 // times fails the Drain with [ErrDrainLimit].
 //
 // Drain returns the first settlement failure, [queue.ErrNoQueues] when
@@ -81,18 +82,22 @@ type drainKey struct{}
 //
 // Example:
 //
-//	_ = fake.Drain(ctx, consumer)
-func (fake *Fake) Drain(ctx context.Context, consumer *queue.Consumer, opts ...DrainOption) error {
+//	_ = fake.Drain(ctx, consumer, {
+//		Scheduled: true,
+//	})
+func (fake *Fake) Drain(ctx context.Context, consumer *queue.Consumer, layers ...DrainOptions) error {
 	if backing, ok := consumer.DriverAs[*Fake](); !ok || backing != fake {
 		return ErrForeignConsumer
 	}
 
+	settings := options.Merge(layers)
 	state := &drainState{
+		scheduled:   settings.Scheduled,
 		maxAttempts: DefaultMaxAttempts,
 	}
 
-	for _, opt := range opts {
-		opt(state)
+	if settings.MaxAttempts > 0 {
+		state.maxAttempts = settings.MaxAttempts
 	}
 
 	ctx = context.WithValue(ctx, drainKey{}, state)

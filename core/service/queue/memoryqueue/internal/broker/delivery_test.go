@@ -180,10 +180,10 @@ func TestMemoryDriverLogsRecoveredHandlerPanicToConfiguredLogger(t *testing.T) {
 	t.Parallel()
 
 	logs := make(chan string, 3)
-	driver := memoryqueue.New(func(consumer *memoryqueue.Builder) {
-		consumer.Logger(slog.New(channelHandler{
+	driver := memoryqueue.New({
+		Logger: slog.New(channelHandler{
 			errors: logs,
-		}))
+		}),
 	})
 
 	check.NoError(t, driver.Start(context.Background()))

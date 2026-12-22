@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/schedule"
 )
 
@@ -34,21 +35,19 @@ type DeferredJob struct {
 	Job schedule.Job
 }
 
-// DrainOption changes one [Fake.Drain] call.
-type DrainOption func(*drainOptions)
-
-// drainOptions are the settings of one [Fake.Drain].
-type drainOptions struct {
-	// scheduled includes future jobs as well as those already due.
-	scheduled bool
-}
-
-// WithScheduled makes [Fake.Drain] dispatch jobs that are not due yet too,
-// ordered by their time, so a test need not wait for the clock.
-func WithScheduled() DrainOption {
-	return func(options *drainOptions) {
-		options.scheduled = true
-	}
+// DrainOptions configures one [Fake.Drain]. Every field is optional; later
+// literals replace the non-zero fields of earlier ones (see [options.Merge]).
+//
+// Example:
+//
+//	err := fake.Drain(ctx, {
+//		Scheduled: true,
+//	})
+type DrainOptions struct {
+	// Scheduled makes [Fake.Drain] dispatch jobs that are not due yet too,
+	// ordered by their time, so a test need not wait for the clock. The default
+	// dispatches only jobs that are already due.
+	Scheduled bool
 }
 
 // Fake is a [schedule.Driver] for unit tests. It records the calls of the code
@@ -245,7 +244,7 @@ func (fake *Fake) Cancel(_ context.Context, id string) error {
 }
 
 // Drain hands the pending jobs that are due now to dispatch, in order of their
-// time, and removes each before it runs. With [WithScheduled] jobs in the
+// time, and removes each before it runs. With [DrainOptions.Scheduled] jobs in the
 // future run too. Jobs that dispatch defers meanwhile run in the same call
 // when they qualify; [ErrDrainLimit] stops a loop of jobs that defer jobs.
 // The jobs go to the dispatch function given to [Fake.Run], so a
@@ -256,13 +255,11 @@ func (fake *Fake) Cancel(_ context.Context, id string) error {
 //
 // # Examples
 //
-//	err := fake.Drain(ctx, scheduletest.WithScheduled())
-func (fake *Fake) Drain(ctx context.Context, opts ...DrainOption) error {
-	var options drainOptions
-
-	for _, opt := range opts {
-		opt(&options)
-	}
+//	err := fake.Drain(ctx, {
+//		Scheduled: true,
+//	})
+func (fake *Fake) Drain(ctx context.Context, layers ...DrainOptions) error {
+	settings := options.Merge(layers)
 
 	fake.mu.Lock()
 
@@ -276,7 +273,7 @@ func (fake *Fake) Drain(ctx context.Context, opts ...DrainOption) error {
 	var errs []error
 
 	for range maxDrained {
-		job, ok := fake.take(options.scheduled)
+		job, ok := fake.take(settings.Scheduled)
 
 		if !ok {
 			return errors.Join(errs...)

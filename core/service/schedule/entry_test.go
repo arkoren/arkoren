@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,11 +21,10 @@ func noop(context.Context) error {
 func TestEntryValid(t *testing.T) {
 	t.Parallel()
 
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
-		entry.WithoutOverlapping()
-		entry.Timeout(time.Hour)
-		entry.Description("nightly report")
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), noop, {
+		DisableOverlap: true,
+		Timeout:        time.Hour,
+		Description:    "nightly report",
 	})
 
 	if err := entry.Err(); err != nil {
@@ -57,9 +55,7 @@ func TestEntryValid(t *testing.T) {
 func TestEntryOverlappingByDefault(t *testing.T) {
 	t.Parallel()
 
-	entry := schedule.NewEntry("a", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
-	})
+	entry := schedule.NewEntry("a", schedule.UTC().Hour(3), noop)
 
 	if err := entry.Err(); err != nil {
 		t.Fatal(err)
@@ -91,9 +87,7 @@ func TestEntryInvalidEmptyName(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry("", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}), schedule.ErrInvalidName)
+	checkEntryInvalid(t, schedule.NewEntry("", spec, noop), schedule.ErrInvalidName)
 }
 
 // TestEntryInvalidUppercase checks that entry names follow the lowercase async
@@ -103,9 +97,7 @@ func TestEntryInvalidUppercase(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry("Report", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}), schedule.ErrInvalidName)
+	checkEntryInvalid(t, schedule.NewEntry("Report", spec, noop), schedule.ErrInvalidName)
 }
 
 // TestEntryInvalidUnderscore checks that an underscore cannot replace the
@@ -115,9 +107,7 @@ func TestEntryInvalidUnderscore(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry("my_job", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}), schedule.ErrInvalidName)
+	checkEntryInvalid(t, schedule.NewEntry("my_job", spec, noop), schedule.ErrInvalidName)
 }
 
 // TestEntryInvalidLeadingHyphen rejects a separator without a preceding name
@@ -127,9 +117,7 @@ func TestEntryInvalidLeadingHyphen(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry("-job", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}), schedule.ErrInvalidName)
+	checkEntryInvalid(t, schedule.NewEntry("-job", spec, noop), schedule.ErrInvalidName)
 }
 
 // TestEntryInvalidTrailingHyphen rejects an unfinished final name segment and
@@ -139,9 +127,7 @@ func TestEntryInvalidTrailingHyphen(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry("job-", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}), schedule.ErrInvalidName)
+	checkEntryInvalid(t, schedule.NewEntry("job-", spec, noop), schedule.ErrInvalidName)
 }
 
 // TestEntryInvalidSpace checks that names containing whitespace are rejected
@@ -151,9 +137,7 @@ func TestEntryInvalidSpace(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry("my job", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}), schedule.ErrInvalidName)
+	checkEntryInvalid(t, schedule.NewEntry("my job", spec, noop), schedule.ErrInvalidName)
 }
 
 // TestEntryInvalidTooLong checks the first length beyond the 64-byte limit,
@@ -163,9 +147,7 @@ func TestEntryInvalidTooLong(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry(strings.Repeat("a", 65), noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}), schedule.ErrInvalidName)
+	checkEntryInvalid(t, schedule.NewEntry(strings.Repeat("a", 65), spec, noop), schedule.ErrInvalidName)
 }
 
 // TestEntryInvalidNilFunction verifies that a missing execution body remains a
@@ -175,17 +157,7 @@ func TestEntryInvalidNilFunction(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry("job", nil, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	}), schedule.ErrInvalidEntry)
-}
-
-// TestEntryInvalidNoSpec checks that construction does not invent a timing
-// policy when the caller supplies no entry callbacks.
-func TestEntryInvalidNoSpec(t *testing.T) {
-	t.Parallel()
-
-	checkEntryInvalid(t, schedule.NewEntry("job", noop), schedule.ErrInvalidEntry)
+	checkEntryInvalid(t, schedule.NewEntry("job", spec, nil), schedule.ErrInvalidEntry)
 }
 
 // TestEntryInvalidZeroSpec checks that explicitly supplying the zero Spec does
@@ -193,9 +165,7 @@ func TestEntryInvalidNoSpec(t *testing.T) {
 func TestEntryInvalidZeroSpec(t *testing.T) {
 	t.Parallel()
 
-	checkEntryInvalid(t, schedule.NewEntry("job", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.Spec{})
-	}), schedule.ErrInvalidEntry)
+	checkEntryInvalid(t, schedule.NewEntry("job", schedule.Spec{}, noop), schedule.ErrInvalidEntry)
 }
 
 // TestEntryInvalidInvalidSpec requires the entry to retain an invalid timing
@@ -203,9 +173,7 @@ func TestEntryInvalidZeroSpec(t *testing.T) {
 func TestEntryInvalidInvalidSpec(t *testing.T) {
 	t.Parallel()
 
-	checkEntryInvalid(t, schedule.NewEntry("job", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(30))
-	}), schedule.ErrInvalidEntry)
+	checkEntryInvalid(t, schedule.NewEntry("job", schedule.UTC().Hour(30), noop), schedule.ErrInvalidEntry)
 }
 
 // TestEntryInvalidEmptySpec checks that selecting UTC alone does not define a
@@ -213,9 +181,7 @@ func TestEntryInvalidInvalidSpec(t *testing.T) {
 func TestEntryInvalidEmptySpec(t *testing.T) {
 	t.Parallel()
 
-	checkEntryInvalid(t, schedule.NewEntry("job", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC())
-	}), schedule.ErrInvalidEntry)
+	checkEntryInvalid(t, schedule.NewEntry("job", schedule.UTC(), noop), schedule.ErrInvalidEntry)
 }
 
 // TestEntryInvalidNegativeTimeout rejects negative execution limits while
@@ -225,9 +191,8 @@ func TestEntryInvalidNegativeTimeout(t *testing.T) {
 
 	spec := schedule.UTC().Hour(3)
 
-	checkEntryInvalid(t, schedule.NewEntry("job", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-		entry.Timeout(-time.Second)
+	checkEntryInvalid(t, schedule.NewEntry("job", spec, noop, {
+		Timeout: -time.Second,
 	}), schedule.ErrInvalidEntry)
 }
 
@@ -237,9 +202,7 @@ func TestEntryValidNames(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"a", "0", "a-b", "a--b", "job-1", strings.Repeat("a", 64)} {
-		entry := schedule.NewEntry(name, noop, func(entry *schedule.EntryBuilder) {
-			entry.When(schedule.UTC().Hour(1))
-		})
+		entry := schedule.NewEntry(name, schedule.UTC().Hour(1), noop)
 
 		if err := entry.Err(); err != nil {
 			t.Errorf("%q: %v", name, err)
@@ -252,134 +215,11 @@ func TestEntryValidNames(t *testing.T) {
 func TestEntryKeepsFirstError(t *testing.T) {
 	t.Parallel()
 
-	entry := schedule.NewEntry("Bad", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(30))
-	})
+	entry := schedule.NewEntry("Bad", schedule.UTC().Hour(30), noop)
 
 	if err := entry.Err(); err == nil || !strings.Contains(err.Error(), "name") {
 		t.Fatalf("got %v, want the name error", err)
 	}
-}
-
-// TestEntryRetainedDraftCannotChangePublishedEntry checks that later edits to a
-// captured construction draft leave all published settings unchanged.
-func TestEntryRetainedDraftCannotChangePublishedEntry(t *testing.T) {
-	t.Parallel()
-
-	var retained *schedule.EntryBuilder
-	base := schedule.NewEntry("job", noop, func(entry *schedule.EntryBuilder) {
-		retained = entry
-		entry.When(schedule.UTC().Hour(1))
-		entry.Description("original")
-	})
-	retained.When(schedule.UTC().Hour(2))
-	retained.WithoutOverlapping()
-	retained.Timeout(time.Minute)
-	retained.Description("changed")
-
-	if !base.Overlapping() || base.TimeoutValue() != 0 {
-		t.Fatal("base entry changed")
-	}
-
-	if base.DescriptionValue() != "original" || base.Spec().Expression() != "0 1 * * *" {
-		t.Fatal("published description or spec changed")
-	}
-}
-
-// TestEntryCallbacksRunOnceInOrderOnOneDraft protects the construction boundary:
-// each supplied callback edits the same draft before required-spec validation.
-func TestEntryCallbacksRunOnceInOrderOnOneDraft(t *testing.T) {
-	t.Parallel()
-
-	var first *schedule.EntryBuilder
-	var calls []int
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		first = entry
-		calls = append(calls, 1)
-		entry.Description("nightly report")
-	}, func(entry *schedule.EntryBuilder) {
-		if entry != first {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		calls = append(calls, 2)
-		entry.When(schedule.UTC().Hour(3))
-	})
-
-	if err := entry.Err(); err != nil {
-		t.Fatal(err)
-	}
-
-	if !slices.Equal(calls, []int{1, 2}) || entry.DescriptionValue() != "nightly report" {
-		t.Fatalf("callbacks = %v, description = %q", calls, entry.DescriptionValue())
-	}
-}
-
-// TestEntryConstructorsUseFreshDrafts ensures a retained draft is never reused
-// for another declaration, even when the same policy callback is supplied.
-func TestEntryConstructorsUseFreshDrafts(t *testing.T) {
-	t.Parallel()
-
-	var drafts []*schedule.EntryBuilder
-	policy := func(entry *schedule.EntryBuilder) {
-		drafts = append(drafts, entry)
-		entry.When(schedule.UTC().Hour(3))
-	}
-
-	first := schedule.NewEntry("first", noop, policy)
-	second := schedule.NewEntry("second", noop, policy)
-
-	if drafts[0] == drafts[1] || first.Name() == second.Name() {
-		t.Fatal("constructors shared a draft")
-	}
-}
-
-// TestEntrySettingsReturnSameDraft covers the mutable receiver contract without
-// depending on chaining; published Entry values expose only read operations.
-func TestEntrySettingsReturnSameDraft(t *testing.T) {
-	t.Parallel()
-
-	schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		if entry.When(schedule.UTC().Hour(3)) != entry {
-			t.Fatal("When returned a different draft")
-		}
-
-		if entry.WithoutOverlapping() != entry {
-			t.Fatal("WithoutOverlapping returned a different draft")
-		}
-
-		if entry.Timeout(time.Minute) != entry {
-			t.Fatal("Timeout returned a different draft")
-		}
-
-		if entry.Description("report") != entry {
-			t.Fatal("Description returned a different draft")
-		}
-	})
-}
-
-// TestEntrySettingsReturnSameInvalidDraft ensures settings never replace the
-// draft even after an earlier invalid name has made the declaration unusable.
-func TestEntrySettingsReturnSameInvalidDraft(t *testing.T) {
-	t.Parallel()
-
-	schedule.NewEntry("Bad", noop, func(entry *schedule.EntryBuilder) {
-		if entry.When(schedule.UTC().Hour(3)) != entry {
-			t.Fatal("When replaced invalid draft")
-		}
-
-		if entry.WithoutOverlapping() != entry {
-			t.Fatal("WithoutOverlapping replaced invalid draft")
-		}
-
-		if entry.Timeout(time.Minute) != entry {
-			t.Fatal("Timeout replaced invalid draft")
-		}
-
-		if entry.Description("report") != entry {
-			t.Fatal("Description replaced invalid draft")
-		}
-	})
 }
 
 // TestEntryTimeoutDefaultIsUnlimited protects the declaration default without
@@ -387,9 +227,7 @@ func TestEntrySettingsReturnSameInvalidDraft(t *testing.T) {
 func TestEntryTimeoutDefaultIsUnlimited(t *testing.T) {
 	t.Parallel()
 
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
-	})
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), noop)
 
 	if err := entry.Err(); err != nil {
 		t.Fatal(err)
@@ -400,114 +238,36 @@ func TestEntryTimeoutDefaultIsUnlimited(t *testing.T) {
 	}
 }
 
-// TestEntryNilCallbackPanics distinguishes construction misuse from nil handler
-// domain validation. The constructor must not silently omit a supplied entry.
-func TestEntryNilCallbackPanics(t *testing.T) {
+// TestEntryInvalidNameWinsOverOptions preserves first-error precedence: the
+// name error is reported even when the options are invalid too.
+func TestEntryInvalidNameWinsOverOptions(t *testing.T) {
 	t.Parallel()
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil construction callback did not panic")
-		}
-	}()
-	schedule.NewEntry("report", noop, nil)
-}
-
-// TestEntryNilCallbackPanicsForInvalidDeclaration ensures early declaration
-// errors do not suppress callback invocation or callback misuse panics.
-func TestEntryNilCallbackPanicsForInvalidDeclaration(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("invalid declaration suppressed nil callback panic")
-		}
-	}()
-	schedule.NewEntry("Bad", nil, nil)
-}
-
-// TestEntryCallbackPanicPropagates requires the original panic value to escape,
-// rather than converting application-code panics into declaration errors.
-func TestEntryCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "callback panic" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-	schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		panic("callback panic")
-	})
-}
-
-// TestEntryNilCallbackExpansionOmitsEdits treats an expanded nil slice as zero
-// callbacks; the missing required schedule remains an ordinary domain error.
-func TestEntryNilCallbackExpansionOmitsEdits(t *testing.T) {
-	t.Parallel()
-
-	var configure []func(*schedule.EntryBuilder)
-
-	checkEntryInvalid(t, schedule.NewEntry("report", noop, configure...), schedule.ErrInvalidEntry)
-}
-
-// TestEntryEmptyCallbackExpansionOmitsEdits preserves the distinction between
-// an empty callback list and a list containing one nil function.
-func TestEntryEmptyCallbackExpansionOmitsEdits(t *testing.T) {
-	t.Parallel()
-
-	configure := []func(*schedule.EntryBuilder){}
-
-	checkEntryInvalid(t, schedule.NewEntry("report", noop, configure...), schedule.ErrInvalidEntry)
-}
-
-// TestEntryEmptyCallbackDoesNotInferSpec checks final required validation even
-// when the caller supplies a nonnil callback that makes no settings.
-func TestEntryEmptyCallbackDoesNotInferSpec(t *testing.T) {
-	t.Parallel()
-
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-	})
-
-	checkEntryInvalid(t, entry, schedule.ErrInvalidEntry)
-}
-
-// TestEntryInvalidNameStillRunsCallbacks preserves first-error precedence while
-// guaranteeing that construction policies are not conditionally skipped.
-func TestEntryInvalidNameStillRunsCallbacks(t *testing.T) {
-	t.Parallel()
-
-	calls := 0
-	entry := schedule.NewEntry("Bad", noop, func(entry *schedule.EntryBuilder) {
-		calls++
-		entry.Timeout(-time.Second)
-	}, func(entry *schedule.EntryBuilder) {
-		calls++
-		entry.Description("invalid name")
+	entry := schedule.NewEntry("Bad", schedule.UTC().Hour(3), noop, {
+		Timeout:     -time.Second,
+		Description: "invalid name",
 	})
 
 	checkEntryInvalid(t, entry, schedule.ErrInvalidName)
 
-	if calls != 2 || entry.DescriptionValue() != "invalid name" {
-		t.Fatalf("callbacks = %d, description = %q", calls, entry.DescriptionValue())
+	if entry.DescriptionValue() != "invalid name" {
+		t.Fatalf("description = %q", entry.DescriptionValue())
 	}
 }
 
-// TestEntryNilHandlerStillRunsCallbacks keeps nil execution functions as domain
-// errors without invoking them or suppressing otherwise valid policy edits.
-func TestEntryNilHandlerStillRunsCallbacks(t *testing.T) {
+// TestEntryNilHandlerIsDomainError keeps nil execution functions as domain
+// errors that name the problem and keep the other published settings.
+func TestEntryNilHandlerIsDomainError(t *testing.T) {
 	t.Parallel()
 
-	called := false
-	entry := schedule.NewEntry("report", nil, func(entry *schedule.EntryBuilder) {
-		called = true
-		entry.When(schedule.UTC().Hour(3))
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), nil, {
+		Description: "kept",
 	})
 
 	checkEntryInvalid(t, entry, schedule.ErrInvalidEntry)
 
-	if !called || !strings.Contains(entry.Err().Error(), "nil function") {
-		t.Fatalf("callback = %v, error = %v", called, entry.Err())
+	if !strings.Contains(entry.Err().Error(), "nil function") || entry.DescriptionValue() != "kept" {
+		t.Fatalf("error = %v, description = %q", entry.Err(), entry.DescriptionValue())
 	}
 }
 
@@ -516,12 +276,10 @@ func TestEntryNilHandlerStillRunsCallbacks(t *testing.T) {
 func TestEntryConstructionDoesNotRunHandler(t *testing.T) {
 	t.Parallel()
 
-	entry := schedule.NewEntry("report", func(context.Context) error {
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), func(context.Context) error {
 		t.Fatal("construction invoked handler")
 
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
 	})
 
 	if err := entry.Err(); err != nil {
@@ -529,82 +287,41 @@ func TestEntryConstructionDoesNotRunHandler(t *testing.T) {
 	}
 }
 
-// TestEntryLaterCallbackReplacesSpec permits common timing policy followed by
-// a local override; missing-spec validation must occur after both callbacks.
-func TestEntryLaterCallbackReplacesSpec(t *testing.T) {
+// TestEntryLaterLiteralReplacesFields permits a shared policy followed by a
+// local override: only the fields the later literal sets are replaced.
+func TestEntryLaterLiteralReplacesFields(t *testing.T) {
 	t.Parallel()
 
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(4))
+	policy := schedule.EntryOptions{
+		Timeout:     time.Minute,
+		Description: "shared",
+	}
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), noop, policy, {
+		Timeout: time.Hour,
 	})
 
 	if err := entry.Err(); err != nil {
 		t.Fatal(err)
 	}
 
-	if entry.Spec().Expression() != "0 4 * * *" {
-		t.Fatalf("spec = %q", entry.Spec().Expression())
+	if entry.TimeoutValue() != time.Hour || entry.DescriptionValue() != "shared" {
+		t.Fatalf("timeout = %v, description = %q", entry.TimeoutValue(), entry.DescriptionValue())
 	}
 }
 
-// TestEntryInvalidSpecStaysInvalidAcrossCallbacks protects immediate setting
-// validation: later replacement cannot erase the first invalid timing input.
-func TestEntryInvalidSpecStaysInvalidAcrossCallbacks(t *testing.T) {
+// TestEntryInvalidSpecWinsOverTimeout protects first-error precedence: an
+// invalid timing declaration is reported before an invalid timeout.
+func TestEntryInvalidSpecWinsOverTimeout(t *testing.T) {
 	t.Parallel()
 
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(30))
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
-		entry.Timeout(-time.Second)
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(30), noop, {
+		Timeout: -time.Second,
 	})
 
 	checkEntryInvalid(t, entry, schedule.ErrInvalidEntry)
 
 	if !strings.Contains(entry.Err().Error(), "hour") {
-		t.Fatalf("first spec error lost: %v", entry.Err())
-	}
-}
-
-// TestEntryNegativeTimeoutStaysInvalidAcrossCallbacks keeps the first timeout
-// error even when another callback supplies a valid timeout and timing policy.
-func TestEntryNegativeTimeoutStaysInvalidAcrossCallbacks(t *testing.T) {
-	t.Parallel()
-
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		entry.Timeout(-time.Second)
-	}, func(entry *schedule.EntryBuilder) {
-		entry.Timeout(time.Minute)
-		entry.When(schedule.UTC().Hour(3))
-	})
-
-	checkEntryInvalid(t, entry, schedule.ErrInvalidEntry)
-
-	if !strings.Contains(entry.Err().Error(), "negative timeout") {
-		t.Fatalf("first timeout error lost: %v", entry.Err())
-	}
-}
-
-// TestEntryZeroTimeoutClearsLimit checks explicit unlimited execution after a
-// shared policy supplies a positive limit. Zero must not reapply a default.
-func TestEntryZeroTimeoutClearsLimit(t *testing.T) {
-	t.Parallel()
-
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
-		entry.Timeout(time.Minute)
-	}, func(entry *schedule.EntryBuilder) {
-		entry.Timeout(0)
-	})
-
-	if err := entry.Err(); err != nil {
-		t.Fatal(err)
-	}
-
-	if entry.TimeoutValue() != 0 {
-		t.Fatalf("timeout = %v", entry.TimeoutValue())
+		t.Fatalf("spec error lost: %v", entry.Err())
 	}
 }
 
@@ -614,9 +331,7 @@ func TestEntrySpecTransformationsRemainIndependent(t *testing.T) {
 	t.Parallel()
 
 	spec := schedule.UTC().Hour(3)
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	})
+	entry := schedule.NewEntry("report", spec, noop)
 
 	spec = spec.Minute(30)
 
@@ -631,9 +346,7 @@ func TestEntrySpecFieldInputRemainsIndependent(t *testing.T) {
 	t.Parallel()
 
 	hours := []int{3, 4}
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(hours...))
-	})
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(hours...), noop)
 
 	hours[0] = 12
 
@@ -642,28 +355,13 @@ func TestEntrySpecFieldInputRemainsIndependent(t *testing.T) {
 	}
 }
 
-// TestEntryRetainedInvalidDraftCannotRepairPublishedEntry ensures final required
-// validation is frozen even if a retained draft is edited after construction.
-func TestEntryRetainedInvalidDraftCannotRepairPublishedEntry(t *testing.T) {
-	t.Parallel()
-
-	var retained *schedule.EntryBuilder
-	entry := schedule.NewEntry("report", noop, func(entry *schedule.EntryBuilder) {
-		retained = entry
-	})
-	retained.When(schedule.UTC().Hour(3))
-
-	checkEntryInvalid(t, entry, schedule.ErrInvalidEntry)
-}
-
 // ExampleNewEntry checks declaration errors and observes the completed policy.
 // The execution function is stored, not invoked by construction.
 func ExampleNewEntry() {
-	entry := schedule.NewEntry("report", func(context.Context) error {
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), func(context.Context) error {
 		return nil
-	}, func(entry *schedule.EntryBuilder) {
-		entry.When(schedule.UTC().Hour(3))
-		entry.Timeout(10 * time.Second)
+	}, {
+		Timeout: 10 * time.Second,
 	})
 
 	if err := entry.Err(); err != nil {

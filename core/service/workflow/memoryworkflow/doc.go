@@ -3,15 +3,14 @@
 // of the process, so runs are lost on restart and are not shared between
 // replicas. It uses the system clock for sleeps, retries, timeouts, and
 // delays; tests move time with testing/synctest.
-// Definitions use [workflow.New] and [workflow.NewStep] builder callbacks;
-// configure required [workflow.Builder.MaxDuration] before Handlers.
-// Retained definition drafts cannot alter the published registry. Per-call
-// step policy changes use [workflow.Step.Derive], not driver configuration.
+// Definitions use [workflow.New] and [workflow.NewStep] with option literals;
+// set the required [workflow.Options.MaxDuration] before Handlers.
+// Per-call step policy changes use [workflow.Step.Derive], not driver
+// configuration.
 //
-// New keeps the registry positional and accepts Builder callbacks for its
-// shared logger. They run directly once in order on one fresh draft. Nil
-// entries panic; nil/empty slice expansion supplies no edits. Retained drafts
-// cannot reconfigure the driver; registry handlers and loggers are not cloned.
+// New keeps the registry positional and accepts [Options] literals for its
+// shared logger. Later literals replace the non-zero fields of earlier ones;
+// registry handlers and loggers are not cloned.
 //
 // Start copies encoded input before launching the run, including delayed,
 // child, and spawned runs. Signal copies each accepted value before buffering
@@ -27,9 +26,9 @@
 // stops waiting, so a late attempt can outlive the reported run outcome.
 //
 // Configure worker telemetry with [workflow.NewRegistry] and
-// [workflow.RegistryBuilder.Telemetry], independently of the client's setting.
+// [workflow.RegistryOptions.Telemetry], independently of the client's setting.
 // Nil follows the current process default per actual attempt. The driver copies
-// [workflow.StartOptions.Trace], forwards it to child/spawn runs, and extracts
+// [workflow.StartSpec.Trace], forwards it to child/spawn runs, and extracts
 // it onto each independently cancelable step context. It never retains the
 // start caller's context or uses application metadata as a propagation carrier.
 //

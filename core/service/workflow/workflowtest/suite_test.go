@@ -7,32 +7,6 @@ import (
 	"arkoren.dev/core/service/workflow"
 )
 
-// TestWithoutChildLeavesSpawnRequired keeps the capability declarations separate.
-// A driver opting out of Child must still satisfy the ordinary Spawn cases.
-func TestWithoutChildLeavesSpawnRequired(t *testing.T) {
-	t.Parallel()
-
-	var settings options
-	WithoutChild()(&settings)
-
-	if !settings.withoutChild || settings.withoutSpawn || settings.synctest {
-		t.Fatalf("WithoutChild settings = %+v", settings)
-	}
-}
-
-// TestWithoutSpawnLeavesChildRequired keeps the capability declarations separate.
-// A driver opting out of Spawn must still satisfy Child success, errors, and joins.
-func TestWithoutSpawnLeavesChildRequired(t *testing.T) {
-	t.Parallel()
-
-	var settings options
-	WithoutSpawn()(&settings)
-
-	if !settings.withoutSpawn || settings.withoutChild || settings.synctest {
-		t.Fatalf("WithoutSpawn settings = %+v", settings)
-	}
-}
-
 // TestUnsupportedResultAcceptsRejection checks the no-submission assertion with
 // a fresh driver. The wrapped sentinel must be recognized without pointer equality.
 func TestUnsupportedResultAcceptsRejection(t *testing.T) {
@@ -62,7 +36,7 @@ func TestUnsupportedResultRejectsSubmission(t *testing.T) {
 
 	driver := New()
 
-	if err := driver.Start(t.Context(), "child", "child-id", nil, workflow.StartOptions{}); err != nil {
+	if err := driver.Start(t.Context(), "child", "child-id", nil, workflow.StartSpec{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -78,7 +52,7 @@ func TestUnsupportedResultRejectsCompletedSubmission(t *testing.T) {
 
 	driver := New()
 
-	if err := driver.Start(t.Context(), "child", "child-id", nil, workflow.StartOptions{}); err != nil {
+	if err := driver.Start(t.Context(), "child", "child-id", nil, workflow.StartSpec{}); err != nil {
 		t.Fatal(err)
 	}
 

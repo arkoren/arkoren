@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"arkoren.dev/core/internal/unwrap"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/internal/messaging"
 	"arkoren.dev/core/service/telemetry"
 )
@@ -24,38 +25,31 @@ type Dispatcher struct {
 	// driver accepts the dispatched messages.
 	driver DispatcherDriver
 
-	// config holds the telemetry settings.
-	config settings
+	// config holds the merged construction options.
+	config DispatcherOptions
 
 	// instruments caches the telemetry instruments.
 	instruments *telemetry.Instruments[messaging.Instruments]
 }
 
-// NewDispatcher creates a [Dispatcher] that delegates to driver. Callbacks
-// configure its telemetry: every dispatch emits a producer span "send {queue}"
-// and the messaging.client.sent.messages and
-// messaging.client.operation.duration metrics, and injects the trace context
-// into [Message.Metadata], when the telemetry is enabled. It costs nothing
-// otherwise. Payloads and metadata values are never recorded.
+// NewDispatcher creates a [Dispatcher] that delegates to driver. Every
+// dispatch emits a producer span "send {queue}" and the
+// messaging.client.sent.messages and messaging.client.operation.duration
+// metrics, and injects the trace context into [Message.Metadata], when the
+// telemetry is enabled. It costs nothing otherwise. Payloads and metadata
+// values are never recorded.
 //
-// Callbacks run directly once, synchronously in order on one fresh draft. Nil
-// entries panic; expanded nil or empty slices omit configuration. Publication
-// detaches the draft; telemetry remains a shared service, resolved dynamically
-// through telemetry.Default when nil. Construction performs no I/O.
+// The optional layers are merged in order, later non-zero fields winning (see
+// [DispatcherOptions]). Telemetry remains a shared service, resolved
+// dynamically through telemetry.Default when nil. Construction performs no I/O.
 //
-//	dispatcher := queue.NewDispatcher(driver, func(dispatcher *queue.DispatcherBuilder) {
-//		dispatcher.Telemetry(app.Telemetry())
+//	dispatcher := queue.NewDispatcher(driver, {
+//		Telemetry: app.Telemetry(),
 //	})
-func NewDispatcher(driver DispatcherDriver, configure ...DispatcherBuilderFunc) *Dispatcher {
-	dispatcher := DispatcherBuilder{}
-
-	for _, configure := range configure {
-		configure(&dispatcher)
-	}
-
+func NewDispatcher(driver DispatcherDriver, layers ...DispatcherOptions) *Dispatcher {
 	return &Dispatcher{
 		driver:      driver,
-		config:      dispatcher.settings,
+		config:      options.Merge(layers),
 		instruments: telemetry.NewInstruments(newInstruments),
 	}
 }

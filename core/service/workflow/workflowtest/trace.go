@@ -17,24 +17,24 @@ var traceStep = workflow.NewStep("conf-trace-step", func(ctx context.Context, _ 
 // submission boundary. No telemetry side effect occurs in this handler.
 var traceFlow = workflow.New("conf-trace-flow", func(ctx *workflow.Context, in string) (string, error) {
 	return ctx.Step(traceStep, in)
-}, func(definition *workflow.Builder) {
-	definition.MaxDuration(maxDuration)
+}, {
+	MaxDuration: maxDuration,
 })
 
 // traceChildFlow starts a child whose actual step must retain the original
 // serialized parent even though no orchestration context.Context exists.
 var traceChildFlow = workflow.New("conf-trace-child", func(ctx *workflow.Context, id string) (string, error) {
 	return ctx.Child(traceFlow, id, "input")
-}, func(definition *workflow.Builder) {
-	definition.MaxDuration(maxDuration)
+}, {
+	MaxDuration: maxDuration,
 })
 
 // traceSpawnFlow leaves detached work behind; its carrier must survive without
 // preserving the parent's cancellation context or waiting for its step.
 var traceSpawnFlow = workflow.New("conf-trace-spawn", func(ctx *workflow.Context, id string) (string, error) {
 	return ctx.Spawn(traceFlow, id, "input")
-}, func(definition *workflow.Builder) {
-	definition.MaxDuration(maxDuration)
+}, {
+	MaxDuration: maxDuration,
 })
 
 // testTraceCarrier verifies the portable start-to-attempt trace contract with a
@@ -42,7 +42,7 @@ var traceSpawnFlow = workflow.New("conf-trace-spawn", func(ctx *workflow.Context
 func testTraceCarrier(s *suite) {
 	carrier := map[string]string{"traceparent": "00-11111111111111111111111111111111-2222222222222222-01"}
 
-	err := s.client.Driver().Start(s.ctx, traceFlow.Name(), s.id, []byte(`{"v":"input"}`), workflow.StartOptions{
+	err := s.client.Driver().Start(s.ctx, traceFlow.Name(), s.id, []byte(`{"v":"input"}`), workflow.StartSpec{
 		Trace:    carrier,
 		Metadata: map[string]string{"traceparent": "user-metadata"},
 	})
@@ -67,7 +67,7 @@ func testTraceCarrier(s *suite) {
 // testChildTraceCarrier checks deterministic forwarding to a newly created
 // child. Unsupported Child is already checked for pre-submission rejection.
 func testChildTraceCarrier(s *suite) {
-	if s.opts.withoutChild {
+	if s.opts.DisableChild {
 		s.t.Skip("Child unsupported; rejection is checked separately")
 	}
 
@@ -77,7 +77,7 @@ func testChildTraceCarrier(s *suite) {
 		s.t.Fatal(err)
 	}
 
-	err = s.client.Driver().Start(s.ctx, traceChildFlow.Name(), s.id, input, workflow.StartOptions{
+	err = s.client.Driver().Start(s.ctx, traceChildFlow.Name(), s.id, input, workflow.StartSpec{
 		Trace: map[string]string{"traceparent": "00-11111111111111111111111111111111-2222222222222222-01"},
 	})
 
@@ -99,7 +99,7 @@ func testChildTraceCarrier(s *suite) {
 // testSpawnTraceCarrier verifies detached work receives serialized propagation
 // after the spawning orchestration has returned, without creating a run span.
 func testSpawnTraceCarrier(s *suite) {
-	if s.opts.withoutSpawn {
+	if s.opts.DisableSpawn {
 		s.t.Skip("Spawn unsupported; rejection is checked separately")
 	}
 
@@ -109,7 +109,7 @@ func testSpawnTraceCarrier(s *suite) {
 		s.t.Fatal(err)
 	}
 
-	err = s.client.Driver().Start(s.ctx, traceSpawnFlow.Name(), s.id, input, workflow.StartOptions{
+	err = s.client.Driver().Start(s.ctx, traceSpawnFlow.Name(), s.id, input, workflow.StartSpec{
 		Trace: map[string]string{"traceparent": "00-11111111111111111111111111111111-2222222222222222-01"},
 	})
 

@@ -28,8 +28,8 @@ func TestStopWaitsForCanceledStepAttempt(t *testing.T) {
 
 		definition := workflow.New("blocked-run", func(ctx *workflow.Context, input string) (string, error) {
 			return ctx.Step(step, input)
-		}, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Hour)
+		}, {
+			MaxDuration: time.Hour,
 		})
 
 		registry, err := workflow.Handlers(definition, step)
@@ -73,8 +73,8 @@ func TestCancelDoesNotAcceptLateSuccessfulReturn(t *testing.T) {
 		<-ctx.Done()
 
 		return input, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	registry, err := workflow.Handlers(definition)
@@ -121,8 +121,8 @@ func TestTimeoutDoesNotAcceptLateSuccessfulReturn(t *testing.T) {
 			<-ctx.Done()
 
 			return input, nil
-		}, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Second)
+		}, {
+			MaxDuration: time.Second,
 		})
 
 		registry, err := workflow.Handlers(definition)
@@ -155,8 +155,8 @@ func TestMaxDuration(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := workflow.New("long", func(c *workflow.Context, _ string) (string, error) {
 			return "", c.Sleep(48 * time.Hour)
-		}, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Hour)
+		}, {
+			MaxDuration: time.Hour,
 		})
 
 		run, err := setup(t, w).Start(t.Context(), w, "r", "")
@@ -177,13 +177,15 @@ func TestDelay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := workflow.New("delayed", func(*workflow.Context, string) (string, error) {
 			return "ran", nil
-		}, func(definition *workflow.Builder) {
-			definition.MaxDuration(time.Hour)
+		}, {
+			MaxDuration: time.Hour,
 		})
 
 		started := time.Now()
 
-		run, err := setup(t, w).Start(t.Context(), w, "r", "", workflow.Delay(time.Minute))
+		run, err := setup(t, w).Start(t.Context(), w, "r", "", {
+			Delay: time.Minute,
+		})
 
 		if err != nil {
 			t.Fatal(err)
@@ -209,8 +211,8 @@ func TestStop(t *testing.T) {
 	sig := workflow.NewSignal[string]("never")
 	w := workflow.New("blocked", func(c *workflow.Context, _ string) (string, error) {
 		return c.Wait(sig)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 
 	registry, err := workflow.Handlers(w)

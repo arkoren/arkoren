@@ -15,7 +15,7 @@ import (
 //
 // A run is only as stoppable as its code: a workflow function or step that
 // ignores its context keeps its goroutine after a cancel or a
-// [workflow.Builder.MaxDuration] timeout, although the run itself is already
+// [workflow.Options.MaxDuration] timeout, although the run itself is already
 // reported as canceled or failed. Stop waits for such goroutines until they
 // return or ctx ends, and in the latter case returns the error of ctx and
 // leaves them running. Give Stop a context with a deadline.
@@ -68,7 +68,7 @@ func (driver *Engine) execute(r *run, handler workflow.WorkflowHandler, in []byt
 	out, err := driver.invoke(r, handler, in)
 	r.complete(out, err)
 	r.cancel(nil)
-	driver.forgetAfter(r, handler.Options.Retention)
+	driver.forgetAfter(r, handler.Spec.Retention)
 }
 
 // invoke supervises one workflow handler without forcibly terminating its code.
@@ -79,7 +79,7 @@ func (driver *Engine) invoke(r *run, handler workflow.WorkflowHandler, in []byte
 		return nil, context.Cause(r.ctx)
 	}
 
-	limit := time.NewTimer(handler.Options.MaxDuration)
+	limit := time.NewTimer(handler.Spec.MaxDuration)
 	defer limit.Stop()
 
 	// result preserves handler completion independently of cancellation of the

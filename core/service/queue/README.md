@@ -9,9 +9,9 @@ Declare a shared job in application code. Producers and workers must agree on
 its name and payload type; worker policy belongs to the registered definition:
 
 ```go
-job := queue.NewJob[string]("send", func(job *queue.JobBuilder) {
-	job.Retry(3)
-	job.Timeout(time.Minute)
+job := queue.NewJob[string]("send", {
+	Attempts: 3,
+	Timeout:  time.Minute,
 })
 ```
 

@@ -48,7 +48,7 @@ type RunSignaledEvent struct {
 
 // RunStarted is published when [Client.Start] has started a run. A start that
 // fails, including one that finds the run already started, publishes nothing.
-// Configure ClientBuilder.Events with the same bus before observing commands.
+// Configure ClientOptions.Events with the same bus before observing commands.
 //
 //	unsubscribe, err := bus.Listen(workflow.RunStarted, func(_ context.Context, notice workflow.RunEvent) error {
 //		fmt.Println(notice.Workflow)

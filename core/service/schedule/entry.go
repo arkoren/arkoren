@@ -6,18 +6,16 @@ import (
 	"time"
 
 	"arkoren.dev/core/internal/name"
+	"arkoren.dev/core/options"
 )
 
 // Entry is an immutable named function that runs on a [Spec]. Construct it
-// with [NewEntry]; configuration belongs to [EntryBuilder], not the published
-// value. Its first declaration error is reported by [Entry.Err].
+// with [NewEntry]; its first declaration error is reported by [Entry.Err].
 //
 // Example:
 //
-//	entry := NewEntry("report", func(context.Context) error {
+//	entry := NewEntry("report", UTC().Hour(3), func(context.Context) error {
 //		return nil
-//	}, func(entry *EntryBuilder) {
-//		entry.When(UTC().Hour(3))
 //	})
 //	if err := entry.Err(); err != nil {
 //		panic(err)
@@ -46,171 +44,85 @@ type Entry struct {
 	err error
 }
 
-// EntryBuilder configures one entry during [NewEntry]. Settings return the
-// same draft and preserve its first error. Retaining a draft does not permit
-// changes to an already published entry. It is not safe for concurrent use.
+// EntryOptions configures [NewEntry]. Every field is optional and its zero value
+// is the default. A later literal replaces the non-zero fields of an earlier
+// one (see [options.Merge]), so a shared policy can be refined per entry.
 //
 // Example:
 //
-//	entry := NewEntry("report", func(context.Context) error {
-//		return nil
-//	}, func(entry *EntryBuilder) {
-//		entry.When(UTC().Hour(3))
-//		entry.WithoutOverlapping()
+//	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), report, {
+//		DisableOverlap: true,
+//		Timeout:        time.Hour,
 //	})
-//	if err := entry.Err(); err != nil {
-//		panic(err)
-//	}
-type EntryBuilder struct {
-	// entry owns the draft settings; publication copies this value. Spec
-	// contains only immutable text, an error, and a shared time.Location.
-	entry Entry
+type EntryOptions struct {
+	// DisableOverlap asks the driver not to start a run while the previous run
+	// of the entry is still going. Overlap is allowed by default. Coordination
+	// belongs to the driver; manual RunNow execution bypasses it.
+	DisableOverlap bool
+
+	// Timeout bounds one run. Zero, the default, means no limit; a negative
+	// duration makes [Entry.Err] report [ErrInvalidEntry].
+	// Cancellation is cooperative: a function must observe its context to stop.
+	// Drivers can detach scheduled execution from runner cancellation while
+	// draining. A positive timeout then remains an independent execution
+	// deadline; zero does not impose a shutdown drain bound. RunNow retains
+	// caller cancellation.
+	Timeout time.Duration
+
+	// Description is free text for people. It has no execution semantics. The
+	// default is empty.
+	Description string
 }
 
-// NewEntry creates an entry called entryName that runs fn. The name has 1-64
-// lowercase letters, digits, or hyphens, and does not start or end with a
-// hyphen. A bad name is kept on the entry and reported by [Entry.Err] and
-// [Scheduler.Add] as [ErrInvalidName]; a nil fn as [ErrInvalidEntry]. Set when
-// it runs with [EntryBuilder.When]; omission never infers a schedule.
-// Callbacks run directly once, synchronously in order on one fresh draft,
-// even for invalid names or nil fn. Supplied nil callbacks and callback panics
-// propagate; expanded nil or empty slices supply no callbacks. Final validation
-// follows all callbacks. Publication copies settings, not fn or its captures.
+// NewEntry creates an entry called entryName that runs fn when when says so.
+// The name has 1-64 lowercase letters, digits, or hyphens, and does not start
+// or end with a hyphen. When is required: there is no default schedule, and the
+// zero [Spec] is invalid. Build it with the timing helpers such as [Daily],
+// [Cron] or [UTC].
+//
+// Nothing panics. The first invalid input, in the order name, nil fn, when,
+// timeout, is kept and reported by [Entry.Err] and [Scheduler.Add]: a bad name
+// as [ErrInvalidName], everything else as [ErrInvalidEntry]. The optional layers
+// are merged in order, later non-zero fields winning (see [EntryOptions]).
+// Publication copies settings, not fn or its captures.
 //
 // Example:
 //
-//	entry := NewEntry("report", func(context.Context) error {
+//	entry := NewEntry("report", UTC().Hour(3), func(context.Context) error {
 //		return nil
-//	}, func(entry *EntryBuilder) {
-//		entry.When(UTC().Hour(3))
-//		entry.Timeout(time.Hour)
+//	}, {
+//		Timeout: time.Hour,
 //	})
 //	if err := entry.Err(); err != nil {
 //		panic(err)
 //	}
-func NewEntry(entryName string, fn func(context.Context) error, configure ...EntryBuilderFunc) Entry {
-	entry := EntryBuilder{
-		entry: Entry{
-			name: entryName,
-			fn:   fn,
-		},
+func NewEntry(entryName string, when Spec, fn func(context.Context) error, layers ...EntryOptions) Entry {
+	settings := options.Merge(layers)
+
+	entry := Entry{
+		name:               entryName,
+		fn:                 fn,
+		spec:               when,
+		withoutOverlapping: settings.DisableOverlap,
+		timeout:            settings.Timeout,
+		description:        settings.Description,
 	}
 
-	if err := name.Identifier(entryName); err != nil {
-		entry.entry.err = fmt.Errorf("%w: entry name: %w", ErrInvalidName, err)
-	} else if fn == nil {
-		entry.entry.err = fmt.Errorf("%w: %s: nil function", ErrInvalidEntry, entryName)
+	nameErr := name.Identifier(entryName)
+	specErr := when.Err()
+
+	switch {
+	case nameErr != nil:
+		entry.err = fmt.Errorf("%w: entry name: %w", ErrInvalidName, nameErr)
+	case fn == nil:
+		entry.err = fmt.Errorf("%w: %s: nil function", ErrInvalidEntry, entryName)
+	case specErr != nil:
+		entry.err = fmt.Errorf("%s: %w", entryName, specErr)
+	case settings.Timeout < 0:
+		entry.err = fmt.Errorf("%w: %s: negative timeout %s", ErrInvalidEntry, entryName, settings.Timeout)
 	}
 
-	for _, configure := range configure {
-		configure(&entry)
-	}
-
-	entry.entry.err = entry.entry.Err()
-
-	return entry.entry
-}
-
-// When replaces the run schedule and returns the same draft. Invalid specs
-// record the first error immediately; a later valid spec cannot clear it.
-// Spec is immutable, so later Spec transformations cannot change this draft.
-//
-// Example:
-//
-//	entry := NewEntry("report", func(context.Context) error {
-//		return nil
-//	}, func(entry *EntryBuilder) {
-//		entry.When(UTC().Hour(3))
-//	})
-//	if err := entry.Err(); err != nil {
-//		panic(err)
-//	}
-func (entry *EntryBuilder) When(spec Spec) *EntryBuilder {
-	if entry.entry.err != nil {
-		return entry
-	}
-
-	entry.entry.spec = spec
-
-	if err := spec.Err(); err != nil {
-		entry.entry.err = fmt.Errorf("%s: %w", entry.entry.name, err)
-	}
-
-	return entry
-}
-
-// WithoutOverlapping asks the driver not to start a run while the previous
-// run of the entry is still going. Overlap is allowed by default. It returns
-// the same draft without changing any earlier error.
-//
-// Example:
-//
-//	entry := NewEntry("report", func(context.Context) error {
-//		return nil
-//	}, func(entry *EntryBuilder) {
-//		entry.When(UTC().Hour(3))
-//		entry.WithoutOverlapping()
-//	})
-//	if err := entry.Err(); err != nil {
-//		panic(err)
-//	}
-func (entry *EntryBuilder) WithoutOverlapping() *EntryBuilder {
-	entry.entry.withoutOverlapping = true
-
-	return entry
-}
-
-// Timeout bounds one run and returns the same draft. Zero means no limit
-// (also the default); a negative duration records an error. An earlier error
-// prevents this setting from changing the draft.
-// Cancellation is cooperative: a function must observe its context to stop.
-// Drivers can detach scheduled execution from runner cancellation while
-// draining. A positive timeout then remains an independent execution deadline;
-// zero does not impose a shutdown drain bound. RunNow retains caller cancellation.
-//
-// Example:
-//
-//	entry := NewEntry("report", func(context.Context) error {
-//		return nil
-//	}, func(entry *EntryBuilder) {
-//		entry.When(UTC().Hour(3))
-//		entry.Timeout(time.Hour)
-//	})
-//	if err := entry.Err(); err != nil {
-//		panic(err)
-//	}
-func (entry *EntryBuilder) Timeout(duration time.Duration) *EntryBuilder {
-	if entry.entry.err != nil {
-		return entry
-	}
-
-	if duration < 0 {
-		entry.entry.err = fmt.Errorf("%w: %s: negative timeout %s", ErrInvalidEntry, entry.entry.name, duration)
-
-		return entry
-	}
-
-	entry.entry.timeout = duration
-
-	return entry
-}
-
-// Description replaces the human-readable description and returns the same
-// draft. Empty text clears it; this setting does not change any earlier error.
-//
-// Example:
-//
-//	entry := NewEntry("report", func(context.Context) error {
-//		return nil
-//	}, func(entry *EntryBuilder) {
-//		entry.When(UTC().Hour(3))
-//		entry.Description("Nightly report")
-//	})
-//	if err := entry.Err(); err != nil {
-//		panic(err)
-//	}
-func (entry *EntryBuilder) Description(text string) *EntryBuilder {
-	entry.entry.description = text
+	entry.err = entry.Err()
 
 	return entry
 }
@@ -236,7 +148,7 @@ func (entry Entry) Spec() Spec {
 }
 
 // Overlapping reports whether a run may start while the previous run is
-// still going. It is true unless [EntryBuilder.WithoutOverlapping] was used.
+// still going. It is true unless [EntryOptions.DisableOverlap] was set.
 // Coordination belongs to the driver; manual RunNow execution bypasses it.
 //
 //	for _, entry := range scheduler.Entries() {
@@ -285,7 +197,7 @@ func (entry Entry) Next(after time.Time) time.Time {
 // name wraps [ErrInvalidName]; a nil function, a bad spec or timeout, and a
 // missing spec wrap [ErrInvalidEntry]. An entry without a spec is invalid.
 //
-//	entry := schedule.NewEntry("report", nil)
+//	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), nil)
 //	if err := entry.Err(); err != nil {
 //		fmt.Println(errors.Is(err, schedule.ErrInvalidEntry))
 //	}
@@ -300,18 +212,3 @@ func (entry Entry) Err() error {
 
 	return entry.spec.Err()
 }
-
-// EntryBuilderFunc edits the fresh declaration draft used by [NewEntry].
-// Callbacks run synchronously once in order, including invalid declarations;
-// supplied nil callbacks panic. [Entry.Err] reports declaration errors.
-//
-// Example:
-//
-//	policy := schedule.EntryBuilderFunc(func(entry *schedule.EntryBuilder) {
-//		entry.When(schedule.UTC().Hour(3))
-//	})
-//	entry := schedule.NewEntry("cleanup", cleanup, policy)
-//	if err := entry.Err(); err != nil {
-//		return err
-//	}
-type EntryBuilderFunc = func(*EntryBuilder)

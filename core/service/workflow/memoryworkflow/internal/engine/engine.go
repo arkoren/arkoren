@@ -14,7 +14,7 @@ import (
 // [workflow.Registry] in goroutines of the process.
 //
 // It is single-process only: runs are lost on restart, and finished runs stay
-// in memory for [workflow.WorkflowOptions.Retention], one hour when zero, and
+// in memory for [workflow.WorkflowSpec.Retention], one hour when zero, and
 // are then forgotten. A run with a Delay is Running while it waits. Each
 // signal name buffers at most 1024 values per run; Signal then returns
 // [ErrQueueFull].

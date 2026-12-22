@@ -115,11 +115,11 @@ func (driver *Engine) lookup(name, id string) (*run, error) {
 // execution. Copying does not validate or change the encoded payload.
 //
 //	input := []byte(`{"v":"welcome"}`)
-//	if err := driver.Start(ctx, "onboard", "user-42", input, workflow.StartOptions{}); err != nil {
+//	if err := driver.Start(ctx, "onboard", "user-42", input, workflow.StartSpec{}); err != nil {
 //		return err
 //	}
 //	clear(input) // The run keeps its own encoded input.
-func (driver *Engine) Start(ctx context.Context, name, id string, in []byte, o workflow.StartOptions) error {
+func (driver *Engine) Start(ctx context.Context, name, id string, in []byte, o workflow.StartSpec) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("start %s %s: %w", name, id, err)
 	}
@@ -134,7 +134,7 @@ func (driver *Engine) Start(ctx context.Context, name, id string, in []byte, o w
 // It returns the existing run together with [workflow.ErrAlreadyStarted].
 // The duplicate check and insertion share one lock: a joining Child never
 // replaces the existing run's context or acquires cancellation ownership.
-func (driver *Engine) startRun(parent context.Context, name, id string, in []byte, o workflow.StartOptions) (*run, error) {
+func (driver *Engine) startRun(parent context.Context, name, id string, in []byte, o workflow.StartSpec) (*run, error) {
 	if id == "" {
 		return nil, fmt.Errorf("start %s: %w", name, workflow.ErrInvalidID)
 	}

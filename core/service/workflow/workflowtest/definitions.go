@@ -85,8 +85,8 @@ var (
 			Summary: in.Item,
 			Total:   in.Qty * 2,
 		}, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// duplicateReady keeps duplicateFlow active until the test releases it.
@@ -97,8 +97,8 @@ var (
 		value, err := c.Wait(duplicateReady)
 
 		return in + value, err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// retryCalls and permanentCalls count step calls by the run id that is the
@@ -111,15 +111,19 @@ var (
 		}
 
 		return in + "-ok", nil
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(3)
-		step.Backoff(time.Millisecond, 1, time.Millisecond)
+	}, {
+		Attempts: 3,
+		Backoff: {
+			Initial: time.Millisecond,
+			Factor:  1,
+			Max:     time.Millisecond,
+		},
 	})
 	// retryFlow delegates to retryStep so the engine must apply its retry policy.
 	retryFlow = workflow.New("conf-retry", func(c *workflow.Context, in string) (string, error) {
 		return c.Step(retryStep, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// permanentCalls counts fatal-step executions by unique run input.
@@ -130,15 +134,19 @@ var (
 		counter(&permanentCalls, in).Add(1)
 
 		return "", workflow.Permanent(workflow.NewError("conf-fatal", "do not retry"))
-	}, func(step *workflow.StepBuilder) {
-		step.Retry(5)
-		step.Backoff(time.Millisecond, 1, time.Millisecond)
+	}, {
+		Attempts: 5,
+		Backoff: {
+			Initial: time.Millisecond,
+			Factor:  1,
+			Max:     time.Millisecond,
+		},
 	})
 	// permanentFlow exposes the fatal step result at the workflow boundary.
 	permanentFlow = workflow.New("conf-permanent", func(c *workflow.Context, in string) (string, error) {
 		return c.Step(permanentStep, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// slowStep cooperates with cancellation but outlasts its attempt timeout.
@@ -149,29 +157,29 @@ var (
 		case <-time.After(5 * time.Second):
 			return "late", nil
 		}
-	}, func(step *workflow.StepBuilder) {
-		step.Timeout(50 * time.Millisecond)
+	}, {
+		Timeout: 50 * time.Millisecond,
 	})
 	// stepTimeoutFlow separates an attempt timeout from the whole-run bound.
 	stepTimeoutFlow = workflow.New("conf-step-timeout", func(c *workflow.Context, in string) (string, error) {
 		return c.Step(slowStep, in)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// childFlow multiplies typed input so parent/child result flow is observable.
 	childFlow = workflow.New("conf-child", func(_ *workflow.Context, in int) (int, error) {
 		return in * 10, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 	// parentFlow waits for childFlow and transforms its returned value.
 	parentFlow = workflow.New("conf-parent", func(c *workflow.Context, in int) (int, error) {
 		got, err := c.Child(childFlow, c.ID()+"-child", in)
 
 		return got + 1, err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// sleepFlow compares runtime time before and after a durable sleep.
@@ -184,8 +192,8 @@ var (
 		}
 
 		return c.Now().Sub(started) >= d, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// earlySignal is delivered while waitBeforeFlow is still sleeping.
@@ -198,8 +206,8 @@ var (
 		}
 
 		return c.Wait(earlySignal)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// lateSignal carries a typed object to a workflow already waiting for it.
@@ -208,8 +216,8 @@ var (
 	// waitAfterFlow tests wakeup and decoding of a signal arriving after Wait.
 	waitAfterFlow = workflow.New("conf-wait-after", func(c *workflow.Context, _ string) (Order, error) {
 		return c.Wait(lateSignal)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// neverSignal intentionally receives no value in timeout/cancellation tests.
@@ -217,13 +225,15 @@ var (
 
 	// waitTimeoutFlow converts the expected wait timeout into a stable result.
 	waitTimeoutFlow = workflow.New("conf-wait-timeout", func(c *workflow.Context, _ string) (string, error) {
-		if _, err := c.Wait(neverSignal, workflow.Timeout(50*time.Millisecond)); errors.Is(err, workflow.ErrTimeout) {
+		if _, err := c.Wait(neverSignal, {
+			Timeout: 50 * time.Millisecond,
+		}); errors.Is(err, workflow.ErrTimeout) {
 			return "timed out", nil
 		}
 
 		return "unexpected", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// valueSignal is sent repeatedly to test first-value signal resolution.
@@ -240,8 +250,8 @@ var (
 		second, err := c.Wait(valueSignal)
 
 		return first + "," + second, err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// pickSignal competes with a timer in the two Select scenarios.
@@ -256,8 +266,8 @@ var (
 	// cancelFlow stays blocked so explicit cancellation must release its wait.
 	cancelFlow = workflow.New("conf-cancel", func(c *workflow.Context, _ string) (string, error) {
 		return c.Wait(neverSignal)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// unknownSignal provides a valid identity for unknown-run signal assertions.
@@ -266,8 +276,8 @@ var (
 	// unknownFlow provides a registered definition without starting the target ID.
 	unknownFlow = workflow.New("conf-unknown", func(_ *workflow.Context, in string) (string, error) {
 		return in, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// errorKind compares custom failures by kind rather than their message.
@@ -276,15 +286,15 @@ var (
 	// errorKindFlow returns a custom kind that must survive the engine boundary.
 	errorKindFlow = workflow.New("conf-error-kind", func(*workflow.Context, string) (string, error) {
 		return "", workflow.NewError("conf-custom", "boom")
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// panicFlow checks application panic conversion into a failed run.
 	panicFlow = workflow.New("conf-panic", func(*workflow.Context, string) (string, error) {
 		panic("conf-boom")
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// spawnFlow spawns a duplicateFlow run twice under one id and returns it.
@@ -304,28 +314,28 @@ var (
 		}
 
 		return first, nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// childFailFlow returns a permanent custom failure for parent propagation.
 	childFailFlow = workflow.New("conf-child-fail", func(*workflow.Context, string) (string, error) {
 		return "", workflow.Permanent(workflow.NewError("conf-custom", "child boom"))
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 	// childFailParentFlow exposes the failed child's kind and permanent marker.
 	childFailParentFlow = workflow.New("conf-child-fail-parent", func(c *workflow.Context, _ string) (string, error) {
 		return c.Child(childFailFlow, c.ID()+"-child", "")
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// joinFlow runs the duplicateFlow run whose id is the input as a child.
 	joinFlow = workflow.New("conf-join", func(c *workflow.Context, in string) (string, error) {
 		return c.Child(duplicateFlow, in, "ignored")
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// selfJoinFlow is initialized after declaration so its body can refer to it.
@@ -348,29 +358,29 @@ var (
 		ctxErrSeen.Store(c.ID(), c.Err())
 
 		return "", c.Err()
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// delayFlow returns immediately once the driver's start delay has elapsed.
 	delayFlow = workflow.New("conf-delay", func(*workflow.Context, string) (string, error) {
 		return "ran", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// unregisteredFlow is deliberately missing from Definitions.
 	unregisteredFlow = workflow.New("conf-unregistered", func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 
 	// maxDurationFlow stays blocked beyond its short whole-run timeout.
 	maxDurationFlow = workflow.New("conf-max-duration", func(c *workflow.Context, _ string) (string, error) {
 		return c.Wait(neverSignal)
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(100 * time.Millisecond)
+	}, {
+		MaxDuration: 100 * time.Millisecond,
 	})
 )
 
@@ -383,8 +393,8 @@ func init() {
 		}
 
 		return "rejected", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 }
 
@@ -403,8 +413,8 @@ func selectWorkflow(name string, after time.Duration) *workflow.Workflow[string,
 		)
 
 		return winner, err
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(maxDuration)
+	}, {
+		MaxDuration: maxDuration,
 	})
 }
 
@@ -458,8 +468,8 @@ func Registry(t testing.TB, extra ...workflow.Definition) *workflow.Registry {
 
 	service := telemetrytest.New().Telemetry(t)
 
-	registry, err := workflow.NewRegistry(append(Definitions(), extra...), func(worker *workflow.RegistryBuilder) {
-		worker.Telemetry(service)
+	registry, err := workflow.NewRegistry(append(Definitions(), extra...), {
+		Telemetry: service,
 	})
 
 	if err != nil {

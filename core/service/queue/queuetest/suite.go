@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/queue"
 )
 
@@ -55,45 +56,28 @@ type Driver struct {
 	Other string
 }
 
-// Option declares a capability the driver under test lacks, so the suite skips
-// the behavior that depends on it. Options never change what a behavior
-// means.
-type Option func(*suiteConfig)
-
-// suiteConfig holds the capabilities declared by [Option] values.
-type suiteConfig struct {
-	// synctest runs every subtest in a testing/synctest bubble.
-	synctest bool
-
-	// noRetryDelay skips the delayed-retry behavior.
-	noRetryDelay bool
-}
-
-// WithSynctest runs every subtest inside a testing/synctest bubble, so waits
-// take no real time and the retry delay is checked exactly. newDriver is
-// called inside the bubble. Use it for drivers that live in the process and
-// use the time package, such as the memory driver. Never use it with a driver
-// that talks to an external system.
+// Options declares the capabilities the driver under test lacks and how the
+// suite runs, so the suite skips the behavior that depends on them. Options
+// never change what a behavior means. Every field is optional; later literals
+// replace the non-zero fields of earlier ones.
 //
-// # Examples
+// Example:
 //
-//	queuetest.Run(t, func(t *testing.T) queuetest.Driver {
-//		driver := memoryqueue.New()
-//		return queuetest.Driver{Dispatcher: driver, Consumer: driver}
-//	}, queuetest.WithSynctest())
-func WithSynctest() Option {
-	return func(config *suiteConfig) {
-		config.synctest = true
-	}
-}
+//	queuetest.Run(t, newDriver, {
+//		Synctest: true,
+//	})
+type Options struct {
+	// Synctest runs every subtest inside a testing/synctest bubble, so waits
+	// take no real time and the retry delay is checked exactly. newDriver is
+	// called inside the bubble. Use it for drivers that live in the process and
+	// use the time package, such as the memory driver. Never use it with a
+	// driver that talks to an external system. The default is real time.
+	Synctest bool
 
-// WithoutRetryDelay declares that the driver cannot delay a retry, as the
-// contract allows for [queue.RetryAfterError]. The suite then skips the
-// delayed-retry check.
-func WithoutRetryDelay() Option {
-	return func(config *suiteConfig) {
-		config.noRetryDelay = true
-	}
+	// DisableRetryDelay declares that the driver cannot delay a retry, as the
+	// contract allows for [queue.RetryAfterError]. The suite then skips the
+	// delayed-retry check. The default is to check it.
+	DisableRetryDelay bool
 }
 
 // Run is the conformance suite for queue drivers. It runs one subtest per
@@ -102,17 +86,22 @@ func WithoutRetryDelay() Option {
 // top of the driver. newDriver is called once per subtest and must return a
 // driver on empty queues, registering any cleanup with t.
 //
-// Unless [WithSynctest] is given, the suite uses real time with delays of
+// Unless [Options.Synctest] is set, the suite uses real time with delays of
 // about a second, so infrastructure backed drivers should run it only outside
-// short mode.
-func Run(t *testing.T, newDriver func(t *testing.T) Driver, opts ...Option) {
+// short mode. The layers are merged in order (see [Options]).
+//
+// Example:
+//
+//	queuetest.Run(t, func(t *testing.T) queuetest.Driver {
+//		driver := memoryqueue.New()
+//		return queuetest.Driver{Dispatcher: driver, Consumer: driver}
+//	}, {
+//		Synctest: true,
+//	})
+func Run(t *testing.T, newDriver func(t *testing.T) Driver, layers ...Options) {
 	t.Helper()
 
-	var config suiteConfig
-
-	for _, opt := range opts {
-		opt(&config)
-	}
+	config := options.Merge(layers)
 
 	subtests := []struct {
 		// name labels the transport behavior checked by the subtest.
@@ -200,7 +189,7 @@ func Run(t *testing.T, newDriver func(t *testing.T) Driver, opts ...Option) {
 
 	for _, subtest := range subtests {
 		t.Run(subtest.name, func(t *testing.T) {
-			if config.synctest {
+			if config.Synctest {
 				synctest.Test(t, func(t *testing.T) {
 					subtest.run(newHarness(t, newDriver, config))
 				})
@@ -222,14 +211,14 @@ type harness struct {
 	driver Driver
 
 	// config holds the declared capabilities.
-	config suiteConfig
+	config Options
 
 	// ctx bounds the whole subtest.
 	ctx context.Context
 }
 
 // newHarness builds the driver for one subtest.
-func newHarness(t *testing.T, newDriver func(t *testing.T) Driver, config suiteConfig) *harness {
+func newHarness(t *testing.T, newDriver func(t *testing.T) Driver, config Options) *harness {
 	t.Helper()
 
 	driver := newDriver(t)
@@ -526,7 +515,7 @@ func testRetryRedelivers(h *harness) {
 
 // testRetryAfterWaitsForDelay checks that a delayed retry is not delivered early.
 func testRetryAfterWaitsForDelay(h *harness) {
-	if h.config.noRetryDelay {
+	if h.config.DisableRetryDelay {
 		h.t.Skip("driver cannot delay retries")
 	}
 
@@ -541,7 +530,7 @@ func testRetryAfterWaitsForDelay(h *harness) {
 
 	elapsed := time.Since(retried)
 
-	if h.config.synctest && elapsed != retryDelay {
+	if h.config.Synctest && elapsed != retryDelay {
 		h.t.Errorf("retry delivered after %s, want exactly %s", elapsed, retryDelay)
 	}
 
@@ -642,8 +631,9 @@ func testConsumeStopsOnCancel(h *harness) {
 // typedJob returns the typed job of the suite on queueName, allowing attempts
 // attempts (zero for the driver default).
 func typedJob(queueName string, attempts int) queue.Job[job] {
-	return queue.NewJob[job]("conformance-job", func(job *queue.JobBuilder) {
-		job.OnQueue(queueName).Retry(attempts)
+	return queue.NewJob[job]("conformance-job", {
+		Queue:    queueName,
+		Attempts: attempts,
 	})
 }
 
@@ -712,7 +702,7 @@ func testConsumerRetries(h *harness) {
 	expectQuiet(h, calls, "handler call after the retry succeeded")
 }
 
-// testConsumerMaxAttempts checks that JobBuilder.Retry bounds attempts.
+// testConsumerMaxAttempts checks that JobOptions.Attempts bounds attempts.
 func testConsumerMaxAttempts(h *harness) {
 	h.skipUnlessAttemptsReported()
 
@@ -723,7 +713,7 @@ func testConsumerMaxAttempts(h *harness) {
 
 	receive(h, calls)
 	receive(h, calls)
-	expectQuiet(h, calls, "attempt beyond JobBuilder.Retry")
+	expectQuiet(h, calls, "attempt beyond JobOptions.Attempts")
 }
 
 // skipUnlessAttemptsReported skips the subtest for drivers that leave

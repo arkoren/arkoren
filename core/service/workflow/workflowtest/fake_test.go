@@ -23,14 +23,14 @@ var (
 	// onboard is the main workflow identity; the fake never executes its body.
 	onboard = workflow.New("onboard", func(*workflow.Context, user) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	// other distinguishes an unstarted definition from the onboard history.
 	other = workflow.New("other", func(*workflow.Context, user) (string, error) {
 		return "", nil
-	}, func(definition *workflow.Builder) {
-		definition.MaxDuration(time.Hour)
+	}, {
+		MaxDuration: time.Hour,
 	})
 	// confirmed carries a token used to check recorded signal payload decoding.
 	confirmed = workflow.NewSignal[string]("confirmed")
@@ -44,7 +44,9 @@ func TestFakeRecordsStartAndCompletes(t *testing.T) {
 
 	run, err := client.Start(t.Context(), onboard, "u1", user{
 		ID: 7,
-	}, workflow.Delay(time.Minute))
+	}, {
+		Delay: time.Minute,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +62,7 @@ func TestFakeRecordsStartAndCompletes(t *testing.T) {
 	fake.AssertNotStarted(t, other)
 	fake.AssertStartedCount(t, onboard, 1)
 
-	if got := fake.Started()[0].Options.Delay; got != time.Minute {
+	if got := fake.Started()[0].Spec.Delay; got != time.Minute {
 		t.Fatalf("recorded delay = %v", got)
 	}
 
@@ -283,7 +285,7 @@ func TestFakeStartRejectsDoneContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := fake.Start(ctx, "onboard", "u1", nil, workflow.StartOptions{})
+	err := fake.Start(ctx, "onboard", "u1", nil, workflow.StartSpec{})
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Start = %v; want context.Canceled", err)
@@ -301,7 +303,7 @@ func TestFakeStartRejectsDoneContext(t *testing.T) {
 func TestFakeResultPrefersEndedRunOverDoneContext(t *testing.T) {
 	fake := workflowtest.New()
 
-	if err := fake.Start(t.Context(), "onboard", "u1", nil, workflow.StartOptions{}); err != nil {
+	if err := fake.Start(t.Context(), "onboard", "u1", nil, workflow.StartSpec{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -336,7 +338,7 @@ func TestFakeFailPanicsOnNilError(t *testing.T) {
 func TestFakeResultReturnsCopy(t *testing.T) {
 	fake := workflowtest.New()
 
-	if err := fake.Start(t.Context(), "onboard", "u1", nil, workflow.StartOptions{}); err != nil {
+	if err := fake.Start(t.Context(), "onboard", "u1", nil, workflow.StartSpec{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -366,13 +368,13 @@ func TestStartedTraceDetachesInvocationInput(t *testing.T) {
 	fake := workflowtest.New()
 	carrier := map[string]string{"traceparent": "original"}
 
-	if err := fake.Start(t.Context(), "flow", "run", []byte(`{"v":"input"}`), workflow.StartOptions{Trace: carrier}); err != nil {
+	if err := fake.Start(t.Context(), "flow", "run", []byte(`{"v":"input"}`), workflow.StartSpec{Trace: carrier}); err != nil {
 		t.Fatal(err)
 	}
 
 	carrier["traceparent"] = "caller-edit"
 
-	if got := fake.Started()[0].Options.Trace["traceparent"]; got != "original" {
+	if got := fake.Started()[0].Spec.Trace["traceparent"]; got != "original" {
 		t.Fatalf("retained caller map: %q", got)
 	}
 }
@@ -384,20 +386,20 @@ func TestStartedTraceSnapshotsAreIndependent(t *testing.T) {
 
 	fake := workflowtest.New()
 
-	if err := fake.Start(t.Context(), "flow", "run", []byte(`{"v":"input"}`), workflow.StartOptions{
+	if err := fake.Start(t.Context(), "flow", "run", []byte(`{"v":"input"}`), workflow.StartSpec{
 		Trace: map[string]string{"traceparent": "original"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	first, second := fake.Started(), fake.Started()
-	first[0].Options.Trace["traceparent"] = "snapshot-edit"
+	first[0].Spec.Trace["traceparent"] = "snapshot-edit"
 
-	if got := second[0].Options.Trace["traceparent"]; got != "original" {
+	if got := second[0].Spec.Trace["traceparent"]; got != "original" {
 		t.Fatalf("snapshots share carrier: %q", got)
 	}
 
-	if got := fake.Started()[0].Options.Trace["traceparent"]; got != "original" {
+	if got := fake.Started()[0].Spec.Trace["traceparent"]; got != "original" {
 		t.Fatalf("snapshot modified retained observation: %q", got)
 	}
 }
@@ -409,7 +411,7 @@ func TestStartedTraceSnapshotsPermitConcurrentEdits(t *testing.T) {
 
 	fake := workflowtest.New()
 
-	if err := fake.Start(t.Context(), "flow", "run", []byte(`{"v":"input"}`), workflow.StartOptions{
+	if err := fake.Start(t.Context(), "flow", "run", []byte(`{"v":"input"}`), workflow.StartSpec{
 		Trace: map[string]string{"traceparent": "original"},
 	}); err != nil {
 		t.Fatal(err)
@@ -419,12 +421,12 @@ func TestStartedTraceSnapshotsPermitConcurrentEdits(t *testing.T) {
 	var workers sync.WaitGroup
 	workers.Go(func() {
 		for range 100 {
-			snapshot[0].Options.Trace["traceparent"] = "local-edit"
+			snapshot[0].Spec.Trace["traceparent"] = "local-edit"
 		}
 	})
 
 	for range 100 {
-		if got := fake.Started()[0].Options.Trace["traceparent"]; got != "original" {
+		if got := fake.Started()[0].Spec.Trace["traceparent"]; got != "original" {
 			t.Errorf("concurrent snapshot modified observation: %q", got)
 		}
 	}

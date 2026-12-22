@@ -165,7 +165,7 @@ type JobTimedOutEvent struct {
 }
 
 // JobTimedOut is published when an attempt returned an error after the job's
-// [JobBuilder.Timeout] elapsed. It describes the attempt and is published before the
+// [JobOptions.Timeout] elapsed. It describes the attempt and is published before the
 // attempt is settled. Accepted settlement is followed by [JobRetried] when the job retries
 // or by [JobFailed] when it is out of attempts (or by [JobRejected] if the
 // job turned the error into a rejection). An attempt that finishes

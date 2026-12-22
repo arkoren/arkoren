@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -15,35 +13,19 @@ import (
 	"arkoren.dev/core/service/queue/queuetest"
 )
 
-// TestJobCallbacksShareDraftInOrder verifies exact invocation order and fluent
-// receiver identity while final values combine settings from both callbacks.
-func TestJobCallbacksShareDraftInOrder(t *testing.T) {
+// TestJobLayersLaterLiteralWins verifies that each non-zero field of a later
+// literal replaces the earlier one and that unset fields keep their value.
+func TestJobLayersLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
-	var draft *queue.JobBuilder
-	var calls []int
-	definition := queue.NewJob[email]("email", func(job *queue.JobBuilder) {
-		draft = job
-		calls = append(calls, 1)
-
-		if job.OnQueue("emails").Retry(2).Backoff(time.Second, 2, time.Minute) != job {
-			t.Fatal("setting returned a different receiver")
-		}
-	}, func(job *queue.JobBuilder) {
-		if job != draft {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		calls = append(calls, 2)
-
-		if job.Timeout(time.Minute).Description("email").BackoffFunc(nil) != job {
-			t.Fatal("setting returned a different receiver")
-		}
+	definition := queue.NewJob[email]("email", {
+		Queue:    "emails",
+		Attempts: 2,
+		Timeout:  time.Second,
+	}, {
+		Timeout:     time.Minute,
+		Description: "email",
 	})
-
-	if !slices.Equal(calls, []int{1, 2}) {
-		t.Fatalf("calls = %v", calls)
-	}
 
 	if definition.Queue() != "emails" || definition.Attempts() != 2 {
 		t.Fatalf("definition = %+v", definition)
@@ -54,32 +36,14 @@ func TestJobCallbacksShareDraftInOrder(t *testing.T) {
 	}
 }
 
-// TestJobEmptyCallbackExpansions checks both expanded empty forms retain the
-// normal constructor defaults rather than invoking a nil function.
-func TestJobEmptyCallbackExpansions(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*queue.JobBuilder)
-	first := queue.NewJob[email]("email", omitted...)
-	second := queue.NewJob[email]("email", []func(*queue.JobBuilder){}...)
-
-	if first.Err() != nil || second.Err() != nil {
-		t.Fatal("empty expansions produced an error")
-	}
-
-	if first.Queue() != queue.DefaultQueue || second.Queue() != queue.DefaultQueue {
-		t.Fatal("empty expansions changed defaults")
-	}
-}
-
 // TestJobPolicyReusesAcrossPayloadTypes checks the non-generic draft shares
 // policy without coupling independent definitions or their payload types.
 func TestJobPolicyReusesAcrossPayloadTypes(t *testing.T) {
 	t.Parallel()
 
 	first := queue.NewJob[string]("first", emailPolicy)
-	second := queue.NewJob[email]("second", emailPolicy, func(job *queue.JobBuilder) {
-		job.Retry(5)
+	second := queue.NewJob[email]("second", emailPolicy, {
+		Attempts: 5,
 	})
 
 	if first.Attempts() != 3 || second.Attempts() != 5 {
@@ -91,134 +55,34 @@ func TestJobPolicyReusesAcrossPayloadTypes(t *testing.T) {
 	}
 }
 
-// TestJobNilCallbackPanics checks nil is caller misuse, distinct from the
-// valid BackoffFunc(nil) setting and ordinary invalid-definition errors.
-func TestJobNilCallbackPanics(t *testing.T) {
+// TestJobErrorPrecedence checks that a name error wins over option errors and
+// that attempts are reported before backoff and timeout.
+func TestJobErrorPrecedence(t *testing.T) {
 	t.Parallel()
 
-	checkConstructionPanic(t, func() {
-		queue.NewJob[email]("email", nil)
-	})
-}
-
-// TestJobCallbackPanicPropagates ensures constructors do not recover user
-// callbacks; runtime handler recovery remains a separate consumer concern.
-func TestJobCallbackPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	checkConstructionPanic(t, func() {
-		queue.NewJob[email]("email", func(job *queue.JobBuilder) {
-			panic("application callback")
-		})
-	})
-}
-
-// TestJobStickyErrorAcrossCallbacks ensures later valid settings and unchecked
-// metadata/backoff edits cannot erase the earliest invalid-setting diagnostic.
-func TestJobStickyErrorAcrossCallbacks(t *testing.T) {
-	t.Parallel()
-
-	definition := queue.NewJob[email]("email", func(job *queue.JobBuilder) {
-		job.Retry(-1)
-	}, func(job *queue.JobBuilder) {
-		job.Retry(3).OnQueue("emails").Timeout(-time.Second).Description("kept").BackoffFunc(nil)
+	definition := queue.NewJob[email]("email", {
+		Attempts: -1,
+		Timeout:  -time.Second,
 	})
 
 	if err := definition.Err(); err == nil || !strings.Contains(err.Error(), "negative attempts") {
 		t.Fatalf("Err = %v", err)
 	}
 
-	if definition.DescriptionValue() != "kept" {
-		t.Fatal("unchecked description edit was lost")
-	}
-}
-
-// TestJobRetainedDraftCannotChangePublishedPolicy verifies root detachment and
-// independent reuse of the same policy callback for fresh definitions.
-func TestJobRetainedDraftCannotChangePublishedPolicy(t *testing.T) {
-	t.Parallel()
-
-	var drafts []*queue.JobBuilder
-	policy := func(job *queue.JobBuilder) {
-		emailPolicy(job)
-
-		drafts = append(drafts, job)
-	}
-
-	first := queue.NewJob[email]("email", policy)
-	second := queue.NewJob[email]("email", policy)
-	drafts[0].OnQueue("changed").Retry(1).Description("changed")
-
-	*drafts[1] = queue.JobBuilder{}
-
-	if drafts[0] == drafts[1] {
-		t.Fatal("constructors shared drafts")
-	}
-
-	if first.Queue() != "emails" || second.Queue() != "emails" {
-		t.Fatal("retained draft changed published routing")
-	}
-
-	if first.Attempts() != 3 || second.Attempts() != 3 {
-		t.Fatal("retained draft changed published retry policy")
-	}
-}
-
-// TestPublishedJobAndComponentsIgnoreConcurrentDraftEdits exercises publication
-// under the race detector without sharing mutable state with the fake driver.
-func TestPublishedJobAndComponentsIgnoreConcurrentDraftEdits(t *testing.T) {
-	t.Parallel()
-
-	var jobDraft *queue.JobBuilder
-	definition := queue.NewJob[email]("email", func(job *queue.JobBuilder) {
-		jobDraft = job
-	})
-
-	var dispatcherDraft *queue.DispatcherBuilder
-	dispatcher := queue.NewDispatcher(discardDriver{}, func(dispatcher *queue.DispatcherBuilder) {
-		dispatcherDraft = dispatcher
-	})
-
-	var consumerDraft *queue.ConsumerBuilder
-	driver := &recordingDriver{
-		failQueue: "default",
-	}
-	consumer := queue.NewConsumer(driver, func(consumer *queue.ConsumerBuilder) {
-		consumerDraft = consumer
-	})
-
-	if err := consumer.Handle(definition, failWith(nil)); err != nil {
-		t.Fatal(err)
-	}
-
-	var mutations sync.WaitGroup
-	mutations.Go(func() {
-		for range 100 {
-			jobDraft.OnQueue("changed").Retry(1)
-			dispatcherDraft.System("changed")
-			consumerDraft.Queues("changed")
-		}
-	})
-	t.Cleanup(mutations.Wait)
-
-	for range 100 {
-		if err := dispatcher.Dispatch(t.Context(), definition, email{}); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if err := consumer.Run(t.Context()); err == nil {
-		t.Fatal("expected driver failure")
+	if err := queue.NewJob[email]("Bad", {
+		Attempts: -1,
+	}).Err(); err == nil || !strings.Contains(err.Error(), "job name") {
+		t.Fatalf("Err = %v", err)
 	}
 }
 
 // ExampleNewJob shows the immutable published routing and attempt settings.
 // Definition errors are checked before the value is registered or dispatched.
 func ExampleNewJob() {
-	job := queue.NewJob[string]("send", func(job *queue.JobBuilder) {
-		job.OnQueue("work")
-		job.Retry(3)
-		job.Timeout(time.Minute)
+	job := queue.NewJob[string]("send", {
+		Queue:    "work",
+		Attempts: 3,
+		Timeout:  time.Minute,
 	})
 
 	if err := job.Err(); err != nil {
@@ -257,14 +121,15 @@ func TestJobSharedEmailPolicy(t *testing.T) {
 	}
 }
 
-// TestJobBuilderMetadataVariant checks a fresh definition can add metadata and
+// TestJobMetadataVariant checks a fresh definition can add metadata and
 // a timeout without mutating another published definition with the same name.
-func TestJobBuilderMetadataVariant(t *testing.T) {
+func TestJobMetadataVariant(t *testing.T) {
 	t.Parallel()
 
 	plain := queue.NewJob[email]("plain")
-	described := queue.NewJob[email]("plain", func(job *queue.JobBuilder) {
-		job.Description("sends mail").Timeout(time.Second)
+	described := queue.NewJob[email]("plain", {
+		Description: "sends mail",
+		Timeout:     time.Second,
 	})
 
 	if described.DescriptionValue() != "sends mail" || described.TimeoutValue() != time.Second {
@@ -284,14 +149,17 @@ func TestJobErrInvalidName(t *testing.T) {
 	checkJobHasError(t, queue.NewJob[email]("Bad.Name"))
 }
 
-// TestJobErrInvalidQueue verifies an empty queue becomes a definition error
-// rather than replacing the default with an unusable route.
-func TestJobErrInvalidQueue(t *testing.T) {
+// TestJobEmptyQueueUsesDefault verifies the zero Queue selects DefaultQueue.
+func TestJobEmptyQueueUsesDefault(t *testing.T) {
 	t.Parallel()
 
-	checkJobHasError(t, queue.NewJob[email]("ok", func(job *queue.JobBuilder) {
-		job.OnQueue("")
-	}))
+	definition := queue.NewJob[email]("ok", {
+		Queue: "",
+	})
+
+	if definition.Err() != nil || definition.Queue() != queue.DefaultQueue {
+		t.Fatalf("definition = %+v", definition)
+	}
 }
 
 // TestJobErrInvalidAttempts checks negative attempt limits are rejected in the
@@ -299,8 +167,8 @@ func TestJobErrInvalidQueue(t *testing.T) {
 func TestJobErrInvalidAttempts(t *testing.T) {
 	t.Parallel()
 
-	checkJobHasError(t, queue.NewJob[email]("ok", func(job *queue.JobBuilder) {
-		job.Retry(-1)
+	checkJobHasError(t, queue.NewJob[email]("ok", {
+		Attempts: -1,
 	}))
 }
 
@@ -309,8 +177,11 @@ func TestJobErrInvalidAttempts(t *testing.T) {
 func TestJobErrInvalidBackoff(t *testing.T) {
 	t.Parallel()
 
-	checkJobHasError(t, queue.NewJob[email]("ok", func(job *queue.JobBuilder) {
-		job.Backoff(-time.Second, 2, 0)
+	checkJobHasError(t, queue.NewJob[email]("ok", {
+		Backoff: {
+			Initial: -time.Second,
+			Factor:  2,
+		},
 	}))
 }
 
@@ -319,23 +190,9 @@ func TestJobErrInvalidBackoff(t *testing.T) {
 func TestJobErrInvalidTimeout(t *testing.T) {
 	t.Parallel()
 
-	checkJobHasError(t, queue.NewJob[email]("ok", func(job *queue.JobBuilder) {
-		job.Timeout(-time.Second)
+	checkJobHasError(t, queue.NewJob[email]("ok", {
+		Timeout: -time.Second,
 	}))
-}
-
-// TestJobKeepsFirstError verifies a later invalid setting does not replace the
-// first diagnostic retained by the job draft.
-func TestJobKeepsFirstError(t *testing.T) {
-	t.Parallel()
-
-	first := queue.NewJob[email]("Bad", func(job *queue.JobBuilder) {
-		job.Retry(-1)
-	})
-
-	if got := first.Err(); got == nil || !strings.Contains(got.Error(), "job name") {
-		t.Fatalf("Err = %v, want the name error kept", got)
-	}
 }
 
 // TestJobBackoffExponential checks successive attempts multiply the initial
@@ -343,8 +200,11 @@ func TestJobKeepsFirstError(t *testing.T) {
 func TestJobBackoffExponential(t *testing.T) {
 	t.Parallel()
 
-	checkBackoffDelays(t, queue.NewJob[email]("a", func(job *queue.JobBuilder) {
-		job.Backoff(time.Second, 2, 0)
+	checkBackoffDelays(t, queue.NewJob[email]("a", {
+		Backoff: {
+			Initial: time.Second,
+			Factor:  2,
+		},
 	}),
 		[]int{2, 3, 4},
 		[]time.Duration{time.Second, 2 * time.Second, 4 * time.Second})
@@ -355,8 +215,12 @@ func TestJobBackoffExponential(t *testing.T) {
 func TestJobBackoffCapped(t *testing.T) {
 	t.Parallel()
 
-	checkBackoffDelays(t, queue.NewJob[email]("a", func(job *queue.JobBuilder) {
-		job.Backoff(time.Second, 2, 3*time.Second)
+	checkBackoffDelays(t, queue.NewJob[email]("a", {
+		Backoff: {
+			Initial: time.Second,
+			Factor:  2,
+			Max:     3 * time.Second,
+		},
 	}),
 		[]int{2, 3, 4},
 		[]time.Duration{time.Second, 2 * time.Second, 3 * time.Second})
@@ -367,8 +231,11 @@ func TestJobBackoffCapped(t *testing.T) {
 func TestJobBackoffConstant(t *testing.T) {
 	t.Parallel()
 
-	checkBackoffDelays(t, queue.NewJob[email]("a", func(job *queue.JobBuilder) {
-		job.Backoff(time.Second, 0.5, 0)
+	checkBackoffDelays(t, queue.NewJob[email]("a", {
+		Backoff: {
+			Initial: time.Second,
+			Factor:  0.5,
+		},
 	}),
 		[]int{2, 3, 4},
 		[]time.Duration{time.Second, time.Second, time.Second})
@@ -379,28 +246,37 @@ func TestJobBackoffConstant(t *testing.T) {
 func TestJobBackoffOverflow(t *testing.T) {
 	t.Parallel()
 
-	checkBackoffDelays(t, queue.NewJob[email]("a", func(job *queue.JobBuilder) {
-		job.Backoff(time.Hour, 1000, 0)
+	checkBackoffDelays(t, queue.NewJob[email]("a", {
+		Backoff: {
+			Initial: time.Hour,
+			Factor:  1000,
+		},
 	}),
 		[]int{2, 3, 30},
 		[]time.Duration{time.Hour, 1000 * time.Hour, math.MaxInt64})
 }
 
-// TestJobNilBackoffFuncRestoresDriverDefault checks that nil remains a valid
-// runtime policy setting, not an invalid callback declaration.
-func TestJobNilBackoffFuncRestoresDriverDefault(t *testing.T) {
+// TestJobBackoffFuncWinsOverBackoff checks the custom function takes
+// precedence when a literal sets both delay policies.
+func TestJobBackoffFuncWinsOverBackoff(t *testing.T) {
 	t.Parallel()
 
-	job := queue.NewJob[email]("emails-send", emailPolicy, func(job *queue.JobBuilder) {
-		job.Backoff(time.Minute, 2, time.Hour).BackoffFunc(nil)
+	job := queue.NewJob[email]("emails-send", {
+		Backoff: {
+			Initial: time.Minute,
+			Factor:  2,
+		},
+		BackoffFunc: func(int) time.Duration {
+			return time.Second
+		},
 	})
 
 	if err := job.Err(); err != nil {
 		t.Fatal(err)
 	}
 
-	if delay := backoffDelay(t, job, 2); delay != 0 {
-		t.Fatalf("retry delay = %s, want driver default request 0", delay)
+	if delay := backoffDelay(t, job, 2); delay != time.Second {
+		t.Fatalf("retry delay = %s, want the custom function", delay)
 	}
 }
 
@@ -415,13 +291,14 @@ func TestZeroJobErr(t *testing.T) {
 	}
 }
 
-// TestJobBuilderSettingsCannotSupplyIdentity checks that an empty constructor
-// identity stays invalid after builder settings are applied.
-func TestJobBuilderSettingsCannotSupplyIdentity(t *testing.T) {
+// TestJobOptionsCannotSupplyIdentity checks that an empty constructor
+// identity stays invalid after options are applied.
+func TestJobOptionsCannotSupplyIdentity(t *testing.T) {
 	t.Parallel()
 
-	job := queue.NewJob[email]("", func(job *queue.JobBuilder) {
-		job.OnQueue("emails").Retry(3)
+	job := queue.NewJob[email]("", {
+		Queue:    "emails",
+		Attempts: 3,
 	})
 
 	if err := job.Err(); err == nil {

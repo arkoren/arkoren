@@ -10,7 +10,7 @@ import (
 // TestBackoffDoesNotOverflow checks that a large uncapped exponential delay
 // clamps to a positive duration instead of wrapping through integer overflow.
 func TestBackoffDoesNotOverflow(t *testing.T) {
-	o := workflow.StepOptions{
+	o := workflow.StepSpec{
 		Initial: time.Hour,
 		Factor:  1000,
 	}

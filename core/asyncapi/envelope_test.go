@@ -469,12 +469,12 @@ func TestJSONTopicAndJobAllowDifferentNames(t *testing.T) {
 func TestJSONJobsAllowSharedNameOnDifferentQueues(t *testing.T) {
 	t.Parallel()
 
-	first := queue.NewJob[int]("created", func(job *queue.JobBuilder) {
-		job.OnQueue("first")
+	first := queue.NewJob[int]("created", {
+		Queue: "first",
 	})
 
-	second := queue.NewJob[int]("created", func(job *queue.JobBuilder) {
-		job.OnQueue("second")
+	second := queue.NewJob[int]("created", {
+		Queue: "second",
 	})
 
 	document := asyncapi.New("Jobs", "1", func(definition *asyncapi.Builder) {

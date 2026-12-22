@@ -18,13 +18,11 @@ func checkDaylightSavingWarning(t *testing.T, spec schedule.Spec, want bool) {
 
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, nil))
-	scheduler := schedule.New(scheduletest.New(), func(scheduler *schedule.Builder) {
-		scheduler.Logger(logger)
+	scheduler := schedule.New(scheduletest.New(), {
+		Logger: logger,
 	})
 
-	if err := scheduler.Add(schedule.NewEntry("job", noop, func(entry *schedule.EntryBuilder) {
-		entry.When(spec)
-	})); err != nil {
+	if err := scheduler.Add(schedule.NewEntry("job", spec, noop)); err != nil {
 		t.Fatal(err)
 	}
 

@@ -28,7 +28,7 @@ type ListenerFailedEvent struct {
 	Err error
 }
 
-// ListenerFailed is published by a [Consumer] built with [ConsumerBuilder.Events] once
+// ListenerFailed is published by a [Consumer] built with [ConsumerOptions.Events] once
 // for each listener that fails a delivery: the listener returned an error,
 // the payload did not decode into its type, or it panicked. A delivery that
 // several listeners fail publishes one event per failing listener, in

@@ -1,11 +1,13 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
 	"slices"
 
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/telemetry"
 	"arkoren.dev/foundation/collection"
 )
@@ -27,8 +29,8 @@ type WorkflowHandler struct { //nolint:revive // preserve the public raw record 
 	// Name is the workflow name.
 	Name string
 
-	// Options are the settings of the definition.
-	Options WorkflowOptions
+	// Spec is the completed settings of the definition.
+	Spec WorkflowSpec
 
 	// Handle decodes in, runs the function with a [Context] over rt, and
 	// returns the encoded output. A failure is returned as the error of the
@@ -54,8 +56,8 @@ type StepHandler struct {
 	// Name is the step name.
 	Name string
 
-	// Options are the default settings of the step.
-	Options StepOptions
+	// Spec is the default settings of the step.
+	Spec StepSpec
 
 	// Handle decodes in, runs the function, and returns the encoded output.
 	// An error that satisfies [ErrPermanent] must not be retried.
@@ -77,8 +79,8 @@ type StepHandler struct {
 // [Handlers] uses JSON and follows the dynamic process telemetry default.
 // Published handlers snapshot settings; service implementations stay shared.
 //
-//	registry, err := workflow.NewRegistry(definitions, func(worker *workflow.RegistryBuilder) {
-//		worker.Telemetry(observations)
+//	registry, err := workflow.NewRegistry(definitions, {
+//		Telemetry: observations,
 //	})
 //	if err != nil {
 //		return err
@@ -101,7 +103,7 @@ type Registry struct {
 // It returns the [Workflow.Err] or [Step.Err] of a definition, so an invalid
 // name satisfies [ErrInvalidName] and a nil function [ErrNilFunc], then
 // [ErrDuplicateName] when two definitions share a name and
-// [ErrMissingMaxDuration] for a workflow without [Builder.MaxDuration].
+// [ErrMissingMaxDuration] for a workflow without [Options.MaxDuration].
 // Each handler captures the name, function, and settings independently of the
 // published pointer; subsequent assignment through that pointer does not change
 // the registry. Captured function closures retain their own ownership rules.
@@ -128,21 +130,17 @@ func Handlers(defs ...Definition) (*Registry, error) {
 //	}
 //	_ = registry.Workflows()
 func HandlersWith(codec Codec, defs ...Definition) (*Registry, error) {
-	return newRegistry(&RegistryBuilder{codec: codec}, defs)
+	return newRegistry(RegistryOptions{
+		Codec: codec,
+	}, defs)
 }
 
 // newRegistry snapshots validated handlers with the completed worker settings.
 // It performs no telemetry I/O and never invokes orchestration functions.
-func newRegistry(settings *RegistryBuilder, defs []Definition) (*Registry, error) {
-	codec := settings.codec
-
-	if codec == nil {
-		codec = JSON{}
-	}
-
+func newRegistry(settings RegistryOptions, defs []Definition) (*Registry, error) {
 	registry := &Registry{
-		telemetry: settings.telemetry,
-		codec:     codec,
+		telemetry: settings.Telemetry,
+		codec:     cmp.Or(settings.Codec, Codec(JSON{})),
 		workflows: map[string]WorkflowHandler{},
 		steps:     map[string]StepHandler{},
 	}
@@ -175,10 +173,10 @@ func (registry *Registry) taken(name string) bool {
 // functions, their captures, or services used by those functions.
 //
 //	short := registry.Workflows().Filter(func(_ int, handler workflow.WorkflowHandler) bool {
-//		return handler.Options.MaxDuration <= time.Hour
+//		return handler.Spec.MaxDuration <= time.Hour
 //	})
 //	for _, handler := range short {
-//		fmt.Println(handler.Name, handler.Options.MaxDuration)
+//		fmt.Println(handler.Name, handler.Spec.MaxDuration)
 //	}
 func (registry *Registry) Workflows() collection.Slice[WorkflowHandler] {
 	return collection.NewSlice(slices.Collect(func(yield func(WorkflowHandler) bool) {
@@ -196,10 +194,10 @@ func (registry *Registry) Workflows() collection.Slice[WorkflowHandler] {
 // operations without acquiring ownership of functions or their captures.
 //
 //	retried := registry.Steps().Filter(func(_ int, handler workflow.StepHandler) bool {
-//		return handler.Options.Attempts > 1
+//		return handler.Spec.Attempts > 1
 //	})
 //	for _, handler := range retried {
-//		fmt.Println(handler.Name, handler.Options.Attempts)
+//		fmt.Println(handler.Name, handler.Spec.Attempts)
 //	}
 func (registry *Registry) Steps() collection.Slice[StepHandler] {
 	return collection.NewSlice(slices.Collect(func(yield func(StepHandler) bool) {
@@ -219,7 +217,7 @@ func (registry *Registry) Steps() collection.Slice[StepHandler] {
 //	if !ok {
 //		return workflow.ErrNotFound
 //	}
-//	_ = handler.Options.MaxDuration
+//	_ = handler.Spec.MaxDuration
 func (registry *Registry) Workflow(name string) (WorkflowHandler, bool) {
 	handler, ok := registry.workflows[name]
 
@@ -234,95 +232,50 @@ func (registry *Registry) Workflow(name string) (WorkflowHandler, bool) {
 //	if !ok {
 //		return workflow.ErrNotFound
 //	}
-//	_ = handler.Options.Timeout
+//	_ = handler.Spec.Timeout
 func (registry *Registry) Step(name string) (StepHandler, bool) {
 	handler, ok := registry.steps[name]
 
 	return handler, ok
 }
 
-// RegistryBuilder configures worker registration independently of client pods.
-// Its final state is copied before handlers are published; services stay shared.
+// RegistryOptions configures [NewRegistry]: worker registration independent
+// of client pods. A later literal replaces the non-zero fields of an earlier
+// one (see [options.Merge]). Services stay shared.
 //
-//	registry, err := workflow.NewRegistry(definitions, func(worker *workflow.RegistryBuilder) {
-//		worker.Telemetry(observations)
+// Example:
+//
+//	registry, err := workflow.NewRegistry(definitions, {
+//		Telemetry: observations,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = registry.Steps()
-type RegistryBuilder struct {
-	// codec must agree with the client; nil selects JSON.
-	codec Codec
-	// telemetry observes actual attempts, not orchestration/replay.
-	telemetry *telemetry.Telemetry
-}
+type RegistryOptions struct {
+	// Codec encodes payloads. Nil, the default, selects JSON. It is shared, not
+	// cloned, and must match the client's codec.
+	Codec Codec
 
-// RegistryBuilderFunc configures one fresh worker-registration draft. Callbacks
-// run once in order, including for invalid definitions; nil callbacks panic.
-//
-//	var configure workflow.RegistryBuilderFunc = func(worker *workflow.RegistryBuilder) {
-//		worker.Codec(workflow.JSON{})
-//	}
-//	registry, err := workflow.NewRegistry(definitions, configure)
-//	if err != nil {
-//		return err
-//	}
-//	_ = registry
-type RegistryBuilderFunc = func(*RegistryBuilder)
-
-// Codec replaces the worker payload codec; nil selects JSON. The codec is
-// shared, not cloned, and must match the client. It returns the same draft.
-//
-//	registry, err := workflow.NewRegistry(definitions, func(worker *workflow.RegistryBuilder) {
-//		worker.Codec(workflow.JSON{})
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	_ = registry.Steps()
-func (worker *RegistryBuilder) Codec(value Codec) *RegistryBuilder {
-	worker.codec = value
-
-	return worker
-}
-
-// Telemetry selects worker attempt observations and carrier extraction. Nil
-// follows the current process default at each attempt, independently of the
-// client's choice. It does not observe orchestration or terminal run outcomes.
-//
-//	registry, err := workflow.NewRegistry(definitions, func(worker *workflow.RegistryBuilder) {
-//		worker.Telemetry(observations)
-//	})
-//	if err != nil {
-//		return err
-//	}
-//	_ = registry.Steps()
-func (worker *RegistryBuilder) Telemetry(value *telemetry.Telemetry) *RegistryBuilder {
-	worker.telemetry = value
-
-	return worker
+	// Telemetry selects worker attempt observations and carrier extraction.
+	// Nil, the default, follows the current process default at each attempt,
+	// independently of the client's choice. It does not observe orchestration
+	// or terminal run outcomes.
+	Telemetry *telemetry.Telemetry
 }
 
 // NewRegistry validates definitions and publishes an immutable worker registry.
 // It has the same validation and handler-snapshot semantics as HandlersWith.
 // Configure worker telemetry here even when clients run in a different pod.
-// Without callbacks JSON and the dynamic process telemetry default apply.
+// Without layers JSON and the dynamic process telemetry default apply.
 //
-//	registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome},
-//		func(worker *workflow.RegistryBuilder) {
-//			worker.Telemetry(observations)
-//		})
+//	registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, {
+//		Telemetry: observations,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = registry.Workflows()
-func NewRegistry(definitions []Definition, configure ...RegistryBuilderFunc) (*Registry, error) {
-	draft := &RegistryBuilder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	return newRegistry(draft, definitions)
+func NewRegistry(definitions []Definition, layers ...RegistryOptions) (*Registry, error) {
+	return newRegistry(options.Merge(layers), definitions)
 }
