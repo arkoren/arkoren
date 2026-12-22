@@ -238,6 +238,11 @@ package's `ErrInvalidConfig`.
 - Positional identity arguments stay positional, such as the separator in
   `secret.NewNamespace("aws:tenants", "/")`.
 
+- `query.Insert`, `InsertRows` and `Update` take `map[string]any`, because Go cannot
+  omit a literal's type on a generic map parameter. Convert typed maps at the call.
+- `query.Scope` no longer exists: a stored filter is a function returning
+  `query.Condition`.
+
 Add a decision here when a task needs one that this document does not cover. Raise it
 with the coordinator first if it changes a public API.
 
@@ -295,7 +300,7 @@ can restore it.
 |---|---|---|---|
 | infra | Go 1.28rc1 in all manifests, CI, `make act`, `make style`, lint fallback | | done |
 | skills | `arkoren-go`, `arkoren-codebase`, `developer-documentation`, `AGENTS.md` | | done |
-| query | `foundation/query`: rules 6 and 8 (`Statements` on every step) | infra | todo |
+| query | `foundation/query`: rules 6 and 8 (`Statements` on every step) | infra | done |
 | validate | `foundation/validate`: rule 9 | infra | todo |
 | problem | `foundation/problem`, `certificate`, `totp` | infra | todo |
 | core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | todo |
