@@ -52,14 +52,16 @@ func TestRetryAfterUnboundedDecimalStopsRetries(t *testing.T) {
 
 		return &http.Response{
 			StatusCode: http.StatusServiceUnavailable,
-			Header:     http.Header{"Retry-After": {"999999999999999999999999999999999999999999"}},
-			Body:       http.NoBody,
+			Header: http.Header{"Retry-After": {
+				"999999999999999999999999999999999999999999",
+			}},
+			Body: http.NoBody,
 		}, nil
 	})
 
-	transport := client.Transport(base, func(transport *client.Builder) {
-		transport.Attempts(2)
-		transport.Backoff(noDelay)
+	transport := client.Transport(base, {
+		Attempts: 2,
+		Backoff:  noDelay,
 	})
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://local.invalid", nil)
@@ -90,13 +92,15 @@ func TestRetryAfterSignedDecimalUsesBackoff(t *testing.T) {
 
 			return &http.Response{
 				StatusCode: http.StatusServiceUnavailable,
-				Header:     http.Header{"Retry-After": {"+10"}}, Body: http.NoBody,
+				Header: http.Header{"Retry-After": {
+					"+10",
+				}}, Body: http.NoBody,
 			}, nil
 		})
 
-		transport := client.Transport(base, func(transport *client.Builder) {
-			transport.Attempts(2)
-			transport.Backoff(noDelay)
+		transport := client.Transport(base, {
+			Attempts: 2,
+			Backoff:  noDelay,
 		})
 
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://local.invalid", nil)
@@ -243,22 +247,24 @@ func TestRetryCharacterizationReplayOrder(t *testing.T) {
 			trace = append(trace, "log")
 
 			return logs.Write(data)
-		}), &slog.HandlerOptions{Level: slog.LevelDebug}))
+		}), &slog.HandlerOptions{
+			Level: slog.LevelDebug,
+		}))
 
-		transport := client.Transport(base, func(transport *client.Builder) {
-			transport.Attempts(2)
-			transport.AttemptTimeout(time.Hour)
-			transport.Logger(logger)
-			transport.RetryIf(func(response *http.Response, _ error) bool {
+		transport := client.Transport(base, {
+			Attempts:       2,
+			AttemptTimeout: time.Hour,
+			Logger:         logger,
+			RetryIf: func(response *http.Response, _ error) bool {
 				trace = append(trace, fmt.Sprintf("policy%d", calls))
 
 				return response.StatusCode == http.StatusServiceUnavailable
-			})
-			transport.Backoff(func(number int) time.Duration {
+			},
+			Backoff: func(number int) time.Duration {
 				trace = append(trace, fmt.Sprintf("backoff%d", number))
 
 				return 2 * time.Second
-			})
+			},
 		})
 
 		startedAt := time.Now()
@@ -327,10 +333,10 @@ func TestRetryCharacterizationDiscardOwnership(t *testing.T) {
 					return nil
 				}},
 			}, nil
-		}), func(transport *client.Builder) {
-			transport.Attempts(2)
-			transport.AttemptTimeout(time.Hour)
-			transport.Backoff(noDelay)
+		}), {
+			Attempts:       2,
+			AttemptTimeout: time.Hour,
+			Backoff:        noDelay,
 		})
 
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://api.example", nil)
@@ -385,7 +391,9 @@ func characterizeStoppedRetryAfter(t *testing.T, header string, budget time.Dura
 		closes := 0
 		native := &http.Response{
 			StatusCode: http.StatusServiceUnavailable,
-			Header:     http.Header{"Retry-After": {header}},
+			Header: http.Header{"Retry-After": {
+				header,
+			}},
 			Body: &upgradeReadCloser{Reader: reader, close: func() error {
 				closes++
 
@@ -398,19 +406,21 @@ func characterizeStoppedRetryAfter(t *testing.T, header string, budget time.Dura
 			trace = append(trace, "send")
 
 			return native, nil
-		}), func(transport *client.Builder) {
-			transport.Events(bus)
-			transport.Logger(slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-			transport.RetryIf(func(*http.Response, error) bool {
+		}), {
+			Events: bus,
+			Logger: slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{
+				Level: slog.LevelDebug,
+			})),
+			RetryIf: func(*http.Response, error) bool {
 				trace = append(trace, "policy")
 
 				return true
-			})
-			transport.Backoff(func(int) time.Duration {
+			},
+			Backoff: func(int) time.Duration {
 				trace = append(trace, "backoff")
 
 				return 4 * time.Second
-			})
+			},
 		})
 
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://api.example/private", nil)
@@ -438,7 +448,9 @@ func characterizeStoppedRetryAfter(t *testing.T, header string, budget time.Dura
 		}
 
 		expected := []client.RequestFailedEvent{{
-			Method: http.MethodGet, Host: "api.example", Attempts: 1,
+			Method:     http.MethodGet,
+			Host:       "api.example",
+			Attempts:   1,
 			StatusCode: http.StatusServiceUnavailable,
 		}}
 
@@ -480,18 +492,18 @@ func TestRetryCharacterizationCancellationKeepsNativeResult(t *testing.T) {
 		cancel()
 
 		return native, nil
-	}), func(transport *client.Builder) {
-		transport.Events(bus)
-		transport.RetryIf(func(*http.Response, error) bool {
+	}), {
+		Events: bus,
+		RetryIf: func(*http.Response, error) bool {
 			t.Fatal("RetryIf called after native completion canceled the caller")
 
 			return false
-		})
-		transport.Backoff(func(int) time.Duration {
+		},
+		Backoff: func(int) time.Duration {
 			t.Fatal("Backoff called after cancellation")
 
 			return 0
-		})
+		},
 	})
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://api.example", nil)
@@ -525,16 +537,16 @@ func TestRetryCharacterizationRejectedErrorStillPublishes(t *testing.T) {
 	bus, failed := failedRequests(t)
 	transport := client.Transport(roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, expected
-	}), func(transport *client.Builder) {
-		transport.Events(bus)
-		transport.RetryIf(func(*http.Response, error) bool {
+	}), {
+		Events: bus,
+		RetryIf: func(*http.Response, error) bool {
 			return false
-		})
-		transport.Backoff(func(int) time.Duration {
+		},
+		Backoff: func(int) time.Duration {
 			t.Fatal("Backoff called after policy rejected a retry")
 
 			return 0
-		})
+		},
 	})
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://api.example", nil)
@@ -582,10 +594,10 @@ func TestRetryCharacterizationRewindFailureCountsAttempt(t *testing.T) {
 					return nil
 				}},
 			}, nil
-		}), func(transport *client.Builder) {
-			transport.Attempts(2)
-			transport.Events(bus)
-			transport.Backoff(noDelay)
+		}), {
+			Attempts: 2,
+			Events:   bus,
+			Backoff:  noDelay,
 		})
 
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodPut,
@@ -634,10 +646,12 @@ func TestRetryCharacterizationErrorLogUsesTypeOnly(t *testing.T) {
 			}
 
 			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
-		}), func(transport *client.Builder) {
-			transport.Attempts(2)
-			transport.Backoff(noDelay)
-			transport.Logger(slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+		}), {
+			Attempts: 2,
+			Backoff:  noDelay,
+			Logger: slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{
+				Level: slog.LevelDebug,
+			})),
 		})
 
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://api.example", nil)
@@ -672,21 +686,23 @@ func characterizeRetryAfterWait(t *testing.T, status int, expected time.Duration
 			if calls == 1 {
 				return &http.Response{
 					StatusCode: status, Body: http.NoBody,
-					Header: http.Header{"Retry-After": {"2"}},
+					Header: http.Header{"Retry-After": {
+						"2",
+					}},
 				}, nil
 			}
 
 			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
-		}), func(transport *client.Builder) {
-			transport.Attempts(2)
-			transport.RetryIf(func(response *http.Response, _ error) bool {
+		}), {
+			Attempts: 2,
+			RetryIf: func(response *http.Response, _ error) bool {
 				return response.StatusCode != http.StatusOK
-			})
-			transport.Backoff(func(int) time.Duration {
+			},
+			Backoff: func(int) time.Duration {
 				backoffs++
 
 				return 5 * time.Second
-			})
+			},
 		})
 
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://api.example", nil)
@@ -757,7 +773,9 @@ func TestRetryCharacterizationCanceledWaitStillCleansUp(t *testing.T) {
 			trace = append(trace, "log")
 
 			return logs.Write(data)
-		}), &slog.HandlerOptions{Level: slog.LevelDebug}))
+		}), &slog.HandlerOptions{
+			Level: slog.LevelDebug,
+		}))
 
 		transport := client.Transport(roundTripFunc(func(*http.Request) (*http.Response, error) {
 			trace = append(trace, "send")
@@ -770,20 +788,20 @@ func TestRetryCharacterizationCanceledWaitStillCleansUp(t *testing.T) {
 					return errors.New("close failure")
 				}},
 			}, nil
-		}), func(transport *client.Builder) {
-			transport.Events(bus)
-			transport.Logger(logger)
-			transport.RetryIf(func(*http.Response, error) bool {
+		}), {
+			Events: bus,
+			Logger: logger,
+			RetryIf: func(*http.Response, error) bool {
 				trace = append(trace, "policy")
 
 				return true
-			})
-			transport.Backoff(func(int) time.Duration {
+			},
+			Backoff: func(int) time.Duration {
 				trace = append(trace, "backoff")
 				cancel()
 
 				return time.Hour
-			})
+			},
 		})
 
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://api.example", nil)

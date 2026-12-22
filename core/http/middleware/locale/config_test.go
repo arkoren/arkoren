@@ -7,7 +7,7 @@ import (
 )
 
 // TestCatalogDetachesBothMapLayers checks capture and publication ownership.
-// Retaining either caller maps or the draft cannot change fixed translations.
+// Editing either caller map layer cannot change fixed translations.
 func TestCatalogDetachesBothMapLayers(t *testing.T) {
 	t.Parallel()
 
@@ -19,83 +19,36 @@ func TestCatalogDetachesBothMapLayers(t *testing.T) {
 			},
 		},
 	}
-	var retained *Builder
-	config := newSettings(func(localePolicy *Builder) {
-		retained = localePolicy
-		localePolicy.Catalog(catalog)
+	config := complete([]Options{{
+		Catalog: catalog,
+	}})
 
-		catalog.Locales["en"]["required"] = "changed at capture"
-	})
-
-	retained.settings.Catalog.Locales["en"]["required"] = "changed after publication"
-	retained.settings.Catalog.Locales["es"] = validate.Messages{}
+	catalog.Locales["en"]["required"] = "changed after publication"
+	catalog.Locales["es"] = validate.Messages{}
 
 	if config.Catalog.Locales["en"]["required"] != "original" || len(config.Catalog.Locales) != 1 {
-		t.Fatal("published translations alias caller or draft maps")
+		t.Fatal("published translations alias caller maps")
 	}
 }
 
-// TestConstructionCallbacksRunOnceInOrder checks the public constructor, identical
-// draft receivers, and replacement order without executing request-time hooks.
-func TestConstructionCallbacksRunOnceInOrder(t *testing.T) {
+// TestZeroCatalogIsBuiltInEnglish checks the default catalog and that a later
+// literal replaces a nonzero catalog whole.
+func TestZeroCatalogIsBuiltInEnglish(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	order := 0
-	Middleware(func(localePolicy *Builder) {
-		retained = localePolicy
-		order++
+	config := complete(nil)
 
-		if localePolicy.QueryParam("lang") != localePolicy {
-			t.Fatal("setting returned another draft")
-		}
-	}, func(localePolicy *Builder) {
-		if order != 1 || localePolicy != retained {
-			t.Fatal("callbacks were reordered or used different drafts")
-		}
-
-		order++
-	})
-
-	if order != 2 {
-		t.Fatalf("callback count = %d, want 2", order)
+	if config.Catalog.Default != "en" || len(config.Catalog.Locales) != 1 {
+		t.Fatalf("catalog = %#v", config.Catalog)
 	}
-}
 
-// TestConstructionOmissionAndEmptyExpansions supply zero callbacks. A supplied nil
-// is instead misuse and must panic before a later callback can execute.
-func TestConstructionOmissionAndEmptyExpansions(t *testing.T) {
-	t.Parallel()
+	config = complete([]Options{{
+		Catalog: validate.Catalog{Default: "es"},
+	}, {
+		Catalog: validate.Catalog{Default: "pt"},
+	}})
 
-	var omitted []func(*Builder)
-	Middleware(omitted...)
-	Middleware([]func(*Builder){}...)
-
-	reached := false
-	defer func() {
-		if recover() == nil || reached {
-			t.Fatal("nil entry was filtered or later callback ran")
-		}
-	}()
-	Middleware(nil, func(localePolicy *Builder) {
-		reached = true
-	})
-}
-
-// TestConstructionApplicationPanicPropagates keeps callback misuse separate from
-// ordinary constructor validation and prevents later policies from executing.
-func TestConstructionApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	reached := false
-	defer func() {
-		if value := recover(); value != "construction sentinel" || reached {
-			t.Fatalf("panic = %v, later callback = %v", value, reached)
-		}
-	}()
-	Middleware(func(localePolicy *Builder) {
-		panic("construction sentinel")
-	}, func(localePolicy *Builder) {
-		reached = true
-	})
+	if config.Catalog.Default != "pt" {
+		t.Fatalf("default = %q, want the later catalog", config.Catalog.Default)
+	}
 }

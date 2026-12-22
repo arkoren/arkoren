@@ -15,7 +15,7 @@ import (
 func TestCompletedSettingsReturnsIndependentErrorResponses(t *testing.T) {
 	t.Parallel()
 
-	first := newSettings()
+	first := complete([]Options{})
 
 	first.ErrorResponse = first.ErrorResponse.Derive({
 		Extensions: {
@@ -23,7 +23,7 @@ func TestCompletedSettingsReturnsIndependentErrorResponses(t *testing.T) {
 		},
 	})
 
-	second := newSettings()
+	second := complete([]Options{})
 
 	if second.ErrorResponse.Extensions() != nil || second.ErrorResponse.Status() != ErrRateLimited.Status() ||
 		second.ErrorResponse.Title() != ErrRateLimited.Title() {
@@ -31,34 +31,23 @@ func TestCompletedSettingsReturnsIndependentErrorResponses(t *testing.T) {
 	}
 }
 
-// TestCompletedSettingsAppliesCallbacks verifies each setting after replacement.
-func TestCompletedSettingsAppliesCallbacks(t *testing.T) {
+// TestCompletedSettingsAppliesLayers verifies each setting after replacement.
+func TestCompletedSettingsAppliesLayers(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(
-		func(limiter *Builder) {
-			limiter.settings = settings{}
+	config := complete([]Options{{
+		Limit: 1,
+	}, {
+		Limit:  5,
+		Window: time.Second,
+		KeyFunc: func(*http.Request) string {
+			return "k"
 		},
-		func(limiter *Builder) {
-			limiter.Limit(5)
-		},
-		func(limiter *Builder) {
-			limiter.Window(time.Second)
-		},
-		func(limiter *Builder) {
-			limiter.KeyFunc(func(*http.Request) string {
-				return "k"
-			})
-		},
-		func(limiter *Builder) {
-			limiter.Namespace(cache.NewNamespace[int64]("p"))
-		},
-		func(limiter *Builder) {
-			limiter.ErrorResponse((problem.Details{}).Derive({
-				Status: http.StatusTeapot,
-			}))
-		},
-	)
+		Namespace: cache.NewNamespace[int64]("p"),
+		ErrorResponse: (problem.Details{}).Derive({
+			Status: http.StatusTeapot,
+		}),
+	}, {}})
 
 	if config.Limit != 5 || config.Window != time.Second || config.KeyFunc(nil) != "k" ||
 		config.Namespace.Name() != "p" || config.ErrorResponse.Status() != http.StatusTeapot {
@@ -70,9 +59,7 @@ func TestCompletedSettingsAppliesCallbacks(t *testing.T) {
 func TestCompletedSettingsFillsZeroValues(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(func(limiter *Builder) {
-		limiter.settings = settings{}
-	})
+	config := complete([]Options{{}})
 
 	if config.Limit != 60 || config.Window != time.Minute || config.KeyFunc == nil ||
 		config.ErrorResponse.Status() != http.StatusTooManyRequests {
@@ -80,84 +67,13 @@ func TestCompletedSettingsFillsZeroValues(t *testing.T) {
 	}
 }
 
-// TestConstructionCallbacksRunOnceInOrder checks the public constructor, identical
-// draft receivers, and replacement order without executing request-time hooks.
-func TestConstructionCallbacksRunOnceInOrder(t *testing.T) {
+// TestMiddlewareAcceptsNoLiterals checks omitted and empty layer lists build
+// the default limiter.
+func TestMiddlewareAcceptsNoLiterals(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	order := 0
-	Middleware(cache.New(memorycache.New()), func(limiter *Builder) {
-		retained = limiter
-		order++
-
-		if limiter.Limit(5) != limiter {
-			t.Fatal("setting returned another draft")
-		}
-	}, func(limiter *Builder) {
-		if order != 1 || limiter != retained {
-			t.Fatal("callbacks were reordered or used different drafts")
-		}
-
-		order++
-	})
-
-	if order != 2 {
-		t.Fatalf("callback count = %d, want 2", order)
-	}
-}
-
-// TestConstructionOmissionAndEmptyExpansions supply zero callbacks. A supplied nil
-// is instead misuse and must panic before a later callback can execute.
-func TestConstructionOmissionAndEmptyExpansions(t *testing.T) {
-	t.Parallel()
-
-	var omitted []func(*Builder)
+	var omitted []Options
 	Middleware(cache.New(memorycache.New()), omitted...)
-	Middleware(cache.New(memorycache.New()), []func(*Builder){}...)
-
-	reached := false
-	defer func() {
-		if recover() == nil || reached {
-			t.Fatal("nil entry was filtered or later callback ran")
-		}
-	}()
-	Middleware(cache.New(memorycache.New()), nil, func(limiter *Builder) {
-		reached = true
-	})
-}
-
-// TestConstructionApplicationPanicPropagates keeps callback misuse separate from
-// ordinary constructor validation and prevents later policies from executing.
-func TestConstructionApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	reached := false
-	defer func() {
-		if value := recover(); value != "construction sentinel" || reached {
-			t.Fatalf("panic = %v, later callback = %v", value, reached)
-		}
-	}()
-	Middleware(cache.New(memorycache.New()), func(limiter *Builder) {
-		panic("construction sentinel")
-	}, func(limiter *Builder) {
-		reached = true
-	})
-}
-
-// TestBuilderPublicationDetachesRoot checks completed settings do not retain the
-// mutable construction root. Services and function captures remain shared.
-func TestBuilderPublicationDetachesRoot(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	config := newSettings(func(limiter *Builder) {
-		retained = limiter
-		limiter.Limit(5)
-	})
-	retained.Limit(9)
-
-	if config.Limit != 5 {
-		t.Fatal("retained draft changed published settings")
-	}
+	Middleware(cache.New(memorycache.New()), []Options{}...)
+	Middleware(cache.New(memorycache.New()), {})
 }

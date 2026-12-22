@@ -38,8 +38,8 @@ func TestRequirePublishesRejected(t *testing.T) {
 	got := listenRejected(t, bus)
 	var seen []string
 
-	response := status(auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.Events(bus)
+	response := status(auth.Require({
+		Events: bus,
 	})(ok(&seen)), httptest.NewRequest(http.MethodPost, "/admin/private-identity?token=secret", nil))
 
 	if response.StatusCode != http.StatusUnauthorized {
@@ -61,8 +61,8 @@ func TestRequireRejectedEventOmitsRequestIdentity(t *testing.T) {
 	bus := event.New()
 	got := listenRejected(t, bus)
 	var seen []string
-	handler := auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.Events(bus)
+	handler := auth.Require({
+		Events: bus,
 	})(ok(&seen))
 	status(handler, httptest.NewRequest(http.MethodGet, "/reset/private-token?signature=private-signature", nil))
 
@@ -83,9 +83,9 @@ func TestRequireCustomStatusStillPublishesRejected(t *testing.T) {
 	bus := event.New()
 	got := listenRejected(t, bus)
 	var seen []string
-	handler := auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.Events(bus)
-		authenticator.ErrorResponse(problem.Forbidden())
+	handler := auth.Require({
+		Events:        bus,
+		ErrorResponse: problem.Forbidden(),
 	})(ok(&seen))
 
 	response := status(handler, httptest.NewRequest(http.MethodGet, "/private", nil))
@@ -107,8 +107,8 @@ func TestRequirePublishesEveryRejection(t *testing.T) {
 	bus := event.New()
 	got := listenRejected(t, bus)
 	var seen []string
-	handler := auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.Events(bus)
+	handler := auth.Require({
+		Events: bus,
 	})(ok(&seen))
 
 	for range 3 {
@@ -128,8 +128,8 @@ func TestRequirePublishesNothingForUser(t *testing.T) {
 	bus := event.New()
 	got := listenRejected(t, bus)
 	var seen []string
-	handler := auth.Middleware(returns("a", nil))(auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.Events(bus)
+	handler := auth.Middleware(returns("a", nil))(auth.Require({
+		Events: bus,
 	})(ok(&seen)))
 
 	status(handler, httptest.NewRequest(http.MethodGet, "/", nil))

@@ -35,8 +35,10 @@ identity rules:
 ```go
 var (
 	PostsWrite = gate.NewPermission("posts:write")
-	Editor     = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Grants(PostsWrite)
+	Editor     = gate.NewRole("editor", {
+		Grants: {
+			PostsWrite,
+		},
 	})
 )
 
@@ -45,7 +47,7 @@ r.With(gate.Require(gate.HasPermission(PostsWrite))).Post("/posts", create)
 
 `HasPermission` reads the identity's scopes and `HasRole` its roles; the `Any`
 variants accept one of several. A session carries them when the guard has
-`auth.GuardBuilder.Grants`, and a token carries only the scopes it was granted
+`auth.GuardOptions.Grants`, and a token carries only the scopes it was granted
 and no roles, so prefer permission checks for authorization. Gate stores no
 assignments: your permission store fills the identity. With `Grants` set, a
 cookie session also passes `HasScopes` and `HasPermission` routes, so those

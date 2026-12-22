@@ -20,7 +20,7 @@
 // [Permission] and [Role] definitions described below.
 //
 // The free functions publish nothing. To observe denials, build a [Gate]
-// with [New] and [Builder.Events] and call its [Gate.Authorize] and
+// with [New] and [Options.Events] and call its [Gate.Authorize] and
 // [Gate.Require] methods, which behave the same.
 //
 // # Wiring
@@ -54,10 +54,9 @@
 //			if user.Role == "admin" {
 //				return true, nil
 //			}
-//			_, err := policy.db.Find[Post](ctx, query.Table("posts", func(statement *query.Builder) {
-//				statement.Where("id", postID)
-//				statement.Where("author_id", user.ID)
-//			}))
+//			_, err := policy.db.Find[Post](ctx, query.Table("posts").
+//				Where("id", postID).
+//				Where("author_id", user.ID))
 //			if errors.Is(err, database.ErrNoRows) {
 //				return false, nil
 //			}
@@ -83,17 +82,24 @@
 // checks them and the store that grants them. They are vocabulary, not a
 // registry: gate never lists, stores or assigns them, and core has no
 // permission store: the application's own store assigns them to users and
-// loads them into each session through [auth.GuardBuilder.Grants].
+// loads them into each session through [auth.GuardOptions.Grants].
 //
 //	var (
 //		PostsRead  = gate.NewPermission("posts:read")
 //		PostsWrite = gate.NewPermission("posts:write")
 //
-//		Viewer = gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-//			role.Grants(PostsRead)
+//		Viewer = gate.NewRole("viewer", {
+//			Grants: {
+//				PostsRead,
+//			},
 //		})
-//		Editor = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-//			role.Includes(Viewer).Grants(PostsWrite)
+//		Editor = gate.NewRole("editor", {
+//			Includes: {
+//				Viewer,
+//			},
+//			Grants: {
+//				PostsWrite,
+//			},
 //		})
 //	)
 //
@@ -114,7 +120,7 @@
 //     expands, so HasRole(Viewer) passes for an editor because the store also
 //     put "viewer" on the identity.
 //
-// Sessions get both from [auth.GuardBuilder.Grants]. Once it is set, a cookie
+// Sessions get both from [auth.GuardOptions.Grants]. Once it is set, a cookie
 // session passes [HasScopes] and [HasPermission] routes that previously only
 // tokens could pass, so such routes need CSRF protection even when they were
 // written for API clients. A token holds only the
@@ -129,15 +135,12 @@
 // Abilities say what a user may do; which rows they may see is a query
 // concern. Put it in a scope so a handler cannot forget it:
 //
-//	func VisibleTo(user User) query.Scope {
-//		return func(predicate *query.PredicateBuilder) {
-//			predicate.Where("author_id", user.ID)
-//		}
+//	func VisibleTo(user User) query.Condition {
+//		return query.Where("author_id", user.ID)
 //	}
-//	post, err := db.Find[Post](ctx, query.Table("posts", func(statement *query.Builder) {
-//		statement.Where("id", id)
-//		statement.Scope(VisibleTo(user))
-//	}))
+//	post, err := db.Find[Post](ctx, query.Table("posts").
+//		Where("id", id).
+//		Scope(VisibleTo(user)))
 //
 // # Invariants need conditional writes
 //
@@ -155,7 +158,7 @@
 //
 // # Events
 //
-// With [Builder.Events], a [Gate] publishes [Denied] ("http.gate.denied") when a
+// With [Options.Events], a [Gate] publishes [Denied] ("http.gate.denied") when a
 // rule returns false, with the request method (empty for [Gate.Authorize]) and
 // the zero-based index of the denying rule. Paths, users, and causes are omitted;
 // event contexts still retain request context values. Clients control the rate

@@ -87,24 +87,6 @@ func TestStoreNamespaceTombstoneOverridesTTL(t *testing.T) {
 	}
 }
 
-// TestMiddlewareRejectsZeroNamespaceAfterCallbacks checks invalid definitions
-// cannot silently restore the default namespace or skip later callbacks.
-func TestMiddlewareRejectsZeroNamespaceAfterCallbacks(t *testing.T) {
-	t.Parallel()
-
-	called := false
-	defer func() {
-		if recover() == nil || !called {
-			t.Fatal("expected namespace panic after every callback")
-		}
-	}()
-	Middleware(cache.New(memorycache.New()), func(cookies *Builder) {
-		cookies.Namespace(cache.Namespace[jsontext.Value]{})
-	}, func(cookies *Builder) {
-		called = true
-	})
-}
-
 // TestRecordTombstoneIsWrittenOnlyWhenSet verifies a live record omits the
 // tombstone member, which older records also lack, and a retired one writes it.
 func TestRecordTombstoneIsWrittenOnlyWhenSet(t *testing.T) {

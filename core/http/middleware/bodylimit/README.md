@@ -5,16 +5,16 @@
 On an existing `r` router, limit uploads to 1 MiB:
 
 ```go
-r.Use(bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-	limiter.Limit(1 << 20)
-})) // 1 MiB
+r.Use(bodylimit.Middleware({
+	Limit: 1 << 20, // 1 MiB
+}))
 ```
 
 A declared `Content-Length` over the limit gets 413 before the handler runs; streamed bodies fail
 the read once past the limit. The request body helpers (`request.JSON`, `request.Bytes`, ...) use
 this limit instead of their 10 MiB default.
 
-Without a callback, `Middleware()` uses `request.DefaultMaxBodySize`.
+Without a literal, `Middleware()` uses `request.DefaultMaxBodySize`. Zero and every negative limit select that default too: the ceiling cannot be turned off.
 Zero or negative `Limit` values also select that default; they do not disable the ceiling.
 The wrapped body is a hard ceiling: request options and nested middleware cannot
 raise it. Mount routes that accept larger bodies outside this middleware.

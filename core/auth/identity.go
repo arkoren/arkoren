@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"arkoren.dev/core/options"
 	"maps"
 	"slices"
 	"time"
@@ -123,10 +124,16 @@ const (
 //
 // Example:
 //
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Factors(auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
-//		principal.Scopes("posts:write")
-//		principal.Roles("editor")
+//	identity := auth.NewIdentity("42", {
+//		Factors: {
+//			{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
+//		},
+//		Scopes: {
+//			"posts:write",
+//		},
+//		Roles: {
+//			"editor",
+//		},
 //	})
 //	fmt.Println(identity.Subject(), identity.Level() == auth.LevelSingle)
 type Identity struct {
@@ -149,149 +156,78 @@ type Identity struct {
 	record UserRecord
 
 	// session is true only for identities built by [Guard.Authenticator]. There
-	// is no builder method for it, so no other authenticator, such as a bearer
+	// is no option for it, so no other authenticator, such as a bearer
 	// token verifier, can claim to be a browser session.
 	session bool
 }
 
-// IdentityBuilder configures [NewIdentity] before publication. Callbacks run
-// directly once, synchronously in order on one fresh draft; nil entries panic
-// and expanded nil or empty slices supply no edits. Methods return the same
-// draft, and retaining it cannot change a published identity.
+// IdentityOptions configures [NewIdentity]. Several literals merge as described
+// for [options.Merge]: a later non-empty list replaces an earlier one whole, so
+// give the complete list in one literal. Lists and the claims map are copied.
 //
 // Example:
 //
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Scopes("read").Actor("support-7")
+//	identity := auth.NewIdentity("42", {
+//		Scopes: {
+//			"read",
+//		},
+//		Actor: "support-7",
 //	})
-type IdentityBuilder struct {
-	// identity accumulates construction edits until publication.
-	identity Identity
+type IdentityOptions struct {
+	// Factors are the verified proofs, in order. The default, empty, is none,
+	// which is [LevelNone].
+	Factors []Factor
+
+	// Scopes are the granted scopes. They are opaque strings; use gate.HasScopes
+	// to require them. The default, empty, is none.
+	Scopes []string
+
+	// Roles are the role names the subject holds. Roles are opaque strings with
+	// no validation or hierarchy here: whoever builds the identity puts the
+	// expanded set on it (every role held, including the roles those include),
+	// and gate.HasRole and gate.HasAnyRole compare names only.
+	// [Guard.Authenticator] sets them from [GuardOptions.Grants]; bearer-token
+	// identities normally carry none, because a token holds scopes, not roles.
+	// The default, empty, is none.
+	Roles []string
+
+	// Actor is the subject acting on behalf of the identity, for example a
+	// support agent impersonating a user. The default, empty, means the identity
+	// acts for itself.
+	Actor string
+
+	// Record is what the user provider knows about the user, including the
+	// application's own user in [UserRecord.Value], which [UserFromContext] and
+	// gate rules read. The default is the zero record. The claims map is copied.
+	Record UserRecord
 }
 
-// IdentityBuilderFunc configures an [IdentityBuilder].
+// NewIdentity publishes an immutable [Identity] for subject. NewIdentity does
+// not validate subject: authenticators that take it from untrusted input should
+// check it with [ValidateSubject] first. Every slice and the claims map of the
+// literals are copied.
 //
 // Example:
 //
-//	var policy auth.IdentityBuilderFunc = func(principal *auth.IdentityBuilder) {
-//		principal.Scopes("read")
-//	}
-//	identity := auth.NewIdentity("42", policy)
-type IdentityBuilderFunc = func(*IdentityBuilder)
-
-// Factors appends verified factors. The slice is copied, so later edits by the
-// caller do not change the identity.
-//
-// Example:
-//
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Factors(
-//			auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
-//			auth.Factor{Method: auth.MethodOTP, Kind: auth.KindPossession},
-//		)
-//	})
-//	fmt.Println(identity.Level() == auth.LevelMulti)
-func (principal *IdentityBuilder) Factors(factors ...Factor) *IdentityBuilder {
-	principal.identity.factors = append(principal.identity.factors, factors...)
-
-	return principal
-}
-
-// Scopes appends granted scopes. The slice is copied, so later edits by the
-// caller do not change the identity. Scopes are opaque strings; use
-// gate.HasScopes to require them.
-//
-// Example:
-//
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Scopes("posts:read", "posts:write")
-//	})
-//	fmt.Println(identity.Scopes())
-func (principal *IdentityBuilder) Scopes(scopes ...string) *IdentityBuilder {
-	principal.identity.scopes = append(principal.identity.scopes, scopes...)
-
-	return principal
-}
-
-// Roles appends role names the subject holds. The slice is copied, so later
-// edits by the caller do not change the identity. Roles are opaque strings with
-// no validation or hierarchy here: whoever builds the identity puts the
-// expanded set on it (every role held, including the roles those include), and
-// gate.HasRole and gate.HasAnyRole compare names only. [Guard.Authenticator]
-// sets them from [GuardBuilder.Grants]; bearer-token identities normally carry
-// none, because a token holds scopes, not roles.
-//
-// Example:
-//
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Roles("editor", "viewer")
-//	})
-//	fmt.Println(identity.Roles())
-func (principal *IdentityBuilder) Roles(roles ...string) *IdentityBuilder {
-	principal.identity.roles = append(principal.identity.roles, roles...)
-
-	return principal
-}
-
-// Actor sets the subject acting on behalf of the identity, for example a
-// support agent impersonating a user. The default, empty, means the identity
-// acts for itself. The setting replaces the previous value on this draft.
-//
-// Example:
-//
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Actor("support-7")
-//	})
-//	fmt.Println(identity.Actor())
-func (principal *IdentityBuilder) Actor(actor string) *IdentityBuilder {
-	principal.identity.actor = actor
-
-	return principal
-}
-
-// Record attaches what the user provider knows about the user, including the
-// application's own user in [UserRecord.Value], which [UserFromContext] and
-// gate rules read. The claims map is copied. The setting replaces the previous
-// value on this draft.
-//
-// Example:
-//
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Record(auth.UserRecord{Subject: "42", Value: User{ID: 42}})
-//	})
-//	fmt.Println(identity.Record().Subject)
-func (principal *IdentityBuilder) Record(record UserRecord) *IdentityBuilder {
-	record.Claims = maps.Clone(record.Claims)
-	principal.identity.record = record
-
-	return principal
-}
-
-// NewIdentity publishes an immutable [Identity] for subject. Callbacks run once
-// in order on one fresh draft; nil entries panic. NewIdentity does not validate
-// subject: authenticators that take it from untrusted input should check it with
-// [ValidateSubject] first.
-//
-// Example:
-//
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Factors(auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
+//	identity := auth.NewIdentity("42", {
+//		Factors: {
+//			{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
+//		},
 //	})
 //	ctx := auth.NewContext(ctx, identity)
-func NewIdentity(subject string, configure ...IdentityBuilderFunc) Identity {
-	principal := &IdentityBuilder{}
+func NewIdentity(subject string, layers ...IdentityOptions) Identity {
+	settings := options.Merge(layers)
+	record := settings.Record
+	record.Claims = maps.Clone(record.Claims)
 
-	for _, configure := range configure {
-		configure(principal)
+	return Identity{
+		subject: subject,
+		factors: settings.Factors,
+		scopes:  settings.Scopes,
+		roles:   settings.Roles,
+		actor:   settings.Actor,
+		record:  record,
 	}
-
-	identity := principal.identity
-	identity.subject = subject
-	identity.factors = slices.Clone(identity.factors)
-	identity.scopes = slices.Clone(identity.scopes)
-	identity.roles = slices.Clone(identity.roles)
-
-	return identity
 }
 
 // Subject returns the stable subject of the user.
@@ -307,8 +243,10 @@ func (identity Identity) Subject() string {
 //
 // Example:
 //
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Factors(auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
+//	identity := auth.NewIdentity("42", {
+//		Factors: {
+//			{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
+//		},
 //	})
 //	fmt.Println(len(identity.Factors()))
 func (identity Identity) Factors() []Factor {
@@ -323,8 +261,10 @@ func (identity Identity) Factors() []Factor {
 //
 // Example:
 //
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Factors(auth.Factor{Method: "federated", Kind: auth.KindFederated})
+//	identity := auth.NewIdentity("42", {
+//		Factors: {
+//			{Method: "federated", Kind: auth.KindFederated},
+//		},
 //	})
 //	fmt.Println(identity.Level() == auth.LevelSingle)
 func (identity Identity) Level() Level {
@@ -368,8 +308,10 @@ func (identity Identity) Session() bool {
 //
 // Example:
 //
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Scopes("read")
+//	identity := auth.NewIdentity("42", {
+//		Scopes: {
+//			"read",
+//		},
 //	})
 //	fmt.Println(identity.Scopes())
 func (identity Identity) Scopes() []string {
@@ -381,8 +323,10 @@ func (identity Identity) Scopes() []string {
 //
 // Example:
 //
-//	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-//		principal.Roles("editor")
+//	identity := auth.NewIdentity("42", {
+//		Roles: {
+//			"editor",
+//		},
 //	})
 //	fmt.Println(identity.Roles())
 func (identity Identity) Roles() []string {

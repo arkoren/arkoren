@@ -403,12 +403,14 @@ func TestSeenAtIsThrottled(t *testing.T) {
 	})
 }
 
-// TestDevicesFalseStoresNoDeviceData verifies Devices(false) keeps no agent or
+// TestDisableDevicesStoresNoDeviceData verifies DisableDevices keeps no agent or
 // address.
-func TestDevicesFalseStoresNoDeviceData(t *testing.T) {
+func TestDisableDevicesStoresNoDeviceData(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) { policy.Devices(false) })
+	guard, _ := newGuard(t, auth.GuardOptions{
+		DisableDevices: true,
+	})
 	device(t, guard, "7", "Firefox")
 
 	if records := loginsOf(t, guard, "7"); len(records) != 1 || records[0].UserAgent != "" || records[0].IP != "" {
@@ -433,8 +435,8 @@ func TestUserAgentIsTruncated(t *testing.T) {
 func TestClientIPSetting(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.ClientIP(func(r *http.Request) string { return r.Header.Get("X-Real-IP") })
+	guard, _ := newGuard(t, {
+		ClientIP: func(r *http.Request) string { return r.Header.Get("X-Real-IP") },
 	})
 
 	current := newSession()
@@ -452,7 +454,9 @@ func TestClientIPSetting(t *testing.T) {
 func TestMaxLoginsDropsOldest(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) { policy.MaxLogins(2) })
+	guard, _ := newGuard(t, {
+		MaxLogins: 2,
+	})
 	first, _ := device(t, guard, "7", "one")
 	device(t, guard, "7", "two")
 	third, _ := device(t, guard, "7", "three")
@@ -479,7 +483,9 @@ func TestConcurrentLoginsAreAllRecorded(t *testing.T) {
 
 	const devices = 40
 
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) { policy.MaxLogins(100) })
+	guard, _ := newGuard(t, {
+		MaxLogins: 100,
+	})
 
 	var wait sync.WaitGroup
 
@@ -506,7 +512,9 @@ func TestRecordsExpireWithSessionLifetime(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		guard, _ := newGuard(t, func(policy *auth.GuardBuilder) { policy.SessionLifetime(time.Hour) })
+		guard, _ := newGuard(t, {
+			SessionLifetime: time.Hour,
+		})
 		current, _ := device(t, guard, "7", "Firefox")
 
 		time.Sleep(59 * time.Minute)
@@ -536,7 +544,9 @@ func TestExpiredRecordsAreHiddenAndPruned(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		provider, _ := newDirectory(t)
 		store := cache.New(memorycache.New())
-		guard, err := auth.NewGuard(provider, store, func(policy *auth.GuardBuilder) { policy.SessionLifetime(time.Hour) })
+		guard, err := auth.NewGuard(provider, store, {
+			SessionLifetime: time.Hour,
+		})
 
 		if err != nil {
 			t.Fatal(err)
@@ -670,13 +680,30 @@ func TestNewGuardRejectsInvalidRecordSettings(t *testing.T) {
 	provider, _ := newDirectory(t)
 	store := cache.New(memorycache.New())
 
-	for _, configure := range []auth.GuardBuilderFunc{
-		func(policy *auth.GuardBuilder) { policy.MaxLogins(0) },
-		func(policy *auth.GuardBuilder) { policy.SessionLifetime(0) },
-		func(policy *auth.GuardBuilder) { policy.ClientIP(nil) },
+	for _, layer := range []auth.GuardOptions{
+		{
+			MaxLogins: -1,
+		},
+		{
+			SessionLifetime: -1,
+		},
 	} {
-		if guard, err := auth.NewGuard(provider, store, configure); err == nil || guard != nil {
+		if guard, err := auth.NewGuard(provider, store, layer); err == nil || guard != nil {
 			t.Errorf("guard = %v, err = %v", guard, err)
 		}
+	}
+}
+
+// TestNewGuardZeroRecordSettingsAreDefaults verifies that zero MaxLogins,
+// SessionLifetime and a nil ClientIP select the defaults instead of failing.
+func TestNewGuardZeroRecordSettingsAreDefaults(t *testing.T) {
+	t.Parallel()
+
+	provider, _ := newDirectory(t)
+
+	guard, err := auth.NewGuard(provider, cache.New(memorycache.New()), {})
+
+	if err != nil || guard == nil {
+		t.Fatalf("guard = %v, err = %v", guard, err)
 	}
 }

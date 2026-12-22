@@ -31,8 +31,8 @@ var secret = fixtureSecret([]byte("0123456789abcdef0123456789abcdef"))
 func ExampleNew() {
 	signer, err := link.New(
 		ringOf(secret),
-		func(signer *link.Builder) {
-			signer.Origin("https://app.example.com")
+		{
+			Origin: "https://app.example.com",
 		},
 	)
 
@@ -249,8 +249,10 @@ func ExampleNew_rotation() {
 func ExampleNew_ignoreQuery() {
 	signer, err := link.New(
 		ringOf(secret),
-		func(signer *link.Builder) {
-			signer.IgnoreQuery("utm_source")
+		{
+			IgnoreQuery: {
+				"utm_source",
+			},
 		},
 	)
 
@@ -309,9 +311,9 @@ func ExampleMiddleware() {
 	// 403
 }
 
-// ExampleBind shows binding a link to application state so verification
+// ExampleNewBinding shows binding a link to application state so verification
 // requires the same state value.
-func ExampleBind() {
+func ExampleNewBinding() {
 	signer, err := link.New(ringOf(secret))
 
 	if err != nil {
@@ -320,7 +322,9 @@ func ExampleBind() {
 		return
 	}
 
-	signed, err := signer.Sign("/reset?user=42", link.Bind([]byte("password-hash-1")))
+	signed, err := signer.Sign("/reset?user=42", {
+		Binding: link.NewBinding([]byte("password-hash-1")),
+	})
 
 	if err != nil {
 		fmt.Println(err)
@@ -328,10 +332,14 @@ func ExampleBind() {
 		return
 	}
 
-	fmt.Println(signer.Verify(signed, link.Bind([]byte("password-hash-1"))))
+	fmt.Println(signer.Verify(signed, {
+		Binding: link.NewBinding([]byte("password-hash-1")),
+	}))
 
 	// After the password changes, the old link stops verifying.
-	fmt.Println(signer.Verify(signed, link.Bind([]byte("password-hash-2"))))
+	fmt.Println(signer.Verify(signed, {
+		Binding: link.NewBinding([]byte("password-hash-2")),
+	}))
 	// Output:
 	// <nil>
 	// link signature is invalid
@@ -363,14 +371,14 @@ func ringOf(current key.Shared, previous ...key.Shared) key.Ring[key.Shared] {
 const testOrigin = "https://app.example.com"
 
 // mustNewSigner creates an absolute signer or fails the test.
-func mustNewSigner(t *testing.T, opts ...func(*link.Builder)) *link.Signer {
+func mustNewSigner(t *testing.T, layers ...link.Options) *link.Signer {
 	t.Helper()
 
-	base := []func(*link.Builder){func(signer *link.Builder) {
-		signer.Origin(testOrigin)
+	base := []link.Options{{
+		Origin: testOrigin,
 	}}
 
-	signer, err := link.New(ringOf(testSecret), append(base, opts...)...)
+	signer, err := link.New(ringOf(testSecret), append(base, layers...)...)
 
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -384,8 +392,8 @@ func mustNewSigner(t *testing.T, opts ...func(*link.Builder)) *link.Signer {
 func mustNewRotatedSigner(t *testing.T) *link.Signer {
 	t.Helper()
 
-	signer, err := link.New(ringOf(testSecret, oldSecret), func(signer *link.Builder) {
-		signer.Origin(testOrigin)
+	signer, err := link.New(ringOf(testSecret, oldSecret), {
+		Origin: testOrigin,
 	})
 
 	if err != nil {
@@ -424,10 +432,10 @@ func serve(signer *link.Signer, target string) (*http.Response, bool) {
 }
 
 // mustSign signs rawURL or fails the test.
-func mustSign(t *testing.T, signer *link.Signer, rawURL string, opts ...link.CallOption) string {
+func mustSign(t *testing.T, signer *link.Signer, rawURL string, calls ...link.CallOptions) string {
 	t.Helper()
 
-	signedURL, err := signer.Sign(rawURL, opts...)
+	signedURL, err := signer.Sign(rawURL, calls...)
 
 	if err != nil {
 		t.Fatalf("Sign() error = %v", err)
@@ -510,12 +518,12 @@ func TestSignerSignsURLWithoutMutation(t *testing.T) {
 	mustVerifyURL(t, signer, signedURL)
 }
 
-// checkNewError fails the test unless link.New rejects ring and opts with an
+// checkNewError fails the test unless link.New rejects ring and layers with an
 // error matching want.
-func checkNewError(t *testing.T, ring key.Ring[key.Shared], opts []func(*link.Builder), want error) {
+func checkNewError(t *testing.T, ring key.Ring[key.Shared], layers []link.Options, want error) {
 	t.Helper()
 
-	if _, err := link.New(ring, opts...); !errors.Is(err, want) {
+	if _, err := link.New(ring, layers...); !errors.Is(err, want) {
 		t.Fatalf("New() error = %v, want %v", err, want)
 	}
 }
@@ -538,8 +546,8 @@ func TestNewRejectsShortSecret(t *testing.T) {
 func TestNewRejectsOriginWithPath(t *testing.T) {
 	t.Parallel()
 
-	checkNewError(t, ringOf(testSecret), []func(*link.Builder){func(signer *link.Builder) {
-		signer.Origin(testOrigin + "/path")
+	checkNewError(t, ringOf(testSecret), []link.Options{{
+		Origin: testOrigin + "/path",
 	}}, link.ErrInvalidOrigin)
 }
 
@@ -547,8 +555,8 @@ func TestNewRejectsOriginWithPath(t *testing.T) {
 func TestNewRejectsOriginWithBadScheme(t *testing.T) {
 	t.Parallel()
 
-	checkNewError(t, ringOf(testSecret), []func(*link.Builder){func(signer *link.Builder) {
-		signer.Origin("ftp://app.example.com")
+	checkNewError(t, ringOf(testSecret), []link.Options{{
+		Origin: "ftp://app.example.com",
 	}}, link.ErrInvalidOrigin)
 }
 
@@ -556,8 +564,8 @@ func TestNewRejectsOriginWithBadScheme(t *testing.T) {
 func TestNewRejectsUnparsableOrigin(t *testing.T) {
 	t.Parallel()
 
-	checkNewError(t, ringOf(testSecret), []func(*link.Builder){func(signer *link.Builder) {
-		signer.Origin("https://%zz")
+	checkNewError(t, ringOf(testSecret), []link.Options{{
+		Origin: "https://%zz",
 	}}, link.ErrInvalidOrigin)
 }
 
@@ -565,8 +573,11 @@ func TestNewRejectsUnparsableOrigin(t *testing.T) {
 func TestNewRejectsEmptyIgnoredName(t *testing.T) {
 	t.Parallel()
 
-	checkNewError(t, ringOf(testSecret), []func(*link.Builder){func(signer *link.Builder) {
-		signer.IgnoreQuery("utm", "")
+	checkNewError(t, ringOf(testSecret), []link.Options{{
+		IgnoreQuery: {
+			"utm",
+			"",
+		},
 	}}, link.ErrInvalidIgnoreQuery)
 }
 
@@ -574,8 +585,10 @@ func TestNewRejectsEmptyIgnoredName(t *testing.T) {
 func TestNewRejectsReservedSignature(t *testing.T) {
 	t.Parallel()
 
-	checkNewError(t, ringOf(testSecret), []func(*link.Builder){func(signer *link.Builder) {
-		signer.IgnoreQuery("signature")
+	checkNewError(t, ringOf(testSecret), []link.Options{{
+		IgnoreQuery: {
+			"signature",
+		},
 	}}, link.ErrInvalidIgnoreQuery)
 }
 
@@ -583,27 +596,27 @@ func TestNewRejectsReservedSignature(t *testing.T) {
 func TestNewRejectsReservedExpires(t *testing.T) {
 	t.Parallel()
 
-	checkNewError(t, ringOf(testSecret), []func(*link.Builder){func(signer *link.Builder) {
-		signer.IgnoreQuery("expires")
+	checkNewError(t, ringOf(testSecret), []link.Options{{
+		IgnoreQuery: {
+			"expires",
+		},
 	}}, link.ErrInvalidIgnoreQuery)
 }
 
-// TestConstructionCallbacksReplaceSettings verifies later origin selection and
-// query exclusions are published together without a mutable Config input.
-func TestConstructionCallbacksReplaceSettings(t *testing.T) {
+// TestConstructionLayersReplaceSettings verifies later origin selection and
+// query exclusions are merged into one signer.
+func TestConstructionLayersReplaceSettings(t *testing.T) {
 	t.Parallel()
 
-	signer, err := link.New(ringOf(testSecret),
-		func(signer *link.Builder) {
-			signer.Origin("https://ignored.example.com")
+	signer, err := link.New(ringOf(testSecret), {
+		Origin: "https://ignored.example.com",
+	}, {
+		Origin: testOrigin,
+	}, {
+		IgnoreQuery: {
+			"utm",
 		},
-		func(signer *link.Builder) {
-			signer.Origin(testOrigin)
-		},
-		func(signer *link.Builder) {
-			signer.IgnoreQuery("utm")
-		},
-	)
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -725,8 +738,8 @@ func TestSignerDerivesMACKey(t *testing.T) {
 func TestSignerVerifiesPreviousSecret(t *testing.T) {
 	t.Parallel()
 
-	oldSigner, err := link.New(ringOf(oldSecret), func(signer *link.Builder) {
-		signer.Origin(testOrigin)
+	oldSigner, err := link.New(ringOf(oldSecret), {
+		Origin: testOrigin,
 	})
 
 	if err != nil {
@@ -854,8 +867,11 @@ func TestExpiredLinkWithBadSignatureIsInvalidSignature(t *testing.T) {
 func TestIgnoreQuery(t *testing.T) {
 	t.Parallel()
 
-	signer := mustNewSigner(t, func(signer *link.Builder) {
-		signer.IgnoreQuery("utm", "ref")
+	signer := mustNewSigner(t, {
+		IgnoreQuery: {
+			"utm",
+			"ref",
+		},
 	})
 
 	signedURL := mustSign(t, signer, "/a?id=1&utm=mail")

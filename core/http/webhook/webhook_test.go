@@ -71,7 +71,7 @@ func headerSource() webhook.Source[string] {
 }
 
 // newHandler builds a handler or fails the test.
-func newHandler(t *testing.T, source webhook.Source[string], configure ...webhook.BuilderFunc[string]) router.Handler {
+func newHandler(t *testing.T, source webhook.Source[string], configure ...webhook.Options) router.Handler {
 	t.Helper()
 
 	handler, err := webhook.Handler(source, configure...)
@@ -83,14 +83,12 @@ func newHandler(t *testing.T, source webhook.Source[string], configure ...webhoo
 	return handler
 }
 
-// bindEcho returns a configuration handling echo with accepted.
-func bindEcho(accepted *recorder, more ...webhook.BuilderFunc[string]) webhook.BuilderFunc[string] {
-	return func(receiver *webhook.Builder[string]) {
-		receiver.Handle(echo, accepted.accept)
-
-		for _, configure := range more {
-			configure(receiver)
-		}
+// bindEcho returns the options binding echo to accepted.
+func bindEcho(accepted *recorder) webhook.Options {
+	return webhook.Options{
+		Bindings: {
+			webhook.Handle(echo, accepted.accept),
+		},
 	}
 }
 
@@ -163,12 +161,14 @@ func TestHandlerPassesDeliveryMetadataToHandler(t *testing.T) {
 	t.Parallel()
 
 	var got webhook.Delivery[string]
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(echo, func(_ context.Context, delivery webhook.Delivery[string]) error {
-			got = delivery
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(echo, func(_ context.Context, delivery webhook.Delivery[string]) error {
+				got = delivery
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 	post(handler, "hello", "evt-1")
 
@@ -204,10 +204,25 @@ func failingSource(err error) webhook.Source[string] {
 func TestHandlerRejectMapsStatusesWithoutCause(t *testing.T) {
 	t.Parallel()
 
-	configure := bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.Reject(http.StatusUnauthorized, errBadSignature)
-		receiver.Reject(http.StatusUnprocessableEntity, errBadPayload)
-	})
+	configure := webhook.Options{
+		Bindings: {
+			webhook.Handle(echo, (&recorder{}).accept),
+		},
+		Reject: {
+			{
+				Status: http.StatusUnauthorized,
+				Errors: {
+					errBadSignature,
+				},
+			},
+			{
+				Status: http.StatusUnprocessableEntity,
+				Errors: {
+					errBadPayload,
+				},
+			},
+		},
+	}
 
 	signature := post(newHandler(t, failingSource(errBadSignature), configure), "x", "")
 	payload := post(newHandler(t, failingSource(errBadPayload), configure), "x", "")
@@ -225,10 +240,22 @@ func TestHandlerRejectMapsStatusesWithoutCause(t *testing.T) {
 func TestHandlerRejectFirstMatchWins(t *testing.T) {
 	t.Parallel()
 
-	handler := newHandler(t, failingSource(errBadSignature), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.Reject(http.StatusUnauthorized, errBadSignature)
-		receiver.Reject(http.StatusBadRequest, errBadSignature)
-	}))
+	handler := newHandler(t, failingSource(errBadSignature), bindEcho(&recorder{}), webhook.Options{
+		Reject: {
+			{
+				Status: http.StatusUnauthorized,
+				Errors: {
+					errBadSignature,
+				},
+			},
+			{
+				Status: http.StatusBadRequest,
+				Errors: {
+					errBadSignature,
+				},
+			},
+		},
+	})
 
 	if status := post(handler, "x", "").StatusCode; status != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", status)
@@ -279,9 +306,10 @@ func TestHandlerUnboundEventAnswers200AndPublishesIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Events(bus).Label("orders")
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Events: bus,
+		Label:  "orders",
+	})
 
 	req := httptest.NewRequest(http.MethodPost, "/hook", strings.NewReader("x"))
 	req.Header.Set("X-Type", "attacker-supplied-type")
@@ -308,8 +336,10 @@ func TestHandlerDecodeErrorAnswers503(t *testing.T) {
 	})
 
 	accepted := &recorder{}
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(failing, accepted.accept)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(failing, accepted.accept),
+		},
 	})
 
 	response := post(handler, "x", "")
@@ -332,8 +362,10 @@ func TestHandlerDecodeSkipAnswers200(t *testing.T) {
 	})
 
 	accepted := &recorder{}
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(skipping, accepted.accept)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(skipping, accepted.accept),
+		},
 	})
 
 	if status := post(handler, "x", "").StatusCode; status != http.StatusOK || accepted.count() != 0 {
@@ -350,17 +382,22 @@ func TestHandlerAcceptErrorsAnswer503AndAreNotMarkedSeen(t *testing.T) {
 
 	for _, failure := range []error{errors.New("queue down"), webhook.ErrSkip, errors.New("x")} {
 		calls := 0
-		handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-			receiver.Handle(echo, func(context.Context, webhook.Delivery[string]) error {
-				calls++
+		handler := newHandler(t, headerSource(), webhook.Options{
+			Bindings: {
+				webhook.Handle(echo, func(context.Context, webhook.Delivery[string]) error {
+					calls++
 
-				if calls == 1 {
-					return failure
-				}
+					if calls == 1 {
+						return failure
+					}
 
-				return nil
-			})
-			receiver.Deduplicate(store, cache.NewNamespace[bool]("scope-"+failure.Error()))
+					return nil
+				}),
+			},
+			Deduplicate: {
+				Cache:     store,
+				Namespace: cache.NewNamespace[bool]("scope-" + failure.Error()),
+			},
 		})
 
 		first := post(handler, "x", "evt-1").StatusCode
@@ -378,9 +415,12 @@ func TestHandlerDuplicateAnswers200WithoutSecondAccept(t *testing.T) {
 
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders"))
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("orders"),
+		},
+	})
 	post(handler, "x", "evt-1")
 
 	if status := post(handler, "x", "evt-1").StatusCode; status != http.StatusOK || accepted.count() != 1 {
@@ -395,11 +435,14 @@ func TestHandlerDeduplicateExpiresAfterTTL(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		accepted := &recorder{}
 		store := cache.New(memorycache.New())
-		handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-			receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", {
-				TTL: time.Hour,
-			}))
-		}))
+		handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+			Deduplicate: {
+				Cache: store,
+				Namespace: cache.NewNamespace[bool]("orders", {
+					TTL: time.Hour,
+				}),
+			},
+		})
 		post(handler, "x", "evt-1")
 		time.Sleep(2 * time.Hour)
 		post(handler, "x", "evt-1")
@@ -417,11 +460,14 @@ func TestHandlerDeduplicateUsesNamespaceRetention(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		accepted := &recorder{}
 		store := cache.New(memorycache.New())
-		handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-			receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", {
-				TTL: 72 * time.Hour,
-			}))
-		}))
+		handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+			Deduplicate: {
+				Cache: store,
+				Namespace: cache.NewNamespace[bool]("orders", {
+					TTL: 72 * time.Hour,
+				}),
+			},
+		})
 		post(handler, "x", "evt-1")
 		time.Sleep(71 * time.Hour)
 		post(handler, "x", "evt-1")
@@ -442,9 +488,12 @@ func TestHandlerDeduplicateUsesLiteralNamespace(t *testing.T) {
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
 	space := cache.NewNamespace[bool]("webhook:v1:YmlsbGluZw")
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, space)
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: space,
+		},
+	})
 	post(handler, "x", "a:b")
 
 	seen, err := store.Get(context.Background(), cache.NewKey[bool]("webhook:v1:YmlsbGluZw:YTpi"))
@@ -466,11 +515,14 @@ func TestHandlerDeduplicatePreservesExplicitDotMarkers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", {
-			Separator: ".",
-		}))
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache: store,
+			Namespace: cache.NewNamespace[bool]("orders", {
+				Separator: ".",
+			}),
+		},
+	})
 	post(handler, "x", "a:b")
 
 	if accepted.count() != 0 {
@@ -486,9 +538,12 @@ func TestHandlerDeduplicateZeroTTLDoesNotExpire(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		accepted := &recorder{}
 		store := cache.New(memorycache.New())
-		handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-			receiver.Deduplicate(store, cache.NewNamespace[bool]("orders"))
-		}))
+		handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+			Deduplicate: {
+				Cache:     store,
+				Namespace: cache.NewNamespace[bool]("orders"),
+			},
+		})
 		post(handler, "x", "evt-1")
 		time.Sleep(100 * time.Hour)
 		post(handler, "x", "evt-1")
@@ -511,13 +566,19 @@ func TestHandlerDeduplicateHonorsCustomSeparators(t *testing.T) {
 			Separator: separator,
 		})
 
-		first := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-			receiver.Deduplicate(store, space)
-		}))
+		first := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+			Deduplicate: {
+				Cache:     store,
+				Namespace: space,
+			},
+		})
 
-		second := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-			receiver.Deduplicate(store, space)
-		}))
+		second := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+			Deduplicate: {
+				Cache:     store,
+				Namespace: space,
+			},
+		})
 		post(first, "x", "a:b")
 
 		seen, err := store.Get(context.Background(), cache.NewKey[bool]("orders"+separator+"YTpi"))
@@ -541,17 +602,23 @@ func TestHandlerDeduplicateHonorsEmptySeparator(t *testing.T) {
 
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
-	first := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders-", {
-			DisableSeparator: true,
-		}))
-	}))
+	first := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache: store,
+			Namespace: cache.NewNamespace[bool]("orders-", {
+				DisableSeparator: true,
+			}),
+		},
+	})
 
-	second := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders", {
-			Separator: "-",
-		}))
-	}))
+	second := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache: store,
+			Namespace: cache.NewNamespace[bool]("orders", {
+				Separator: "-",
+			}),
+		},
+	})
 	post(first, "x", "a:b")
 
 	seen, err := store.Get(context.Background(), cache.NewKey[bool]("orders-YTpi"))
@@ -574,13 +641,19 @@ func TestHandlerDeduplicateDefaultNamespacesAreSeparate(t *testing.T) {
 
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
-	first := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("a"))
-	}))
+	first := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("a"),
+		},
+	})
 
-	second := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("ab"))
-	}))
+	second := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("ab"),
+		},
+	})
 	post(first, "x", "bc")
 	post(second, "x", "c")
 
@@ -596,17 +669,23 @@ func TestHandlerDeduplicateEncodesOnlyID(t *testing.T) {
 
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
-	first := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("a.b", {
-			Separator: ".",
-		}))
-	}))
+	first := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache: store,
+			Namespace: cache.NewNamespace[bool]("a.b", {
+				Separator: ".",
+			}),
+		},
+	})
 
-	second := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("a", {
-			Separator: ".",
-		}))
-	}))
+	second := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache: store,
+			Namespace: cache.NewNamespace[bool]("a", {
+				Separator: ".",
+			}),
+		},
+	})
 	post(first, "x", "c")
 	post(second, "x", "b.c")
 
@@ -621,9 +700,12 @@ func TestHandlerDeduplicateCheckFailureStillAccepts(t *testing.T) {
 
 	accepted := &recorder{}
 	store := cache.New(brokenDriver{Driver: memorycache.New(), failHas: true})
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders"))
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("orders"),
+		},
+	})
 
 	if status := post(handler, "x", "evt-1").StatusCode; status != http.StatusOK || accepted.count() != 1 {
 		t.Fatalf("status = %d accepted = %d, want 200 and 1", status, accepted.count())
@@ -637,9 +719,12 @@ func TestHandlerDeduplicateMarkFailureStillAnswers200(t *testing.T) {
 
 	accepted := &recorder{}
 	store := cache.New(brokenDriver{Driver: memorycache.New(), failAdd: true})
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders"))
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("orders"),
+		},
+	})
 
 	if status := post(handler, "x", "evt-1").StatusCode; status != http.StatusOK || accepted.count() != 1 {
 		t.Fatalf("status = %d accepted = %d, want 200 and 1", status, accepted.count())
@@ -666,9 +751,12 @@ func TestHandlerMarksSeenBeforeWriting200(t *testing.T) {
 	marked := false
 	store := cache.New(brokenDriver{Driver: memorycache.New(), onAdd: func() { marked = true }})
 
-	handler := newHandler(t, headerSource(), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders"))
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(&recorder{}), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("orders"),
+		},
+	})
 
 	writer := &orderWriter{ResponseWriter: httptest.NewRecorder(), marked: &marked}
 	req := httptest.NewRequest(http.MethodPost, "/hook", strings.NewReader("x"))
@@ -689,9 +777,12 @@ func TestHandlerEmptyIDSkipsDeduplication(t *testing.T) {
 
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders"))
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("orders"),
+		},
+	})
 	post(handler, "x", "")
 	post(handler, "x", "")
 
@@ -707,9 +798,12 @@ func TestHandlerConcurrentDuplicatesAreBestEffort(t *testing.T) {
 
 	accepted := &recorder{}
 	store := cache.New(memorycache.New())
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.Deduplicate(store, cache.NewNamespace[bool]("orders"))
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		Deduplicate: {
+			Cache:     store,
+			Namespace: cache.NewNamespace[bool]("orders"),
+		},
+	})
 
 	var wait sync.WaitGroup
 
@@ -729,9 +823,9 @@ func TestHandlerOversizedBodyAnswers413(t *testing.T) {
 	t.Parallel()
 
 	accepted := &recorder{}
-	handler := newHandler(t, headerSource(), bindEcho(accepted, func(receiver *webhook.Builder[string]) {
-		receiver.MaxBodySize(4)
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(accepted), webhook.Options{
+		MaxBodySize: 4,
+	})
 
 	if status := post(handler, "12345", "").StatusCode; status != http.StatusRequestEntityTooLarge || accepted.count() != 0 {
 		t.Fatalf("status = %d accepted = %d, want 413 and 0", status, accepted.count())
@@ -742,9 +836,9 @@ func TestHandlerOversizedBodyAnswers413(t *testing.T) {
 func TestHandlerOversizedBodyReturnsBodyTooLarge(t *testing.T) {
 	t.Parallel()
 
-	handler := newHandler(t, headerSource(), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.MaxBodySize(4)
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(&recorder{}), webhook.Options{
+		MaxBodySize: 4,
+	})
 
 	err := handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", strings.NewReader("12345")))
 
@@ -796,9 +890,9 @@ func TestHandlerMalformedBodyAnswers400(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := newHandler(t, headerSource(), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.Events(bus)
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(&recorder{}), webhook.Options{
+		Events: bus,
+	})
 
 	req := httptest.NewRequest(http.MethodPost, "/hook", failingReader{err: io.ErrUnexpectedEOF})
 
@@ -860,15 +954,33 @@ func TestHandlerPublishesRejectedEventsWithoutSensitiveData(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := newHandler(t, failingSource(errBadSignature), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.Reject(http.StatusUnauthorized, errBadSignature).Events(bus).MaxBodySize(8).Label("orders")
-	}))
+	handler := newHandler(t, failingSource(errBadSignature), bindEcho(&recorder{}), webhook.Options{
+		Reject: {
+			{
+				Status: http.StatusUnauthorized,
+				Errors: {
+					errBadSignature,
+				},
+			},
+		},
+		Events:      bus,
+		MaxBodySize: 8,
+		Label:       "orders",
+	})
 	post(handler, "bad", "")
 	post(handler, "0123456789", "")
 
 	want := []webhook.RejectedEvent{
-		{Label: "orders", Reason: webhook.RejectionReasonVerify, Status: 401},
-		{Label: "orders", Reason: webhook.RejectionReasonBodyTooLarge, Status: 413},
+		{
+			Label:  "orders",
+			Reason: webhook.RejectionReasonVerify,
+			Status: 401,
+		},
+		{
+			Label:  "orders",
+			Reason: webhook.RejectionReasonBodyTooLarge,
+			Status: 413,
+		},
 	}
 
 	if !slices.Equal(rejected, want) {
@@ -903,18 +1015,27 @@ func TestHandlerPublishesFailedEventsWithoutSensitiveData(t *testing.T) {
 		return webhook.Delivery[string]{ID: "evt-secret", Type: "echo", Payload: string(body)}, nil
 	})
 
-	handler := newHandler(t, source, func(receiver *webhook.Builder[string]) {
-		receiver.Handle(echo, func(context.Context, webhook.Delivery[string]) error {
-			return errors.New("queue down")
-		})
-		receiver.Events(bus).Label("orders")
+	handler := newHandler(t, source, webhook.Options{
+		Bindings: {
+			webhook.Handle(echo, func(context.Context, webhook.Delivery[string]) error {
+				return errors.New("queue down")
+			}),
+		},
+		Events: bus,
+		Label:  "orders",
 	})
 	post(handler, "down", "")
 	post(handler, "ok", "")
 
 	want := []webhook.FailedEvent{
-		{Label: "orders", Stage: webhook.FailureStageVerify},
-		{Label: "orders", Stage: webhook.FailureStageAccept},
+		{
+			Label: "orders",
+			Stage: webhook.FailureStageVerify,
+		},
+		{
+			Label: "orders",
+			Stage: webhook.FailureStageAccept,
+		},
 	}
 
 	if !slices.Equal(failed, want) {
@@ -941,9 +1062,11 @@ func TestHandlerPublishesDecodeFailureStage(t *testing.T) {
 
 	broken := webhook.NewEvent("echo", func(string) (string, error) { return "", errors.New("mismatch") })
 
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(broken, (&recorder{}).accept)
-		receiver.Events(bus)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(broken, (&recorder{}).accept),
+		},
+		Events: bus,
 	})
 	post(handler, "x", "")
 
@@ -982,4 +1105,45 @@ func TestHandlerSharedEventWorksWithTwoSources(t *testing.T) {
 	if send(first, "one") != 200 || send(second, "two") != 200 || send(first, "two") != 400 || accepted.count() != 2 {
 		t.Fatalf("shared event did not serve both sources; accepted = %d", accepted.count())
 	}
+}
+
+// ExampleHandler binds one event and shows that a delivery of another type is
+// acknowledged without running a handler.
+func ExampleHandler() {
+	accepted := &recorder{}
+	handler, err := webhook.Handler(headerSource(), {
+		Bindings: {
+			webhook.Handle(echo, accepted.accept),
+		},
+	})
+
+	if err != nil {
+		fmt.Println(err)
+
+		return
+	}
+
+	known := post(handler, "hello", "1")
+	request := httptest.NewRequest(http.MethodPost, "/hook", strings.NewReader("x"))
+	request.Header.Set("X-Type", "other")
+	unknown := handler.Record(request)
+
+	fmt.Println(known.StatusCode, unknown.StatusCode, accepted.count())
+	// Output: 200 200 1
+}
+
+// ExampleHandle shows that a binding for another envelope type is a
+// construction error, not a request-time failure.
+func ExampleHandle() {
+	foreign := webhook.NewEvent("echo", func(envelope int) (string, error) {
+		return "", nil
+	})
+	_, err := webhook.Handler(headerSource(), {
+		Bindings: {
+			webhook.Handle(foreign, (&recorder{}).accept),
+		},
+	})
+
+	fmt.Println(errors.Is(err, webhook.ErrInvalid))
+	// Output: true
 }

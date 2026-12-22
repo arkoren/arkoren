@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
-	"slices"
 
-	"arkoren.dev/core/event"
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/problem"
 )
 
@@ -28,119 +27,10 @@ var ErrBlocked = problem.New({
 	Status: http.StatusForbidden,
 })
 
-// settings configures CSRF protection for trusted cross-origin requests.
-type settings struct {
-	// TrustedOrigins is the list of trusted origins allowed to make
-	// cross-origin requests. They are added to Protection when both
-	// are set.
-	TrustedOrigins []string
-
-	// Protection is the engine that checks requests. Zero builds a new
-	// [http.CrossOriginProtection]. A provided value is mutated to add
-	// TrustedOrigins.
-	Protection *http.CrossOriginProtection
-
-	// ErrorResponse is the problem returned for a blocked request. Zero
-	// uses [ErrBlocked].
-	ErrorResponse problem.Details
-
-	// Events receives [Blocked]. Nil, the default, publishes nothing.
-	Events *event.Bus
-}
-
-// Builder configures Middleware before publication. Callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic. Retaining
-// the draft cannot change published settings. Methods return the same draft.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(csrf.Middleware(func(protection *csrf.Builder) {
-//		protection.TrustedOrigins("https://app.example.com")
-//	}))
-type Builder struct {
-	// settings accumulates construction edits. Publication copies its completed
-	// value so retaining the draft cannot change the component.
-	settings settings
-}
-
-// TrustedOrigins is the list of trusted origins allowed to make
-// cross-origin requests. They are added to Protection when both
-// are set.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(csrf.Middleware(func(protection *csrf.Builder) {
-//		protection.TrustedOrigins("https://app.example.com")
-//	}))
-func (protection *Builder) TrustedOrigins(origins ...string) *Builder {
-	protection.settings.TrustedOrigins = slices.Clone(origins)
-
-	return protection
-}
-
-// Protection is the engine that checks requests. Zero builds a new
-// [http.CrossOriginProtection]. A provided value is mutated to add
-// TrustedOrigins.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(csrf.Middleware(func(protection *csrf.Builder) {
-//		protection.Protection(http.NewCrossOriginProtection())
-//	}))
-func (protection *Builder) Protection(engine *http.CrossOriginProtection) *Builder {
-	protection.settings.Protection = engine
-
-	return protection
-}
-
-// ErrorResponse is the problem returned for a blocked request. Zero
-// uses [ErrBlocked].
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(csrf.Middleware(func(protection *csrf.Builder) {
-//		protection.ErrorResponse(problem.Forbidden())
-//	}))
-func (protection *Builder) ErrorResponse(response problem.Details) *Builder {
-	protection.settings.ErrorResponse = response
-
-	return protection
-}
-
-// Events receives [Blocked]. Nil, the default, publishes nothing.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(csrf.Middleware(func(protection *csrf.Builder) {
-//		protection.Events(event.New())
-//	}))
-func (protection *Builder) Events(bus *event.Bus) *Builder {
-	protection.settings.Events = bus
-
-	return protection
-}
-
 // Middleware returns a middleware that protects against Cross-Site Request
 // Forgery attacks using Go's built-in http.CrossOriginProtection. It panics
 // when a trusted origin is malformed. Safe methods (GET, HEAD, OPTIONS) are
-// never checked, so they must not change state. With [Builder.Events] every
+// never checked, so they must not change state. With [Options.Events] every
 // blocked request publishes [Blocked].
 // Requests without Sec-Fetch-Site or Origin headers are allowed; this policy is
 // not authentication. No trusted cross-origin exceptions are added by default.
@@ -149,8 +39,8 @@ func (protection *Builder) Events(bus *event.Bus) *Builder {
 //
 //	routes := router.New()
 //	routes.Use(csrf.Middleware())
-func Middleware(configure ...BuilderFunc) router.Middleware {
-	config := newSettings(configure...)
+func Middleware(layers ...Options) router.Middleware {
+	config := options.Merge(layers)
 
 	protection := config.Protection
 

@@ -10,8 +10,8 @@
 // Configure a smaller ceiling before registering upload routes:
 //
 //	routes := router.New()
-//	routes.Use(bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-//		limiter.Limit(1 << 20)
+//	routes.Use(bodylimit.Middleware({
+//		Limit: 1 << 20,
 //	}))
 //
 // Request helper options and nested middleware cannot raise an existing ceiling.

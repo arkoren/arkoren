@@ -67,9 +67,9 @@ type RequestFailedEvent struct {
 }
 
 // RequestFailed is published when [Transport] gives up on a request: it
-// returns a transport error, or a response that [Builder.RetryIf] would have
+// returns a transport error, or a response that [Options.RetryIf] would have
 // retried once attempts ran out or Retry-After asked for too long.
-// Publication requires Builder.Events and is suppressed when the request context
+// Publication requires Options.Events and is suppressed when the request context
 // is done. This reports a final transport observation, not durable delivery or a
 // later body-read failure.
 //
@@ -85,8 +85,10 @@ type RequestFailedEvent struct {
 //		return err
 //	}
 //	defer unsubscribe()
-//	outgoing := &http.Client{Transport: client.Transport(nil, func(transport *client.Builder) {
-//		transport.Events(bus)
-//	})}
+//	outgoing := &http.Client{
+//		Transport: client.Transport(nil, {
+//			Events: bus,
+//		}),
+//	}
 //	_ = outgoing
 var RequestFailed = event.NewTopic[RequestFailedEvent]("http.client.request.failed")

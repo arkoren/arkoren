@@ -32,12 +32,12 @@ func testCatalog() validate.Catalog {
 }
 
 // resolved runs the middleware and returns the locale seen downstream.
-func resolved(t *testing.T, httpRequest *http.Request, opts ...func(*locale.Builder)) string {
+func resolved(t *testing.T, httpRequest *http.Request, layers ...locale.Options) string {
 	t.Helper()
 
 	var got string
 
-	handler := locale.Middleware(opts...)(func(writer http.ResponseWriter, httpRequest *http.Request) error {
+	handler := locale.Middleware(layers...)(func(writer http.ResponseWriter, httpRequest *http.Request) error {
 		got = locale.FromContext(httpRequest.Context())
 
 		return nil
@@ -70,8 +70,8 @@ func TestMiddlewareDefaultsToCatalogDefault(t *testing.T) {
 	t.Parallel()
 
 	requireLocale(t, resolved(t, httptest.NewRequest(http.MethodGet, "/", nil)), "en")
-	requireLocale(t, resolved(t, withAccept("fr"), func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	requireLocale(t, resolved(t, withAccept("fr"), {
+		Catalog: testCatalog(),
 	}), "en")
 }
 
@@ -79,8 +79,8 @@ func TestMiddlewareDefaultsToCatalogDefault(t *testing.T) {
 func TestMiddlewareExactMatch(t *testing.T) {
 	t.Parallel()
 
-	requireLocale(t, resolved(t, withAccept("pt-br"), func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	requireLocale(t, resolved(t, withAccept("pt-br"), {
+		Catalog: testCatalog(),
 	}), "pt-BR")
 }
 
@@ -88,8 +88,8 @@ func TestMiddlewareExactMatch(t *testing.T) {
 func TestMiddlewareBaseLanguage(t *testing.T) {
 	t.Parallel()
 
-	requireLocale(t, resolved(t, withAccept("es-MX"), func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	requireLocale(t, resolved(t, withAccept("es-MX"), {
+		Catalog: testCatalog(),
 	}), "es")
 }
 
@@ -97,8 +97,8 @@ func TestMiddlewareBaseLanguage(t *testing.T) {
 func TestMiddlewareQValues(t *testing.T) {
 	t.Parallel()
 
-	catalog := func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	catalog := locale.Options{
+		Catalog: testCatalog(),
 	}
 
 	requireLocale(t, resolved(t, withAccept("en;q=0.5, es;q=0.9"), catalog), "es")
@@ -114,13 +114,13 @@ func TestMiddlewareQueryParam(t *testing.T) {
 	httpRequest := httptest.NewRequest(http.MethodGet, "/?lang=es", nil)
 	httpRequest.Header.Set("Accept-Language", "pt-BR")
 
-	requireLocale(t, resolved(t, httpRequest, func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
-	}, func(localePolicy *locale.Builder) {
-		localePolicy.QueryParam("lang")
+	requireLocale(t, resolved(t, httpRequest, {
+		Catalog: testCatalog(),
+	}, {
+		QueryParam: "lang",
 	}), "es")
-	requireLocale(t, resolved(t, httpRequest, func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	requireLocale(t, resolved(t, httpRequest, {
+		Catalog: testCatalog(),
 	}), "pt-BR")
 }
 
@@ -132,10 +132,10 @@ func TestMiddlewareUnsupportedQueryFallsThrough(t *testing.T) {
 	httpRequest := httptest.NewRequest(http.MethodGet, "/?lang=fr", nil)
 	httpRequest.Header.Set("Accept-Language", "es")
 
-	requireLocale(t, resolved(t, httpRequest, func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
-	}, func(localePolicy *locale.Builder) {
-		localePolicy.QueryParam("lang")
+	requireLocale(t, resolved(t, httpRequest, {
+		Catalog: testCatalog(),
+	}, {
+		QueryParam: "lang",
 	}), "es")
 }
 
@@ -149,13 +149,13 @@ func TestMiddlewareCookie(t *testing.T) {
 		Value: "es",
 	})
 
-	requireLocale(t, resolved(t, httpRequest, func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
-	}, func(localePolicy *locale.Builder) {
-		localePolicy.Cookie("lang")
+	requireLocale(t, resolved(t, httpRequest, {
+		Catalog: testCatalog(),
+	}, {
+		Cookie: "lang",
 	}), "es")
-	requireLocale(t, resolved(t, httpRequest, func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	requireLocale(t, resolved(t, httpRequest, {
+		Catalog: testCatalog(),
 	}), "pt-BR")
 }
 
@@ -173,8 +173,8 @@ func TestMiddlewareSetsValidateContext(t *testing.T) {
 
 	var err error
 
-	handler := locale.Middleware(func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	handler := locale.Middleware({
+		Catalog: testCatalog(),
 	})(func(writer http.ResponseWriter, httpRequest *http.Request) error {
 		err = schema.Validate(httpRequest.Context(), struct {
 			// Name is intentionally empty so the required-field rule produces a
@@ -198,10 +198,10 @@ func TestMiddlewareSetsValidateContext(t *testing.T) {
 func TestMiddlewareSetsHeaders(t *testing.T) {
 	t.Parallel()
 
-	handler := locale.Middleware(func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
-	}, func(localePolicy *locale.Builder) {
-		localePolicy.Cookie("lang")
+	handler := locale.Middleware({
+		Catalog: testCatalog(),
+	}, {
+		Cookie: "lang",
 	})(
 		func(writer http.ResponseWriter, httpRequest *http.Request) error {
 			writer.WriteHeader(http.StatusOK)
@@ -234,8 +234,8 @@ func TestMiddlewareSetsHeadersOnProblem(t *testing.T) {
 
 			return next(writer, httpRequest)
 		}
-	})(locale.Middleware(func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	})(locale.Middleware({
+		Catalog: testCatalog(),
 	})(func(http.ResponseWriter, *http.Request) error {
 		return problem.BadRequest()
 	}))
@@ -274,8 +274,8 @@ func TestMiddlewareLocalizesValidationProblem(t *testing.T) {
 		"Name": validate.String().Required(),
 	})
 
-	handler := locale.Middleware(func(localePolicy *locale.Builder) {
-		localePolicy.Catalog(testCatalog())
+	handler := locale.Middleware({
+		Catalog: testCatalog(),
 	})(
 		func(writer http.ResponseWriter, httpRequest *http.Request) error {
 			return request.ValidationProblem(schema.Validate(httpRequest.Context(), struct {

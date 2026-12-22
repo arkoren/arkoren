@@ -349,8 +349,8 @@ func TestJSONIgnoresContentType(t *testing.T) {
 func TestUnlimitedCannotRaiseMiddlewareCeiling(t *testing.T) {
 	t.Parallel()
 
-	handler := bodylimit.Middleware(func(limit *bodylimit.Builder) {
-		limit.Limit(4)
+	handler := bodylimit.Middleware({
+		Limit: 4,
 	})(func(_ http.ResponseWriter, r *http.Request) error {
 		_, err := request.Bytes(r, {
 			MaxSize: -1,

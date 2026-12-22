@@ -15,6 +15,7 @@ import (
 	"arkoren.dev/core/event"
 	"arkoren.dev/core/http/link/internal/signature"
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/foundation/key"
 	"arkoren.dev/foundation/problem"
@@ -52,8 +53,8 @@ var ErrInvalidSecret = errors.New("link signing secret is invalid")
 //
 // Example:
 //
-//	_, err := link.New(ring, func(signer *link.Builder) {
-//		signer.Origin("https://app.example.com/account")
+//	_, err := link.New(ring, {
+//		Origin: "https://app.example.com/account",
 //	})
 //	if errors.Is(err, link.ErrInvalidOrigin) {
 //		return err
@@ -65,8 +66,10 @@ var ErrInvalidOrigin = errors.New("link signing origin is invalid")
 //
 // Example:
 //
-//	_, err := link.New(ring, func(signer *link.Builder) {
-//		signer.IgnoreQuery("signature")
+//	_, err := link.New(ring, {
+//		IgnoreQuery: {
+//			"signature",
+//		},
 //	})
 //	if errors.Is(err, link.ErrInvalidIgnoreQuery) {
 //		return err
@@ -249,10 +252,8 @@ type Signer struct {
 	cache *cache.Cache
 }
 
-// New creates a signer from the required secret and the configuration built by
-// applying construction callbacks directly once, synchronously in order on one
-// fresh draft. Nil entries panic; expanded nil/empty slices supply no callbacks.
-// Validation follows all callbacks, and retained drafts cannot change the signer.
+// New creates a signer from the required secret and the [Options] literals,
+// merged in order (a later non-zero field wins). Validation follows the merge.
 //
 // ring supplies the signing keys: its current key creates all new signatures,
 // and links signed by any of its previous keys still verify, which is how a
@@ -266,17 +267,13 @@ type Signer struct {
 // only; otherwise the origin must be an HTTP or HTTPS origin without a path,
 // query, fragment, or user info (an origin's root slash is also accepted).
 // Owned key material and query-name slices are detached. Cache and event buses
-// remain shared live services; callback captures are not cloned. Configure those
-// dependencies before sharing the signer for concurrent use.
+// remain shared live services. Configure those dependencies before sharing the signer for concurrent use.
 //
 // Example:
 //
-//	signer, err := link.New(
-//		ring,
-//		func(signer *link.Builder) {
-//			signer.Origin("https://app.example.com")
-//		},
-//	)
+//	signer, err := link.New(ring, {
+//		Origin: "https://app.example.com",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -285,8 +282,8 @@ type Signer struct {
 //		return err
 //	}
 //	_ = signed
-func New(ring key.Ring[key.Shared], configure ...BuilderFunc) (*Signer, error) {
-	config := newSettings(configure...)
+func New(ring key.Ring[key.Shared], layers ...Options) (*Signer, error) {
+	config := options.Merge(layers)
 
 	signer := &Signer{
 		ignoredQuery: slices.Clone(config.IgnoreQuery),
@@ -352,7 +349,7 @@ func parseOrigin(rawOrigin string) (*url.URL, error) {
 
 // Sign signs rawURL as a permanent link and returns its canonical URL string.
 // A reserved query parameter already present in rawURL is replaced. Pass
-// [Bind] to cover server-side state in the signature.
+// [Binding] to cover server-side state in the signature.
 //
 // Example:
 //
@@ -361,9 +358,9 @@ func parseOrigin(rawOrigin string) (*url.URL, error) {
 //		return err
 //	}
 //	_ = signed
-func (signer *Signer) Sign(rawURL string, opts ...CallOption) (string, error) {
+func (signer *Signer) Sign(rawURL string, calls ...CallOptions) (string, error) {
 	return signText(rawURL, func(value *url.URL) (*url.URL, error) {
-		return signer.SignURL(value, opts...)
+		return signer.SignURL(value, calls...)
 	})
 }
 
@@ -381,12 +378,12 @@ func (signer *Signer) Sign(rawURL string, opts ...CallOption) (string, error) {
 //		return err
 //	}
 //	_ = signed.String()
-func (signer *Signer) SignURL(value *url.URL, opts ...CallOption) (*url.URL, error) {
-	return signer.sign(value, "", newCall(opts))
+func (signer *Signer) SignURL(value *url.URL, calls ...CallOptions) (*url.URL, error) {
+	return signer.sign(value, "", newCall(calls))
 }
 
 // Temporary signs rawURL as a temporary link that expires ttl from now. A ttl
-// that is not positive returns [ErrInvalidExpiry]. Pass [Bind] to cover
+// that is not positive returns [ErrInvalidExpiry]. Pass [Binding] to cover
 // server-side state in the signature.
 //
 // Example:
@@ -396,9 +393,9 @@ func (signer *Signer) SignURL(value *url.URL, opts ...CallOption) (*url.URL, err
 //		return err
 //	}
 //	_ = signed
-func (signer *Signer) Temporary(rawURL string, ttl time.Duration, opts ...CallOption) (string, error) {
+func (signer *Signer) Temporary(rawURL string, ttl time.Duration, calls ...CallOptions) (string, error) {
 	return signText(rawURL, func(value *url.URL) (*url.URL, error) {
-		return signer.TemporaryURL(value, ttl, opts...)
+		return signer.TemporaryURL(value, ttl, calls...)
 	})
 }
 
@@ -415,12 +412,12 @@ func (signer *Signer) Temporary(rawURL string, ttl time.Duration, opts ...CallOp
 //		return err
 //	}
 //	_ = signed.String()
-func (signer *Signer) TemporaryURL(value *url.URL, ttl time.Duration, opts ...CallOption) (*url.URL, error) {
+func (signer *Signer) TemporaryURL(value *url.URL, ttl time.Duration, calls ...CallOptions) (*url.URL, error) {
 	if ttl <= 0 {
 		return nil, ErrInvalidExpiry
 	}
 
-	return signer.sign(value, strconv.FormatInt(time.Now().Add(ttl).Unix(), 10), newCall(opts))
+	return signer.sign(value, strconv.FormatInt(time.Now().Add(ttl).Unix(), 10), newCall(calls))
 }
 
 // signText parses rawURL, applies sign, and returns the resulting URL string.
@@ -471,7 +468,7 @@ func (signer *Signer) sign(value *url.URL, expires string, call callConfig) (*ur
 }
 
 // Verify verifies rawURL's signature and, when present, its expiry. Pass
-// [Bind] with the value the link was signed with, or a bound link returns
+// [Binding] with the value the link was signed with, or a bound link returns
 // [ErrInvalidSignature]. Verify does not know whether a link was consumed;
 // see [Signer.Consume] and [Signer.Inspect].
 // Parse/target failures return ErrInvalidURL, authentication failures return
@@ -479,17 +476,19 @@ func (signer *Signer) sign(value *url.URL, expires string, call callConfig) (*ur
 //
 // Example:
 //
-//	if err := signer.Verify(rawURL, link.Bind(user.PasswordHash)); err != nil {
+//	if err := signer.Verify(rawURL, {
+//		Binding: link.NewBinding(user.PasswordHash),
+//	}); err != nil {
 //		return err
 //	}
-func (signer *Signer) Verify(rawURL string, opts ...CallOption) error {
+func (signer *Signer) Verify(rawURL string, calls ...CallOptions) error {
 	value, err := url.Parse(rawURL)
 
 	if err != nil {
 		return fmt.Errorf("parse link URL: %w", ErrInvalidURL)
 	}
 
-	return signer.VerifyURL(value, opts...)
+	return signer.VerifyURL(value, calls...)
 }
 
 // VerifyURL verifies value's signature and, when present, its expiry. The
@@ -499,11 +498,13 @@ func (signer *Signer) Verify(rawURL string, opts ...CallOption) error {
 //
 // Example:
 //
-//	if err := signer.VerifyURL(signedURL, link.Bind(user.PasswordHash)); err != nil {
+//	if err := signer.VerifyURL(signedURL, {
+//		Binding: link.NewBinding(user.PasswordHash),
+//	}); err != nil {
 //		return err
 //	}
-func (signer *Signer) VerifyURL(value *url.URL, opts ...CallOption) error {
-	link, err := signer.authenticate(value, newCall(opts))
+func (signer *Signer) VerifyURL(value *url.URL, calls ...CallOptions) error {
+	link, err := signer.authenticate(value, newCall(calls))
 
 	if err != nil {
 		return err
@@ -617,39 +618,33 @@ func (link *authenticated) expiry() error {
 // the router sees it; behind http.StripPrefix the path no longer matches the
 // signed URL.
 //
-// Pass [MiddlewareBuilder.BindRequest] to verify links signed with [Bind]. When the signer has a
-// cache ([Builder.Cache]), a temporary link that [Signer.Consume] already spent is
+// Pass [MiddlewareOptions.BindRequest] to verify links signed with [Binding]. When the signer has a
+// cache ([Options.Cache]), a temporary link that [Signer.Consume] already spent is
 // answered with [ErrLinkUsed], so a form page does not render for a dead link.
 // The check only reads the cache; the middleware never consumes a link. A cache
 // failure is returned as an ordinary error.
 //
-// With [Builder.Events] on the signer, a rejected link that has not merely expired
+// With [Options.Events] on the signer, a rejected link that has not merely expired
 // or been used publishes [Rejected]: expired and used links are authentic, so
 // they are ordinary outcomes and publish nothing.
 //
 // Example:
 //
 //	r.With(link.Middleware(signer)).Get("/reset", showResetForm)
-func Middleware(signer *Signer, configure ...MiddlewareBuilderFunc) router.Middleware {
+func Middleware(signer *Signer, layers ...MiddlewareOptions) router.Middleware {
 	if signer == nil {
 		panic("link: signer must not be nil")
 	}
 
-	policy := &MiddlewareBuilder{}
-
-	for _, configure := range configure {
-		configure(policy)
-	}
-
-	config := policy.settings
+	config := options.Merge(layers)
 
 	return func(next router.Handler) router.Handler {
 		return func(w http.ResponseWriter, r *http.Request) error {
 			var call callConfig
 			var err error
 
-			if config.bind != nil {
-				call, err = bindRequest(config.bind, r)
+			if config.BindRequest != nil {
+				call, err = bindRequest(config.BindRequest, r)
 			}
 
 			var link *authenticated

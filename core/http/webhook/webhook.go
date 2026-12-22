@@ -6,19 +6,15 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"slices"
 
+	"arkoren.dev/core/event"
 	"arkoren.dev/core/http/request"
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/foundation/problem"
-)
-
-const (
-	// defaultMaxBodySize is the body limit when [Builder.MaxBodySize] is unset.
-	defaultMaxBodySize int64 = 1 << 20
 )
 
 // ErrSkip is returned (or wrapped) by a [VerifyFunc] or an [Event] decoder for
@@ -35,18 +31,18 @@ var ErrSkip = errors.New("webhook: delivery skipped")
 
 // ErrInvalid is wrapped by errors from [Handler], [Event.Err] and [Source.Err]
 // for invalid definitions or settings, such as a nil function, a
-// duplicate event binding, or a [Builder.Reject] status that is not allowed.
+// duplicate event binding, or a [Rejection] status that is not allowed.
 //
 // Example:
 //
-//	_, err := webhook.Handler(source)
+//	_, err := webhook.Handler(source, {})
 //	if errors.Is(err, webhook.ErrInvalid) {
 //		return fmt.Errorf("configure at least one webhook event: %w", err)
 //	}
 var ErrInvalid = errors.New("webhook: invalid configuration")
 
 // ErrRejected is the class of a delivery the receiver refuses with a 4xx
-// status. A verifier may return it (or wrap it) for 400; [Builder.Reject]
+// status. A verifier may return it (or wrap it) for 400; [Options.Reject]
 // selects other 4xx statuses. A returned receipt error always matches it with
 // errors.Is, whatever the status, and still matches the original cause.
 //
@@ -81,8 +77,8 @@ var ErrUnavailable = problem.New({
 })
 
 // Handler returns the receiver for one provider account, ready for router.Post.
-// source authenticates requests; the callbacks bind handlers to events and set
-// the application's policy. There is no endpoint name: a route is just a route.
+// source authenticates requests; layers bind handlers to events and set the
+// application's policy. There is no endpoint name: a route is just a route.
 //
 // Per request it reads the body within the limit, authenticates it with the
 // source, finds the handler bound to the delivery's event type, optionally
@@ -91,13 +87,17 @@ var ErrUnavailable = problem.New({
 // package documentation for the status of every outcome.
 //
 // It returns an error wrapping [ErrInvalid] for an invalid source, an invalid
-// setting, a binding error, or when no event is bound. Nothing else is
-// validated lazily at request time. A nil entry in configure panics.
-// Callbacks run once synchronously in order, including on invalid input; an
-// expanded nil or empty slice supplies none. Publication detaches owned binding
-// and rejection containers, not services, error values, functions, or captures.
-// The handler owns no dependency lifecycle; shared dependencies and captures
-// must be safe for concurrent requests.
+// setting, a binding error, a binding whose event decodes another envelope type
+// than source, a duplicate binding, or when no event is bound. Nothing else is
+// validated lazily at request time. The literals are merged before validation,
+// so a later one can replace an invalid earlier field. The handler owns no
+// dependency lifecycle; shared dependencies and captures must be safe for
+// concurrent requests.
+//
+// The compiler infers the envelope type from source. It cannot check the
+// bindings against it, because [Options] is not generic: elided literals need a
+// non-generic type, and Go 1.28 does not infer a generic one from another
+// argument. A mismatch is the construction error above.
 //
 // Example:
 //
@@ -106,37 +106,56 @@ var ErrUnavailable = problem.New({
 // invoice event, acceptInvoice handles it, and r is the application's router.
 // The namespace's default zero TTL retains deduplication markers without expiry.
 //
-//	space := cache.NewNamespace[bool]("billing")
-//	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[Envelope]) {
-//		receiver.Handle(InvoicePaid, acceptInvoice)
-//		receiver.Deduplicate(store, space)
+//	handler, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Handle(InvoicePaid, acceptInvoice),
+//		},
+//		Deduplicate: {
+//			Cache:     store,
+//			Namespace: cache.NewNamespace[bool]("billing"),
+//		},
 //	})
 //	if err != nil {
 //		return fmt.Errorf("billing webhook: %w", err)
 //	}
 //	r.Post("/webhooks/billing", handler)
-func Handler[E any](source Source[E], configure ...BuilderFunc[E]) (router.Handler, error) {
-	receiver := &Builder[E]{}
+func Handler[E any](source Source[E], layers ...Options) (router.Handler, error) {
+	settings := options.Merge(layers)
 
-	for _, configure := range configure {
-		configure(receiver)
-	}
-
-	config := receiver.settings
-
-	if err := cmp.Or(config.err, source.Err()); err != nil {
+	if err := settings.validate(); err != nil {
 		return nil, err
 	}
 
-	if len(config.bindings) == 0 {
+	if err := source.Err(); err != nil {
+		return nil, err
+	}
+
+	if len(settings.Bindings) == 0 {
 		return nil, fmt.Errorf("%w: no event is bound", ErrInvalid)
 	}
 
-	config.maxBodySize = cmp.Or(config.maxBodySize, defaultMaxBodySize)
-	config.rejects = slices.Clone(config.rejects)
-	config.bindings = maps.Clone(config.bindings)
+	bindings, err := bindEvents[E](settings.Bindings)
 
-	published := &endpoint[E]{settings: config, verify: source.verify}
+	if err != nil {
+		return nil, err
+	}
+
+	rejects := slices.Clone(settings.Reject)
+
+	for index := range rejects {
+		rejects[index].Errors = slices.Clone(rejects[index].Errors)
+	}
+
+	published := &endpoint[E]{
+		maxBodySize: cmp.Or(settings.MaxBodySize, defaultMaxBodySize),
+		rejects:     rejects,
+		seen:        settings.Deduplicate.Cache,
+		seenSpace:   settings.Deduplicate.Namespace,
+		events:      settings.Events,
+		label:       settings.Label,
+		bindings:    bindings,
+		verify:      source.verify,
+	}
 
 	return published.serve, nil
 }
@@ -144,8 +163,27 @@ func Handler[E any](source Source[E], configure ...BuilderFunc[E]) (router.Handl
 // endpoint is a published receiver: completed settings and the source's
 // verifier.
 type endpoint[E any] struct {
-	// settings is the completed configuration.
-	settings settings[E]
+	// maxBodySize is the body limit in bytes.
+	maxBodySize int64
+
+	// rejects are the Reject mappings in list order. Each Errors slice is
+	// copied by [Handler], so the caller's literals cannot change them.
+	rejects []Rejection
+
+	// seen is the deduplication cache. Nil disables deduplication.
+	seen *cache.Cache
+
+	// seenSpace supplies the exact namespace and retention policy for IDs.
+	seenSpace cache.Namespace[bool]
+
+	// events receives [Rejected], [Failed] and [Ignored]. Nil publishes nothing.
+	events *event.Bus
+
+	// label is the optional diagnostics label.
+	label string
+
+	// bindings maps a provider event key to its handler.
+	bindings map[string]binding[E]
 
 	// verify authenticates requests.
 	verify VerifyFunc[E]
@@ -183,11 +221,11 @@ func (endpoint *endpoint[E]) receive(writer http.ResponseWriter, r *http.Request
 		return err
 	}
 
-	bound, ok := endpoint.settings.bindings[delivery.Type]
+	bound, ok := endpoint.bindings[delivery.Type]
 
 	if !ok {
-		endpoint.settings.events.Emit(r.Context(), Ignored, IgnoredEvent{
-			Label:  endpoint.settings.label,
+		endpoint.events.Emit(r.Context(), Ignored, IgnoredEvent{
+			Label:  endpoint.label,
 			Reason: IgnoreReasonUnbound,
 		})
 
@@ -256,7 +294,7 @@ func (endpoint *endpoint[E]) accept(
 // bodyLimit returns the effective body limit: the configured one, lowered to an
 // outer bodylimit middleware's ceiling.
 func (endpoint *endpoint[E]) bodyLimit(ctx context.Context) int64 {
-	limit := endpoint.settings.maxBodySize
+	limit := endpoint.maxBodySize
 
 	if ceiling, ok := request.MaxBodySizeFromContext(ctx); ok && ceiling > 0 {
 		return min(limit, ceiling)
@@ -268,13 +306,13 @@ func (endpoint *endpoint[E]) bodyLimit(ctx context.Context) int64 {
 // seenKey returns the deduplication key for id, or a zero key when disabled.
 // Only IDs are encoded; the explicitly supplied namespace remains literal.
 func (endpoint *endpoint[E]) seenKey(id string) cache.Key[bool] {
-	if endpoint.settings.seen == nil || id == "" {
+	if endpoint.seen == nil || id == "" {
 		return cache.Key[bool]{}
 	}
 
 	encoding := base64.RawURLEncoding
 
-	return endpoint.settings.seenSpace.Key(encoding.EncodeToString([]byte(id)))
+	return endpoint.seenSpace.Key(encoding.EncodeToString([]byte(id)))
 }
 
 // seenBefore reports whether key was remembered. A cache error fails open:
@@ -284,7 +322,7 @@ func (endpoint *endpoint[E]) seenBefore(ctx context.Context, key cache.Key[bool]
 		return false
 	}
 
-	seen, err := endpoint.settings.seen.Has(ctx, key)
+	seen, err := endpoint.seen.Has(ctx, key)
 
 	return err == nil && seen
 }
@@ -296,5 +334,5 @@ func (endpoint *endpoint[E]) remember(ctx context.Context, key cache.Key[bool]) 
 		return
 	}
 
-	_, _ = endpoint.settings.seen.Add(ctx, key, true)
+	_, _ = endpoint.seen.Add(ctx, key, true)
 }

@@ -83,8 +83,8 @@ func TestGateRequireSnapshotsRuleSlice(t *testing.T) {
 // withUser returns ctx carrying an identity whose record holds value, the way
 // an authenticator attaches the application user.
 func withUser(ctx context.Context, value any) context.Context {
-	return auth.NewContext(ctx, auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Subject: "1", Value: value})
+	return auth.NewContext(ctx, auth.NewIdentity("1", {
+		Record: auth.UserRecord{Subject: "1", Value: value},
 	}))
 }
 
@@ -207,8 +207,8 @@ func TestBindWithoutRulesPanics(t *testing.T) {
 
 // withScopes returns a context carrying an identity granted scopes.
 func withScopes(scopes ...string) context.Context {
-	return auth.NewContext(context.Background(), auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Scopes(scopes...)
+	return auth.NewContext(context.Background(), auth.NewIdentity("1", {
+		Scopes: scopes,
 	}))
 }
 
@@ -244,8 +244,10 @@ func TestHasScopesCopiesRequired(t *testing.T) {
 	rule := gate.HasScopes(required...)
 	required[0] = "read"
 
-	if ok, _ := rule(t.Context(), auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Scopes("read")
+	if ok, _ := rule(t.Context(), auth.NewIdentity("1", {
+		Scopes: {
+			"read",
+		},
 	})); ok {
 		t.Fatal("rule followed caller edit")
 	}
@@ -264,8 +266,10 @@ func ExampleBind() {
 }
 
 func ExampleHasScopes() {
-	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Scopes("posts:read")
+	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", {
+		Scopes: {
+			"posts:read",
+		},
 	}))
 
 	fmt.Println(gate.Authorize(ctx, gate.HasScopes("posts:read")))
@@ -279,8 +283,8 @@ func ExampleAuthorize() {
 	isAdmin := func(_ context.Context, user struct{ Admin bool }) (bool, error) {
 		return user.Admin, nil
 	}
-	ctx := auth.NewContext(context.Background(), auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Value: struct{ Admin bool }{Admin: true}})
+	ctx := auth.NewContext(context.Background(), auth.NewIdentity("1", {
+		Record: auth.UserRecord{Value: struct{ Admin bool }{Admin: true}},
 	}))
 
 	fmt.Println(gate.Authorize(ctx, isAdmin))
@@ -296,8 +300,8 @@ func ExampleErrForbidden() {
 }
 
 func ExampleNew() {
-	policy := gate.New(func(access *gate.Builder) {
-		access.Events(event.New())
+	policy := gate.New({
+		Events: event.New(),
 	})
 
 	fmt.Println(policy != nil)
@@ -311,8 +315,8 @@ func ExampleGate() {
 
 		return nil
 	})
-	policy := gate.New(func(access *gate.Builder) {
-		access.Events(bus)
+	policy := gate.New({
+		Events: bus,
 	})
 	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42"))
 
@@ -340,31 +344,22 @@ func ExampleGate_Require() {
 	// Output: 401
 }
 
-func ExampleBuilder() {
-	policy := gate.New(func(access *gate.Builder) {
-		access.Events(event.New())
+func ExampleOptions() {
+	policy := gate.New({
+		Events: event.New(),
 	})
 
 	fmt.Println(policy != nil)
 	// Output: true
 }
 
-func ExampleBuilder_Events() {
+func ExampleOptions_Events() {
 	bus := event.New()
-	policy := gate.New(func(access *gate.Builder) {
-		access.Events(bus)
+	policy := gate.New({
+		Events: bus,
 	})
 
 	fmt.Println(policy != nil)
-	// Output: true
-}
-
-func ExampleBuilderFunc() {
-	policy := gate.BuilderFunc(func(access *gate.Builder) {
-		access.Events(event.New())
-	})
-
-	fmt.Println(gate.New(policy) != nil)
 	// Output: true
 }
 

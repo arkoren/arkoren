@@ -9,105 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"arkoren.dev/core/event"
 	"arkoren.dev/core/http/router"
 	"arkoren.dev/core/service/cache"
 )
-
-// Builder configures Middleware before publication. Callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic. Retaining
-// the draft cannot change published settings. Methods return the same draft.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.Limit(60)
-//	}))
-type Builder struct {
-	// settings accumulates construction edits. Publication copies its completed
-	// value so retaining the draft cannot change the component.
-	settings settings
-}
-
-// Limit is the number of requests allowed within Window. Zero selects 60;
-// positive int values are accepted without a float precision limit. A negative
-// count makes Middleware panic after all construction callbacks have run.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.Limit(1024)
-//	}))
-func (limiter *Builder) Limit(limit int) *Builder {
-	limiter.settings.Limit = limit
-
-	return limiter
-}
-
-// Window is the length of the sliding window over which Limit applies. Zero
-// selects one minute. Other values must be positive and at most half the largest
-// time.Duration, because counters and recovery intervals span two windows.
-// Middleware panics for an invalid final window after all callbacks have run.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.Window(time.Second)
-//	}))
-func (limiter *Builder) Window(window time.Duration) *Builder {
-	limiter.settings.Window = window
-
-	return limiter
-}
-
-// KeyFunc extracts the client-specific portion of the cache key.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.KeyFunc(nil)
-//	}))
-func (limiter *Builder) KeyFunc(keyFunc func(*http.Request) string) *Builder {
-	limiter.settings.KeyFunc = keyFunc
-
-	return limiter
-}
-
-// Events receives [Exceeded]. Nil, the default, publishes nothing.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.Events(event.New())
-//	}))
-func (limiter *Builder) Events(bus *event.Bus) *Builder {
-	limiter.settings.Events = bus
-
-	return limiter
-}
 
 // Middleware returns middleware that limits each key to the configured
 // number of requests in any sliding window, counting in c.
 //
 // The limiter is a sliding-window counter. Time is divided into fixed windows
-// of settings.Window aligned to the Unix epoch, and each key keeps one counter
+// of Options.Window aligned to the Unix epoch, and each key keeps one counter
 // per window index, joined to the configured namespace and client with a TTL of
 // twice the window. A request increments the current window's counter and
 // reads the previous window's counter, then estimates the requests in the
@@ -148,25 +58,25 @@ func (limiter *Builder) Events(bus *event.Bus) *Builder {
 // driver that cannot do this returns [cache.ErrUnsupported] and the limiter
 // cannot be used with it.
 //
-// With [Builder.Events], the first denied request of a key in each fixed window
+// With [Options.Events], the first denied request of a key in each fixed window
 // normally publishes [Exceeded]. Finding the first costs one cache Add per denied
 // request, only when events are enabled. Deduplication is best-effort: failure to
 // add the marker still publishes, so repeated denials can produce duplicate
 // events. Counter failures instead fail the request; they never bypass the limit.
 //
 // A nil cache, negative Limit, invalid Namespace, or Window outside
-// (0, time.Duration(math.MaxInt64/2)] panics after all callbacks. Zero Limit and
+// (0, time.Duration(math.MaxInt64/2)] panics. Zero Limit and
 // Window retain their defaults of 60 and one minute. Cache errors, including a
 // nonpositive counter returned after increment, fail the request without calling
 // the protected handler.
 //
 // Example:
 //
-//	routes.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.Namespace(cache.NewNamespace[int64]("app.rate"))
+//	routes.Use(ratelimit.Middleware(store, {
+//		Namespace: cache.NewNamespace[int64]("app.rate"),
 //	}))
-func Middleware(c *cache.Cache, configure ...BuilderFunc) router.Middleware {
-	config := newSettings(configure...)
+func Middleware(c *cache.Cache, layers ...Options) router.Middleware {
+	config := complete(layers)
 
 	if c == nil {
 		panic("ratelimit: cache must not be nil")
@@ -209,7 +119,7 @@ func clientIP(request *http.Request) string {
 // usual per-client allocation, so a client cannot rotate addresses to escape its
 // limit, and IPv4 addresses are returned as is. An address that does not parse,
 // including one with a port, is returned unchanged. The default key function and
-// [TrustedProxyKey] use it, so custom [Builder.KeyFunc] functions can share
+// [TrustedProxyKey] use it, so custom [Options.KeyFunc] functions can share
 // their keys.
 //
 // Example:
@@ -236,7 +146,7 @@ func AddressKey(address string) string {
 	return prefix.String()
 }
 
-// TrustedProxyKey returns a key function for use with [Builder.KeyFunc] that
+// TrustedProxyKey returns a key function for use with [Options.KeyFunc] that
 // identifies clients behind reverse proxies or load balancers. When the
 // request's RemoteAddr lies within trusted, the X-Forwarded-For header lines
 // are walked from right to left and the first address outside trusted is the
@@ -247,8 +157,8 @@ func AddressKey(address string) string {
 //
 // Example:
 //
-//	routes.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.KeyFunc(ratelimit.TrustedProxyKey(netip.MustParsePrefix("10.0.0.0/8")))
+//	routes.Use(ratelimit.Middleware(store, {
+//		KeyFunc: ratelimit.TrustedProxyKey(netip.MustParsePrefix("10.0.0.0/8")),
 //	}))
 func TrustedProxyKey(trusted ...netip.Prefix) func(*http.Request) string {
 	trusted = slices.Clone(trusted)

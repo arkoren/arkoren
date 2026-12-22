@@ -46,7 +46,7 @@ func withProblems(operation router.Operation, all ...problem.Details) router.Ope
 
 // LogoutOperation describes [Guard.LogoutHandler] on the route chosen by the
 // caller. It documents the 204 answer, the 303 answer that
-// [LogoutBuilder.Redirect] selects, and the re-issued session cookie. Logging
+// [LogoutOptions.Redirect] selects, and the re-issued session cookie. Logging
 // out an anonymous session also succeeds, so no 401 is declared. The annotation
 // changes no handler behavior and installs no middleware.
 //
@@ -112,7 +112,7 @@ var PendingOperation = withProblems(router.Operation{
 var ChallengeOperation = withProblems(router.Operation{
 	Summary: "Finish a second-factor login",
 	Description: "Verifies one second-factor credential for the parked login. The body's \"method\" " +
-		"selects a method registered with GuardBuilder.SecondFactor and the other members are that method's input. " +
+		"selects a method registered with GuardOptions.SecondFactor and the other members are that method's input. " +
 		"Every attempt counts against a limit shared across methods and sessions; a wrong code rotates the session ID " +
 		"and the last attempt discards the pending login. Success logs the user in and answers 204.",
 	Body: {
@@ -139,7 +139,7 @@ var ChallengeOperation = withProblems(router.Operation{
 //	routes.Post("/confirm", guard.ConfirmHandler(), auth.ConfirmOperation)
 var ConfirmOperation = withProblems(router.Operation{
 	Summary: "Confirm a login",
-	Description: "Re-proves the logged-in user with a method registered with GuardBuilder.StepUp, " +
+	Description: "Re-proves the logged-in user with a method registered with GuardOptions.StepUp, " +
 		"which makes the session fresh. It needs a browser session identity; a bearer token never confirms. " +
 		"The body's \"method\" selects the credential and the other members are its input. " +
 		"A locked-out user is answered like a wrong code.",

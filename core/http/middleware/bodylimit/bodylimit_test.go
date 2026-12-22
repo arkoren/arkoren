@@ -14,15 +14,13 @@ import (
 	"arkoren.dev/core/http/router"
 )
 
-// ExampleBuilderFunc rejects a declared oversized body before route handling,
+// ExampleOptions rejects a declared oversized body before route handling,
 // demonstrating the configured ceiling through an HTTP response.
-func ExampleBuilderFunc() {
-	configure := bodylimit.BuilderFunc(func(limiter *bodylimit.Builder) {
-		limiter.Limit(1024)
-	})
-
+func ExampleOptions() {
 	routes := router.New()
-	routes.Use(bodylimit.Middleware(configure))
+	routes.Use(bodylimit.Middleware({
+		Limit: 1024,
+	}))
 
 	request := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader(strings.Repeat("x", 1025)))
 	recorder := httptest.NewRecorder()
@@ -115,8 +113,8 @@ func TestMiddlewareRejectsContentLengthOverLimit(t *testing.T) {
 	t.Parallel()
 
 	var called bool
-	handler := bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-		limiter.Limit(4)
+	handler := bodylimit.Middleware({
+		Limit: 4,
 	})(readAllBody(&called))
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("12345"))
@@ -136,8 +134,8 @@ func TestMiddlewareRejectsStreamedBodyOverLimit(t *testing.T) {
 	t.Parallel()
 
 	var called bool
-	handler := bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-		limiter.Limit(4)
+	handler := bodylimit.Middleware({
+		Limit: 4,
 	})(readAllBody(&called))
 
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("12345"))
@@ -158,8 +156,8 @@ func TestMiddlewareAllowsBodyAtLimitAndSetsContext(t *testing.T) {
 	t.Parallel()
 
 	var limit int64
-	handler := bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-		limiter.Limit(4)
+	handler := bodylimit.Middleware({
+		Limit: 4,
 	})(func(_ http.ResponseWriter, r *http.Request) error {
 		limit, _ = request.MaxBodySizeFromContext(r.Context())
 
@@ -185,8 +183,8 @@ func TestMiddlewareRaisesHelperDefault(t *testing.T) {
 	t.Parallel()
 
 	limit := request.DefaultMaxBodySize + 1
-	handler := bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-		limiter.Limit(limit)
+	handler := bodylimit.Middleware({
+		Limit: limit,
 	})(func(_ http.ResponseWriter, r *http.Request) error {
 		_, err := request.Bytes(r)
 
@@ -206,8 +204,8 @@ func TestMiddlewareRaisesHelperDefault(t *testing.T) {
 func TestMiddlewareNilBodyStillRejectsOversizedContentLength(t *testing.T) {
 	t.Parallel()
 
-	handler := bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-		limiter.Limit(4)
+	handler := bodylimit.Middleware({
+		Limit: 4,
 	})(func(http.ResponseWriter, *http.Request) error {
 		t.Fatal("oversized declared body reached the handler")
 
@@ -263,8 +261,8 @@ func TestMiddlewareNilBodyDoesNotReplaceCommittedResponse(t *testing.T) {
 func TestMiddlewarePreservesNativeLimitAndRequestOwnership(t *testing.T) {
 	t.Parallel()
 
-	handler := bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-		limiter.Limit(4)
+	handler := bodylimit.Middleware({
+		Limit: 4,
 	})(func(_ http.ResponseWriter, r *http.Request) error {
 		_, err := io.ReadAll(r.Body)
 
@@ -304,8 +302,8 @@ func TestMiddlewareNonpositiveLimitsUseDefault(t *testing.T) {
 	t.Parallel()
 
 	for _, configured := range []int64{0, -1} {
-		handler := bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-			limiter.Limit(configured)
+		handler := bodylimit.Middleware({
+			Limit: configured,
 		})(func(_ http.ResponseWriter, r *http.Request) error {
 			limit, ok := request.MaxBodySizeFromContext(r.Context())
 

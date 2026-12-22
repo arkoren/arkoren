@@ -9,7 +9,7 @@ import (
 )
 
 // newPolicy validates config and precomputes its header values.
-func newPolicy(config settings) policy {
+func newPolicy(config Options) policy {
 	origins := make([]string, 0, len(config.AllowedOrigins))
 
 	for _, origin := range config.AllowedOrigins {
@@ -29,6 +29,7 @@ func newPolicy(config settings) policy {
 		exposed:     strings.Join(config.ExposedHeaders, ", "),
 	}
 
+	// A negative MaxAge is the explicit -1: omit the header.
 	if seconds := config.MaxAge / time.Second; seconds > 0 {
 		policy.maxAge = strconv.FormatInt(int64(seconds), 10)
 	}

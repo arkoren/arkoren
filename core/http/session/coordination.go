@@ -20,7 +20,7 @@ func saveChangedSession(
 	w http.ResponseWriter,
 	r *http.Request,
 	driver sessionStore,
-	config settings,
+	config Options,
 	runtime middlewareRuntime,
 	sameSite http.SameSite,
 	session *Session,

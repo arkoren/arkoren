@@ -75,14 +75,16 @@ func stepUpMethods(t *testing.T, err error) []auth.Method {
 }
 
 // TestSecondFactorRegistrationOrder verifies the methods of an outcome, of
-// Pending and of the pending route follow registration order, and that calls to
-// SecondFactor append.
+// Pending and of the pending route follow the order of the SecondFactor list.
 func TestSecondFactorRegistrationOrder(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(credential(hardwareMethod, auth.KindPossession, yes))
-		policy.SecondFactor(credential(auth.MethodOTP, auth.KindPossession, yes), credential(auth.MethodSoftwareKey, auth.KindPossession, no))
+	guard, _ := newGuard(t, {
+		SecondFactor: {
+			credential(hardwareMethod, auth.KindPossession, yes),
+			credential(auth.MethodOTP, auth.KindPossession, yes),
+			credential(auth.MethodSoftwareKey, auth.KindPossession, no),
+		},
 	})
 	r := sessionRequest(newSession())
 
@@ -140,13 +142,13 @@ func TestDuplicateMethodRejected(t *testing.T) {
 	provider, _ := newDirectory(t)
 	store := cache.New(memorycache.New())
 
-	for name, configure := range map[string]auth.GuardBuilderFunc{
+	for name, layer := range map[string]auth.GuardOptions{
 		"second factor": withChecks(secondFactor(true, nil), secondFactor(true, nil)),
 		"step-up":       withStepUp(secondFactor(true, nil), secondFactor(true, nil)),
 		"nil enrolled":  withChecks(auth.Credential{Method: auth.MethodOTP}),
 		"empty method":  withChecks(auth.Credential{Enrolled: secondFactor(true, nil).Enrolled}),
 	} {
-		if guard, err := auth.NewGuard(provider, store, configure); err == nil || guard != nil {
+		if guard, err := auth.NewGuard(provider, store, layer); err == nil || guard != nil {
 			t.Errorf("%s: guard = %v, err = %v", name, guard, err)
 		}
 	}
@@ -199,8 +201,8 @@ func TestBeginRequiresFactor(t *testing.T) {
 func TestPendingIsReadOnly(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(1)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: 1,
 	})
 	r := sessionRequest(newSession())
 	begin(t, guard, r, "7")
@@ -228,8 +230,8 @@ func TestChallengeUnknownMethod422(t *testing.T) {
 	redirect := credential(auth.MethodSoftwareKey, auth.KindPossession, yes)
 	redirect.Verify = nil
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil), redirect), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(1)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil), redirect), {
+		MaxAttempts: 1,
 	})
 	r := sessionRequest(newSession())
 	begin(t, guard, r, "7")
@@ -252,8 +254,8 @@ func TestChallengeUnknownMethod422(t *testing.T) {
 func TestChallengeRejectsBadBody(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(1)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: 1,
 	})
 	r := sessionRequest(newSession())
 	begin(t, guard, r, "7")
@@ -276,8 +278,8 @@ func TestChallengeRejectsBadBody(t *testing.T) {
 func TestChallengeNotEnrolledLooksLikeWrongCode(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil), credential(hardwareMethod, auth.KindPossession, no)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(2)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil), credential(hardwareMethod, auth.KindPossession, no)), {
+		MaxAttempts: 2,
 	})
 	r := sessionRequest(newSession())
 	begin(t, guard, r, "7")
@@ -315,8 +317,8 @@ func TestChallengeInfraErrorRefundsAttempt(t *testing.T) {
 		return true, nil
 	})
 
-	guard, _ := newGuard(t, withChecks(failing, flaky), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(1)
+	guard, _ := newGuard(t, withChecks(failing, flaky), {
+		MaxAttempts: 1,
 	})
 	r := sessionRequest(newSession())
 	begin(t, guard, r, "7")
@@ -367,8 +369,8 @@ func TestChallengeRefundKeepsCounterExpiry(t *testing.T) {
 
 		provider, _ := newDirectory(t)
 		driver := &recordingKeys{Driver: memorycache.New()}
-		guard, err := auth.NewGuard(provider, cache.New(driver), withChecks(failing), func(policy *auth.GuardBuilder) {
-			policy.ChallengeTTL(lockoutWindow)
+		guard, err := auth.NewGuard(provider, cache.New(driver), withChecks(failing), {
+			ChallengeTTL: lockoutWindow,
 		})
 
 		if err != nil {
@@ -403,8 +405,8 @@ func TestChallengeRefundKeepsCounterExpiry(t *testing.T) {
 func TestChallengeAttemptsSharedAcrossMethods(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil), credential(hardwareMethod, auth.KindPossession, yes)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(2)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil), credential(hardwareMethod, auth.KindPossession, yes)), {
+		MaxAttempts: 2,
 	})
 	r := sessionRequest(newSession())
 	begin(t, guard, r, "7")
@@ -726,8 +728,8 @@ func TestFreshForSetsDefaultWindow(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		defaultGuard := freshGuard(t)
-		short, _ := newGuard(t, withStepUp(credential(auth.MethodPassword, auth.KindKnowledge, yes)), func(policy *auth.GuardBuilder) {
-			policy.FreshFor(time.Minute)
+		short, _ := newGuard(t, withStepUp(credential(auth.MethodPassword, auth.KindKnowledge, yes)), {
+			FreshFor: time.Minute,
 		})
 		a, b := sessionRequest(newSession()), sessionRequest(newSession())
 		begin(t, defaultGuard, a, "7")
@@ -792,8 +794,8 @@ func TestConfirmHandlerRefreshesFreshness(t *testing.T) {
 func TestConfirmHandlerLocksOut(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withStepUp(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(2)
+	guard, _ := newGuard(t, withStepUp(secondFactor(true, nil)), {
+		MaxAttempts: 2,
 	})
 	r := sessionRequest(newSession())
 	begin(t, guard, r, "7")
@@ -879,8 +881,11 @@ func TestBearerIdentityNotSession(t *testing.T) {
 	}
 
 	bearer, err := auth.Bearer(func(_ context.Context, _ string) (auth.Identity, error) {
-		return auth.NewIdentity("7", func(principal *auth.IdentityBuilder) {
-			principal.Factors(password, otp)
+		return auth.NewIdentity("7", {
+			Factors: {
+				password,
+				otp,
+			},
 		}), nil
 	})(bearerRequest("Bearer token"))
 

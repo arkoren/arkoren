@@ -18,9 +18,11 @@ provider's envelope type is `Envelope`; the imported package is
 `arkoren.dev/core/http/webhook`:
 
 ```go
-handler, err := webhook.Handler(source, func(receiver *webhook.Builder[Envelope]) {
-	receiver.Handle(InvoicePaid, acceptInvoice)
-	receiver.MaxBodySize(256 << 10)
+handler, err := webhook.Handler(source, {
+	Bindings: {
+		webhook.Handle(InvoicePaid, acceptInvoice),
+	},
+	MaxBodySize: 256 << 10,
 })
 r.Post("/webhooks/billing", handler)
 ```
@@ -28,12 +30,15 @@ r.Post("/webhooks/billing", handler)
 The receiver reads the limited raw body before authentication, selects the exact
 provider key, decodes the envelope, and runs acceptance. Construction rejects
 invalid sources, bindings and settings; at least one event must be bound.
-Callbacks run once in order on one draft, even for invalid input. Nil callbacks
-panic; an expanded nil or empty callback slice supplies none.
+`Options` is not generic, so a binding whose event decodes another envelope type
+than the source fails here with `ErrInvalid` instead of at compile time. A later
+literal replaces `Bindings` and `Reject` whole; an ark exports a function
+returning `[]webhook.Binding` and the application joins the lists with
+`slices.Concat`.
 
 The omitted or zero body limit is 1 MiB; negative limits are invalid. An outer
-body-limit middleware remains a ceiling. Bindings and rejection containers are
-detached from retained drafts, but services, functions, error values and captures
+body-limit middleware remains a ceiling. Bindings and rejection lists are
+copied at construction, but services, functions, error values and captures
 remain shared. Make those dependencies safe for concurrent requests and manage
 their lifecycle separately. There is no event bus or deduplication by default.
 
@@ -49,7 +54,7 @@ their lifecycle separately. There is no event bus or deduplication by default.
   acceptance. Only unbound types publish `Ignored`.
 - Oversized bodies retain the native 413 body-limit problem. Other malformed
   body reads answer 400; interrupted or timed-out reads answer 503.
-- Verifier errors matching `Reject` mappings select the first matching 4xx.
+- Verifier errors matching `Options.Reject` entries select the first matching 4xx.
   Otherwise `ErrRejected` selects 400 and unclassified errors select 503.
   Decoder errors other than `ErrSkip` also answer 503.
 
@@ -62,8 +67,8 @@ whether to send one.
 
 ## Tolerate repeated delivery
 
-Handlers must be idempotent. Optional `Deduplicate` needs a stable explicit
-`cache.Namespace[bool]` and a stable provider event ID, not an attempt ID. Empty
+Handlers must be idempotent. Optional `Options.Deduplicate` needs a cache and a stable explicit
+`cache.Namespace[bool]` together; one without the other is a construction error. It also needs a stable provider event ID, not an attempt ID. Empty
 IDs disable suppression. The namespace TTL controls retention; zero means no
 expiry. Cache read errors fail open, concurrent copies can both pass, and marker
 write failures are ignored. Markers are written after successful acceptance,
@@ -71,11 +76,11 @@ before the 200, without a transaction with application work.
 
 Namespace names and separators are literal; only IDs are base64url encoded.
 Changing either forgets existing receipts and permits replays. Preserve old
-dot-joined receipts with explicit `Separator(".")`; colon is the current default.
+dot-joined receipts with explicit `Separator: "."`; colon is the current default.
 Choose final keys that cannot collide with unrelated receivers sharing storage.
 Neither routes nor diagnostic labels are part of the receipt identity.
 
-For slow work, bind a queue job with `Dispatch`. Acceptance is only as durable as
+For slow work, bind a queue job with `webhook.Dispatch`. Acceptance is only as durable as
 the chosen queue driver. Use `Event.Map` to convert a decoded provider payload
 into an application-owned queue data transfer object: it preserves the provider
 key, delivery ID and type, runs the original decoder first, and retains the first
@@ -86,7 +91,7 @@ whose shape could change while messages remain queued.
 
 ## Observe categories without collecting request data
 
-Configure `Events(bus)` and an optional short, application-chosen `Label` to
+Configure `Options.Events` and an optional short, application-chosen `Label` to
 observe receipts. Labels are not validated or redacted; keep secrets, personal
 identifiers and provider-controlled values out of them. Payloads omit bodies,
 headers, provider IDs, provider types and causes. Listener contexts still retain

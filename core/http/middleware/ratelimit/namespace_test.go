@@ -19,17 +19,17 @@ func TestCounterNamespaceUsesSeparatorAndRuntimeTTL(t *testing.T) {
 	t.Parallel()
 
 	store := cache.New(memorycache.New())
-	config := newSettings(func(limiter *Builder) {
-		limiter.Namespace(cache.NewNamespace[int64]("tenant.rate", {
+	config := complete([]Options{{
+		Namespace: cache.NewNamespace[int64]("tenant.rate", {
 			Separator: "/",
 			TTL:       time.Second,
-		}))
-		limiter.KeyFunc(func(*http.Request) string {
+		}),
+		KeyFunc: func(*http.Request) string {
 			return "client:part"
-		})
-		limiter.Limit(1)
-		limiter.Events(event.New())
-	})
+		},
+		Limit:  1,
+		Events: event.New(),
+	}})
 
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 
@@ -72,18 +72,18 @@ func TestDeniedMarkersHonorDotAndEmptySeparators(t *testing.T) {
 
 	for _, separator := range []string{".", ""} {
 		store := cache.New(memorycache.New())
-		config := newSettings(func(limiter *Builder) {
-			limiter.Namespace(cache.NewNamespace[int64]("tenant", {
+		config := complete([]Options{{
+			Namespace: cache.NewNamespace[int64]("tenant", {
 				Separator:        separator,
 				DisableSeparator: separator == "",
 				TTL:              time.Second,
-			}))
-			limiter.KeyFunc(func(*http.Request) string {
+			}),
+			KeyFunc: func(*http.Request) string {
 				return "client"
-			})
-			limiter.Limit(1)
-			limiter.Events(event.New())
-		})
+			},
+			Limit:  1,
+			Events: event.New(),
+		}})
 
 		request := httptest.NewRequest(http.MethodGet, "/", nil)
 
@@ -118,13 +118,13 @@ func TestDefaultDeniedMarkerPreservesExactIdentity(t *testing.T) {
 	t.Parallel()
 
 	store := cache.New(memorycache.New())
-	config := newSettings(func(limiter *Builder) {
-		limiter.KeyFunc(func(*http.Request) string {
+	config := complete([]Options{{
+		KeyFunc: func(*http.Request) string {
 			return "client"
-		})
-		limiter.Limit(1)
-		limiter.Events(event.New())
-	})
+		},
+		Limit:  1,
+		Events: event.New(),
+	}})
 
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 
@@ -141,20 +141,20 @@ func TestDefaultDeniedMarkerPreservesExactIdentity(t *testing.T) {
 	}
 }
 
-// TestMiddlewareRejectsZeroNamespaceAfterCallbacks checks invalid definitions
-// are not normalized back to defaults and later callbacks still execute.
-func TestMiddlewareRejectsZeroNamespaceAfterCallbacks(t *testing.T) {
+// TestMiddlewareZeroNamespaceKeepsDefault checks a zero namespace, which a
+// literal cannot tell from an omitted one, selects the default counters.
+func TestMiddlewareZeroNamespaceKeepsDefault(t *testing.T) {
 	t.Parallel()
 
-	called := false
-	defer func() {
-		if recover() == nil || !called {
-			t.Fatal("expected namespace panic after every callback")
-		}
-	}()
-	Middleware(cache.New(memorycache.New()), func(limiter *Builder) {
-		limiter.Namespace(cache.Namespace[int64]{})
-	}, func(limiter *Builder) {
-		called = true
+	config := complete([]Options{{
+		Namespace: cache.Namespace[int64]{},
+	}})
+
+	if config.Namespace.Name() != "arkoren:ratelimit" {
+		t.Fatalf("namespace = %q", config.Namespace.Name())
+	}
+
+	Middleware(cache.New(memorycache.New()), {
+		Namespace: cache.Namespace[int64]{},
 	})
 }

@@ -115,8 +115,16 @@ func RunUserDriver(t *testing.T, newDriver func(t *testing.T, users []User) auth
 
 	claims := map[string]any{"role": "admin"}
 	fixtures := []User{
-		{Subject: foundSubject, Version: "v7", Claims: claims},
-		{Subject: disabledSubject, Version: "v1", Disabled: true},
+		{
+			Subject: foundSubject,
+			Version: "v7",
+			Claims:  claims,
+		},
+		{
+			Subject:  disabledSubject,
+			Version:  "v1",
+			Disabled: true,
+		},
 	}
 
 	run := func(name string, test func(t *testing.T, driver auth.UserDriver)) {

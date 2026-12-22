@@ -9,7 +9,7 @@
 //	routes := router.New()
 //	routes.Use(csrf.Middleware())
 //
-// With [Builder.Events], every blocked request publishes [Blocked]
+// With [Options.Events], every blocked request publishes [Blocked]
 // ("http.csrf.blocked") with the method, path, Origin header, and native error.
 // Listeners run synchronously; review client-controlled and potentially sensitive
 // diagnostic values before forwarding them outside the process.

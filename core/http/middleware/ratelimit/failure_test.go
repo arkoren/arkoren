@@ -19,9 +19,9 @@ import (
 func rateProblemResponse(t *testing.T, failure problem.Details) *http.Response {
 	t.Helper()
 
-	handler := ratelimit.Middleware(newLimiter(), func(policy *ratelimit.Builder) {
-		policy.Limit(1)
-		policy.ErrorResponse(failure)
+	handler := ratelimit.Middleware(newLimiter(), {
+		Limit:         1,
+		ErrorResponse: failure,
 	})(func(writer http.ResponseWriter, _ *http.Request) error {
 		writer.WriteHeader(http.StatusNoContent)
 

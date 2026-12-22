@@ -33,9 +33,9 @@ func ExampleRejected() {
 	}
 
 	defer unsubscribe()
-	handler := router.Handler(contenttype.Middleware(func(content *contenttype.Builder) {
-		content.Events(events)
-		content.ErrorResponse(problem.Forbidden())
+	handler := router.Handler(contenttype.Middleware({
+		Events:        events,
+		ErrorResponse: problem.Forbidden(),
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	}))
@@ -70,8 +70,8 @@ func listenRejected(t *testing.T, bus *event.Bus) *[]contenttype.RejectedEvent {
 }
 
 // send runs one request with the given Content-Type through the middleware.
-func send(path, contentType string, opts ...func(*contenttype.Builder)) {
-	handler := router.Handler(contenttype.Middleware(opts...)(func(http.ResponseWriter, *http.Request) error {
+func send(path, contentType string, layers ...contenttype.Options) {
+	handler := router.Handler(contenttype.Middleware(layers...)(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	}))
 
@@ -93,8 +93,8 @@ func TestMiddlewarePublishesRejectedWithoutParameters(t *testing.T) {
 	bus := event.New()
 	got := listenRejected(t, bus)
 
-	send("/submit?token=secret", "Text/Plain; charset=utf-8", func(content *contenttype.Builder) {
-		content.Events(bus)
+	send("/submit?token=secret", "Text/Plain; charset=utf-8", {
+		Events: bus,
 	})
 
 	want := contenttype.RejectedEvent{
@@ -117,8 +117,8 @@ func TestMiddlewarePublishesRejectedWithEmptyMediaTypeWhenMissing(t *testing.T) 
 	bus := event.New()
 	got := listenRejected(t, bus)
 
-	send("/", "", func(content *contenttype.Builder) {
-		content.Events(bus)
+	send("/", "", {
+		Events: bus,
 	})
 
 	if len(*got) != 1 || (*got)[0].MediaType != "" {
@@ -135,8 +135,8 @@ func TestMiddlewarePublishesEveryRejection(t *testing.T) {
 	got := listenRejected(t, bus)
 
 	for range 3 {
-		send("/", "text/plain", func(content *contenttype.Builder) {
-			content.Events(bus)
+		send("/", "text/plain", {
+			Events: bus,
 		})
 	}
 
@@ -153,8 +153,8 @@ func TestMiddlewarePublishesNothingForAllowedType(t *testing.T) {
 	bus := event.New()
 	got := listenRejected(t, bus)
 
-	send("/", "application/json", func(content *contenttype.Builder) {
-		content.Events(bus)
+	send("/", "application/json", {
+		Events: bus,
 	})
 
 	if len(*got) != 0 {

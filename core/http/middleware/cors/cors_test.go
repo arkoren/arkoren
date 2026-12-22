@@ -23,16 +23,16 @@ func requireHeader(t *testing.T, response *http.Response, name string, want stri
 func TestMiddlewareHandlesPreflight(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(corsPolicy *cors.Builder) {
-		corsPolicy.AllowedOrigins(
+	handler := cors.Middleware({
+		AllowedOrigins: {
 			"https://example.com",
-		)
-		corsPolicy.AllowedMethods(
+		},
+		AllowedMethods: {
 			"GET",
 			"POST",
-		)
-		corsPolicy.AllowCredentials(true)
-		corsPolicy.MaxAge(10 * time.Minute)
+		},
+		AllowCredentials: true,
+		MaxAge:           10 * time.Minute,
 	})(func(http.ResponseWriter, *http.Request) error {
 		t.Fatal("next handler called")
 
@@ -76,12 +76,20 @@ func TestCORSUsesDefaults(t *testing.T) {
 func TestCORSPreservesConfiguredValues(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(corsPolicy *cors.Builder) {
-		corsPolicy.AllowedOrigins("https://example.com")
-		corsPolicy.AllowedMethods(http.MethodPut)
-		corsPolicy.AllowedHeaders("X-Request-ID")
-		corsPolicy.ExposedHeaders("X-Response-ID")
-		corsPolicy.MaxAge(time.Minute)
+	handler := cors.Middleware({
+		AllowedOrigins: {
+			"https://example.com",
+		},
+		AllowedMethods: {
+			http.MethodPut,
+		},
+		AllowedHeaders: {
+			"X-Request-ID",
+		},
+		ExposedHeaders: {
+			"X-Response-ID",
+		},
+		MaxAge: time.Minute,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -106,12 +114,13 @@ func TestCORSPreservesConfiguredValues(t *testing.T) {
 	requireHeader(t, response, "Access-Control-Allow-Methods", "")
 }
 
-// TestCORSPreservesExplicitZeroMaxAge verifies zero max-age omission.
-func TestCORSPreservesExplicitZeroMaxAge(t *testing.T) {
+// TestCORSMinusOneMaxAgeOmitsHeader verifies that exactly -1 omits the
+// preflight cache header.
+func TestCORSMinusOneMaxAgeOmitsHeader(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(corsPolicy *cors.Builder) {
-		corsPolicy.MaxAge(0)
+	handler := cors.Middleware({
+		MaxAge: -1,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -123,7 +132,7 @@ func TestCORSPreservesExplicitZeroMaxAge(t *testing.T) {
 	response := router.Handler(handler).Record(request)
 
 	if response.Header.Get("Access-Control-Max-Age") != "" {
-		t.Fatal("explicit zero max age was defaulted")
+		t.Fatal("-1 max age was defaulted")
 	}
 }
 
@@ -133,9 +142,11 @@ func TestCORSPreservesExplicitZeroMaxAge(t *testing.T) {
 func TestCORSVariesOnOriginWithoutOrigin(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(corsPolicy *cors.Builder) {
-		corsPolicy.AllowedOrigins("https://example.com")
-		corsPolicy.MaxAge(0)
+	handler := cors.Middleware({
+		AllowedOrigins: {
+			"https://example.com",
+		},
+		MaxAge: -1,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -150,9 +161,11 @@ func TestCORSVariesOnOriginWithoutOrigin(t *testing.T) {
 func TestCORSNormalizesConfiguredOrigin(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(corsPolicy *cors.Builder) {
-		corsPolicy.AllowedOrigins("https://Example.com")
-		corsPolicy.MaxAge(0)
+	handler := cors.Middleware({
+		AllowedOrigins: {
+			"https://Example.com",
+		},
+		MaxAge: -1,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -175,8 +188,10 @@ func TestCORSRejectsInvalidOrigin(t *testing.T) {
 			t.Fatal("invalid origin accepted")
 		}
 	}()
-	cors.Middleware(func(corsPolicy *cors.Builder) {
-		corsPolicy.AllowedOrigins("https://example.com/")
-		corsPolicy.MaxAge(0)
+	cors.Middleware({
+		AllowedOrigins: {
+			"https://example.com/",
+		},
+		MaxAge: -1,
 	})
 }

@@ -26,8 +26,8 @@ func TestMiddlewarePublishesBlocked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := csrf.Middleware(func(protection *csrf.Builder) {
-		protection.Events(bus)
+	handler := csrf.Middleware({
+		Events: bus,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -58,8 +58,8 @@ func TestMiddlewarePublishesNothingForSafeRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := csrf.Middleware(func(protection *csrf.Builder) {
-		protection.Events(bus)
+	handler := csrf.Middleware({
+		Events: bus,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})

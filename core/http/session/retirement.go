@@ -11,7 +11,7 @@ func persistSession(
 	r *http.Request,
 	session *Session,
 	driver sessionStore,
-	config settings,
+	config Options,
 	runtime middlewareRuntime,
 	sameSite http.SameSite,
 ) func(http.ResponseWriter, int) {

@@ -97,8 +97,8 @@ func tlsHTTPClient(t *testing.T, config *tls.Config) *http.Client {
 	t.Cleanup(native.CloseIdleConnections)
 
 	return &http.Client{
-		Transport: client.Transport(native, func(transport *client.Builder) {
-			transport.Attempts(1)
+		Transport: client.Transport(native, {
+			Attempts: 1,
 		}),
 		Timeout: shutdownWait,
 	}

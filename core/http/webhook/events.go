@@ -37,7 +37,7 @@ const (
 	RejectionReasonUnreadableBody RejectionReason = "unreadable_body"
 
 	// RejectionReasonVerify identifies a verifier error classified by
-	// [Builder.Reject] or [ErrRejected]. The selected 4xx is [RejectedEvent.Status];
+	// [Options.Reject] or [ErrRejected]. The selected 4xx is [RejectedEvent.Status];
 	// an unclassified verifier error instead reports [FailureStageVerify].
 	//
 	// Example:
@@ -69,7 +69,7 @@ const (
 	FailureStageRead FailureStage = "read"
 
 	// FailureStageVerify identifies an unclassified verifier error. Errors
-	// matched by [Builder.Reject] or [ErrRejected] are rejections instead.
+	// matched by [Options.Reject] or [ErrRejected] are rejections instead.
 	//
 	// Example:
 	//	if failed.Stage == webhook.FailureStageVerify {
@@ -136,7 +136,7 @@ const (
 //	}
 //	defer unsubscribe()
 type RejectedEvent struct {
-	// Label is the application-selected [Builder.Label], empty if none. It is
+	// Label is the application-selected [Options.Label], empty if none. It is
 	// not a provider identifier and must not contain credentials or personal data.
 	//
 	// Example:
@@ -152,7 +152,7 @@ type RejectedEvent struct {
 	//	}
 	Reason RejectionReason
 
-	// Status is the selected 4xx status, including a mapped [Builder.Reject]
+	// Status is the selected 4xx status, including a mapped [Options.Reject]
 	// status or the native 413. It is zero in a zero payload, not a default 400.
 	//
 	// Example:
@@ -175,7 +175,7 @@ type RejectedEvent struct {
 //	}
 //	defer unsubscribe()
 type FailedEvent struct {
-	// Label is the application-selected [Builder.Label], empty if none. Keep it
+	// Label is the application-selected [Options.Label], empty if none. Keep it
 	// low-cardinality and free of credentials; it is not a provider event key.
 	//
 	// Example:
@@ -205,7 +205,7 @@ type FailedEvent struct {
 //	}
 //	defer unsubscribe()
 type IgnoredEvent struct {
-	// Label is the application-selected [Builder.Label], empty if none. It names
+	// Label is the application-selected [Options.Label], empty if none. It names
 	// the receiver for diagnostics, not the ignored event or deduplication scope.
 	//
 	// Example:

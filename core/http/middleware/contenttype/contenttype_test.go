@@ -13,15 +13,15 @@ import (
 	"arkoren.dev/foundation/problem"
 )
 
-// ExampleBuilderFunc configures the JSON policy and observes its default
+// ExampleOptions configures the JSON policy and observes its default
 // rejection through the ordinary HTTP seam rather than a private setting.
-func ExampleBuilderFunc() {
-	configure := contenttype.BuilderFunc(func(content *contenttype.Builder) {
-		content.Allowed("application/json")
-	})
-
+func ExampleOptions() {
 	routes := router.New()
-	routes.Use(contenttype.Middleware(configure))
+	routes.Use(contenttype.Middleware({
+		Allowed: {
+			"application/json",
+		},
+	}))
 
 	request := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader("data"))
 	request.Header.Set("Content-Type", "text/plain")
@@ -49,8 +49,8 @@ func TestMiddlewarePreservesStatuslessProblem(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := router.Handler(contenttype.Middleware(func(content *contenttype.Builder) {
-		content.ErrorResponse(failure)
+	handler := router.Handler(contenttype.Middleware({
+		ErrorResponse: failure,
 	})(func(http.ResponseWriter, *http.Request) error {
 		t.Fatal("rejected request reached the handler")
 
@@ -91,10 +91,10 @@ func TestMiddlewarePreservesStatuslessProblem(t *testing.T) {
 
 // serve sends a request with the given method, body, and Content-Type
 // through the middleware and returns the response status.
-func serve(t *testing.T, method, body, contentType string, opts ...func(*contenttype.Builder)) int {
+func serve(t *testing.T, method, body, contentType string, layers ...contenttype.Options) int {
 	t.Helper()
 
-	handler := contenttype.Middleware(opts...)(func(writer http.ResponseWriter, _ *http.Request) error {
+	handler := contenttype.Middleware(layers...)(func(writer http.ResponseWriter, _ *http.Request) error {
 		writer.WriteHeader(http.StatusNoContent)
 
 		return nil
@@ -111,10 +111,10 @@ func serve(t *testing.T, method, body, contentType string, opts ...func(*content
 
 // checkStatus sends a request through the middleware and fails the test unless
 // the response status is want.
-func checkStatus(t *testing.T, method, body, contentType string, want int, opts ...func(*contenttype.Builder)) {
+func checkStatus(t *testing.T, method, body, contentType string, want int, layers ...contenttype.Options) {
 	t.Helper()
 
-	if got := serve(t, method, body, contentType, opts...); got != want {
+	if got := serve(t, method, body, contentType, layers...); got != want {
 		t.Fatalf("status = %d, want %d", got, want)
 	}
 }
@@ -265,8 +265,10 @@ func TestMiddlewareCustomListAcceptsForm(t *testing.T) {
 	t.Parallel()
 
 	checkStatus(t, http.MethodPost, "a=b", "application/x-www-form-urlencoded",
-		http.StatusNoContent, func(content *contenttype.Builder) {
-			content.Allowed("application/x-www-form-urlencoded")
+		http.StatusNoContent, {
+			Allowed: {
+				"application/x-www-form-urlencoded",
+			},
 		})
 }
 
@@ -275,8 +277,10 @@ func TestMiddlewareCustomListDropsJSON(t *testing.T) {
 	t.Parallel()
 
 	checkStatus(t, http.MethodPost, "{}", "application/json",
-		http.StatusUnsupportedMediaType, func(content *contenttype.Builder) {
-			content.Allowed("application/x-www-form-urlencoded")
+		http.StatusUnsupportedMediaType, {
+			Allowed: {
+				"application/x-www-form-urlencoded",
+			},
 		})
 }
 
@@ -284,8 +288,10 @@ func TestMiddlewareCustomListDropsJSON(t *testing.T) {
 func TestMiddlewareCustomListMixedCaseEntry(t *testing.T) {
 	t.Parallel()
 
-	checkStatus(t, http.MethodPost, "x", "text/plain", http.StatusNoContent, func(content *contenttype.Builder) {
-		content.Allowed("Text/Plain")
+	checkStatus(t, http.MethodPost, "x", "text/plain", http.StatusNoContent, {
+		Allowed: {
+			"Text/Plain",
+		},
 	})
 }
 
@@ -294,8 +300,10 @@ func TestMiddlewareCustomSuffixEntry(t *testing.T) {
 	t.Parallel()
 
 	checkStatus(t, http.MethodPost, "<a/>", "application/atom+xml",
-		http.StatusNoContent, func(content *contenttype.Builder) {
-			content.Allowed("+xml")
+		http.StatusNoContent, {
+			Allowed: {
+				"+xml",
+			},
 		})
 }
 

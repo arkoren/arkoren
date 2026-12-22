@@ -44,9 +44,9 @@ type RejectedEvent struct {
 	MediaType string
 }
 
-// Rejected is published when [Middleware], built with [Builder.Events], rejects
+// Rejected is published when [Middleware], built with [Options.Events], rejects
 // a request because its Content-Type is missing or not allowed. The default
-// response is 415; changing [Builder.ErrorResponse] does not suppress the event.
+// response is 415; changing [Options.ErrorResponse] does not suppress the event.
 //
 // Every rejection publishes: there is no deduplication, so a client controls
 // the rate. Listeners must be cheap, and a rate limiter such as the

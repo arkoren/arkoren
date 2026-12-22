@@ -21,7 +21,7 @@ import (
 //	fmt.Println(exceeded.Method, exceeded.Path, exceeded.Limit, exceeded.Window)
 type ExceededEvent struct {
 	// Key is the client part of the counter key, the client IP unless
-	// Builder.KeyFunc says otherwise. It excludes the namespace and fixed-window
+	// Options.KeyFunc says otherwise. It excludes the namespace and fixed-window
 	// suffix. Avoid treating this potentially identifying value as public data.
 	//
 	// Example:
@@ -67,7 +67,7 @@ type ExceededEvent struct {
 	Window time.Duration
 }
 
-// Exceeded reports denied requests when Builder.Events supplies a bus. A cache
+// Exceeded reports denied requests when Options.Events supplies a bus. A cache
 // marker normally limits publication to the first denial per key and fixed
 // window. Deduplication is best-effort: if adding that marker fails, the limiter
 // still publishes, so later denials can publish duplicates. This topic is not a
@@ -86,7 +86,7 @@ type ExceededEvent struct {
 //		return err
 //	}
 //	defer unsubscribe()
-//	routes.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.Events(bus)
+//	routes.Use(ratelimit.Middleware(store, {
+//		Events: bus,
 //	}))
 var Exceeded = event.NewTopic[ExceededEvent]("http.ratelimit.exceeded")

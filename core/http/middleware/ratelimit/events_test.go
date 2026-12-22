@@ -52,9 +52,9 @@ func TestRatePolicyMarkerFailureAllowsDuplicateEvents(t *testing.T) {
 		t.Cleanup(unsubscribe)
 
 		store := cache.New(markerFailureDriver{Driver: memorycache.New()})
-		handler := ratelimit.Middleware(store, func(policy *ratelimit.Builder) {
-			policy.Limit(1)
-			policy.Events(bus)
+		handler := ratelimit.Middleware(store, {
+			Limit:  1,
+			Events: bus,
 		})(func(http.ResponseWriter, *http.Request) error {
 			return nil
 		})
@@ -92,19 +92,19 @@ func TestRateLimitPublishesExceededOncePerWindow(t *testing.T) {
 	}
 
 	handler := ratelimit.Middleware(newLimiter(),
-		func(limiter *ratelimit.Builder) {
-			limiter.Limit(1)
+		{
+			Limit: 1,
 		},
-		func(limiter *ratelimit.Builder) {
-			limiter.Window(time.Hour)
+		{
+			Window: time.Hour,
 		},
-		func(limiter *ratelimit.Builder) {
-			limiter.KeyFunc(func(*http.Request) string {
+		{
+			KeyFunc: func(*http.Request) string {
 				return "client-1"
-			})
+			},
 		},
-		func(limiter *ratelimit.Builder) {
-			limiter.Events(bus)
+		{
+			Events: bus,
 		},
 	)(func(http.ResponseWriter, *http.Request) error {
 		return nil

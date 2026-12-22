@@ -33,7 +33,7 @@ type usage struct {
 
 // consume counts the request against its key at now and returns the outcome.
 // A denied request is not counted: its increment is refunded.
-func consume(request *http.Request, store *cache.Cache, config settings, now time.Time) (usage, error) {
+func consume(request *http.Request, store *cache.Cache, config Options, now time.Time) (usage, error) {
 	ctx := request.Context()
 	nanos := config.Window.Nanoseconds()
 	unixNanos := now.UnixNano()

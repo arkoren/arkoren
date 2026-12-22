@@ -34,8 +34,8 @@ func guarded(middleware router.Middleware, identity *auth.Identity) (reached boo
 
 // withFactors returns an identity for subject "7" with factors.
 func withFactors(factors ...auth.Factor) *auth.Identity {
-	identity := auth.NewIdentity("7", func(principal *auth.IdentityBuilder) {
-		principal.Factors(factors...)
+	identity := auth.NewIdentity("7", {
+		Factors: factors,
 	})
 
 	return &identity
@@ -101,11 +101,16 @@ func TestRequireLevelWithBearerIdentity(t *testing.T) {
 	t.Parallel()
 
 	authenticate := auth.Bearer(func(_ context.Context, token string) (auth.Identity, error) {
-		return auth.NewIdentity("7", func(principal *auth.IdentityBuilder) {
-			if token == "strong" {
-				principal.Factors(password, otp)
-			}
-		}), nil
+		if token == "strong" {
+			return auth.NewIdentity("7", {
+				Factors: {
+					password,
+					otp,
+				},
+			}), nil
+		}
+
+		return auth.NewIdentity("7"), nil
 	})
 	protected := auth.Middleware(authenticate)(auth.RequireLevel(auth.LevelMulti)(func(http.ResponseWriter, *http.Request) error {
 		return nil
@@ -188,25 +193,6 @@ func TestRequireFreshWithBearerIdentity(t *testing.T) {
 		admitted(t, guard.RequireFresh(time.Minute), fresh)
 		stepUpRequired(t, guard.RequireFresh(time.Minute), withFactors())
 	})
-}
-
-// TestStepUpRunsCallbacksOnce verifies the middleware builders run a caller's
-// callbacks once, at construction.
-func TestStepUpRunsCallbacksOnce(t *testing.T) {
-	t.Parallel()
-
-	guard := freshGuard(t)
-	calls := 0
-	configure := func(policy *auth.MiddlewareBuilder) {
-		calls++
-	}
-
-	auth.RequireLevel(auth.LevelSingle, configure)
-	guard.RequireFresh(time.Minute, configure)
-
-	if calls != 2 {
-		t.Fatalf("callbacks ran %d times for 2 middleware", calls)
-	}
 }
 
 // TestStepUpProblem verifies the stable problem identity and status.

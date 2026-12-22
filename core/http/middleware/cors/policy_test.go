@@ -20,8 +20,10 @@ func requireOriginPanic(t *testing.T, origin string) {
 			t.Errorf("configured origin %q was accepted", origin)
 		}
 	}()
-	cors.Middleware(func(policy *cors.Builder) {
-		policy.AllowedOrigins(origin)
+	cors.Middleware({
+		AllowedOrigins: {
+			origin,
+		},
 	})
 }
 
@@ -45,22 +47,18 @@ func TestCORSRejectsNonOriginURLs(t *testing.T) {
 	}
 }
 
-// TestCORSCredentialValidationRunsAfterCallbacks keeps validation at publication:
-// later callbacks may replace an intermediate wildcard before credentials apply.
-func TestCORSCredentialValidationRunsAfterCallbacks(t *testing.T) {
+// TestCORSCredentialsFollowMergedOrigins checks validation of the merged
+// literals: a later literal may replace an intermediate wildcard before
+// credentials apply.
+func TestCORSCredentialsFollowMergedOrigins(t *testing.T) {
 	t.Parallel()
 
-	order := 0
-	handler := cors.Middleware(func(policy *cors.Builder) {
-		order++
-		policy.AllowCredentials(true)
-	}, func(policy *cors.Builder) {
-		if order != 1 {
-			t.Fatal("callbacks did not run once in order")
-		}
-
-		order++
-		policy.AllowedOrigins("https://app.example")
+	handler := cors.Middleware({
+		AllowCredentials: true,
+	}, {
+		AllowedOrigins: {
+			"https://app.example",
+		},
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -71,30 +69,61 @@ func TestCORSCredentialValidationRunsAfterCallbacks(t *testing.T) {
 	response := router.Handler(handler).Record(request)
 
 	requireHeader(t, response, "Access-Control-Allow-Credentials", "true")
-
-	if order != 2 {
-		t.Fatalf("callbacks = %d, want two", order)
-	}
 }
 
-// TestCORSRejectsWildcardCredentialsAfterCallbacks confirms that a wildcard in
-// any allow-list position cannot authorize credentialed browser requests.
-func TestCORSRejectsWildcardCredentialsAfterCallbacks(t *testing.T) {
+// TestCORSRejectsWildcardCredentials confirms that a wildcard in any allow-list
+// position cannot authorize credentialed browser requests.
+func TestCORSRejectsWildcardCredentials(t *testing.T) {
 	t.Parallel()
 
-	order := 0
 	defer func() {
-		if recover() == nil || order != 2 {
-			t.Fatal("expected credential policy rejection after both callbacks")
+		if recover() == nil {
+			t.Fatal("expected credential policy rejection")
 		}
 	}()
-	cors.Middleware(func(policy *cors.Builder) {
-		order++
-		policy.AllowedOrigins("https://app.example", "*")
-	}, func(policy *cors.Builder) {
-		order++
-		policy.AllowCredentials(true)
+	cors.Middleware({
+		AllowedOrigins: {
+			"https://app.example",
+			"*",
+		},
+	}, {
+		AllowCredentials: true,
 	})
+}
+
+// TestCORSCredentialsWithOmittedOriginsPanic confirms that omitting the origin
+// list (the wildcard default) cannot be combined with credentials.
+func TestCORSCredentialsWithOmittedOriginsPanic(t *testing.T) {
+	t.Parallel()
+
+	defer func() {
+		if recover() == nil {
+			t.Fatal("credentials with the default wildcard were accepted")
+		}
+	}()
+	cors.Middleware({
+		AllowCredentials: true,
+	})
+}
+
+// TestCORSZeroAndOtherNegativeMaxAgeKeepDefault checks that only exactly -1
+// omits the cache header: zero and any other negative value send 300 seconds.
+func TestCORSZeroAndOtherNegativeMaxAgeKeepDefault(t *testing.T) {
+	t.Parallel()
+
+	for _, maxAge := range []time.Duration{0, -2, -time.Hour} {
+		handler := cors.Middleware({
+			MaxAge: maxAge,
+		})(func(http.ResponseWriter, *http.Request) error {
+			return nil
+		})
+
+		request := httptest.NewRequest(http.MethodOptions, "/", nil)
+		request.Header.Set("Origin", "https://app.example")
+		request.Header.Set("Access-Control-Request-Method", http.MethodPost)
+
+		requireHeader(t, router.Handler(handler).Record(request), "Access-Control-Max-Age", "300")
+	}
 }
 
 // TestCORSMaxAgeRoundsDownWithoutFloatLoss checks a valid long duration just
@@ -102,8 +131,8 @@ func TestCORSRejectsWildcardCredentialsAfterCallbacks(t *testing.T) {
 func TestCORSMaxAgeRoundsDownWithoutFloatLoss(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(policy *cors.Builder) {
-		policy.MaxAge((1<<30)*time.Second - time.Nanosecond)
+	handler := cors.Middleware({
+		MaxAge: (1<<30)*time.Second - time.Nanosecond,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -122,9 +151,9 @@ func TestCORSMaxAgeRoundsDownWithoutFloatLoss(t *testing.T) {
 func TestCORSExplicitEmptyOriginsStayClosed(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(policy *cors.Builder) {
-		policy.AllowedOrigins([]string{}...)
-		policy.AllowCredentials(true)
+	handler := cors.Middleware({
+		AllowedOrigins:   {},
+		AllowCredentials: true,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -143,10 +172,10 @@ func TestCORSExplicitEmptyOriginsStayClosed(t *testing.T) {
 func TestCORSExplicitEmptyPreflightListsStayEmpty(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(policy *cors.Builder) {
-		policy.AllowedMethods([]string{}...)
-		policy.AllowedHeaders([]string{}...)
-		policy.MaxAge(0)
+	handler := cors.Middleware({
+		AllowedMethods: {},
+		AllowedHeaders: {},
+		MaxAge:         -1,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -163,15 +192,15 @@ func TestCORSExplicitEmptyPreflightListsStayEmpty(t *testing.T) {
 	requireHeader(t, response, "Access-Control-Max-Age", "")
 }
 
-// TestCORSNilOriginListRestoresDefault keeps nil distinct from a nonnil empty
-// list even when callbacks explicitly replace one with the other.
-func TestCORSNilOriginListRestoresDefault(t *testing.T) {
+// TestCORSLaterNilOriginListCannotReopen keeps nil distinct from a nonnil empty
+// list: a later omitted list never reopens an earlier explicit empty one.
+func TestCORSLaterNilOriginListCannotReopen(t *testing.T) {
 	t.Parallel()
 
-	handler := cors.Middleware(func(policy *cors.Builder) {
-		policy.AllowedOrigins([]string{}...)
-	}, func(policy *cors.Builder) {
-		policy.AllowedOrigins(nil...)
+	handler := cors.Middleware({
+		AllowedOrigins: {},
+	}, {
+		AllowedOrigins: nil,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -181,5 +210,5 @@ func TestCORSNilOriginListRestoresDefault(t *testing.T) {
 
 	response := router.Handler(handler).Record(request)
 
-	requireHeader(t, response, "Access-Control-Allow-Origin", "*")
+	requireHeader(t, response, "Access-Control-Allow-Origin", "")
 }

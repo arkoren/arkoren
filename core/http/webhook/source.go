@@ -9,9 +9,9 @@ import (
 // Delivery is one authenticated inbound notification.
 //
 // A [Source] returns a Delivery whose Payload is the provider envelope; a
-// handler bound with [Builder.Handle] receives a Delivery whose Payload is the
+// handler bound with [Handle] receives a Delivery whose Payload is the
 // event's decoded type. The JSON tags are stable so a Delivery can be the
-// payload of a queue job (see [Builder.Dispatch]).
+// payload of a queue job (see [Dispatch]).
 //
 // Example:
 //
@@ -55,7 +55,7 @@ type Delivery[T any] struct {
 //
 // An error wrapping [ErrSkip], returned only after authentication succeeded,
 // acknowledges the delivery without handling it. An error matching a
-// [Builder.Reject] mapping or wrapping [ErrRejected] rejects it with a 4xx
+// [Options.Reject] mapping or wrapping [ErrRejected] rejects it with a 4xx
 // status. Any other error answers 503; whether it is retried is the provider's
 // policy, not a guarantee of the receiver.
 //
@@ -74,7 +74,7 @@ type VerifyFunc[E any] = func(r *http.Request, body []byte) (Delivery[E], error)
 // Source authenticates the requests of one provider account and parses them
 // into envelopes of type E. It holds the account's credentials and nothing of
 // the application's policy: cache, events and handlers belong to the
-// [Builder]. A vendor package usually returns a Source from its own
+// [Options]. A vendor package usually returns a Source from its own
 // constructor, which validates the credentials; [NewSource] is for a verifier
 // that is already complete. The zero Source is invalid. The verifier and its
 // captured credentials or clients remain shared, not cloned or lifecycle-managed
@@ -127,7 +127,7 @@ func (source Source[E]) Err() error {
 // answers 503 so the provider may retry; acceptance is not transactional, so a
 // callback that failed may already have committed part of its work. Do the
 // minimum here, because the provider is waiting: hand slow work to a queue
-// (see [Builder.Dispatch]). Return nil for an intentional no-op: it acknowledges
+// (see [Dispatch]). Return nil for an intentional no-op: it acknowledges
 // the delivery and records its ID when deduplication is enabled. Returning
 // [ErrSkip] is not a no-op here; it answers 503 like every other accept error.
 //

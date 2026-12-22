@@ -18,8 +18,8 @@ import (
 func TestReBeginDoesNotResetAttempts(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(2)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: 2,
 	})
 	r := sessionRequest(newSession())
 
@@ -51,8 +51,8 @@ func TestReBeginDoesNotResetAttempts(t *testing.T) {
 func TestCompleteClearsAttempts(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(2)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: 2,
 	})
 
 	for range 3 {
@@ -74,8 +74,8 @@ func TestConcurrentFailuresLockOut(t *testing.T) {
 
 	const maxAttempts = 3
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(maxAttempts)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: maxAttempts,
 	})
 	origin := newSession()
 	begin(t, guard, sessionRequest(origin), "7")
@@ -154,8 +154,8 @@ func TestConcurrentChallengeBoundsCodeChecks(t *testing.T) {
 
 	const maxAttempts = 5
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(maxAttempts)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: maxAttempts,
 	})
 	origin := newSession()
 	begin(t, guard, sessionRequest(origin), "7")
@@ -179,8 +179,8 @@ func TestConcurrentChallengeAcrossSessionsBoundsCodeChecks(t *testing.T) {
 
 	const maxAttempts = 5
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(maxAttempts)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: maxAttempts,
 	})
 	sessions := make([]*session.Session, 200)
 

@@ -62,11 +62,11 @@ type LoginRecord struct {
 	SeenAt time.Time `json:"seen_at"`
 
 	// UserAgent is the User-Agent request header at login, truncated to 255
-	// bytes. It is empty when [GuardBuilder.Devices] is false.
+	// bytes. It is empty when [GuardOptions.DisableDevices] is true.
 	UserAgent string `json:"user_agent,omitzero"`
 
-	// IP is the client address at login, from [GuardBuilder.ClientIP], cut to 255
-	// bytes. It is empty when [GuardBuilder.Devices] is false.
+	// IP is the client address at login, from [GuardOptions.ClientIP], cut to 255
+	// bytes. It is empty when [GuardOptions.DisableDevices] is true.
 	IP string `json:"ip,omitzero"`
 
 	// Current is true for the record of the request's own login. Only
@@ -75,7 +75,7 @@ type LoginRecord struct {
 	Current bool `json:"current,omitzero"`
 }
 
-// remoteHost is the default [GuardBuilder.ClientIP]: the host of r.RemoteAddr.
+// remoteHost is the default [GuardOptions.ClientIP]: the host of r.RemoteAddr.
 func remoteHost(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 
@@ -160,13 +160,13 @@ func (guard *Guard) edit(ctx context.Context, subject string, change func([]Logi
 }
 
 // open adds a record for a login of subject made by r and returns its ID. The
-// oldest records beyond [GuardBuilder.MaxLogins] are dropped, which logs those
+// oldest records beyond [GuardOptions.MaxLogins] are dropped, which logs those
 // devices out.
 func (guard *Guard) open(r *http.Request, subject string) (string, error) {
 	now := time.Now().UTC()
 	record := LoginRecord{ID: rand.Text(), CreatedAt: now, SeenAt: now}
 
-	if guard.settings.Devices {
+	if !guard.settings.DisableDevices {
 		record.UserAgent = deviceField(r.UserAgent())
 		record.IP = deviceField(guard.settings.ClientIP(r))
 	}
@@ -180,7 +180,7 @@ func (guard *Guard) open(r *http.Request, subject string) (string, error) {
 	return record.ID, err
 }
 
-// live removes the records created at least [GuardBuilder.SessionLifetime] ago
+// live removes the records created at least [GuardOptions.SessionLifetime] ago
 // from records and returns the rest. Sessions have an absolute lifetime, so such
 // a record cannot belong to a live session: its device is already logged out and
 // listing it would show a phantom device. It modifies records in place, so pass

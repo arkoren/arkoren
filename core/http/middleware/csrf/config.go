@@ -1,35 +1,42 @@
 package csrf
 
-import "slices"
+import (
+	"net/http"
 
-// BuilderFunc edits the construction draft shared by [Middleware]'s callbacks.
-// Callbacks run synchronously in order; a supplied nil callback panics, while
-// expanding a nil or empty callback slice makes no edits. Trusted-origin lists
-// are copied; a supplied native protection engine remains shared.
+	"arkoren.dev/core/event"
+	"arkoren.dev/foundation/problem"
+)
+
+// Options configures [Middleware]. Every field is optional. When several
+// literals are passed, each non-zero field of a later one replaces the earlier
+// value (see [options.Merge]). The middleware keeps its own copy of the
+// trusted-origin list; the protection engine and event bus stay shared.
 //
 // Example:
 //
-//	configure := csrf.BuilderFunc(func(protection *csrf.Builder) {
-//		protection.TrustedOrigins("https://partner.example")
-//	})
-//	routes := router.New()
-//	routes.Use(csrf.Middleware(configure))
-type BuilderFunc = func(*Builder)
+//	r := router.New()
+//	r.Use(csrf.Middleware({
+//		TrustedOrigins: {
+//			"https://app.example.com",
+//		},
+//	}))
+type Options struct {
+	// TrustedOrigins is the list of trusted origins allowed to make
+	// cross-origin requests. They are added to Protection when both are set.
+	// The default, none, trusts no cross-origin exception, and an empty list
+	// can never add one. A malformed origin panics when the middleware is
+	// built.
+	TrustedOrigins []string
 
-// newSettings applies construction callbacks and publishes independent completed
-// settings. Normalization stays after the final callback.
-func newSettings(configure ...BuilderFunc) settings {
-	protection := &Builder{
-		settings: settings{},
-	}
+	// Protection is the engine that checks requests. The default, nil, builds a
+	// new [http.CrossOriginProtection]. A provided value is shared and mutated
+	// to add TrustedOrigins.
+	Protection *http.CrossOriginProtection
 
-	for _, configure := range configure {
-		configure(protection)
-	}
+	// ErrorResponse is the problem returned for a blocked request. Only the
+	// complete zero value, the default, uses [ErrBlocked].
+	ErrorResponse problem.Details
 
-	config := protection.settings
-
-	config.TrustedOrigins = slices.Clone(config.TrustedOrigins)
-
-	return config
+	// Events receives [Blocked]. The default, nil, publishes nothing.
+	Events *event.Bus
 }

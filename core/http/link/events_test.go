@@ -26,10 +26,10 @@ func TestBindingErrorPreservesTypedCause(t *testing.T) {
 		Err: errors.New("lookup unavailable"),
 	}
 	signer := mustNewSigner(t)
-	handler := link.Middleware(signer, func(policy *link.MiddlewareBuilder) {
-		policy.BindRequest(func(*http.Request) ([]byte, error) {
+	handler := link.Middleware(signer, {
+		BindRequest: func(*http.Request) ([]byte, error) {
 			return nil, cause
-		})
+		},
 	})(func(http.ResponseWriter, *http.Request) error {
 		t.Fatal("binding failure reached protected handler")
 
@@ -65,15 +65,15 @@ func TestRejectedEventOmitsBindingCause(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signer := mustNewSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := mustNewSigner(t, {
+		Events: bus,
 	})
 
 	cause := errors.New("lookup https://private.example/reset/private-token?signature=private-signature")
-	handler := link.Middleware(signer, func(policy *link.MiddlewareBuilder) {
-		policy.BindRequest(func(*http.Request) ([]byte, error) {
+	handler := link.Middleware(signer, {
+		BindRequest: func(*http.Request) ([]byte, error) {
 			return nil, cause
-		})
+		},
 	})(func(http.ResponseWriter, *http.Request) error {
 		t.Fatal("rejected binding reached protected handler")
 
@@ -130,8 +130,8 @@ func TestMiddlewarePublishesRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signer := mustNewSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := mustNewSigner(t, {
+		Events: bus,
 	})
 
 	signedURL := mustSign(t, signer, "/unsubscribe/user_123")
@@ -161,8 +161,8 @@ func TestMiddlewarePublishesNothingForValidLink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signer := mustNewSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := mustNewSigner(t, {
+		Events: bus,
 	})
 
 	response, called := serve(signer, mustSign(t, signer, "/unsubscribe/user_123"))
@@ -200,8 +200,8 @@ func TestConsumePublishesConsumedWithoutIdentity(t *testing.T) {
 	t.Parallel()
 
 	bus, got := listenConsumed(t)
-	signer := newCachedSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := newCachedSigner(t, {
+		Events: bus,
 	})
 
 	signed := mustTemporary(t, signer, "/reset/private-identity?token=private-token")
@@ -221,8 +221,8 @@ func TestConsumeRequestPublishesConsumedWithMethod(t *testing.T) {
 	t.Parallel()
 
 	bus, got := listenConsumed(t)
-	signer := newCachedSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := newCachedSigner(t, {
+		Events: bus,
 	})
 
 	request := httptest.NewRequest(http.MethodPost, mustTemporary(t, signer, "/reset/user_123"), nil)
@@ -244,8 +244,8 @@ func TestConsumeRepeatPublishesNothing(t *testing.T) {
 	t.Parallel()
 
 	bus, got := listenConsumed(t)
-	signer := newCachedSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := newCachedSigner(t, {
+		Events: bus,
 	})
 
 	signed := mustTemporary(t, signer, "/reset/user_123")
@@ -266,8 +266,8 @@ func TestConsumeForgedLinkPublishesNothing(t *testing.T) {
 	t.Parallel()
 
 	bus, got := listenConsumed(t)
-	signer := newCachedSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := newCachedSigner(t, {
+		Events: bus,
 	})
 
 	signed := mustTemporary(t, signer, "/reset/user_123")
@@ -287,8 +287,8 @@ func TestVerifyAndInspectPublishNothing(t *testing.T) {
 	t.Parallel()
 
 	bus, got := listenConsumed(t)
-	signer := newCachedSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := newCachedSigner(t, {
+		Events: bus,
 	})
 
 	signed := mustTemporary(t, signer, "/reset/user_123")

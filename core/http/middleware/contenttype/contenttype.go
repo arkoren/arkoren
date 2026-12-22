@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"arkoren.dev/core/event"
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/problem"
 )
 
@@ -46,104 +46,12 @@ var typedWriteMethods = []string{
 	http.MethodPost, http.MethodPut, http.MethodPatch,
 }
 
-// settings configures Content-Type enforcement.
-type settings struct {
-	// Allowed lists the accepted media types. An entry such as
-	// "application/json" matches that exact type; an entry starting with "+",
-	// such as "+json", matches every type with that structured syntax suffix.
-	// Matching ignores case and media type parameters such as charset. Empty
-	// uses application/json and "+json".
-	Allowed []string
-
-	// ErrorResponse is the problem returned for a rejected request. Only the
-	// complete zero value uses [ErrUnsupportedMediaType]; an absent status in a
-	// nonzero problem is preserved for the problem renderer to complete.
-	ErrorResponse problem.Details
-
-	// Events receives [Rejected] for every disallowed Content-Type, regardless
-	// of ErrorResponse's status. The default, nil, publishes nothing.
-	Events *event.Bus
-}
-
-// Builder configures Middleware before publication. Callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic. Retaining
-// the draft cannot change published settings. Methods return the same draft.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(contenttype.Middleware(func(content *contenttype.Builder) {
-//		content.Allowed("application/json")
-//	}))
-type Builder struct {
-	// settings accumulates construction edits. Publication copies its completed
-	// value so retaining the draft cannot change the component.
-	settings settings
-}
-
-// Allowed lists the accepted media types. An entry such as
-// "application/json" matches that exact type; an entry starting with "+",
-// such as "+json", matches every type with that structured syntax suffix.
-// Matching ignores case and media type parameters such as charset. Empty
-// uses application/json and "+json".
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(contenttype.Middleware(func(content *contenttype.Builder) {
-//		content.Allowed("application/json")
-//	}))
-func (content *Builder) Allowed(types ...string) *Builder {
-	content.settings.Allowed = slices.Clone(types)
-
-	return content
-}
-
-// ErrorResponse selects the problem returned for a rejected request. Only the
-// complete zero value uses [ErrUnsupportedMediaType]. A nonzero problem with no
-// status keeps its members and receives the problem renderer's default 500;
-// supply an explicit status when a different HTTP outcome is intended.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(contenttype.Middleware(func(content *contenttype.Builder) {
-//		content.ErrorResponse(problem.Forbidden())
-//	}))
-func (content *Builder) ErrorResponse(response problem.Details) *Builder {
-	content.settings.ErrorResponse = response
-
-	return content
-}
-
-// Events receives [Rejected] for every disallowed Content-Type, including when
-// [Builder.ErrorResponse] changes the response status. Nil publishes nothing.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(contenttype.Middleware(func(content *contenttype.Builder) {
-//		content.Events(event.New())
-//	}))
-func (content *Builder) Events(bus *event.Bus) *Builder {
-	content.settings.Events = bus
-
-	return content
-}
-
-// withDefaults replaces absent settings, normalizes allowed types into an owned
-// list, and defaults only a completely zero problem. Missing problem members in
-// a nonzero value remain the HTTP renderer's responsibility.
-func (settings settings) withDefaults() settings {
+// complete returns a copy of settings with the defaults applied: the allowed
+// list is a lowercase, trimmed, owned slice (application/json and "+json" when
+// empty), and only a completely zero problem becomes [ErrUnsupportedMediaType].
+// Missing members in a nonzero problem remain the HTTP renderer's
+// responsibility.
+func complete(settings Options) Options {
 	allowed := settings.Allowed
 
 	if len(allowed) == 0 {
@@ -165,7 +73,7 @@ func (settings settings) withDefaults() settings {
 
 // Middleware rejects requests whose Content-Type is not allowed. The default
 // response is 415 Unsupported Media Type as RFC 9457 problem details;
-// [Builder.ErrorResponse] can replace it. With [Builder.Events], every rejection
+// [Options.ErrorResponse] can replace it. With [Options.Events], every rejection
 // publishes [Rejected], independently of the configured response status.
 //
 // A request carrying a body must have an allowed media type; a missing or
@@ -183,11 +91,14 @@ func (settings settings) withDefaults() settings {
 // such as application/json; earlier versions let that request through.
 //
 //	r.Use(contenttype.Middleware())
-//	r.Use(contenttype.Middleware(func(content *contenttype.Builder) {
-//		content.Allowed("application/json", "application/x-www-form-urlencoded")
+//	r.Use(contenttype.Middleware({
+//		Allowed: {
+//			"application/json",
+//			"application/x-www-form-urlencoded",
+//		},
 //	}))
-func Middleware(configure ...BuilderFunc) router.Middleware {
-	config := newSettings(configure...)
+func Middleware(layers ...Options) router.Middleware {
+	config := complete(options.Merge(layers))
 
 	return func(next router.Handler) router.Handler {
 		return func(writer http.ResponseWriter, request *http.Request) error {

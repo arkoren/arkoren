@@ -39,10 +39,29 @@ func TestOperationsExportOpenAPI(t *testing.T) {
 	}
 
 	want := map[string][]string{
-		"get /login/pending":    {"200", "401"},
-		"post /login/challenge": {"204", "400", "401", "403", "422"},
-		"post /confirm":         {"204", "400", "401", "403", "422"},
-		"post /logout":          {"204", "303", "500"},
+		"get /login/pending": {
+			"200",
+			"401",
+		},
+		"post /login/challenge": {
+			"204",
+			"400",
+			"401",
+			"403",
+			"422",
+		},
+		"post /confirm": {
+			"204",
+			"400",
+			"401",
+			"403",
+			"422",
+		},
+		"post /logout": {
+			"204",
+			"303",
+			"500",
+		},
 	}
 
 	for route, statuses := range want {

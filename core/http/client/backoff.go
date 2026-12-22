@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Backoff returns a delay function for [Builder.Backoff]: exponential with
+// Backoff returns a delay function for [Options.Backoff]: exponential with
 // full jitter. The delay before the first retry (attempt 2) is drawn
 // uniformly from [0, initial), and the bound is multiplied by factor for each
 // later retry and capped at maximum. The argument order matches
@@ -22,10 +22,11 @@ import (
 //
 // Example:
 //
-//	httpClient := &http.Client{Transport: client.Transport(nil,
-//		func(transport *client.Builder) {
-//			transport.Backoff(client.Backoff(50*time.Millisecond, 3, time.Second))
-//		})}
+//	httpClient := &http.Client{
+//		Transport: client.Transport(nil, {
+//			Backoff: client.Backoff(50*time.Millisecond, 3, time.Second),
+//		}),
+//	}
 //
 // A zero initial delay remains zero even with unbounded growth:
 //

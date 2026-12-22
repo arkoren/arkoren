@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"arkoren.dev/core/event"
+	"arkoren.dev/core/options"
 )
 
 var (
@@ -107,21 +108,21 @@ type UserProvider struct {
 }
 
 // NewUserProvider returns a provider over driver. It returns an error when
-// driver is nil. Construction callbacks configure [UserProviderBuilder].
+// driver is nil. [UserProviderOptions] configures the rest.
 //
 // Example:
 //
-//	users, err := auth.NewUserProvider(driver, func(users *auth.UserProviderBuilder) {
-//		users.Events(app.Events())
+//	users, err := auth.NewUserProvider(driver, {
+//		Events: app.Events(),
 //	})
-func NewUserProvider(driver UserDriver, configure ...UserProviderBuilderFunc) (*UserProvider, error) {
+func NewUserProvider(driver UserDriver, layers ...UserProviderOptions) (*UserProvider, error) {
 	if driver == nil {
 		return nil, errors.New("auth: nil user driver")
 	}
 
 	return &UserProvider{
 		driver: driver,
-		events: newUserProviderSettings(configure...).Events,
+		events: options.Merge(layers).Events,
 	}, nil
 }
 

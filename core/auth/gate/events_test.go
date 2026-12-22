@@ -48,8 +48,8 @@ func TestGateRequirePublishesDenied(t *testing.T) {
 
 	bus := event.New()
 	got := listenDenied(t, bus)
-	handler := gate.New(func(access *gate.Builder) {
-		access.Events(bus)
+	handler := gate.New({
+		Events: bus,
 	}).Require(allow, isAdmin)
 
 	r := httptest.NewRequest(http.MethodDelete, "/admin?token=secret", nil)
@@ -75,14 +75,14 @@ func TestGateDeniedEventOmitsRequestIdentity(t *testing.T) {
 
 	bus := event.New()
 	got := listenDenied(t, bus)
-	policy := gate.New(func(access *gate.Builder) {
-		access.Events(bus)
+	policy := gate.New({
+		Events: bus,
 	})
 
 	routes := router.New()
 	routes.Use(auth.Middleware(func(*http.Request) (auth.Identity, error) {
-		return auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-			principal.Record(auth.UserRecord{Value: user{}})
+		return auth.NewIdentity("1", {
+			Record: auth.UserRecord{Value: user{}},
 		}), nil
 	}), policy.Require(allow, isAdmin))
 	routes.Delete("/users/{identity}", next)
@@ -114,8 +114,8 @@ func TestGateAuthorizePublishesDeniedWithoutRequest(t *testing.T) {
 	got := listenDenied(t, bus)
 	ctx := withUser(t.Context(), user{})
 
-	if err := gate.New(func(access *gate.Builder) {
-		access.Events(bus)
+	if err := gate.New({
+		Events: bus,
 	}).Authorize(ctx, isAdmin); !errors.Is(err, gate.ErrForbidden) {
 		t.Fatalf("err = %v", err)
 	}
@@ -138,8 +138,8 @@ func TestGatePublishesNothingWhenAllowed(t *testing.T) {
 		Admin: true,
 	})
 
-	if err := gate.New(func(access *gate.Builder) {
-		access.Events(bus)
+	if err := gate.New({
+		Events: bus,
 	}).Authorize(ctx, isAdmin); err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +157,8 @@ func TestGatePublishesNothingWithoutUser(t *testing.T) {
 	bus := event.New()
 	got := listenDenied(t, bus)
 
-	if err := gate.New(func(access *gate.Builder) {
-		access.Events(bus)
+	if err := gate.New({
+		Events: bus,
 	}).Authorize(t.Context(), isAdmin); !errors.Is(err, auth.ErrUnauthenticated) {
 		t.Fatalf("err = %v", err)
 	}
@@ -182,8 +182,8 @@ func TestGatePublishesNothingWhenRuleFails(t *testing.T) {
 
 	ctx := withUser(t.Context(), user{})
 
-	if err := gate.New(func(access *gate.Builder) {
-		access.Events(bus)
+	if err := gate.New({
+		Events: bus,
 	}).Authorize(ctx, failing); !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
 	}

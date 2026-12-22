@@ -514,8 +514,8 @@ func TestStopEndsPurgeLoop(t *testing.T) {
 func TestSessionsPersistInMemoryCache(t *testing.T) {
 	t.Parallel()
 
-	middleware := session.Middleware(cache.New(memorycache.New()), func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	middleware := session.Middleware(cache.New(memorycache.New()), {
+		AllowInsecure: true,
 	})
 
 	field := session.NewField[int]("user_id")

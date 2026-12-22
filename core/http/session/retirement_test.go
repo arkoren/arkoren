@@ -124,11 +124,11 @@ func checkRetirementFence(t *testing.T, edit func(*session.Session) error) {
 
 		cookie := created.Cookies()[0]
 		failures := make(chan error, 4)
-		configure := func(cookies *session.Builder) {
-			cookies.PersistenceTimeout(time.Minute)
-			cookies.ErrorHandler(func(err error) {
+		configure := session.Options{
+			PersistenceTimeout: time.Minute,
+			ErrorHandler: func(err error) {
 				failures <- err
-			})
+			},
 		}
 
 		destination := ""
@@ -253,10 +253,10 @@ func TestMiddlewareRetirementGuardFailureDoesNotFallBack(t *testing.T) {
 	cookie := created.Cookies()[0]
 	var handled error
 	proposed := ""
-	handler := session.Middleware(store, func(cookies *session.Builder) {
-		cookies.ErrorHandler(func(err error) {
+	handler := session.Middleware(store, {
+		ErrorHandler: func(err error) {
 			handled = err
-		})
+		},
 	})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		current := mustSession(request)
 		current.Regenerate()

@@ -3,10 +3,12 @@ package session
 import (
 	"fmt"
 	"log/slog"
+
+	"arkoren.dev/core/options"
 )
 
 // Namespace is an immutable literal prefix for fields of T. It composes JSON
-// member names, not cache record names: [Builder.Namespace] selects cache records
+// member names, not cache record names: [Options.Namespace] selects cache records
 // separately. Namespaces do not isolate storage, register schemas, or own TTL;
 // session middleware owns lifetime. The zero value is invalid.
 //
@@ -31,37 +33,34 @@ type Namespace[T any] struct {
 	_ [0]*T
 }
 
-// NamespaceBuilder configures one namespace draft. Methods return the same
-// draft for chaining. Publication copies its settings, so retaining and changing
-// the draft cannot change a published namespace or its fields.
+// NamespaceOptions configures [NewNamespace], [Namespace.Derive] and
+// [Namespace.Subnamespace]. Both fields only change how future children are
+// joined: the existing name never changes. Several literals merge as described
+// for [options.Merge].
 //
 // Example:
 //
-//	preferences := session.NewNamespace[string]("preferences", func(fields *session.NamespaceBuilder) {
-//		fields.Separator("/")
+//	preferences := session.NewNamespace[string]("preferences", {
+//		Separator: "/",
 //	})
 //	_ = preferences.Field("theme") // preferences/theme
-type NamespaceBuilder struct {
-	// separator is the literal future join string, including explicit empty.
-	separator string
+type NamespaceOptions struct {
+	// Separator is the literal string that joins the next child to the name.
+	// Empty keeps the inherited separator, which is ":" for a new namespace.
+	// No trimming, escaping, or normalization occurs.
+	Separator string
+
+	// DisableSeparator joins future children by plain concatenation instead of
+	// with a separator, and is inherited by derived namespaces. It takes
+	// precedence over Separator. Use it when the prefix already ends in its own
+	// delimiter, such as "preferences:".
+	DisableSeparator bool
 }
 
-// NamespaceBuilderFunc edits a fresh draft synchronously. Callbacks run exactly
-// once in order, including invalid declarations. Nil entries and application
-// panics propagate; expanded nil or empty slices omit edits.
-//
-// Example:
-//
-//	var policy session.NamespaceBuilderFunc = func(fields *session.NamespaceBuilder) {
-//		fields.Separator("/")
-//	}
-//	_ = session.NewNamespace[string]("preferences", policy)
-type NamespaceBuilderFunc = func(*NamespaceBuilder)
-
 // NewNamespace declares a nonempty literal prefix with default separator ":".
-// Empty prefixes retain [ErrInvalidField], including in descendants. Callbacks
-// follow [NamespaceBuilderFunc]'s rules; they cannot repair invalid prefixes.
-// Prefer [NewField] when the exact standalone member name is already known.
+// Empty prefixes retain [ErrInvalidField], including in descendants. The
+// options cannot repair invalid prefixes. Prefer [NewField] when the exact
+// standalone member name is already known.
 //
 // Example:
 //
@@ -70,23 +69,8 @@ type NamespaceBuilderFunc = func(*NamespaceBuilder)
 //		return err
 //	}
 //	_ = preferences.Field("theme")
-func NewNamespace[T any](prefix string, configure ...NamespaceBuilderFunc) Namespace[T] {
-	return (Namespace[T]{name: prefix, separator: ":"}).Derive(configure...)
-}
-
-// Separator replaces the join string for future children. Empty means literal
-// concatenation, not the default; no trimming, escaping, or normalization occurs.
-//
-// Example:
-//
-//	preferences := session.NewNamespace[string]("preferences:", func(fields *session.NamespaceBuilder) {
-//		fields.Separator("")
-//	})
-//	_ = preferences.Field("theme") // preferences:theme
-func (fields *NamespaceBuilder) Separator(separator string) *NamespaceBuilder {
-	fields.separator = separator
-
-	return fields
+func NewNamespace[T any](prefix string, layers ...NamespaceOptions) Namespace[T] {
+	return (Namespace[T]{name: prefix, separator: ":"}).Derive(layers...)
 }
 
 // Name returns the exact composed prefix, including invalid declarations.
@@ -132,42 +116,43 @@ func (space Namespace[T]) Err() error {
 	return nil
 }
 
-// Derive publishes an independent namespace after ordered edits on a fresh
-// draft. It preserves the prefix, inherited errors, and separator without
-// reapplying defaults. Callbacks follow [NamespaceBuilderFunc]'s rules.
+// Derive publishes an independent namespace after applying the options. It
+// preserves the prefix, inherited errors, and separator without reapplying
+// defaults; zero option fields keep the inherited separator.
 //
 // Example:
 //
 //	base := session.NewNamespace[string]("preferences")
-//	local := base.Derive(func(fields *session.NamespaceBuilder) {
-//		fields.Separator("/")
+//	local := base.Derive({
+//		Separator: "/",
 //	})
 //	_ = local.Field("theme") // preferences/theme
-func (space Namespace[T]) Derive(configure ...NamespaceBuilderFunc) Namespace[T] {
+func (space Namespace[T]) Derive(layers ...NamespaceOptions) Namespace[T] {
+	settings := options.Merge(layers)
+
 	space.err = space.Err()
-	draft := &NamespaceBuilder{separator: space.separator}
 
-	for _, edit := range configure {
-		edit(draft)
+	if settings.DisableSeparator {
+		space.separator = ""
+	} else if settings.Separator != "" {
+		space.separator = settings.Separator
 	}
-
-	space.separator = draft.separator
 
 	return space
 }
 
 // Subnamespace joins a literal child using the parent's separator before
-// applying child callbacks. A child separator affects only future joins. Empty
+// applying child options. A child separator affects only future joins. Empty
 // children and invalid ancestors retain [ErrInvalidField] through later edits.
 //
 // Example:
 //
 //	base := session.NewNamespace[string]("preferences")
-//	child := base.Subnamespace("display", func(fields *session.NamespaceBuilder) {
-//		fields.Separator("/")
+//	child := base.Subnamespace("display", {
+//		Separator: "/",
 //	})
 //	_ = child.Field("theme") // preferences:display/theme
-func (space Namespace[T]) Subnamespace(name string, configure ...NamespaceBuilderFunc) Namespace[T] {
+func (space Namespace[T]) Subnamespace(name string, layers ...NamespaceOptions) Namespace[T] {
 	child := space
 
 	child.err = space.Err()
@@ -178,7 +163,7 @@ func (space Namespace[T]) Subnamespace(name string, configure ...NamespaceBuilde
 
 	child.name = space.name + space.separator + name
 
-	return child.Derive(configure...)
+	return child.Derive(layers...)
 }
 
 // Format redacts namespace identities for every fmt verb, including detailed Go

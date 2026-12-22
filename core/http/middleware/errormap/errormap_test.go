@@ -481,7 +481,13 @@ func TestValueErrorReplacementKeepsStorageIdentity(t *testing.T) {
 func TestUnchangedArrayContainingSliceReachesLaterMapping(t *testing.T) {
 	t.Parallel()
 
-	original := interfaceError{data: [1][]string{{"orders"}}}
+	original := interfaceError{
+		data: [1][]string{
+			{
+				"orders",
+			},
+		},
+	}
 	identity := errormap.Func(func(err error) error {
 		return err
 	})

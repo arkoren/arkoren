@@ -32,8 +32,8 @@ func TestMiddlewarePublishesExpired(t *testing.T) {
 
 	value := session.New(time.Now().Add(-time.Minute), map[string]any{})
 	driver := newDriver(t, value)
-	handler := session.Middleware(cache.New(driver), func(sessionPolicy *session.Builder) {
-		sessionPolicy.Events(bus)
+	handler := session.Middleware(cache.New(driver), {
+		Events: bus,
 	})(router.Handler(
 		func(http.ResponseWriter, *http.Request) error {
 			return nil
@@ -69,8 +69,8 @@ func TestMiddlewarePublishesNothingForValidSession(t *testing.T) {
 	}
 
 	value := session.New(time.Now().Add(time.Hour), map[string]any{})
-	handler := session.Middleware(cache.New(newDriver(t, value)), func(sessionPolicy *session.Builder) {
-		sessionPolicy.Events(bus)
+	handler := session.Middleware(cache.New(newDriver(t, value)), {
+		Events: bus,
 	})(router.Handler(
 		func(http.ResponseWriter, *http.Request) error {
 			return nil
@@ -120,13 +120,13 @@ func TestMiddlewarePublishesPersistFailed(t *testing.T) {
 			err:    errors.New("backend down"),
 			values: map[string][]byte{},
 		}),
-		func(sessionPolicy *session.Builder) {
-			sessionPolicy.Events(bus)
+		{
+			Events: bus,
 		},
-		func(cookies *session.Builder) {
-			cookies.ErrorHandler(func(err error) {
+		{
+			ErrorHandler: func(err error) {
 				handled = err
-			})
+			},
 		},
 	)(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		if err := mustSession(request).Put(session.NewField[int]("user_id"), 42); err != nil {
@@ -175,8 +175,8 @@ func TestMiddlewarePersistFailedSurvivesCanceledRequest(t *testing.T) {
 			err:    errors.New("backend down"),
 			values: map[string][]byte{},
 		}),
-		func(sessionPolicy *session.Builder) {
-			sessionPolicy.Events(bus)
+		{
+			Events: bus,
 		},
 	)(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		if err := mustSession(request).Put(session.NewField[int]("user_id"), 42); err != nil {
@@ -201,10 +201,10 @@ func TestMiddlewarePublishesNothingWhenPersistSucceeds(t *testing.T) {
 	t.Parallel()
 
 	bus, failures := persistFailures(t)
-	handler := session.Middleware(cache.New(newDriver(t)), func(sessionPolicy *session.Builder) {
-		sessionPolicy.Events(bus)
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	handler := session.Middleware(cache.New(newDriver(t)), {
+		Events: bus,
+	}, {
+		AllowInsecure: true,
 	})(router.Handler(
 		func(_ http.ResponseWriter, request *http.Request) error {
 			if err := mustSession(request).Put(session.NewField[int]("user_id"), 42); err != nil {
@@ -249,8 +249,8 @@ func TestMiddlewarePublishesDestroyed(t *testing.T) {
 	bus, got := listenDestroyed(t)
 	value := session.New(time.Now().Add(time.Hour), map[string]any{})
 	driver := newDriver(t, value)
-	handler := session.Middleware(cache.New(driver), func(sessionPolicy *session.Builder) {
-		sessionPolicy.Events(bus)
+	handler := session.Middleware(cache.New(driver), {
+		Events: bus,
 	})(router.Handler(
 		func(_ http.ResponseWriter, request *http.Request) error {
 			mustSession(request).Destroy()
@@ -287,8 +287,8 @@ func TestMiddlewareDestroyedNotPublishedWhenRetireFails(t *testing.T) {
 			err:    errors.New("backend down"),
 			values: map[string][]byte{},
 		}),
-		func(sessionPolicy *session.Builder) {
-			sessionPolicy.Events(bus)
+		{
+			Events: bus,
 		},
 	)(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		mustSession(request).Destroy()
@@ -309,10 +309,10 @@ func TestMiddlewareDestroyedNotPublishedWithoutDestroy(t *testing.T) {
 	t.Parallel()
 
 	bus, destroyed := listenDestroyed(t)
-	handler := session.Middleware(cache.New(newDriver(t)), func(sessionPolicy *session.Builder) {
-		sessionPolicy.Events(bus)
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	handler := session.Middleware(cache.New(newDriver(t)), {
+		Events: bus,
+	}, {
+		AllowInsecure: true,
 	})(router.Handler(
 		func(_ http.ResponseWriter, request *http.Request) error {
 			if err := mustSession(request).Put(session.NewField[int]("user_id"), 42); err != nil {

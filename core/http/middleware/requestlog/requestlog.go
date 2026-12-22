@@ -18,48 +18,8 @@ import (
 	"net/http"
 
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 )
-
-// settings configures [Middleware].
-type settings struct {
-	// Logger receives the failed-request records. Nil uses [slog.Default],
-	// resolved for every request so later slog.SetDefault calls take effect.
-	Logger *slog.Logger
-}
-
-// Builder configures Middleware before publication. Callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic. Retaining
-// the draft cannot change published settings. Methods return the same draft.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(requestlog.Middleware(func(log *requestlog.Builder) {
-//		log.Logger(slog.Default())
-//	}))
-type Builder struct {
-	// settings accumulates construction edits. Publication copies its completed
-	// value so retaining the draft cannot change the component.
-	settings settings
-}
-
-// Logger receives the failed-request records. Nil uses [slog.Default],
-// resolved for every request so later slog.SetDefault calls take effect.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(requestlog.Middleware(func(log *requestlog.Builder) {
-//		log.Logger(slog.Default())
-//	}))
-func (log *Builder) Logger(logger *slog.Logger) *Builder {
-	log.settings.Logger = logger
-
-	return log
-}
 
 // Middleware logs requests that return an error or respond with a 5xx
 // status. Each record carries the method, path, status, and error. It logs
@@ -75,11 +35,11 @@ func (log *Builder) Logger(logger *slog.Logger) *Builder {
 //
 // Example:
 //
-//	r.Use(requestlog.Middleware(func(log *requestlog.Builder) {
-//		log.Logger(logger)
+//	r.Use(requestlog.Middleware({
+//		Logger: logger,
 //	}))
-func Middleware(configure ...BuilderFunc) router.Middleware {
-	config := newSettings(configure...)
+func Middleware(layers ...Options) router.Middleware {
+	config := options.Merge(layers)
 
 	return func(next router.Handler) router.Handler {
 		return func(writer http.ResponseWriter, r *http.Request) error {

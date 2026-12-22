@@ -45,10 +45,10 @@ func TestTypedUserDriver(t *testing.T) {
 				return nil, auth.ErrUserNotFound
 			},
 			func(user *account) int64 { return user.ID },
-			func(driver *auth.UserDriverBuilder[*account]) {
-				driver.Version(func(user *account) string { return user.Version })
-				driver.Claims(func(user *account) map[string]any { return user.Claims })
-				driver.Disabled(func(user *account) bool { return user.Suspended })
+			{
+				Version:  func(user *account) string { return user.Version },
+				Claims:   func(user *account) map[string]any { return user.Claims },
+				Disabled: func(user *account) bool { return user.Suspended },
 			},
 		)
 
@@ -109,5 +109,31 @@ func TestNewUserDriverRejectsNilFunctions(t *testing.T) {
 
 	if _, err := auth.NewUserDriver(func(context.Context, int64) (account, error) { return account{}, nil }, nil); err == nil {
 		t.Error("nil id accepted")
+	}
+}
+
+// TestNewUserDriverRejectsMismatchedFunctions verifies that an option function
+// whose type does not match the user type is a construction error, since the
+// untyped option fields cannot be checked by the compiler.
+func TestNewUserDriverRejectsMismatchedFunctions(t *testing.T) {
+	t.Parallel()
+
+	load := func(context.Context, int64) (*account, error) { return &account{}, nil }
+	id := func(*account) int64 { return 1 }
+
+	for name, layer := range map[string]auth.UserDriverOptions{
+		"version": {
+			Version: func(string) string { return "" },
+		},
+		"claims": {
+			Claims: "claims",
+		},
+		"disabled": {
+			Disabled: func(*account) string { return "" },
+		},
+	} {
+		if driver, err := auth.NewUserDriver(load, id, layer); err == nil || driver != nil {
+			t.Errorf("%s: driver = %v, err = %v", name, driver, err)
+		}
 	}
 }

@@ -1,35 +1,38 @@
 package contenttype
 
-import "slices"
+import (
+	"arkoren.dev/core/event"
+	"arkoren.dev/foundation/problem"
+)
 
-// BuilderFunc edits the construction draft shared by [Middleware]'s callbacks.
-// Callbacks run synchronously in order; a supplied nil callback panics, while
-// expanding a nil or empty callback slice makes no edits. Publication detaches
-// the allowed-type list so a retained draft cannot change the policy.
+// Options configures [Middleware]. Every field is optional. When several
+// literals are passed, each non-zero field of a later one replaces the earlier
+// value (see [options.Merge]). The middleware keeps its own copy of the
+// allowed list; the event bus stays shared.
 //
 // Example:
 //
-//	configure := contenttype.BuilderFunc(func(content *contenttype.Builder) {
-//		content.Allowed("application/json")
-//	})
-//	routes := router.New()
-//	routes.Use(contenttype.Middleware(configure))
-type BuilderFunc = func(*Builder)
+//	r := router.New()
+//	r.Use(contenttype.Middleware({
+//		Allowed: {
+//			"application/json",
+//		},
+//	}))
+type Options struct {
+	// Allowed lists the accepted media types. An entry such as
+	// "application/json" matches that exact type; an entry starting with "+",
+	// such as "+json", matches every type with that structured syntax suffix.
+	// Matching ignores case and media type parameters such as charset. The
+	// default, an empty list, accepts application/json and "+json"; an empty
+	// list can never widen what is accepted.
+	Allowed []string
 
-// newSettings applies construction callbacks and publishes independent completed
-// settings. Normalization stays after the final callback.
-func newSettings(configure ...BuilderFunc) settings {
-	content := &Builder{
-		settings: settings{},
-	}
+	// ErrorResponse is the problem returned for a rejected request. Only the
+	// complete zero value uses [ErrUnsupportedMediaType]; an absent status in a
+	// nonzero problem is preserved for the problem renderer to complete.
+	ErrorResponse problem.Details
 
-	for _, configure := range configure {
-		configure(content)
-	}
-
-	config := content.settings
-
-	config.Allowed = slices.Clone(config.Allowed)
-
-	return config.withDefaults()
+	// Events receives [Rejected] for every disallowed Content-Type, regardless
+	// of ErrorResponse's status. The default, nil, publishes nothing.
+	Events *event.Bus
 }

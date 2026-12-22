@@ -43,12 +43,14 @@ func TestEventMapDecodesBeforeConversion(t *testing.T) {
 	})
 
 	var got webhook.Delivery[invoiceDTO]
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(mapped, func(_ context.Context, delivery webhook.Delivery[invoiceDTO]) error {
-			got = delivery
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(mapped, func(_ context.Context, delivery webhook.Delivery[invoiceDTO]) error {
+				got = delivery
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 
 	if status := post(handler, "inv-1", "evt-1").StatusCode; status != http.StatusOK {
@@ -74,8 +76,10 @@ func TestEventMapLeavesOriginalReusable(t *testing.T) {
 	})
 
 	accepted := &recorder{}
-	bindMapped := func(receiver *webhook.Builder[string]) {
-		receiver.Handle(mapped, accepted.accept)
+	bindMapped := webhook.Options{
+		Bindings: {
+			webhook.Handle(mapped, accepted.accept),
+		},
 	}
 
 	first := newHandler(t, headerSource(), bindMapped)
@@ -92,12 +96,14 @@ func TestEventMapLeavesOriginalReusable(t *testing.T) {
 	}
 
 	var original invoice
-	baseHandler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(invoiceEvent, func(_ context.Context, delivery webhook.Delivery[invoice]) error {
-			original = delivery.Payload
+	baseHandler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(invoiceEvent, func(_ context.Context, delivery webhook.Delivery[invoice]) error {
+				original = delivery.Payload
 
-			return nil
-		})
+				return nil
+			}),
+		},
 	})
 	post(baseHandler, "original", "")
 
@@ -124,8 +130,10 @@ func TestEventMapDecoderErrorStopsConversion(t *testing.T) {
 	})
 
 	accepted := &recorder{}
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(mapped, accepted.accept)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(mapped, accepted.accept),
+		},
 	})
 
 	writer := httptest.NewRecorder()
@@ -158,8 +166,10 @@ func TestEventMapDecoderSkipStopsConversion(t *testing.T) {
 	})
 
 	accepted := &recorder{}
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(mapped, accepted.accept)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(mapped, accepted.accept),
+		},
 	})
 
 	if status := post(handler, "x", "").StatusCode; status != http.StatusOK {
@@ -193,9 +203,11 @@ func TestEventMapConversionFailureIsDecodeFailure(t *testing.T) {
 	}
 
 	accepted := &recorder{}
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(mapped, accepted.accept)
-		receiver.Events(bus)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(mapped, accepted.accept),
+		},
+		Events: bus,
 	})
 
 	writer := httptest.NewRecorder()
@@ -228,9 +240,14 @@ func TestEventMapConversionSkipDoesNotRememberID(t *testing.T) {
 	})
 
 	accepted := &recorder{}
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(mapped, accepted.accept)
-		receiver.Deduplicate(cache.New(memorycache.New()), cache.NewNamespace[bool]("billing"))
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(mapped, accepted.accept),
+		},
+		Deduplicate: {
+			Cache:     cache.New(memorycache.New()),
+			Namespace: cache.NewNamespace[bool]("billing"),
+		},
 	})
 
 	first := post(handler, "x", "evt-1").StatusCode
@@ -259,10 +276,12 @@ func TestEventMapRejectsZeroBase(t *testing.T) {
 		t.Fatalf("error = %v, want ErrInvalid", mapped.Err())
 	}
 
-	_, err := webhook.Handler(headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(mapped, func(context.Context, webhook.Delivery[int]) error {
-			return nil
-		})
+	_, err := webhook.Handler(headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(mapped, func(context.Context, webhook.Delivery[int]) error {
+				return nil
+			}),
+		},
 	})
 
 	if !errors.Is(err, mapped.Err()) {
@@ -285,10 +304,12 @@ func TestEventMapKeepsBaseErrorBeforeNilConverter(t *testing.T) {
 		t.Fatalf("error = %v, want first base error %v", mapped.Err(), base.Err())
 	}
 
-	_, err := webhook.Handler(headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(mapped, func(context.Context, webhook.Delivery[int]) error {
-			return nil
-		})
+	_, err := webhook.Handler(headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(mapped, func(context.Context, webhook.Delivery[int]) error {
+				return nil
+			}),
+		},
 	})
 
 	if !errors.Is(err, base.Err()) {
@@ -315,10 +336,12 @@ func TestEventMapRejectsNilConverterAndKeepsItsError(t *testing.T) {
 		t.Fatalf("mapped error = %v base error = %v, want sticky mapped error only", again.Err(), invoiceEvent.Err())
 	}
 
-	_, err := webhook.Handler(headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(again, func(context.Context, webhook.Delivery[int]) error {
-			return nil
-		})
+	_, err := webhook.Handler(headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(again, func(context.Context, webhook.Delivery[int]) error {
+				return nil
+			}),
+		},
 	})
 
 	if !errors.Is(err, mapped.Err()) {
@@ -337,8 +360,10 @@ func TestEventMapDispatchRoundTripKeepsMetadata(t *testing.T) {
 
 	job := queue.NewJob[webhook.Delivery[invoiceDTO]]("invoice-paid")
 	fake := queuetest.New()
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Dispatch(mapped, queue.NewDispatcher(fake), job)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Dispatch(mapped, queue.NewDispatcher(fake), job),
+		},
 	})
 
 	if status := post(handler, "INV-1", "evt-1").StatusCode; status != http.StatusOK {
@@ -376,8 +401,10 @@ func TestEventMapDispatchRejectsInvalidJob(t *testing.T) {
 		return invoiceDTO{ID: payload.Number}, nil
 	})
 
-	_, err := webhook.Handler(headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Dispatch(mapped, queue.NewDispatcher(queuetest.New()), queue.Job[webhook.Delivery[invoiceDTO]]{})
+	_, err := webhook.Handler(headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Dispatch(mapped, queue.NewDispatcher(queuetest.New()), queue.Job[webhook.Delivery[invoiceDTO]]{}),
+		},
 	})
 
 	if !errors.Is(err, webhook.ErrInvalid) || !strings.Contains(err.Error(), "job name") {

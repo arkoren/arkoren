@@ -6,84 +6,29 @@ import (
 	"arkoren.dev/core/event"
 )
 
-// TestConstructionCallbacksRunOnceInOrder checks the public constructor, identical
-// draft receivers, and replacement order without executing request-time hooks.
-func TestConstructionCallbacksRunOnceInOrder(t *testing.T) {
+// TestNewLaterLiteralWins verifies that a later non-zero Events replaces an
+// earlier one and that an empty literal changes nothing.
+func TestNewLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	order := 0
-	New(func(access *Builder) {
-		retained = access
-		order++
+	first := event.New()
+	second := event.New()
 
-		if access.Events(nil) != access {
-			t.Fatal("setting returned another draft")
-		}
-	}, func(access *Builder) {
-		if order != 1 || access != retained {
-			t.Fatal("callbacks were reordered or used different drafts")
-		}
-
-		order++
-	})
-
-	if order != 2 {
-		t.Fatalf("callback count = %d, want 2", order)
+	if got := New(Options{
+		Events: first,
+	}, Options{
+		Events: second,
+	}, Options{}).config.Events; got != second {
+		t.Fatalf("events = %p, want the later bus %p", got, second)
 	}
 }
 
-// TestConstructionOmissionAndEmptyExpansions supply zero callbacks. A supplied nil
-// is instead misuse and must panic before a later callback can execute.
-func TestConstructionOmissionAndEmptyExpansions(t *testing.T) {
+// TestNewEmptyLiteralPublishesNothing verifies that a gate without options has
+// no event bus.
+func TestNewEmptyLiteralPublishesNothing(t *testing.T) {
 	t.Parallel()
 
-	var omitted []func(*Builder)
-	New(omitted...)
-	New([]func(*Builder){}...)
-
-	reached := false
-	defer func() {
-		if recover() == nil || reached {
-			t.Fatal("nil entry was filtered or later callback ran")
-		}
-	}()
-	New(nil, func(access *Builder) {
-		reached = true
-	})
-}
-
-// TestConstructionApplicationPanicPropagates keeps callback misuse separate from
-// ordinary constructor validation and prevents later policies from executing.
-func TestConstructionApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	reached := false
-	defer func() {
-		if value := recover(); value != "construction sentinel" || reached {
-			t.Fatalf("panic = %v, later callback = %v", value, reached)
-		}
-	}()
-	New(func(access *Builder) {
-		panic("construction sentinel")
-	}, func(access *Builder) {
-		reached = true
-	})
-}
-
-// TestBuilderPublicationDetachesRoot checks completed settings do not retain the
-// mutable construction root. Services and function captures remain shared.
-func TestBuilderPublicationDetachesRoot(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	config := newSettings(func(access *Builder) {
-		retained = access
-		access.Events(nil)
-	})
-	retained.Events(event.New())
-
-	if config.Events != nil {
-		t.Fatal("retained draft changed published settings")
+	if New().config.Events != nil || New({}).config.Events != nil {
+		t.Fatal("an empty gate has an event bus")
 	}
 }

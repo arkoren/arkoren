@@ -14,16 +14,14 @@ import (
 	"arkoren.dev/core/http/router"
 )
 
-// ExampleBuilderFunc selects a logger and observes the absence of a failure
+// ExampleOptions selects a logger and observes the absence of a failure
 // record for a successful request, without opening a listener.
-func ExampleBuilderFunc() {
+func ExampleOptions() {
 	var output bytes.Buffer
-	configure := requestlog.BuilderFunc(func(log *requestlog.Builder) {
-		log.Logger(slog.New(slog.NewTextHandler(&output, nil)))
-	})
-
 	routes := router.New()
-	routes.Use(requestlog.Middleware(configure))
+	routes.Use(requestlog.Middleware({
+		Logger: slog.New(slog.NewTextHandler(&output, nil)),
+	}))
 	routes.Get("/", func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -39,8 +37,8 @@ func TestMiddlewareLogsFailedRequest(t *testing.T) {
 
 	var output bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&output, nil))
-	handler := router.Handler(requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(logger)
+	handler := router.Handler(requestlog.Middleware({
+		Logger: logger,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return errors.New("boom")
 	}))
@@ -59,8 +57,8 @@ func TestMiddlewareSkipsSuccessfulRequest(t *testing.T) {
 
 	var output bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&output, nil))
-	handler := router.Handler(requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(logger)
+	handler := router.Handler(requestlog.Middleware({
+		Logger: logger,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	}))
@@ -78,8 +76,8 @@ func TestMiddlewareLogsWrittenServerFailure(t *testing.T) {
 	t.Parallel()
 
 	var output bytes.Buffer
-	handler := router.Handler(requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(slog.New(slog.NewTextHandler(&output, nil)))
+	handler := router.Handler(requestlog.Middleware({
+		Logger: slog.New(slog.NewTextHandler(&output, nil)),
 	})(func(writer http.ResponseWriter, _ *http.Request) error {
 		writer.WriteHeader(http.StatusServiceUnavailable)
 

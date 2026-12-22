@@ -10,7 +10,7 @@ import (
 
 // middleware builds the limiter reading the current time from clock, so tests
 // can move time.
-func middleware(c *cache.Cache, config settings, clock func() time.Time) router.Middleware {
+func middleware(c *cache.Cache, config Options, clock func() time.Time) router.Middleware {
 	return func(next router.Handler) router.Handler {
 		return func(writer http.ResponseWriter, request *http.Request) error {
 			result, err := consume(request, c, config, clock())

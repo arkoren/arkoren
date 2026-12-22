@@ -32,9 +32,17 @@ func newDirectory(t *testing.T) (*auth.UserProvider, *memoryauth.Driver) {
 	driver := memoryauth.New()
 
 	for _, record := range []auth.UserRecord{
-		{Subject: "7", Version: "v1", Value: user{"u"}},
-		{Subject: "8"},
-		{Subject: "9"},
+		{
+			Subject: "7",
+			Version: "v1",
+			Value:   user{"u"},
+		},
+		{
+			Subject: "8",
+		},
+		{
+			Subject: "9",
+		},
 	} {
 		if err := driver.Put(record); err != nil {
 			t.Fatal(err)
@@ -55,11 +63,11 @@ func newDirectory(t *testing.T) (*auth.UserProvider, *memoryauth.Driver) {
 }
 
 // newGuard returns a login over newDirectory with a memory store.
-func newGuard(t *testing.T, configure ...auth.GuardBuilderFunc) (*auth.Guard, *memoryauth.Driver) {
+func newGuard(t *testing.T, layers ...auth.GuardOptions) (*auth.Guard, *memoryauth.Driver) {
 	t.Helper()
 
 	provider, driver := newDirectory(t)
-	guard, err := auth.NewGuard(provider, cache.New(memorycache.New()), configure...)
+	guard, err := auth.NewGuard(provider, cache.New(memorycache.New()), layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -114,16 +122,16 @@ func secondFactor(needed bool, err error) auth.Credential {
 }
 
 // withChecks registers second-factor credentials on a guard.
-func withChecks(credentials ...auth.Credential) auth.GuardBuilderFunc {
-	return func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(credentials...)
+func withChecks(credentials ...auth.Credential) auth.GuardOptions {
+	return auth.GuardOptions{
+		SecondFactor: credentials,
 	}
 }
 
 // withStepUp registers step-up credentials on a guard.
-func withStepUp(credentials ...auth.Credential) auth.GuardBuilderFunc {
-	return func(policy *auth.GuardBuilder) {
-		policy.StepUp(credentials...)
+func withStepUp(credentials ...auth.Credential) auth.GuardOptions {
+	return auth.GuardOptions{
+		StepUp: credentials,
 	}
 }
 
@@ -580,11 +588,11 @@ func TestPendingFailsForDisabledUser(t *testing.T) {
 // expire parks a login with the given settings, waits until just before ttl and
 // verifies it still resolves, then waits past ttl and verifies Complete fails
 // and the pending record is gone.
-func expire(t *testing.T, ttl time.Duration, configure ...auth.GuardBuilderFunc) {
+func expire(t *testing.T, ttl time.Duration, layers ...auth.GuardOptions) {
 	t.Helper()
 
 	synctest.Test(t, func(t *testing.T) {
-		guard, _ := newGuard(t, append(configure, withChecks(secondFactor(true, nil)))...)
+		guard, _ := newGuard(t, append(layers, withChecks(secondFactor(true, nil)))...)
 		current := newSession()
 		r := sessionRequest(current)
 		begin(t, guard, r, "7")
@@ -618,8 +626,8 @@ func TestPendingExpiresAfterFiveMinutesByDefault(t *testing.T) {
 func TestPendingExpiresAfterChallengeTTL(t *testing.T) {
 	t.Parallel()
 
-	expire(t, time.Minute, func(policy *auth.GuardBuilder) {
-		policy.ChallengeTTL(time.Minute)
+	expire(t, time.Minute, {
+		ChallengeTTL: time.Minute,
 	})
 }
 
@@ -628,8 +636,8 @@ func TestPendingExpiresAfterChallengeTTL(t *testing.T) {
 func TestFailDiscardsPendingAtMaxAttempts(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(3)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: 3,
 	})
 	current := newSession()
 	r := sessionRequest(current)
@@ -724,8 +732,8 @@ func TestConfirmRejectsForeignSession(t *testing.T) {
 func TestConfirmDoesNotResetAttempts(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withStepUp(secondFactor(true, nil), credential(auth.MethodPassword, auth.KindKnowledge, func(string) (bool, error) { return true, nil })), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(3)
+	guard, _ := newGuard(t, withStepUp(secondFactor(true, nil), credential(auth.MethodPassword, auth.KindKnowledge, func(string) (bool, error) { return true, nil })), {
+		MaxAttempts: 3,
 	})
 	r := sessionRequest(newSession())
 	begin(t, guard, r, "7")
@@ -995,8 +1003,12 @@ func TestAuthenticatorIgnoresLegacyAndForeignRecords(t *testing.T) {
 	guard, _ := newGuard(t)
 
 	for name, storage := range map[string]map[string]any{
-		"legacy key":  {"arkoren:auth:user": 7},
-		"wrong shape": {"arkoren:auth:session": "7"},
+		"legacy key": {
+			"arkoren:auth:user": 7,
+		},
+		"wrong shape": {
+			"arkoren:auth:session": "7",
+		},
 	} {
 		current := session.New(time.Now().Add(time.Hour), storage)
 
@@ -1012,8 +1024,8 @@ func TestHandleSelectsSessionBridge(t *testing.T) {
 	t.Parallel()
 
 	handle := session.NewHandle()
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.Handle(handle)
+	guard, _ := newGuard(t, {
+		Handle: handle,
 	})
 	current := newSession()
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -1026,22 +1038,6 @@ func TestHandleSelectsSessionBridge(t *testing.T) {
 
 	if _, err := authenticate(guard, current); !errors.Is(err, auth.ErrNoCredentials) {
 		t.Fatalf("default session was read: %v", err)
-	}
-}
-
-// TestZeroHandleRestoresDefaultSession verifies a later zero handle replaces a
-// custom selection.
-func TestZeroHandleRestoresDefaultSession(t *testing.T) {
-	t.Parallel()
-
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.Handle(session.NewHandle()).Handle(session.Handle{})
-	})
-	current := newSession()
-	begin(t, guard, sessionRequest(current), "7")
-
-	if _, err := authenticate(guard, current); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -1069,44 +1065,59 @@ func TestNewGuardRejectsInvalidSettings(t *testing.T) {
 	provider, _ := newDirectory(t)
 	store := cache.New(memorycache.New())
 
-	for _, configure := range []auth.GuardBuilderFunc{
-		func(policy *auth.GuardBuilder) { policy.ChallengeTTL(0) },
-		func(policy *auth.GuardBuilder) { policy.MaxAttempts(0) },
-		func(policy *auth.GuardBuilder) { policy.SecondFactor(auth.Credential{Method: auth.MethodOTP}) },
-		func(policy *auth.GuardBuilder) { policy.SecondFactor(secondFactor(true, nil), secondFactor(true, nil)) },
-		func(policy *auth.GuardBuilder) {
-			policy.StepUp(auth.Credential{Enrolled: secondFactor(true, nil).Enrolled})
+	for _, layer := range []auth.GuardOptions{
+		{
+			ChallengeTTL: -1,
 		},
-		func(policy *auth.GuardBuilder) { policy.FreshFor(0) },
+		{
+			MaxAttempts: -1,
+		},
+		{
+			SecondFactor: {
+				auth.Credential{Method: auth.MethodOTP},
+			},
+		},
+		{
+			SecondFactor: {
+				secondFactor(true, nil),
+				secondFactor(true, nil),
+			},
+		},
+		{
+			StepUp: {
+				auth.Credential{Enrolled: secondFactor(true, nil).Enrolled},
+			},
+		},
+		{
+			FreshFor: -1,
+		},
 	} {
-		if guard, err := auth.NewGuard(provider, store, configure); err == nil || guard != nil {
+		if guard, err := auth.NewGuard(provider, store, layer); err == nil || guard != nil {
 			t.Errorf("guard = %v, err = %v", guard, err)
 		}
 	}
 }
 
-// TestNewGuardRunsCallbacksOnceInOrder verifies callbacks share one draft and
-// run once, in order.
-func TestNewGuardRunsCallbacksOnceInOrder(t *testing.T) {
+// TestNewGuardLaterLiteralWins verifies that a later non-zero field replaces an
+// earlier one, that an empty literal changes nothing, and that a later credential
+// list replaces the earlier list whole instead of appending to it.
+func TestNewGuardLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
-	provider, _ := newDirectory(t)
-	var order []int
-	var retained *auth.GuardBuilder
+	guard, _ := newGuard(t, auth.GuardOptions{
+		SecondFactor: {
+			credential(hardwareMethod, auth.KindPossession, yes),
+		},
+	}, auth.GuardOptions{
+		SecondFactor: {
+			credential(auth.MethodOTP, auth.KindPossession, yes),
+		},
+	}, auth.GuardOptions{})
 
-	_, err := auth.NewGuard(provider, cache.New(memorycache.New()), func(policy *auth.GuardBuilder) {
-		retained = policy
-		order = append(order, 1)
-	}, func(policy *auth.GuardBuilder) {
-		if retained != policy {
-			t.Error("callbacks used different drafts")
-		}
+	outcome, err := guard.Begin(sessionRequest(newSession()), "7", password)
 
-		order = append(order, 2)
-	})
-
-	if err != nil || len(order) != 2 || order[0] != 1 {
-		t.Fatalf("order = %v, err = %v", order, err)
+	if err != nil || !slices.Equal(outcome.Methods(), []auth.Method{auth.MethodOTP}) {
+		t.Fatalf("methods = %v, err = %v", outcome.Methods(), err)
 	}
 }
 
@@ -1201,13 +1212,13 @@ func TestCompleteSucceedsWhenVersionUnchanged(t *testing.T) {
 
 // grantsOf returns a Grants function answering roles and scopes, which counts
 // its calls in calls.
-func grantsOf(calls *atomic.Int64, roles, scopes []string) auth.GuardBuilderFunc {
-	return func(policy *auth.GuardBuilder) {
-		policy.Grants(func(_ context.Context, _ string) ([]string, []string, error) {
+func grantsOf(calls *atomic.Int64, roles, scopes []string) auth.GuardOptions {
+	return auth.GuardOptions{
+		Grants: func(_ context.Context, _ string) ([]string, []string, error) {
 			calls.Add(1)
 
 			return roles, scopes, nil
-		})
+		},
 	}
 }
 
@@ -1238,10 +1249,10 @@ func TestAuthenticatorGrantsErrorFailsAuthentication(t *testing.T) {
 	t.Parallel()
 
 	failure := errors.New("store down")
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.Grants(func(context.Context, string) ([]string, []string, error) {
+	guard, _ := newGuard(t, {
+		Grants: func(context.Context, string) ([]string, []string, error) {
 			return []string{"admin"}, []string{"posts:write"}, failure
-		})
+		},
 	})
 	current := newSession()
 	begin(t, guard, sessionRequest(current), "7")
@@ -1259,10 +1270,10 @@ func TestAuthenticatorGrantsErrorFailsAuthentication(t *testing.T) {
 func TestAuthenticatorGrantsNoCredentialsStaysMatchable(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, func(policy *auth.GuardBuilder) {
-		policy.Grants(func(context.Context, string) ([]string, []string, error) {
+	guard, _ := newGuard(t, {
+		Grants: func(context.Context, string) ([]string, []string, error) {
 			return nil, nil, auth.ErrNoCredentials
-		})
+		},
 	})
 	current := newSession()
 	begin(t, guard, sessionRequest(current), "7")
@@ -1280,14 +1291,14 @@ func beginWithFailingGrants(t *testing.T, failure error) (*auth.Guard, *session.
 	t.Helper()
 
 	var fail atomic.Bool
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.Grants(func(context.Context, string) ([]string, []string, error) {
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		Grants: func(context.Context, string) ([]string, []string, error) {
 			if fail.Load() {
 				return nil, nil, failure
 			}
 
 			return nil, nil, nil
-		})
+		},
 	})
 	current := newSession()
 	r := sessionRequest(current)

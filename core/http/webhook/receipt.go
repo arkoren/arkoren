@@ -54,7 +54,7 @@ func (endpoint *endpoint[E]) verifyFailure(writer http.ResponseWriter, r *http.R
 		return errAcknowledged
 	}
 
-	status := endpoint.settings.rejectStatus(err)
+	status := endpoint.rejectStatus(err)
 
 	if status == 0 {
 		return endpoint.unavailable(writer, r, FailureStageVerify, err)
@@ -68,10 +68,10 @@ func (endpoint *endpoint[E]) verifyFailure(writer http.ResponseWriter, r *http.R
 // rejectStatus returns the 4xx status for a verify error: the first matching
 // Reject mapping, then 400 for [ErrRejected]. Zero means the error is
 // unclassified.
-func (config settings[E]) rejectStatus(err error) int {
-	for _, reject := range config.rejects {
-		if slices.ContainsFunc(reject.errs, func(target error) bool { return errors.Is(err, target) }) {
-			return reject.status
+func (endpoint *endpoint[E]) rejectStatus(err error) int {
+	for _, reject := range endpoint.rejects {
+		if slices.ContainsFunc(reject.Errors, func(target error) bool { return errors.Is(err, target) }) {
+			return reject.Status
 		}
 	}
 
@@ -85,8 +85,8 @@ func (config settings[E]) rejectStatus(err error) int {
 // emitRejected publishes the selected rejection category and response status,
 // excluding request data and the cause from the event payload.
 func (endpoint *endpoint[E]) emitRejected(ctx context.Context, reason RejectionReason, status int) {
-	endpoint.settings.events.Emit(ctx, Rejected, RejectedEvent{
-		Label:  endpoint.settings.label,
+	endpoint.events.Emit(ctx, Rejected, RejectedEvent{
+		Label:  endpoint.label,
 		Reason: reason,
 		Status: status,
 	})
@@ -111,7 +111,7 @@ func (endpoint *endpoint[E]) unavailable(
 	stage FailureStage,
 	cause error,
 ) error {
-	endpoint.settings.events.Emit(r.Context(), Failed, FailedEvent{Label: endpoint.settings.label, Stage: stage})
+	endpoint.events.Emit(r.Context(), Failed, FailedEvent{Label: endpoint.label, Stage: stage})
 	ErrUnavailable.ServeHTTP(writer, r)
 
 	return receiptError{class: ErrUnavailable, cause: cause}

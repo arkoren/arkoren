@@ -19,14 +19,28 @@ var (
 	postsWrite  = gate.NewPermission("posts:write")
 	usersManage = gate.NewPermission("users:manage")
 
-	viewer = gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(postsRead)
+	viewer = gate.NewRole("viewer", {
+		Grants: {
+			postsRead,
+		},
 	})
-	editor = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(viewer).Grants(postsWrite, postsRead)
+	editor = gate.NewRole("editor", {
+		Includes: {
+			viewer,
+		},
+		Grants: {
+			postsWrite,
+			postsRead,
+		},
 	})
-	admin = gate.NewRole("admin", func(role *gate.RoleBuilder) {
-		role.Grants(usersManage).Includes(editor, viewer)
+	admin = gate.NewRole("admin", {
+		Grants: {
+			usersManage,
+		},
+		Includes: {
+			editor,
+			viewer,
+		},
 	})
 )
 
@@ -69,14 +83,15 @@ func TestRoleInvalidNames(t *testing.T) {
 }
 
 // TestRoleGrantingInvalidPermissionIsInvalid verifies an invalid grant makes
-// the role invalid while the callbacks still run.
+// the role invalid.
 func TestRoleGrantingInvalidPermissionIsInvalid(t *testing.T) {
 	t.Parallel()
 
-	role := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Grants(gate.NewPermission("Posts"))
-	}, func(role *gate.RoleBuilder) {
-		role.Grants(postsWrite)
+	role := gate.NewRole("editor", {
+		Grants: {
+			gate.NewPermission("Posts"),
+			postsWrite,
+		},
 	})
 
 	if err := role.Err(); !errors.Is(err, gate.ErrInvalidName) || !strings.Contains(err.Error(), `"Posts"`) {
@@ -90,8 +105,10 @@ func TestRoleIncludingInvalidRoleIsInvalid(t *testing.T) {
 	t.Parallel()
 
 	broken := gate.NewRole("Broken")
-	role := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(broken)
+	role := gate.NewRole("editor", {
+		Includes: {
+			broken,
+		},
 	})
 
 	if err := role.Err(); !errors.Is(err, gate.ErrInvalidName) || !strings.Contains(err.Error(), `"Broken"`) {
@@ -104,8 +121,14 @@ func TestRoleIncludingInvalidRoleIsInvalid(t *testing.T) {
 func TestRoleKeepsFirstError(t *testing.T) {
 	t.Parallel()
 
-	role := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Grants(gate.NewPermission("First")).Includes(gate.NewRole("Second")).Grants(gate.NewPermission("Third"))
+	role := gate.NewRole("editor", {
+		Grants: {
+			gate.NewPermission("First"),
+			gate.NewPermission("Third"),
+		},
+		Includes: {
+			gate.NewRole("Second"),
+		},
 	})
 
 	if err := role.Err(); !strings.Contains(err.Error(), `"First"`) || strings.Contains(err.Error(), "Second") {
@@ -118,8 +141,10 @@ func TestRoleKeepsFirstError(t *testing.T) {
 func TestRoleNameErrorComesFirst(t *testing.T) {
 	t.Parallel()
 
-	role := gate.NewRole("Editor", func(role *gate.RoleBuilder) {
-		role.Grants(gate.NewPermission("Posts"))
+	role := gate.NewRole("Editor", {
+		Grants: {
+			gate.NewPermission("Posts"),
+		},
 	})
 
 	if err := role.Err(); !strings.Contains(err.Error(), `role "Editor"`) || strings.Contains(err.Error(), "Posts") {
@@ -132,11 +157,16 @@ func TestRoleNameErrorComesFirst(t *testing.T) {
 func TestRoleDiamondIsValid(t *testing.T) {
 	t.Parallel()
 
-	auditor := gate.NewRole("auditor", func(role *gate.RoleBuilder) {
-		role.Includes(viewer)
+	auditor := gate.NewRole("auditor", {
+		Includes: {
+			viewer,
+		},
 	})
-	lead := gate.NewRole("lead", func(role *gate.RoleBuilder) {
-		role.Includes(editor, auditor)
+	lead := gate.NewRole("lead", {
+		Includes: {
+			editor,
+			auditor,
+		},
 	})
 
 	if err := lead.Err(); err != nil {
@@ -153,11 +183,17 @@ func TestRoleDiamondIsValid(t *testing.T) {
 func TestRoleEqualDefinitionsWithOneNameAreValid(t *testing.T) {
 	t.Parallel()
 
-	copied := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(postsRead, postsRead)
+	copied := gate.NewRole("viewer", {
+		Grants: {
+			postsRead,
+			postsRead,
+		},
 	})
-	role := gate.NewRole("lead", func(role *gate.RoleBuilder) {
-		role.Includes(viewer, copied)
+	role := gate.NewRole("lead", {
+		Includes: {
+			viewer,
+			copied,
+		},
 	})
 
 	if err := role.Err(); err != nil {
@@ -170,11 +206,16 @@ func TestRoleEqualDefinitionsWithOneNameAreValid(t *testing.T) {
 func TestRoleConflictingSameNameIsInvalid(t *testing.T) {
 	t.Parallel()
 
-	other := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(postsWrite)
+	other := gate.NewRole("viewer", {
+		Grants: {
+			postsWrite,
+		},
 	})
-	role := gate.NewRole("lead", func(role *gate.RoleBuilder) {
-		role.Includes(editor, other)
+	role := gate.NewRole("lead", {
+		Includes: {
+			editor,
+			other,
+		},
 	})
 
 	if err := role.Err(); !errors.Is(err, gate.ErrDuplicateName) || !strings.Contains(err.Error(), `"viewer"`) {
@@ -187,8 +228,10 @@ func TestRoleConflictingSameNameIsInvalid(t *testing.T) {
 func TestRoleIncludingItsOwnNameIsInvalid(t *testing.T) {
 	t.Parallel()
 
-	role := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Includes(editor)
+	role := gate.NewRole("viewer", {
+		Includes: {
+			editor,
+		},
 	})
 
 	if err := role.Err(); !errors.Is(err, gate.ErrDuplicateName) {
@@ -251,21 +294,59 @@ func TestRolePermissionsFlattenSorted(t *testing.T) {
 	}
 }
 
-// TestRoleRetainedBuilderCannotChangePublishedRole verifies the draft is
-// detached at publication.
-func TestRoleRetainedBuilderCannotChangePublishedRole(t *testing.T) {
+// TestRoleCopiesLiteralLists verifies the published role is detached from the
+// slices of the literal.
+func TestRoleCopiesLiteralLists(t *testing.T) {
 	t.Parallel()
 
-	var retained *gate.RoleBuilder
-	role := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		retained = role
-		role.Grants(postsRead)
+	grants := []gate.Permission{postsRead}
+	includes := []gate.Role{}
+	role := gate.NewRole("editor", gate.RoleOptions{
+		Grants:   grants,
+		Includes: includes,
 	})
 
-	retained.Grants(usersManage).Includes(admin)
+	grants[0] = usersManage
 
-	if len(role.Permissions()) != 1 || len(role.Includes()) != 0 {
-		t.Fatalf("role changed: %v %v", role.Permissions(), role.Includes())
+	if got := role.Permissions(); len(got) != 1 || got[0].Name() != "posts:read" {
+		t.Fatalf("role changed: %v", got)
+	}
+}
+
+// TestRoleEmptyLiteralGrantsNothing verifies a role from an empty literal, or
+// none, is valid and holds no permission and no include.
+func TestRoleEmptyLiteralGrantsNothing(t *testing.T) {
+	t.Parallel()
+
+	for name, role := range map[string]gate.Role{
+		"none":  gate.NewRole("empty"),
+		"empty": gate.NewRole("empty", {}),
+	} {
+		if role.Err() != nil || len(role.Permissions()) != 0 || len(role.Includes()) != 0 {
+			t.Errorf("%s: role = %v, %v, err = %v", name, role.Permissions(), role.Includes(), role.Err())
+		}
+	}
+}
+
+// TestRoleLaterLiteralReplacesLists verifies a later non-empty list replaces
+// the earlier one whole, while an empty list keeps it.
+func TestRoleLaterLiteralReplacesLists(t *testing.T) {
+	t.Parallel()
+
+	role := gate.NewRole("editor", {
+		Grants: {
+			postsRead,
+		},
+	}, {
+		Grants: {
+			postsWrite,
+		},
+	}, {
+		Grants: {},
+	})
+
+	if got := role.Permissions(); len(got) != 1 || got[0].Name() != "posts:write" {
+		t.Fatalf("permissions = %v", got)
 	}
 }
 
@@ -331,8 +412,10 @@ func TestRoleRulesPanicWithoutArguments(t *testing.T) {
 func TestRoleRulesPanicOnInvalidRole(t *testing.T) {
 	t.Parallel()
 
-	invalid := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Grants(gate.NewPermission("Posts"))
+	invalid := gate.NewRole("editor", {
+		Grants: {
+			gate.NewPermission("Posts"),
+		},
 	})
 
 	mustPanic(t, func() { gate.HasRole(viewer, invalid) })
@@ -356,11 +439,18 @@ func TestHasRoleCopiesArguments(t *testing.T) {
 func ExampleNewRole() {
 	postsRead := gate.NewPermission("posts:read")
 	postsWrite := gate.NewPermission("posts:write")
-	viewer := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(postsRead)
+	viewer := gate.NewRole("viewer", {
+		Grants: {
+			postsRead,
+		},
 	})
-	editor := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(viewer).Grants(postsWrite)
+	editor := gate.NewRole("editor", {
+		Includes: {
+			viewer,
+		},
+		Grants: {
+			postsWrite,
+		},
 	})
 
 	for _, role := range editor.Expand() {
@@ -378,8 +468,10 @@ func ExampleNewRole() {
 }
 
 func ExampleRole_Err() {
-	broken := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Grants(gate.NewPermission("Posts Write"))
+	broken := gate.NewRole("editor", {
+		Grants: {
+			gate.NewPermission("Posts Write"),
+		},
 	})
 
 	fmt.Println(errors.Is(broken.Err(), gate.ErrInvalidName))
@@ -387,33 +479,33 @@ func ExampleRole_Err() {
 }
 
 func ExampleErrDuplicateName() {
-	viewer := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(gate.NewPermission("posts:read"))
+	viewer := gate.NewRole("viewer", {
+		Grants: {
+			gate.NewPermission("posts:read"),
+		},
 	})
-	other := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-		role.Grants(gate.NewPermission("posts:write"))
+	other := gate.NewRole("viewer", {
+		Grants: {
+			gate.NewPermission("posts:write"),
+		},
 	})
-	admin := gate.NewRole("admin", func(role *gate.RoleBuilder) {
-		role.Includes(viewer, other)
+	admin := gate.NewRole("admin", {
+		Includes: {
+			viewer,
+			other,
+		},
 	})
 
 	fmt.Println(errors.Is(admin.Err(), gate.ErrDuplicateName))
 	// Output: true
 }
 
-func ExampleRoleBuilderFunc() {
-	writes := gate.RoleBuilderFunc(func(role *gate.RoleBuilder) {
-		role.Grants(gate.NewPermission("posts:write"))
-	})
-
-	fmt.Println(len(gate.NewRole("editor", writes).Permissions()))
-	// Output: 1
-}
-
 func ExampleHasRole() {
 	viewer := gate.NewRole("viewer")
-	editor := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-		role.Includes(viewer)
+	editor := gate.NewRole("editor", {
+		Includes: {
+			viewer,
+		},
 	})
 
 	// A store puts the expanded role set on the identity: editor and viewer.
@@ -423,8 +515,8 @@ func ExampleHasRole() {
 		held = append(held, role.Name())
 	}
 
-	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Roles(held...)
+	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", {
+		Roles: held,
 	}))
 
 	fmt.Println(gate.Authorize(ctx, gate.HasRole(viewer)))
@@ -432,8 +524,10 @@ func ExampleHasRole() {
 }
 
 func ExampleHasAnyRole() {
-	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Roles("editor")
+	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", {
+		Roles: {
+			"editor",
+		},
 	}))
 
 	rule := gate.HasAnyRole(gate.NewRole("editor"), gate.NewRole("admin"))

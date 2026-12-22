@@ -29,8 +29,8 @@ type sessionKey struct {
 // Example:
 //
 //	admin := session.NewHandle()
-//	r.Use(session.Middleware(store, func(cookies *session.Builder) {
-//		cookies.Handle(admin)
+//	r.Use(session.Middleware(store, {
+//		Handle: admin,
 //	}))
 func NewHandle() Handle {
 	return Handle{token: new(byte)}

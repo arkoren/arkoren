@@ -33,12 +33,12 @@ func TestNamespaceDefaultLiteralJoin(t *testing.T) {
 func TestNamespaceMultibyteSeparator(t *testing.T) {
 	t.Parallel()
 
-	space := session.NewNamespace[string]("設定", func(fields *session.NamespaceBuilder) {
-		fields.Separator(" → ")
+	space := session.NewNamespace[string]("設定", {
+		Separator: " → ",
 	})
 
-	child := space.Subnamespace("表示", func(fields *session.NamespaceBuilder) {
-		fields.Separator("::")
+	child := space.Subnamespace("表示", {
+		Separator: "::",
 	})
 
 	if child.Name() != "設定 → 表示" || child.Field("色").Name() != "設定 → 表示::色" {
@@ -55,10 +55,8 @@ func TestNamespaceMultibyteSeparator(t *testing.T) {
 func TestNamespaceEmptySeparatorSurvivesDerive(t *testing.T) {
 	t.Parallel()
 
-	space := session.NewNamespace[string]("app:", func(fields *session.NamespaceBuilder) {
-		if fields.Separator("") != fields {
-			t.Fatal("setting did not return the same draft")
-		}
+	space := session.NewNamespace[string]("app:", {
+		DisableSeparator: true,
 	})
 
 	child := space.Derive().Subnamespace("display")
@@ -76,8 +74,8 @@ func TestNamespaceInvalidAncestorsStayInvalid(t *testing.T) {
 	for _, space := range []session.Namespace[int]{
 		{}, session.NewNamespace[int](""), session.NewNamespace[int]("app").Subnamespace(""),
 	} {
-		child := space.Derive(func(fields *session.NamespaceBuilder) {
-			fields.Separator("/")
+		child := space.Derive({
+			Separator: "/",
 		}).Subnamespace("valid")
 
 		if !errors.Is(child.Err(), session.ErrInvalidField) {
@@ -102,104 +100,72 @@ func TestNamespaceEmptyLeafIsInvalid(t *testing.T) {
 	}
 }
 
-// TestNamespaceCallbacksPublishDetached verifies callback order and once-only
-// execution on one shared draft, with independent root and derived publication.
-func TestNamespaceCallbacksPublishDetached(t *testing.T) {
+// TestNamespaceLaterLiteralWinsAndPublishesDetached verifies each field of a
+// later literal replaces the earlier one, an empty literal changes nothing, and
+// a derived namespace never changes its parent or earlier leaves.
+func TestNamespaceLaterLiteralWinsAndPublishesDetached(t *testing.T) {
 	t.Parallel()
 
-	var retained *session.NamespaceBuilder
-	calls := ""
-	space := session.NewNamespace[int]("app", func(fields *session.NamespaceBuilder) {
-		calls += "a"
-		retained = fields
-		fields.Separator("/")
-	}, func(fields *session.NamespaceBuilder) {
-		calls += "b"
+	space := session.NewNamespace[int]("app", {
+		Separator: "/",
+	}, {
+		Separator: "|",
+	}, {})
 
-		if fields != retained {
-			t.Fatal("callbacks received different drafts")
-		}
-
-		fields.Separator("|")
+	derived := space.Derive({
+		Separator: "~",
 	})
-	retained.Separator("changed")
-
-	derived := space.Derive(func(fields *session.NamespaceBuilder) {
-		calls += "c"
-		retained = fields
-		fields.Separator("~")
-	})
-
 	leaf := derived.Field("value")
-	retained.Separator("changed")
 
-	if calls != "abc" || space.Separator() != "|" || derived.Separator() != "~" {
-		t.Fatalf("calls = %q, separators = %q, %q", calls, space.Separator(), derived.Separator())
-	}
-
-	if leaf.Name() != "app~value" {
-		t.Fatalf("leaf changed: %q", leaf.Name())
+	if space.Separator() != "|" || derived.Separator() != "~" || leaf.Name() != "app~value" {
+		t.Fatalf("separators = %q, %q, leaf = %q", space.Separator(), derived.Separator(), leaf.Name())
 	}
 }
 
-// TestNamespaceInvalidConstructionRunsCallbacks verifies invalid domain input
-// does not skip synchronous construction edits, including child callbacks.
-func TestNamespaceInvalidConstructionRunsCallbacks(t *testing.T) {
+// TestNamespaceDisableSeparatorWinsOverSeparator verifies the concatenation
+// choice takes precedence in the same literal and is inherited by children.
+func TestNamespaceDisableSeparatorWinsOverSeparator(t *testing.T) {
 	t.Parallel()
 
-	calls := 0
-	edit := func(fields *session.NamespaceBuilder) {
-		calls++
-		fields.Separator("/")
-	}
+	space := session.NewNamespace[int]("app", {
+		Separator:        "/",
+		DisableSeparator: true,
+	}).Subnamespace("child", {
+		Separator: "-",
+	})
 
+	if got := space.Field("value").Name(); got != "appchild-value" {
+		t.Fatalf("field = %q", got)
+	}
+}
+
+// TestNamespaceInvalidConstructionKeepsError verifies options cannot repair an
+// invalid root, an empty child or an invalid ancestor.
+func TestNamespaceInvalidConstructionKeepsError(t *testing.T) {
+	t.Parallel()
+
+	edit := session.NamespaceOptions{
+		Separator: "/",
+	}
 	space := session.NewNamespace[int]("", edit).Subnamespace("", edit).Derive(edit)
 
-	if calls != 3 || !errors.Is(space.Err(), session.ErrInvalidField) {
-		t.Fatalf("calls = %d, error = %v", calls, space.Err())
+	if !errors.Is(space.Err(), session.ErrInvalidField) {
+		t.Fatalf("error = %v", space.Err())
 	}
 }
 
-// TestNamespaceNilExpansionsOmitEdits verifies nil callback slices are not
-// interpreted as a supplied nil callback and do not reset inherited settings.
-func TestNamespaceNilExpansionsOmitEdits(t *testing.T) {
+// TestNamespaceNoLiteralsKeepInheritedSeparator verifies omitted and empty
+// literal lists do not reset inherited settings.
+func TestNamespaceNoLiteralsKeepInheritedSeparator(t *testing.T) {
 	t.Parallel()
 
-	var edits []session.NamespaceBuilderFunc
+	var edits []session.NamespaceOptions
 	space := session.NewNamespace[int]("app", edits...).Derive(edits...).Subnamespace("child", edits...)
-	space = space.Derive([]session.NamespaceBuilderFunc{}...)
+	space = space.Derive([]session.NamespaceOptions{}...)
 
 	if space.Err() != nil || space.Field("value").Name() != "app:child:value" {
 		t.Fatalf("field = %q, error = %v", space.Field("value").Name(), space.Err())
 	}
-}
-
-// TestNamespaceApplicationPanicPropagates verifies callback failures are not
-// converted into domain validation errors, even for an invalid root.
-func TestNamespaceApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if got := recover(); got != "application panic" {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-	_ = session.NewNamespace[int]("", func(*session.NamespaceBuilder) {
-		panic("application panic")
-	})
-}
-
-// TestNamespaceNilCallbackPanics verifies supplied nil entries retain ordinary
-// Go misuse semantics rather than silently acting like omitted edits.
-func TestNamespaceNilCallbackPanics(t *testing.T) {
-	t.Parallel()
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil callback did not panic")
-		}
-	}()
-	_ = session.NewNamespace[int]("app").Subnamespace("child", nil)
 }
 
 // TestNamespaceFormattingRedactsIdentity checks every formatting verb and slog
@@ -207,8 +173,8 @@ func TestNamespaceNilCallbackPanics(t *testing.T) {
 func TestNamespaceFormattingRedactsIdentity(t *testing.T) {
 	t.Parallel()
 
-	space := session.NewNamespace[int]("private-prefix", func(fields *session.NamespaceBuilder) {
-		fields.Separator("private-separator")
+	space := session.NewNamespace[int]("private-prefix", {
+		Separator: "private-separator",
 	})
 
 	text := fmt.Sprintf("%v %+v %#v %s %q", space, space, space, space, space)

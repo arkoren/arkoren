@@ -215,8 +215,8 @@ func TestFieldPersistsLiteralJSON(t *testing.T) {
 	driver := memorycache.New()
 	space := cache.NewNamespace[jsontext.Value]("wire")
 	var id string
-	handler := session.Middleware(cache.New(driver), func(cookies *session.Builder) {
-		cookies.Namespace(space)
+	handler := session.Middleware(cache.New(driver), {
+		Namespace: space,
 	})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		current := mustSession(request)
 		id = current.ID()
@@ -244,8 +244,8 @@ func TestFieldPersistsLiteralJSON(t *testing.T) {
 		t.Fatalf("storage wire JSON = %s", stored.Storage)
 	}
 
-	read := session.Middleware(cache.New(driver), func(cookies *session.Builder) {
-		cookies.Namespace(space)
+	read := session.Middleware(cache.New(driver), {
+		Namespace: space,
 	})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		got := requireGet[uint64](t, mustSession(request), "literal:user / id")
 

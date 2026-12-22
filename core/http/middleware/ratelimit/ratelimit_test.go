@@ -26,12 +26,12 @@ func TestRateLimitAllowsRequestsWithinLimit(t *testing.T) {
 	t.Parallel()
 
 	limiter := newLimiter()
-	handler := ratelimit.Middleware(limiter, func(limiter *ratelimit.Builder) {
-		limiter.Limit(2)
-		limiter.Window(time.Minute)
-		limiter.KeyFunc(func(*http.Request) string {
+	handler := ratelimit.Middleware(limiter, {
+		Limit:  2,
+		Window: time.Minute,
+		KeyFunc: func(*http.Request) string {
 			return "client"
-		})
+		},
 	})(func(writer http.ResponseWriter, _ *http.Request) error {
 		writer.WriteHeader(http.StatusNoContent)
 
@@ -50,12 +50,12 @@ func TestRateLimitBlocksRequestsExceedingLimit(t *testing.T) {
 	t.Parallel()
 
 	limiter := newLimiter()
-	handler := ratelimit.Middleware(limiter, func(limiter *ratelimit.Builder) {
-		limiter.Limit(1)
-		limiter.Window(time.Minute)
-		limiter.KeyFunc(func(*http.Request) string {
+	handler := ratelimit.Middleware(limiter, {
+		Limit:  1,
+		Window: time.Minute,
+		KeyFunc: func(*http.Request) string {
 			return "client"
-		})
+		},
 	})(func(writer http.ResponseWriter, _ *http.Request) error {
 		writer.WriteHeader(http.StatusNoContent)
 
@@ -80,12 +80,12 @@ func TestRateLimitSeparatesKeys(t *testing.T) {
 	t.Parallel()
 
 	limiter := newLimiter()
-	handler := ratelimit.Middleware(limiter, func(limiter *ratelimit.Builder) {
-		limiter.Limit(1)
-		limiter.Window(time.Minute)
-		limiter.KeyFunc(func(request *http.Request) string {
+	handler := ratelimit.Middleware(limiter, {
+		Limit:  1,
+		Window: time.Minute,
+		KeyFunc: func(request *http.Request) string {
 			return request.Header.Get("X-Client")
-		})
+		},
 	})(func(writer http.ResponseWriter, _ *http.Request) error {
 		writer.WriteHeader(http.StatusNoContent)
 
@@ -111,12 +111,12 @@ func TestRateLimitResetsAfterWindow(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		limiter := newLimiter()
-		handler := ratelimit.Middleware(limiter, func(limiter *ratelimit.Builder) {
-			limiter.Limit(1)
-			limiter.Window(20 * time.Millisecond)
-			limiter.KeyFunc(func(*http.Request) string {
+		handler := ratelimit.Middleware(limiter, {
+			Limit:  1,
+			Window: 20 * time.Millisecond,
+			KeyFunc: func(*http.Request) string {
 				return "client"
-			})
+			},
 		})(func(writer http.ResponseWriter, _ *http.Request) error {
 			writer.WriteHeader(http.StatusNoContent)
 
@@ -146,9 +146,9 @@ func TestRateLimitSetsRetryAfterWhenBlocked(t *testing.T) {
 	t.Parallel()
 
 	limiter := newLimiter()
-	handler := ratelimit.Middleware(limiter, func(limiter *ratelimit.Builder) {
-		limiter.Limit(1)
-		limiter.Window(1500 * time.Millisecond)
+	handler := ratelimit.Middleware(limiter, {
+		Limit:  1,
+		Window: 1500 * time.Millisecond,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -176,9 +176,9 @@ func TestRateLimitGroupsIPv6ByPrefix(t *testing.T) {
 	t.Parallel()
 
 	limiter := newLimiter()
-	handler := ratelimit.Middleware(limiter, func(limiter *ratelimit.Builder) {
-		limiter.Limit(1)
-		limiter.Window(time.Minute)
+	handler := ratelimit.Middleware(limiter, {
+		Limit:  1,
+		Window: time.Minute,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -353,15 +353,15 @@ func TestRateLimitUsesWrapperMethods(t *testing.T) {
 	inner := memorycache.New()
 	handler := ratelimit.Middleware(cache.New(prefixDriver{
 		Driver: inner,
-	}), func(limiter *ratelimit.Builder) {
-		limiter.Limit(2)
-		limiter.Window(time.Minute)
-		limiter.Namespace(cache.NewNamespace[int64]("rl", {
+	}), {
+		Limit:  2,
+		Window: time.Minute,
+		Namespace: cache.NewNamespace[int64]("rl", {
 			Separator: ":",
-		}))
-		limiter.KeyFunc(func(*http.Request) string {
+		}),
+		KeyFunc: func(*http.Request) string {
 			return "client"
-		})
+		},
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})

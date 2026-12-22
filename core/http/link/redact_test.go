@@ -10,12 +10,12 @@ import (
 	"arkoren.dev/core/http/link"
 )
 
-// TestConfigOmitsServices verifies fmt and slog show the origin and ignored
+// TestOptionsOmitServices verifies fmt and slog show the origin and ignored
 // names but never the live event bus.
-func TestConfigOmitsServices(t *testing.T) {
+func TestOptionsOmitServices(t *testing.T) {
 	t.Parallel()
 
-	config := link.Config{
+	config := link.Options{
 		Origin:      "https://example.test",
 		IgnoreQuery: []string{"utm_source"},
 		Events:      event.New(),

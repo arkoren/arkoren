@@ -9,8 +9,11 @@ preflight, and `request.JSON` does not check the Content-Type.
 On an existing `r` router, allow JSON and URL-encoded forms:
 
 ```go
-r.Use(contenttype.Middleware(func(content *contenttype.Builder) {
-	content.Allowed("application/json", "application/x-www-form-urlencoded")
+r.Use(contenttype.Middleware({
+	Allowed: {
+		"application/json",
+		"application/x-www-form-urlencoded",
+	},
 }))
 ```
 
@@ -21,12 +24,12 @@ PATCH, DELETE, QUERY) that sets a disallowed Content-Type.
 
 Use `Middleware()` without a callback for the JSON-only policy.
 
-`Builder.ErrorResponse` replaces the rejection problem. Only its complete zero
+`Options.ErrorResponse` replaces the rejection problem. Only its complete zero
 value restores the default. A nonzero problem decoded without a status retains
 its supplied members and receives the problem renderer's default HTTP 500;
 choose an explicit status when you intend a different response.
 
-With `Builder.Events`, every content-type rejection publishes `Rejected`, even
+With `Options.Events`, every content-type rejection publishes `Rejected`, even
 when the custom problem changes its response status. Notifications are not
 deduplicated. Keep listeners cheap and review paths and client-selected media
 types before forwarding them outside the process.

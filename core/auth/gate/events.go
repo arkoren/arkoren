@@ -37,7 +37,7 @@ type DeniedEvent struct {
 // therefore fails with [ErrForbidden]. A rule that returns an error, a
 // missing user, and allowed calls publish nothing. The free functions
 // [Authorize] and [Require] publish nothing: only a [Gate] built with
-// [Builder.Events] does.
+// [Options.Events] does.
 //
 // Every denial publishes: there is no deduplication, so a client controls
 // the rate. Listeners must be cheap, and a rate limiter such as the ratelimit

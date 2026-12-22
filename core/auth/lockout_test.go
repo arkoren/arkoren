@@ -33,8 +33,10 @@ func lockoutGuard(t *testing.T, window time.Duration) (*auth.Guard, *[]auth.Seco
 		t.Fatal(err)
 	}
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.ChallengeTTL(window).MaxAttempts(2).Events(bus)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		ChallengeTTL: window,
+		MaxAttempts:  2,
+		Events:       bus,
 	})
 
 	return guard, locked
@@ -142,8 +144,9 @@ func TestLockoutBlocksConfirm(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		guard, _ := newGuard(t, withStepUp(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-			policy.ChallengeTTL(lockoutWindow).MaxAttempts(2)
+		guard, _ := newGuard(t, withStepUp(secondFactor(true, nil)), {
+			ChallengeTTL: lockoutWindow,
+			MaxAttempts:  2,
 		})
 
 		r := sessionRequest(newSession())
@@ -196,8 +199,9 @@ func TestLockoutCacheFailureKeepsWrongCodeError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	guard, err := auth.NewGuard(provider, cache.New(failingAdd{memorycache.New()}), withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(2).Events(bus)
+	guard, err := auth.NewGuard(provider, cache.New(failingAdd{memorycache.New()}), withChecks(secondFactor(true, nil)), {
+		MaxAttempts: 2,
+		Events:      bus,
 	})
 
 	if err != nil {
@@ -222,8 +226,8 @@ func TestLockoutCacheFailureKeepsWrongCodeError(t *testing.T) {
 func TestLockoutWithoutBus(t *testing.T) {
 	t.Parallel()
 
-	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(2)
+	guard, _ := newGuard(t, withChecks(secondFactor(true, nil)), {
+		MaxAttempts: 2,
 	})
 
 	exhaust(t, guard)
@@ -392,8 +396,10 @@ func TestStepUpTyposDoNotEscalate(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		guard, _ := newGuard(t, withStepUp(secondFactor(true, nil)), func(policy *auth.GuardBuilder) {
-			policy.ChallengeTTL(lockoutWindow).MaxAttempts(2).Events(bus)
+		guard, _ := newGuard(t, withStepUp(secondFactor(true, nil)), {
+			ChallengeTTL: lockoutWindow,
+			MaxAttempts:  2,
+			Events:       bus,
 		})
 		r := sessionRequest(newSession())
 		begin(t, guard, r, "7")

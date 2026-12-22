@@ -5,8 +5,8 @@
 
 ```go
 outbound := &http.Client{
-	Transport: client.Transport(nil, func(transport *client.Builder) {
-		transport.Attempts(5)
+	Transport: client.Transport(nil, {
+		Attempts: 5,
 	}),
 	Timeout: 10 * time.Second,
 }
@@ -34,9 +34,10 @@ Each attempt is its own telemetry client span, and resends carry
 `http.request.resend_count`. Retries are logged at Debug level without paths, queries,
 headers, or bodies.
 
-Construction callbacks set attempts, backoff, per-attempt timeout, retry predicate,
-telemetry, and logger. Zero attempts selects three; a negative count permits one
-attempt. Nonpositive attempt timeouts disable that timeout, and negative custom
+The `client.Options` literal sets attempts, backoff, per-attempt timeout, retry predicate,
+telemetry, propagation, logger, and events. Zero attempts selects three; exactly `-1`
+permits one attempt and any other negative count keeps three. Nonpositive attempt
+timeouts disable that timeout, and negative custom
 backoff results mean no wait. `Backoff` keeps a zero initial delay at zero even if
 growth overflows; factors below one or NaN count as one. Its internal sampling
 bound is `1<<62` nanoseconds even without a configured maximum. See the package

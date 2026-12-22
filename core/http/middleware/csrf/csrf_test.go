@@ -12,15 +12,15 @@ import (
 	"arkoren.dev/core/http/router"
 )
 
-// ExampleBuilderFunc deliberately adds a trusted partner origin while keeping
+// ExampleOptions deliberately adds a trusted partner origin while keeping
 // the remaining native cross-origin policy unchanged.
-func ExampleBuilderFunc() {
-	configure := csrf.BuilderFunc(func(protection *csrf.Builder) {
-		protection.TrustedOrigins("https://partner.example")
-	})
-
+func ExampleOptions() {
 	routes := router.New()
-	routes.Use(csrf.Middleware(configure))
+	routes.Use(csrf.Middleware({
+		TrustedOrigins: {
+			"https://partner.example",
+		},
+	}))
 	routes.Post("/", func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -64,8 +64,10 @@ func TestMiddlewareRejectsMalformedTrustedOrigin(t *testing.T) {
 			t.Fatal("malformed origin accepted")
 		}
 	}()
-	csrf.Middleware(func(protection *csrf.Builder) {
-		protection.TrustedOrigins("example.com/path")
+	csrf.Middleware({
+		TrustedOrigins: {
+			"example.com/path",
+		},
 	})
 }
 
@@ -79,8 +81,8 @@ func TestMiddlewareUsesProvidedProtection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := csrf.Middleware(func(protection *csrf.Builder) {
-		protection.Protection(engine)
+	handler := csrf.Middleware({
+		Protection: engine,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -102,11 +104,13 @@ func TestMiddlewareAppliesTrustedOriginsToProvidedProtection(t *testing.T) {
 
 	engine := http.NewCrossOriginProtection()
 	handler := csrf.Middleware(
-		func(protection *csrf.Builder) {
-			protection.Protection(engine)
+		{
+			Protection: engine,
 		},
-		func(protection *csrf.Builder) {
-			protection.TrustedOrigins("https://ok.example")
+		{
+			TrustedOrigins: {
+				"https://ok.example",
+			},
 		},
 	)(func(http.ResponseWriter, *http.Request) error {
 		return nil
@@ -126,7 +130,7 @@ func TestMiddlewareAppliesTrustedOriginsToProvidedProtection(t *testing.T) {
 	}
 }
 
-// TestMiddlewareUsesCustomErrorResponse verifies Builder.ErrorResponse.
+// TestMiddlewareUsesCustomErrorResponse verifies Options.ErrorResponse.
 func TestMiddlewareUsesCustomErrorResponse(t *testing.T) {
 	t.Parallel()
 
@@ -134,8 +138,8 @@ func TestMiddlewareUsesCustomErrorResponse(t *testing.T) {
 		Detail: "custom detail",
 	})
 
-	handler := csrf.Middleware(func(protection *csrf.Builder) {
-		protection.ErrorResponse(custom)
+	handler := csrf.Middleware({
+		ErrorResponse: custom,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})

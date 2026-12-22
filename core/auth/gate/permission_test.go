@@ -14,8 +14,9 @@ import (
 // identityWith returns an identity holding scopes and roles, built without a
 // session as a bearer-token authenticator would.
 func identityWith(scopes, roles []string) auth.Identity {
-	return auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Scopes(scopes...).Roles(roles...)
+	return auth.NewIdentity("1", {
+		Scopes: scopes,
+		Roles:  roles,
 	})
 }
 
@@ -143,8 +144,10 @@ func ExamplePermission_Err() {
 func ExampleHasPermission() {
 	postsRead := gate.NewPermission("posts:read")
 	postsWrite := gate.NewPermission("posts:write")
-	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Scopes("posts:read")
+	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", {
+		Scopes: {
+			"posts:read",
+		},
 	}))
 
 	fmt.Println(gate.Authorize(ctx, gate.HasPermission(postsRead)))
@@ -155,8 +158,10 @@ func ExampleHasPermission() {
 }
 
 func ExampleHasAnyPermission() {
-	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Scopes("posts:moderate")
+	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", {
+		Scopes: {
+			"posts:moderate",
+		},
 	}))
 
 	rule := gate.HasAnyPermission(gate.NewPermission("posts:write"), gate.NewPermission("posts:moderate"))

@@ -10,15 +10,13 @@ import (
 	"arkoren.dev/core/http/router"
 )
 
-// ExampleBuilderFunc demonstrates that explicit empty settings stay omitted and
-// do not turn off other recommended defaults or opt into persistent HSTS.
-func ExampleBuilderFunc() {
-	configure := secureheaders.BuilderFunc(func(headers *secureheaders.Builder) {
-		headers.FrameOptions("")
-	})
-
+// ExampleOptions demonstrates that disabling one header leaves the other
+// recommended defaults in place and does not opt into persistent HSTS.
+func ExampleOptions() {
 	routes := router.New()
-	routes.Use(secureheaders.Middleware(configure))
+	routes.Use(secureheaders.Middleware({
+		DisableFrameOptions: true,
+	}))
 
 	recorder := httptest.NewRecorder()
 
@@ -28,30 +26,50 @@ func ExampleBuilderFunc() {
 	// Output: "" "" "nosniff"
 }
 
-// TestRecommendedDefaultsDoNotOverrideExplicitEmpty checks the distinction
-// between initial recommendations and post-callback normalization. Retaining
-// the draft cannot restore a header on already published middleware.
-func TestRecommendedDefaultsDoNotOverrideExplicitEmpty(t *testing.T) {
+// TestDisabledHeadersAreOmittedAndDefaultsRemain checks every Disable field
+// omits exactly its header and wins over a value in the same or a later literal.
+func TestDisabledHeadersAreOmittedAndDefaultsRemain(t *testing.T) {
 	t.Parallel()
 
-	var retained *secureheaders.Builder
-	handler := secureheaders.Middleware(func(headers *secureheaders.Builder) {
-		retained = headers
-		headers.FrameOptions("")
-		headers.ContentSecurityPolicy("")
+	handler := secureheaders.Middleware({
+		DisableFrameOptions:          true,
+		DisableContentSecurityPolicy: true,
+		FrameOptions:                 "SAMEORIGIN",
+	}, {
+		ContentSecurityPolicy: "default-src 'self'",
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
-	retained.FrameOptions("DENY")
 
 	response := router.Handler(handler).Record(httptest.NewRequest("GET", "/", nil))
 
 	if response.Header.Get("X-Frame-Options") != "" || response.Header.Get("Content-Security-Policy") != "" {
-		t.Fatal("explicit empty was replaced or draft remained live")
+		t.Fatal("disabled header was set")
 	}
 
 	if response.Header.Get("X-Content-Type-Options") != "nosniff" {
-		t.Fatal("initial recommended defaults were lost")
+		t.Fatal("recommended defaults were lost")
+	}
+}
+
+// TestDisableFieldsOmitEveryRecommendedHeader checks each Disable field.
+func TestDisableFieldsOmitEveryRecommendedHeader(t *testing.T) {
+	t.Parallel()
+
+	handler := secureheaders.Middleware({
+		DisableContentTypeOptions:    true,
+		DisableFrameOptions:          true,
+		DisableReferrerPolicy:        true,
+		DisableXSSProtection:         true,
+		DisableContentSecurityPolicy: true,
+	})(func(http.ResponseWriter, *http.Request) error {
+		return nil
+	})
+
+	response := router.Handler(handler).Record(httptest.NewRequest("GET", "/", nil))
+
+	if len(response.Header) != 0 {
+		t.Fatalf("headers = %v, want none", response.Header)
 	}
 }
 
@@ -95,15 +113,12 @@ func TestSecureHeadersSetsDefaultsOnHTTPS(t *testing.T) {
 func TestSecureHeadersPreservesConfiguredValues(t *testing.T) {
 	t.Parallel()
 
-	handler := secureheaders.Middleware(
-		func(headers *secureheaders.Builder) {
-			headers.FrameOptions("SAMEORIGIN")
-		},
-		func(headers *secureheaders.Builder) {
-			headers.ContentSecurityPolicy("default-src 'self'")
-			headers.StrictTransportSecurity("max-age=86400")
-		},
-	)(func(http.ResponseWriter, *http.Request) error {
+	handler := secureheaders.Middleware({
+		FrameOptions: "SAMEORIGIN",
+	}, {
+		ContentSecurityPolicy:   "default-src 'self'",
+		StrictTransportSecurity: "max-age=86400",
+	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
 
@@ -118,30 +133,13 @@ func TestSecureHeadersPreservesConfiguredValues(t *testing.T) {
 	}
 }
 
-// TestSecureHeadersPreservesExplicitEmptyValue verifies disabled headers remain absent.
-func TestSecureHeadersPreservesExplicitEmptyValue(t *testing.T) {
-	t.Parallel()
-
-	handler := secureheaders.Middleware(func(headers *secureheaders.Builder) {
-		headers.FrameOptions("")
-	})(func(http.ResponseWriter, *http.Request) error {
-		return nil
-	})
-
-	response := router.Handler(handler).Record(httptest.NewRequest(http.MethodGet, "/", nil))
-
-	if response.Header.Get("X-Frame-Options") != "" {
-		t.Fatal("explicitly disabled header was restored")
-	}
-}
-
 // TestSecureHeadersOmitsHSTSOnPlainHTTP checks that plain HTTP omits HSTS
 // while retaining the default Content-Security-Policy header.
 func TestSecureHeadersOmitsHSTSOnPlainHTTP(t *testing.T) {
 	t.Parallel()
 
-	handler := secureheaders.Middleware(func(headers *secureheaders.Builder) {
-		headers.StrictTransportSecurity("max-age=86400")
+	handler := secureheaders.Middleware({
+		StrictTransportSecurity: "max-age=86400",
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -162,8 +160,8 @@ func TestSecureHeadersOmitsHSTSOnPlainHTTP(t *testing.T) {
 func TestSecureHeadersSendsHSTSBehindTLSProxy(t *testing.T) {
 	t.Parallel()
 
-	handler := secureheaders.Middleware(func(headers *secureheaders.Builder) {
-		headers.StrictTransportSecurity("max-age=86400")
+	handler := secureheaders.Middleware({
+		StrictTransportSecurity: "max-age=86400",
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -197,21 +195,20 @@ func TestSecureHeadersDefaultsOmitHSTSBehindTLSProxy(t *testing.T) {
 	}
 }
 
-// TestSecureHeadersExplicitEmptyOmitsHSTS verifies a later empty setting
-// overrides an opt-in policy even on HTTPS, rather than restoring a default.
-func TestSecureHeadersExplicitEmptyOmitsHSTS(t *testing.T) {
+// TestSecureHeadersLaterEmptyKeepsHSTS verifies a later literal with no HSTS
+// value cannot remove an earlier opt-in policy.
+func TestSecureHeadersLaterEmptyKeepsHSTS(t *testing.T) {
 	t.Parallel()
 
-	handler := secureheaders.Middleware(func(headers *secureheaders.Builder) {
-		headers.StrictTransportSecurity("max-age=86400")
-		headers.StrictTransportSecurity("")
-	})(func(http.ResponseWriter, *http.Request) error {
+	handler := secureheaders.Middleware({
+		StrictTransportSecurity: "max-age=86400",
+	}, {})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
 
 	response := router.Handler(handler).Record(httptest.NewRequest(http.MethodGet, "https://example.com/", nil))
 
-	if _, present := response.Header["Strict-Transport-Security"]; present {
-		t.Fatal("explicitly omitted HSTS header restored")
+	if got := response.Header.Get("Strict-Transport-Security"); got != "max-age=86400" {
+		t.Fatalf("hsts = %q", got)
 	}
 }

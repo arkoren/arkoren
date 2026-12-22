@@ -62,7 +62,7 @@ type RejectedEvent struct {
 	Method string
 }
 
-// Rejected is published when [Require], built with [MiddlewareBuilder.Events], rejects an
+// Rejected is published when [Require], built with [MiddlewareOptions.Events], rejects an
 // anonymous request. The default response is 401; ErrorResponse can override it.
 // Every rejection publishes without deduplication, so a client controls the
 // rate. Listeners must be cheap, and
@@ -131,9 +131,9 @@ type SecondFactorLockedEvent struct {
 
 // SecondFactorLocked is published by [Guard.ChallengeHandler] and
 // [Guard.ConfirmHandler] with [event.Bus.Emit], once per lockout, when a wrong
-// credential uses up the user's [GuardBuilder.MaxAttempts] attempts in a window
+// credential uses up the user's [GuardOptions.MaxAttempts] attempts in a window
 // or takes their 24 hour failure budget to a multiple of it, and only when the
-// bus was set with [GuardBuilder.Events]. Each lockout lasts the challenge window
+// bus was set with [GuardOptions.Events]. Each lockout lasts the challenge window
 // doubled once per MaxAttempts failures the budget already holds before this one,
 // capped at 24 hours (at the window when that is longer). The budget expires 24
 // hours after its first failure; a successful challenge or [Guard.Unlock] clears

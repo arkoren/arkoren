@@ -17,7 +17,7 @@
 //     ark publishes it as an immutable package-level variable, and the same
 //     Event works with any number of Sources.
 //   - The application calls [Handler] and binds handlers to events with
-//     [Builder.Handle] or [Builder.Dispatch]. Cache, event bus, body limit and
+//     [Handle] or [Dispatch] in [Options.Bindings]. Cache, event bus, body limit and
 //     rejection statuses are the application's policy, not the Source's.
 //
 // There is no endpoint name and no receiver object: [Handler] returns a
@@ -37,26 +37,31 @@
 //	if err != nil {
 //		return err
 //	}
-//	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[acmewebhook.Envelope]) {
-//		receiver.Handle(acmewebhook.OrderPaid, acceptOrder)
+//	handler, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Handle(acmewebhook.OrderPaid, acceptOrder),
+//		},
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	r.Post("/webhooks/orders", handler)
 //
-// Add another Handle call in the same callback to receive another event. The
-// compiler infers Handler's envelope type from source and Handle's payload type
-// from the event and callback; explicit generic arguments are unnecessary.
+// Add another [Handle] entry to the same list to receive another event. The
+// compiler infers Handler's envelope type from source and Handle's envelope and
+// payload types from the event and callback; explicit generic arguments are
+// unnecessary. It does not check the two envelope types against each other:
+// [Options] and [Binding] are not generic, so a binding whose event decodes a
+// different envelope than the source is an [ErrInvalid] error from [Handler].
 //
 // # Request flow
 //
-//  1. Read the body, at most [Builder.MaxBodySize] bytes (and never more than
+//  1. Read the body, at most [Options.MaxBodySize] bytes (and never more than
 //     an outer bodylimit middleware allows).
 //  2. Authenticate with the [VerifyFunc] of the Source. Nothing is selected or
 //     handled before this succeeds.
 //  3. Find the handler bound to the delivery's event type.
-//  4. If [Builder.Deduplicate] is on and the delivery has an ID, skip a
+//  4. If [Options.Deduplicate] is on and the delivery has an ID, skip a
 //     delivery already handled.
 //  5. Decode the envelope with the [Event].
 //  6. Call the handler.
@@ -71,7 +76,7 @@
 //   - A body over the limit answers 413. A body that cannot be read answers 400
 //     when it is malformed, and 503 when the read was cut short by
 //     cancellation or a timeout.
-//   - A verify error matching a [Builder.Reject] mapping answers that 4xx; one
+//   - A verify error matching a [Options.Reject] mapping answers that 4xx; one
 //     wrapping [ErrRejected] answers 400; any other verify error answers 503.
 //   - A decode error answers 503. A schema or API-version mismatch can be fixed
 //     by a deploy, so it is not treated as permanent.
@@ -99,11 +104,11 @@
 //
 // # Observing receipt categories
 //
-// Configure [Builder.Events] to observe [Rejected], [Failed] and [Ignored].
+// Configure [Options.Events] to observe [Rejected], [Failed] and [Ignored].
 // Their payload fields use [RejectionReason], [FailureStage] and [IgnoreReason],
 // respectively. These are string-backed categories with stable explicit values,
 // not provider event keys. Their empty zero values remain unspecified, with no
-// normalization. [Delivery.Type], [Event.Key] and [Builder.Label] stay strings.
+// normalization. [Delivery.Type], [Event.Key] and [Options.Label] stay strings.
 //
 // Compare against constants; convert explicitly for APIs requiring a string:
 //
@@ -124,17 +129,18 @@
 //
 // # Configuration ownership and defaults
 //
-// [Handler] runs its construction callbacks once in order and then copies owned
-// binding and rejection containers. Retaining a draft cannot change the published
-// receiver. Services, functions, error values and closure captures remain shared;
-// the receiver does not start or stop them. They must support concurrent requests.
+// [Handler] merges its [Options] literals, validates the result and copies the
+// binding and rejection lists, so editing a literal afterwards cannot change the
+// published receiver. Services, functions, error values and closure captures
+// remain shared; the receiver does not start or stop them. They must support
+// concurrent requests. A later literal replaces a list or nested value whole.
 // The omitted or zero body limit is 1 MiB; negative limits are invalid. Without
 // explicit settings there is no deduplication, no event publication, no label and
 // no custom rejection mapping. [ErrRejected] still selects 400 without a mapping.
 //
 // # Deduplication
 //
-// [Builder.Deduplicate] needs an explicit stable typed namespace. Return a stable
+// [Options.Deduplicate] needs an explicit stable typed namespace. Return a stable
 // provider event ID in [Delivery.ID]; an ID that changes per delivery attempt
 // defeats suppression. The check is best effort: it fails open, concurrent
 // duplicates can both be handled, and the ID is remembered only after the
@@ -150,7 +156,7 @@
 // the response. Decoding must not fetch data
 // over the network, so providers whose notifications are thin must be handled
 // by the application. Respect the provider's response deadline: hand slow work
-// to a queue with [Builder.Dispatch] and return quickly. Acknowledgement is only
+// to a queue with [Dispatch] and return quickly. Acknowledgement is only
 // as durable as the selected queue driver; no inbox or outbox is provided.
 //
 // # Mapping payloads for a queue
@@ -164,8 +170,10 @@
 //		return OrderDTO{OrderID: order.OrderID}, nil
 //	})
 //	job := queue.NewJob[webhook.Delivery[OrderDTO]]("order-paid")
-//	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[acmewebhook.Envelope]) {
-//		receiver.Dispatch(orderPaid, dispatcher, job)
+//	handler, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Dispatch(orderPaid, dispatcher, job),
+//		},
 //	})
 //	if err != nil {
 //		return err
@@ -204,21 +212,27 @@
 //		return shipment, err
 //	})
 //
-// An ark can export a [BuilderFunc] that binds its handlers, leaving policy to
-// the application. The shipping package below is also hypothetical:
+// An ark can export a function returning its [Binding] values, leaving policy
+// to the application. The shipping package below is also hypothetical:
 //
-//	func Webhooks(store *Store) webhook.BuilderFunc[acmewebhook.Envelope] {
-//		return func(receiver *webhook.Builder[acmewebhook.Envelope]) {
-//			receiver.Handle(acmewebhook.ShipmentDelivered, store.MarkDelivered)
+//	func Webhooks(store *Store) []webhook.Binding {
+//		return []webhook.Binding{
+//			webhook.Handle(acmewebhook.ShipmentDelivered, store.MarkDelivered),
 //		}
 //	}
 //
-// The application composes them with its own policy:
+// The application joins the lists with [slices.Concat], because a later
+// [Options] literal replaces a list instead of extending it, and adds its own
+// policy:
 //
-//	handler, err := webhook.Handler(source, shipping.Webhooks(store), func(receiver *webhook.Builder[acmewebhook.Envelope]) {
-//		receiver.Deduplicate(store, cache.NewNamespace[bool]("shipping", {
-//			TTL: 72 * time.Hour,
-//		}))
+//	handler, err := webhook.Handler(source, {
+//		Bindings: slices.Concat(shipping.Webhooks(store), billing.Webhooks(invoices)),
+//		Deduplicate: {
+//			Cache: store,
+//			Namespace: cache.NewNamespace[bool]("shipping", {
+//				TTL: 72 * time.Hour,
+//			}),
+//		},
 //	})
 //	if err != nil {
 //		return err

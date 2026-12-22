@@ -8,8 +8,8 @@ generate a replacement key to repair missing startup configuration.
 For an existing validated `secret` and router `routes`:
 
 ```go
-signer, err := link.New(ring, func(signer *link.Builder) {
-	signer.Origin("https://app.example.com")
+signer, err := link.New(ring, {
+	Origin: "https://app.example.com",
 })
 if err != nil {
 	return err
@@ -25,7 +25,7 @@ prefix changes that path. Ignored query parameters are not authorization input.
 
 ## Spend a temporary link before applying its action
 
-Configure a shared cache with `Builder.Cache`, create a positive-lifetime
+Configure a shared cache with `Options.Cache`, create a positive-lifetime
 temporary link, and call `ConsumeRequest` in the action handler before committing
 the change. Middleware only checks validity and known consumption; it does not
 spend links. A successful consume followed by a failed action leaves the link
@@ -37,13 +37,13 @@ that loses markers before their TTL permits replay, so choose retention and
 availability appropriate to your action. Cache key identities and encoded URLs
 are unchanged by event privacy protections.
 
-`Bind` can revoke links when server-side state changes. A `BindRequest` lookup
+`NewBinding` can revoke links when server-side state changes. A `MiddlewareOptions.BindRequest` lookup
 runs before signature verification, so its URL inputs are untrusted. Validate
 inputs and redact callback error causes before application-controlled logging.
 
 ## Observe outcomes without publishing URLs or causes
 
-`Builder.Events` enables `Rejected` and `Consumed`. Their payloads contain only
+`Options.Events` enables `Rejected` and `Consumed`. Their payloads contain only
 the HTTP `Method`, empty for direct `Consume`/`ConsumeURL` calls. `Path` and the
 rejection's raw `Err` were removed because paths and error messages can contain
 credentials. The returned rejection problem still preserves its original cause

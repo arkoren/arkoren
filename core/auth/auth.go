@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"slices"
 
-	"arkoren.dev/core/event"
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/problem"
 )
 
@@ -150,76 +150,24 @@ func Middleware(authenticators ...Authenticator) router.Middleware {
 	}
 }
 
-// MiddlewareBuilder configures [Require] before publication. Callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic. Retaining
-// the draft cannot change published settings. Methods return the same draft.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-//		authenticator.ErrorResponse(problem.Unauthorized("Bearer"))
-//	}))
-type MiddlewareBuilder struct {
-	// settings accumulates construction edits. Publication copies its completed
-	// value so retaining the draft cannot change the component.
-	settings middlewareSettings
-}
-
-// ErrorResponse is the problem returned for anonymous requests. Zero
-// uses [ErrUnauthenticated] with a "WWW-Authenticate: Bearer" challenge.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-//		authenticator.ErrorResponse(problem.Forbidden())
-//	}))
-func (authenticator *MiddlewareBuilder) ErrorResponse(response problem.Details) *MiddlewareBuilder {
-	authenticator.settings.ErrorResponse = response
-
-	return authenticator
-}
-
-// Events receives [Rejected] when [Require] rejects a request. The
-// default, nil, publishes nothing.
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-//		authenticator.Events(event.New())
-//	}))
-func (authenticator *MiddlewareBuilder) Events(bus *event.Bus) *MiddlewareBuilder {
-	authenticator.settings.Events = bus
-
-	return authenticator
-}
-
 // Require returns a middleware that rejects requests without an [Identity] in
-// the context and, with [MiddlewareBuilder.Events], publishes [Rejected]. The default
-// is 401 with a Bearer challenge; [MiddlewareBuilder.ErrorResponse] can replace both the
-// problem and its headers. A zero ErrorResponse restores the default.
+// the context and, with [MiddlewareOptions.Events], publishes [Rejected]. The default
+// is 401 with a Bearer challenge; [MiddlewareOptions.ErrorResponse] can replace both the
+// problem and its headers. A zero ErrorResponse is the default.
 // Rejection events omit paths and causes; the HTTP problem's normal
 // instance rendering and request context values are unchanged.
 //
 // Example:
 //
 //	api := r.With(auth.Require())
-func Require(configure ...MiddlewareBuilderFunc) router.Middleware {
-	return require(newMiddlewareSettings(configure...))
+func Require(layers ...MiddlewareOptions) router.Middleware {
+	return require(options.Merge(layers))
 }
 
 // require builds the [Require] middleware from completed settings, so wrappers
-// such as [RequireLevel] apply the caller's callbacks once and reuse its
+// such as [RequireLevel] apply the caller's options once and reuse its
 // rejection of anonymous requests.
-func require(config middlewareSettings) router.Middleware {
+func require(config MiddlewareOptions) router.Middleware {
 	response := config.ErrorResponse
 
 	if reflect.ValueOf(response).IsZero() {

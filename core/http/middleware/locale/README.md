@@ -15,10 +15,10 @@ catalog := validate.Catalog{
 	},
 }
 
-r.Use(locale.Middleware(func(language *locale.Builder) {
-	language.Catalog(catalog)
-	language.QueryParam("lang")
-	language.Cookie("lang")
+r.Use(locale.Middleware({
+	Catalog:    catalog,
+	QueryParam: "lang",
+	Cookie:     "lang",
 }))
 ```
 
@@ -28,8 +28,8 @@ Catalog tags must have ASCII language-tag shape: one to eight letters followed
 by optional alphanumeric subtags of one to eight characters. Matching also trims
 whitespace and accepts underscores in place of hyphens. Duplicate normalized keys
 such as `pt-BR` and `pt_BR`, invalid tags, or an invalid nonempty cookie name panic
-after all callbacks. Later callbacks may replace intermediate invalid settings.
-An explicitly empty catalog remains valid and falls back to `en`.
+when the middleware is built. A later literal may replace intermediate invalid settings.
+The zero catalog is the built-in English one; a catalog cannot be spelled as explicitly empty.
 
 The middleware sets `Content-Language` and adds `Accept-Language` to `Vary` (plus `Cookie` when a cookie is configured). The headers are also added to the problem response context, so error responses carry them. Read the result with `locale.FromContext(ctx)`.
 The context keeps the catalog key used for translations; the header trims that
@@ -40,7 +40,7 @@ HTTP q-values are in `[0, 1]` with no more than three decimal digits; digits aft
 q parameters are ignored. Tag checks cover the basic ASCII shape, not the full
 BCP 47 grammar or a language-registry lookup.
 
-Without `Builder.QueryParam` and `Builder.Cookie` those sources are off.
+Without `Options.QueryParam` and `Options.Cookie` those sources are off.
 `Middleware()` starts with the built-in English catalog.
 The cookie setting only names a cookie to read. This middleware does not write
 cookies and has no cookie duration or lifetime setting.

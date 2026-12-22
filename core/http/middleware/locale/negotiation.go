@@ -18,18 +18,18 @@ import (
 //
 // Retrieve the locale downstream with [FromContext].
 // Invalid catalog tags, ambiguous normalized keys, and invalid nonempty cookie
-// names panic after all callbacks. The empty catalog and empty selector names
+// names panic when the middleware is built. The empty catalog and empty selector names
 // retain their fallback/disabled meanings. Malformed HTTP quality values,
 // including nonfinite numbers or duplicate q parameters, are ignored.
 //
 // Example:
 //
-//	routes.Use(locale.Middleware(func(language *locale.Builder) {
-//		language.QueryParam("lang")
-//		language.Cookie("language")
+//	routes.Use(locale.Middleware({
+//		QueryParam: "lang",
+//		Cookie:     "language",
 //	}))
-func Middleware(configure ...BuilderFunc) router.Middleware {
-	config := newSettings(configure...)
+func Middleware(layers ...Options) router.Middleware {
+	config := complete(layers)
 
 	resolver := negotiation.New(config.Catalog.Default, maps.Keys(config.Catalog.Locales), config.QueryParam, config.Cookie)
 

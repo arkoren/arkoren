@@ -34,7 +34,7 @@ type Event[E, P any] struct {
 
 // NewEvent returns an Event for the provider event key. The key must not be
 // empty or contain control characters, and decode must not be nil; the first
-// problem is kept and reported by [Event.Err] and [Builder.Handle]. decode is
+// problem is kept and reported by [Event.Err] and [Handle]. decode is
 // called after authentication, only for a bound event, and must not perform
 // network I/O. An error from decode answers 503 unless it wraps [ErrSkip],
 // which acknowledges the authenticated delivery without handling it.
@@ -87,7 +87,7 @@ func (event Event[E, P]) Err() error {
 // Map returns a new Event with the same provider key, decoding with event before
 // converting its payload from P to Q. Use it to project a provider's payload
 // into an application-owned DTO without repeating envelope decoding or losing
-// the delivery ID and type in [Builder.Dispatch]. Neither function runs during
+// the delivery ID and type in [Dispatch]. Neither function runs during
 // construction; an original decoder error prevents convert from running.
 //
 // The original Event is unchanged. Both Events remain credential-free and
@@ -108,8 +108,10 @@ func (event Event[E, P]) Err() error {
 //		return InvoiceDTO{ID: invoice.ID}, nil
 //	})
 //	job := queue.NewJob[webhook.Delivery[InvoiceDTO]]("invoice-paid")
-//	handler, err := webhook.Handler(source, func(receiver *webhook.Builder[acmewebhook.Envelope]) {
-//		receiver.Dispatch(invoicePaid, dispatcher, job)
+//	handler, err := webhook.Handler(source, {
+//		Bindings: {
+//			webhook.Dispatch(invoicePaid, dispatcher, job),
+//		},
 //	})
 //	if err != nil {
 //		return err

@@ -42,24 +42,24 @@ func newLimiterAt(t *testing.T, driver cache.Driver, limit int, start time.Time)
 		store: cache.New(driver),
 		now:   start,
 	}
-	config := newSettings(
-		func(limiter *Builder) {
-			limiter.Limit(limit)
+	config := complete([]Options{
+		{
+			Limit: limit,
 		},
-		func(limiter *Builder) {
-			limiter.Window(testWindow)
+		{
+			Window: testWindow,
 		},
-		func(limiter *Builder) {
-			limiter.Namespace(cache.NewNamespace[int64]("rl", {
+		{
+			Namespace: cache.NewNamespace[int64]("rl", {
 				Separator: ":",
-			}))
+			}),
 		},
-		func(limiter *Builder) {
-			limiter.KeyFunc(func(*http.Request) string {
+		{
+			KeyFunc: func(*http.Request) string {
 				return "c"
-			})
+			},
 		},
-	)
+	})
 
 	limiter.handler = middleware(limiter.store, config, func() time.Time {
 		return limiter.now

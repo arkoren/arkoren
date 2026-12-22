@@ -9,12 +9,9 @@
 // Load a key.Ring with key.ParseRing[key.Shared], or build one with key.NewRing
 // from key.Shared values, before construction.
 //
-//	signer, err := link.New(
-//		ring,
-//		func(signer *link.Builder) {
-//			signer.Origin("https://app.example.com")
-//		},
-//	)
+//	signer, err := link.New(ring, {
+//		Origin: "https://app.example.com",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -28,7 +25,7 @@
 //
 // # Absolute and relative signers
 //
-// A signer with [Builder.Origin] set is absolute. It signs the scheme and host
+// A signer with [Options.Origin] set is absolute. It signs the scheme and host
 // as well as the path, so a link for one origin never verifies for another.
 // It accepts a path such as "/files/a.pdf", which it completes with the
 // configured origin, or a full URL whose scheme and host match the origin
@@ -59,7 +56,7 @@
 // The signature covers the canonical form of the link: for absolute signers
 // the lowercased scheme and host with default ports dropped, then the escaped
 // path, then the query sorted by name, including "expires". It excludes the
-// "signature" parameter and any [Builder.IgnoreQuery] names.
+// "signature" parameter and any [Options.IgnoreQuery] names.
 //
 // The signature does not cover the HTTP method, and the URL must not contain a
 // fragment: a link with a fragment returns [ErrInvalidURL], because browsers
@@ -83,12 +80,12 @@
 // # Single-use links
 //
 // A temporary link can be spent once. Give the signer a cache with
-// [Builder.Cache] and call [Signer.Consume] in the handler that applies the
+// [Options.Cache] and call [Signer.Consume] in the handler that applies the
 // change; [Middleware] only checks. A password reset shows its form on GET,
 // which any valid link may do, and burns the link on POST:
 //
-//	signer, err := link.New(ring, func(signer *link.Builder) {
-//		signer.Cache(cache.New(memorycache.New()))
+//	signer, err := link.New(ring, {
+//		Cache: cache.New(memorycache.New()),
 //	})
 //	if err != nil {
 //		return err
@@ -140,33 +137,39 @@
 //
 // # Bound links
 //
-// [Bind] adds server-side state to the signature, which revokes links without
+// [Binding] adds server-side state to the signature, which revokes links without
 // a list of revoked links. Bind a reset link to the user's password hash and
 // it stops working the moment the password changes:
 //
-//	signed, err := signer.Temporary("/reset?user=42", time.Hour, link.Bind(user.PasswordHash))
+//	signed, err := signer.Temporary("/reset?user=42", time.Hour, {
+//		Binding: link.NewBinding(user.PasswordHash),
+//	})
 //	if err != nil {
 //		return err
 //	}
-//	if err := signer.Verify(signed, link.Bind(user.PasswordHash)); err != nil {
+//	if err := signer.Verify(signed, {
+//		Binding: link.NewBinding(user.PasswordHash),
+//	}); err != nil {
 //		return err
 //	}
 //	// After the password changes:
-//	err = signer.Verify(signed, link.Bind(user.PasswordHash)) // ErrInvalidSignature
+//	err = signer.Verify(signed, {
+//		Binding: link.NewBinding(user.PasswordHash),
+//	}) // ErrInvalidSignature
 //
-// Pass the same [Bind] to every Sign, Temporary, Verify, Consume, and Inspect
-// call for the link. For [Middleware], pass [MiddlewareBuilder.BindRequest] to derive the
+// Pass the same [Binding] to every Sign, Temporary, Verify, Consume, and Inspect
+// call for the link. For [Middleware], pass [MiddlewareOptions.BindRequest] to derive the
 // binding from the request:
 //
-//	link.Middleware(signer, func(policy *link.MiddlewareBuilder) {
-//		policy.BindRequest(func(r *http.Request) ([]byte, error) {
+//	link.Middleware(signer, {
+//		BindRequest: func(r *http.Request) ([]byte, error) {
 //			user, err := users.Find(r.Context(), r.URL.Query().Get("user"))
 //			if err != nil {
 //				return nil, err
 //			}
 //
 //			return user.PasswordHash, nil
-//		})
+//		},
 //	})
 //
 // The function runs before the signature is checked, so treat everything it
@@ -177,7 +180,7 @@
 //
 // A binding enters the signed text only as a SHA-256 digest on its own final
 // line, so the link discloses nothing about it, and links signed without
-// [Bind] keep verifying as before. A wrong or missing binding, or a binding
+// [Binding] keep verifying as before. A wrong or missing binding, or a binding
 // on a link signed without one, returns [ErrInvalidSignature].
 //
 // # Inspecting links
@@ -223,11 +226,14 @@
 // # Ignored query parameters
 //
 // Mail clients and analytics add parameters such as utm_source to links. List
-// them in [Builder.IgnoreQuery] so they may be added, changed, or removed
+// them in [Options.IgnoreQuery] so they may be added, changed, or removed
 // without invalidating the link:
 //
-//	link.New(ring, func(signer *link.Builder) {
-//		signer.IgnoreQuery("utm_source", "utm_medium")
+//	link.New(ring, {
+//		IgnoreQuery: {
+//			"utm_source",
+//			"utm_medium",
+//		},
 //	})
 //
 // The setting belongs to the signer, so signing and verifying always agree.
@@ -266,7 +272,7 @@
 //
 // # Events
 //
-// With [Builder.Events], [Middleware] publishes [Rejected] ("link.rejected")
+// With [Options.Events], [Middleware] publishes [Rejected] ("link.rejected")
 // with the method for every invalid link; expired
 // and consumed links publish nothing. A [Signer.Consume], [Signer.ConsumeURL],
 // or [Signer.ConsumeRequest] call that spends a one-time link publishes

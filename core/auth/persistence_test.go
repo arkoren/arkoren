@@ -54,8 +54,10 @@ func TestLoginSurvivesReload(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		driver := memorycache.New()
-		guard, _ := newGuard(t, func(policy *auth.GuardBuilder) {
-			policy.SecondFactor(secondFactor(true, nil))
+		guard, _ := newGuard(t, {
+			SecondFactor: {
+				secondFactor(true, nil),
+			},
 		})
 
 		id := runStep(t, driver, "", func(r *http.Request) {

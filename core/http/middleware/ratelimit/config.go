@@ -1,96 +1,100 @@
 package ratelimit
 
 import (
-	"cmp"
 	"net/http"
 	"reflect"
 	"time"
 
 	"arkoren.dev/core/event"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 	"arkoren.dev/foundation/problem"
 )
 
-// BuilderFunc edits one rate-limit construction draft. Policies run once,
-// synchronously in order, before final dependency, numeric, and namespace
-// validation. A supplied nil policy panics; an expanded nil slice supplies none.
-// Retained drafts cannot change the published middleware; services and function
-// captures remain shared.
+// Defaults applied by [Middleware] to every [Options] field left at its zero
+// value.
+const (
+	// defaultLimit is the request count when [Options.Limit] is zero.
+	defaultLimit = 60
+
+	// defaultWindow is the window length when [Options.Window] is zero.
+	defaultWindow = time.Minute
+)
+
+// Options configures [Middleware]. Every field is optional and its zero value
+// selects the default named on the field. When several literals are passed, a
+// later non-zero field replaces the earlier one (see [options.Merge]).
 //
 // Example:
 //
-//	var perMinute ratelimit.BuilderFunc = func(limiter *ratelimit.Builder) {
-//		limiter.Limit(60)
-//		limiter.Window(time.Minute)
-//	}
-//	routes.Use(ratelimit.Middleware(store, perMinute))
-type BuilderFunc = func(*Builder)
-
-// settings configures a sliding-window rate limiter.
-type settings struct {
-	// Limit is the number of requests allowed within Window.
+//	r := router.New()
+//	r.Use(ratelimit.Middleware(store, {
+//		Limit:  1024,
+//		Window: time.Second,
+//	}))
+type Options struct {
+	// Limit is the number of requests allowed within Window. The default,
+	// zero, is 60; positive int values are accepted without a float precision
+	// limit. A negative count makes [Middleware] panic: a limit cannot be
+	// turned off.
 	Limit int
 
-	// Window is the length of the sliding window over which Limit applies.
+	// Window is the length of the sliding window over which Limit applies. The
+	// default, zero, is one minute. Other values must be positive and at most
+	// half the largest time.Duration, because counters and recovery intervals
+	// span two windows; [Middleware] panics for an invalid window.
 	Window time.Duration
 
-	// KeyFunc extracts the client-specific portion of the cache key.
+	// KeyFunc extracts the client-specific portion of the cache key. The
+	// default, nil, is the request's remote address reduced by [AddressKey].
 	KeyFunc func(*http.Request) string
 
-	// Namespace names counters. Window policy overrides its retention TTL.
+	// Namespace selects the counter namespace and separator. Window indices are
+	// joined after the client key using the same separator, which also joins
+	// the denied-event marker suffix. Counter and marker retention is always
+	// twice Window, independently of the namespace TTL. The default, the zero
+	// namespace, is cache.NewNamespace[int64]("arkoren:ratelimit"), so an
+	// explicitly zero namespace no longer panics; an invalid namespace built
+	// with [cache.NewNamespace] still does.
 	Namespace cache.Namespace[int64]
 
-	// ErrorResponse is returned when a request exceeds Limit. Only a completely
-	// zero problem selects ErrRateLimited; other absent members remain for HTTP
-	// rendering to complete without discarding the configured problem.
+	// ErrorResponse is returned when a request exceeds Limit. A completely zero
+	// problem, the default, selects [ErrRateLimited]. A nonzero problem is
+	// preserved even when its Status is zero: the HTTP renderer completes
+	// absent members, including status 500, without changing the configured
+	// identity, detail, headers, or extensions. Denial and event publication
+	// do not depend on that rendered status.
 	ErrorResponse problem.Details
 
-	// Events receives [Exceeded]. Nil, the default, publishes nothing.
+	// Events receives [Exceeded]. The default, nil, publishes nothing.
 	Events *event.Bus
 }
 
-// newSettings applies construction callbacks and publishes independent completed
-// settings. Normalization stays after the final callback.
-func newSettings(configure ...BuilderFunc) settings {
-	limiter := &Builder{
-		settings: defaultConfig(),
+// complete merges layers and replaces unset numeric, key, namespace and problem
+// settings with their defaults. Status zero alone does not mean an absent
+// problem: headers, causes, extensions, or other members can still be
+// intentional configuration, and the HTTP renderer owns completion of those.
+func complete(layers []Options) Options {
+	config := options.Merge(layers)
+
+	if config.Limit == 0 {
+		config.Limit = defaultLimit
 	}
 
-	for _, configure := range configure {
-		configure(limiter)
+	if config.Window == 0 {
+		config.Window = defaultWindow
 	}
-
-	config := limiter.settings
-
-	return config.withDefaults()
-}
-
-// defaultConfig returns the standard per-client rate-limit policy.
-func defaultConfig() settings {
-	return settings{
-		Limit:         60,
-		Window:        time.Minute,
-		KeyFunc:       clientIP,
-		Namespace:     cache.NewNamespace[int64]("arkoren:ratelimit"),
-		ErrorResponse: ErrRateLimited,
-	}
-}
-
-// withDefaults replaces unset numeric and key settings and only a completely
-// zero ErrorResponse. Status zero alone does not mean an absent problem: headers,
-// causes, extensions, or other members can still be intentional configuration.
-// The HTTP renderer owns completion of those nonzero problems' absent members.
-func (config settings) withDefaults() settings {
-	defaults := defaultConfig()
-	config.Limit = cmp.Or(config.Limit, defaults.Limit)
-	config.Window = cmp.Or(config.Window, defaults.Window)
 
 	if config.KeyFunc == nil {
-		config.KeyFunc = defaults.KeyFunc
+		config.KeyFunc = clientIP
+	}
+
+	if reflect.ValueOf(config.Namespace).IsZero() {
+		config.Namespace = cache.NewNamespace[int64]("arkoren:ratelimit")
 	}
 
 	if reflect.ValueOf(config.ErrorResponse).IsZero() {
-		config.ErrorResponse = defaults.ErrorResponse
+		config.ErrorResponse = ErrRateLimited
 	}
 
 	return config

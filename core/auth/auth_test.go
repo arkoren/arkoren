@@ -70,8 +70,8 @@ func ok(seen *[]string) router.Handler {
 // returns builds an authenticator returning an identity of the user name and err.
 func returns(name string, err error) auth.Authenticator {
 	return func(*http.Request) (auth.Identity, error) {
-		return auth.NewIdentity(name, func(principal *auth.IdentityBuilder) {
-			principal.Record(auth.UserRecord{Subject: name, Value: user{name}})
+		return auth.NewIdentity(name, {
+			Record: auth.UserRecord{Subject: name, Value: user{name}},
 		}), err
 	}
 }
@@ -149,8 +149,8 @@ func TestRequireAllowsUser(t *testing.T) {
 func TestUserFromContextFailsClosedOnTypeMismatch(t *testing.T) {
 	t.Parallel()
 
-	ctx := auth.NewContext(t.Context(), auth.NewIdentity("a", func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Value: user{"a"}})
+	ctx := auth.NewContext(t.Context(), auth.NewIdentity("a", {
+		Record: auth.UserRecord{Value: user{"a"}},
 	}))
 
 	if _, ok := auth.UserFromContext[*user](ctx); ok {
@@ -197,8 +197,10 @@ func TestMiddlewareFallsBackAcrossAuthenticators(t *testing.T) {
 		return auth.Identity{}, auth.ErrNoCredentials
 	}
 	key := func(*http.Request) (auth.Identity, error) {
-		return auth.NewIdentity("key-1", func(principal *auth.IdentityBuilder) {
-			principal.Scopes("read")
+		return auth.NewIdentity("key-1", {
+			Scopes: {
+				"read",
+			},
 		}), nil
 	}
 
@@ -215,13 +217,13 @@ func TestMiddlewareFallsBackAcrossAuthenticators(t *testing.T) {
 	}
 }
 
-// TestRequireUsesCustomErrorResponse verifies MiddlewareBuilder.ErrorResponse.
+// TestRequireUsesCustomErrorResponse verifies MiddlewareOptions.ErrorResponse.
 func TestRequireUsesCustomErrorResponse(t *testing.T) {
 	t.Parallel()
 
 	var seen []string
-	handler := auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.ErrorResponse(problem.Unauthorized("Basic"))
+	handler := auth.Require({
+		ErrorResponse: problem.Unauthorized("Basic"),
 	})(ok(&seen))
 
 	response := status(handler, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -264,8 +266,8 @@ func ExampleFromContext() {
 }
 
 func ExampleUserFromContext() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Subject: "42", Value: user{Name: "ann"}})
+	identity := auth.NewIdentity("42", {
+		Record: auth.UserRecord{Subject: "42", Value: user{Name: "ann"}},
 	})
 	ctx := auth.NewContext(context.Background(), identity)
 
@@ -331,19 +333,19 @@ func ExampleBearer() {
 	// Output: service-1 <nil>
 }
 
-func ExampleMiddlewareBuilder() {
-	middleware := auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.ErrorResponse(problem.Unauthorized("Basic"))
+func ExampleMiddlewareOptions() {
+	middleware := auth.Require({
+		ErrorResponse: problem.Unauthorized("Basic"),
 	})
 
 	fmt.Println(middleware != nil)
 	// Output: true
 }
 
-func ExampleMiddlewareBuilder_ErrorResponse() {
+func ExampleMiddlewareOptions_ErrorResponse() {
 	r := router.New()
-	r.With(auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.ErrorResponse(problem.Unauthorized("Basic"))
+	r.With(auth.Require({
+		ErrorResponse: problem.Unauthorized("Basic"),
 	})).Get("/", func(http.ResponseWriter, *http.Request) error { return nil })
 
 	response := httptest.NewRecorder()
@@ -353,7 +355,7 @@ func ExampleMiddlewareBuilder_ErrorResponse() {
 	// Output: Basic
 }
 
-func ExampleMiddlewareBuilder_Events() {
+func ExampleMiddlewareOptions_Events() {
 	bus := event.New()
 	_, _ = bus.Listen(auth.Rejected, func(_ context.Context, rejected auth.RejectedEvent) error {
 		fmt.Println("rejected", rejected.Method)
@@ -362,20 +364,11 @@ func ExampleMiddlewareBuilder_Events() {
 	})
 
 	r := router.New()
-	r.With(auth.Require(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.Events(bus)
+	r.With(auth.Require({
+		Events: bus,
 	})).Get("/", func(http.ResponseWriter, *http.Request) error { return nil })
 	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
 	// Output: rejected GET
-}
-
-func ExampleMiddlewareBuilderFunc() {
-	policy := auth.MiddlewareBuilderFunc(func(authenticator *auth.MiddlewareBuilder) {
-		authenticator.ErrorResponse(problem.Forbidden())
-	})
-
-	fmt.Println(auth.Require(policy) != nil)
-	// Output: true
 }
 
 func ExampleErrNoCredentials() {
@@ -439,8 +432,8 @@ func bearerVerify(_ context.Context, token string) (auth.Identity, error) {
 		return auth.Identity{}, auth.ErrNoCredentials
 	}
 
-	return auth.NewIdentity(token, func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Subject: token, Value: user{token}})
+	return auth.NewIdentity(token, {
+		Record: auth.UserRecord{Subject: token, Value: user{token}},
 	}), nil
 }
 

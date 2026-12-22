@@ -19,8 +19,8 @@ func TestMiddlewareSkipsSuccessfulHijackedRequest(t *testing.T) {
 	t.Parallel()
 
 	var output bytes.Buffer
-	handler := router.Handler(requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(slog.New(slog.NewTextHandler(&output, nil)))
+	handler := router.Handler(requestlog.Middleware({
+		Logger: slog.New(slog.NewTextHandler(&output, nil)),
 	})(func(writer http.ResponseWriter, _ *http.Request) error {
 		connection, buffered, err := http.NewResponseController(writer).Hijack()
 
@@ -78,8 +78,8 @@ func TestMiddlewareLogsErrorAfterHijackWithUnknownStatus(t *testing.T) {
 	t.Parallel()
 
 	var output bytes.Buffer
-	handler := router.Handler(requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(slog.New(slog.NewTextHandler(&output, nil)))
+	handler := router.Handler(requestlog.Middleware({
+		Logger: slog.New(slog.NewTextHandler(&output, nil)),
 	})(func(writer http.ResponseWriter, _ *http.Request) error {
 		connection, _, err := http.NewResponseController(writer).Hijack()
 

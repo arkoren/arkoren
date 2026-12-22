@@ -16,8 +16,8 @@ import (
 // carries value as the application user.
 func authenticated(subject string, value any) *http.Request {
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
-	identity := auth.NewIdentity(subject, func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Subject: subject, Value: value})
+	identity := auth.NewIdentity(subject, {
+		Record: auth.UserRecord{Subject: subject, Value: value},
 	})
 
 	return r.WithContext(auth.NewContext(r.Context(), identity))

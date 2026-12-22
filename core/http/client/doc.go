@@ -8,9 +8,11 @@
 // that owned pool through http.Client.CloseIdleConnections; Transport leaves
 // connection-pool ownership with the caller.
 //
-//	httpClient := &http.Client{Transport: client.Transport(nil, func(transport *client.Builder) {
-//		transport.Attempts(5)
-//	})}
+//	httpClient := &http.Client{
+//		Transport: client.Transport(nil, {
+//			Attempts: 5,
+//		}),
+//	}
 //
 //	resp, err := httpClient.Get("https://api.example.com/items")
 //
@@ -20,14 +22,14 @@
 // HEAD, OPTIONS, TRACE, PUT, or DELETE, or it carries an Idempotency-Key
 // header; and it has no body or a body that [http.Request.GetBody] can
 // rewind ([http.NewRequest] sets GetBody for bytes, strings, and readers it
-// recognizes). Eligibility is always enforced; [Builder.RetryIf] only judges
+// recognizes). Eligibility is always enforced; [Options.RetryIf] only judges
 // the outcome of an attempt. The default judges transport errors and the
 // status codes 408, 429, 502, 503, and 504 retryable. A 500 is not, because
 // it usually signals a bug a repeat would not fix.
 //
 // # Waiting
 //
-// Between attempts the transport waits the [Builder.Backoff] delay, by
+// Between attempts the transport waits the [Options.Backoff] delay, by
 // default exponential with full jitter ([Backoff]). On 429 and 503 responses
 // a Retry-After header (seconds or an HTTP date) replaces that delay; a wait
 // longer than 10 seconds, or one that would outlast the request context's
@@ -37,7 +39,7 @@
 // integer; signed or malformed numbers instead use the configured backoff.
 // Backoff preserves zero initial delays even for infinite exponential growth.
 // Negative custom backoff delays count as zero; nonpositive attempt timeouts
-// are disabled, and negative attempt counts permit only one attempt.
+// are disabled, an Attempts of -1 permits only one attempt (other negative values keep the default of 3).
 //
 // # Upgraded response bodies
 //
@@ -63,7 +65,7 @@
 // client that follows redirects once: each redirect is a new request with its
 // own attempts.
 //
-// With [Builder.Events], a request the transport gives up on publishes
+// With [Options.Events], a request the transport gives up on publishes
 // [RequestFailed] ("http.client.request.failed") with the method, host,
 // attempts, and the final status or error.
 package client

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 	"arkoren.dev/foundation/problem"
 )
 
@@ -49,12 +50,12 @@ var ErrNoStepUpMethod = problem.New({
 })
 
 // guarded returns middleware that admits an identity only when check accepts it.
-// The callbacks run once. Anonymous requests are rejected by the same logic as
+// Anonymous requests are rejected by the same logic as
 // [Require], with the same settings; any other outcome is check's error. It reads
 // the [Identity] from the context, so it works for any authenticator, such as
 // bearer tokens that carry factors.
-func guarded(check func(r *http.Request, identity Identity) error, configure []MiddlewareBuilderFunc) router.Middleware {
-	anonymous := require(newMiddlewareSettings(configure...))
+func guarded(check func(r *http.Request, identity Identity) error, layers []MiddlewareOptions) router.Middleware {
+	anonymous := require(options.Merge(layers))
 
 	return func(next router.Handler) router.Handler {
 		return anonymous(func(w http.ResponseWriter, r *http.Request) error {
@@ -72,8 +73,8 @@ func guarded(check func(r *http.Request, identity Identity) error, configure []M
 // RequireLevel returns middleware that admits a request only when its
 // [Identity] has at least level (see [Identity.Level]). A request without an
 // identity is rejected like [Require] does, with the same configuration
-// ([MiddlewareBuilder.ErrorResponse] and [MiddlewareBuilder.Events] apply to
-// that case only, and the callbacks run once); an
+// ([MiddlewareOptions.ErrorResponse] and [MiddlewareOptions.Events] apply to
+// that case only); an
 // identity that is too weak gets [ErrStepUpRequired], for example a
 // single-factor session on a route that needs [LevelMulti]. Install it after
 // [Middleware]. It reads the identity from the context, so it also works for
@@ -83,14 +84,14 @@ func guarded(check func(r *http.Request, identity Identity) error, configure []M
 // Example:
 //
 //	r.With(auth.RequireLevel(auth.LevelMulti)).Post("/payouts", payout)
-func RequireLevel(level Level, configure ...MiddlewareBuilderFunc) router.Middleware {
+func RequireLevel(level Level, layers ...MiddlewareOptions) router.Middleware {
 	return guarded(func(_ *http.Request, identity Identity) error {
 		if identity.Level() < level {
 			return ErrStepUpRequired
 		}
 
 		return nil
-	}, configure)
+	}, layers)
 }
 
 // RequireSession returns middleware that admits a request only when its identity
@@ -104,22 +105,22 @@ func RequireLevel(level Level, configure ...MiddlewareBuilderFunc) router.Middle
 // Example:
 //
 //	r.With(auth.RequireSession()).Post("/account/password", changePassword)
-func RequireSession(configure ...MiddlewareBuilderFunc) router.Middleware {
+func RequireSession(layers ...MiddlewareOptions) router.Middleware {
 	return guarded(func(_ *http.Request, identity Identity) error {
 		if !identity.Session() {
 			return ErrUnauthenticated
 		}
 
 		return nil
-	}, configure)
+	}, layers)
 }
 
 // Fresh reports whether the request's identity proved itself recently enough, with
-// the window of [GuardBuilder.FreshFor] (15 minutes by default). It is the check
+// the window of [GuardOptions.FreshFor] (15 minutes by default). It is the check
 // behind [Guard.RequireFresh], for handlers that decide inside the route.
 //
 // The rule: fresh means a factor of one of the user's enrolled
-// [GuardBuilder.StepUp] methods that this server verified within the window. A
+// [GuardOptions.StepUp] methods that this server verified within the window. A
 // user enrolled in no step-up method cannot prove anything else, so any factor
 // within the window counts, which makes a federated-only user fresh right after
 // logging in. A silent re-login through a provider adds a factor that is not a
@@ -138,11 +139,11 @@ func RequireSession(configure ...MiddlewareBuilderFunc) router.Middleware {
 //		return err
 //	}
 func (guard *Guard) Fresh(r *http.Request) error {
-	return guard.fresh(r, guard.settings.Fresh)
+	return guard.fresh(r, guard.settings.FreshFor)
 }
 
 // RequireFresh returns middleware that admits a request only when [Guard.Fresh]
-// passes with the window maxAge instead of the guard's [GuardBuilder.FreshFor], so
+// passes with the window maxAge instead of the guard's [GuardOptions.FreshFor], so
 // a long-lived session cannot delete an account without a recent password or
 // second factor. A maxAge of zero or less admits nothing. Failures are those of
 // [Guard.Fresh]. A request without an identity is rejected like [Require] does,
@@ -151,10 +152,10 @@ func (guard *Guard) Fresh(r *http.Request) error {
 // Example:
 //
 //	r.With(guard.RequireFresh(10 * time.Minute)).Delete("/account", destroy)
-func (guard *Guard) RequireFresh(maxAge time.Duration, configure ...MiddlewareBuilderFunc) router.Middleware {
+func (guard *Guard) RequireFresh(maxAge time.Duration, layers ...MiddlewareOptions) router.Middleware {
 	return guarded(func(r *http.Request, _ Identity) error {
 		return guard.fresh(r, maxAge)
-	}, configure)
+	}, layers)
 }
 
 // fresh implements [Guard.Fresh] for a window of maxAge.
@@ -165,7 +166,7 @@ func (guard *Guard) fresh(r *http.Request, maxAge time.Duration) error {
 		return ErrUnauthenticated
 	}
 
-	methods, err := enrolled(r.Context(), identity.Subject(), guard.settings.StepUps)
+	methods, err := enrolled(r.Context(), identity.Subject(), guard.settings.StepUp)
 
 	if err != nil {
 		return err

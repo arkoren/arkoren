@@ -1,111 +1,95 @@
-package csrf
+package csrf_test
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"arkoren.dev/core/http/middleware/csrf"
 )
 
-// TestCompletedSettingsAppliesCallbacksAfterReplacement verifies callback order.
-func TestCompletedSettingsAppliesCallbacksAfterReplacement(t *testing.T) {
+// crossSitePost reports whether a cross-site POST from origin passes handler.
+func crossSitePost(t *testing.T, handler func(http.ResponseWriter, *http.Request) error, origin string) bool {
+	t.Helper()
+
+	request := httptest.NewRequest(http.MethodPost, "https://service.example/", nil)
+	request.Header.Set("Origin", origin)
+	request.Header.Set("Sec-Fetch-Site", "cross-site")
+
+	return handler(httptest.NewRecorder(), request) == nil
+}
+
+// TestLaterTrustedOriginsReplaceEarlier checks that the last non-empty list
+// wins, so the earlier origin is no longer trusted.
+func TestLaterTrustedOriginsReplaceEarlier(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(
-		func(protection *Builder) {
-			protection.settings = settings{
-				TrustedOrigins: []string{"https://a.example"},
-			}
+	handler := csrf.Middleware({
+		TrustedOrigins: {
+			"https://a.example",
 		},
-		func(protection *Builder) {
-			protection.TrustedOrigins("https://b.example")
+	}, {
+		TrustedOrigins: {
+			"https://b.example",
 		},
-	)
+	})(func(http.ResponseWriter, *http.Request) error {
+		return nil
+	})
 
-	if len(config.TrustedOrigins) != 1 || config.TrustedOrigins[0] != "https://b.example" {
-		t.Fatalf("config = %#v", config)
+	if crossSitePost(t, handler, "https://a.example") {
+		t.Fatal("replaced origin is still trusted")
+	}
+
+	if !crossSitePost(t, handler, "https://b.example") {
+		t.Fatal("later origin is not trusted")
 	}
 }
 
-// TestConstructionCallbacksRunOnceInOrder checks the public constructor, identical
-// draft receivers, and replacement order without executing request-time hooks.
-func TestConstructionCallbacksRunOnceInOrder(t *testing.T) {
+// TestEmptyTrustedOriginsTrustNothing checks that omitted and empty lists add no
+// cross-origin exception.
+func TestEmptyTrustedOriginsTrustNothing(t *testing.T) {
 	t.Parallel()
 
-	var retained *Builder
-	order := 0
-	Middleware(func(protection *Builder) {
-		retained = protection
-		order++
+	for _, layers := range [][]csrf.Options{
+		nil,
+		{
+			{},
+		},
+		{
+			{
+				TrustedOrigins: []string{},
+			},
+		},
+	} {
+		handler := csrf.Middleware(layers...)(func(http.ResponseWriter, *http.Request) error {
+			return nil
+		})
 
-		if protection.TrustedOrigins("https://app.example.com") != protection {
-			t.Fatal("setting returned another draft")
+		if crossSitePost(t, handler, "https://partner.example") {
+			t.Fatalf("%v trusted a cross-site origin", layers)
 		}
-	}, func(protection *Builder) {
-		if order != 1 || protection != retained {
-			t.Fatal("callbacks were reordered or used different drafts")
-		}
-
-		order++
-	})
-
-	if order != 2 {
-		t.Fatalf("callback count = %d, want 2", order)
 	}
 }
 
-// TestConstructionOmissionAndEmptyExpansions supply zero callbacks. A supplied nil
-// is instead misuse and must panic before a later callback can execute.
-func TestConstructionOmissionAndEmptyExpansions(t *testing.T) {
+// TestTrustedOriginsAreCopied checks that editing the caller's slice after
+// construction cannot add or change a trusted origin.
+func TestTrustedOriginsAreCopied(t *testing.T) {
 	t.Parallel()
 
-	var omitted []func(*Builder)
-	Middleware(omitted...)
-	Middleware([]func(*Builder){}...)
-
-	reached := false
-	defer func() {
-		if recover() == nil || reached {
-			t.Fatal("nil entry was filtered or later callback ran")
-		}
-	}()
-	Middleware(nil, func(protection *Builder) {
-		reached = true
-	})
-}
-
-// TestConstructionApplicationPanicPropagates keeps callback misuse separate from
-// ordinary constructor validation and prevents later policies from executing.
-func TestConstructionApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	reached := false
-	defer func() {
-		if value := recover(); value != "construction sentinel" || reached {
-			t.Fatalf("panic = %v, later callback = %v", value, reached)
-		}
-	}()
-	Middleware(func(protection *Builder) {
-		panic("construction sentinel")
-	}, func(protection *Builder) {
-		reached = true
-	})
-}
-
-// TestTrustedOriginsDetachesInputAndDraft checks capture and publication copies.
-// Later caller or retained-root edits cannot alter the fixed policy.
-func TestTrustedOriginsDetachesInputAndDraft(t *testing.T) {
-	t.Parallel()
-
-	values := []string{"https://app.example.com"}
-	var retained *Builder
-	config := newSettings(func(protection *Builder) {
-		retained = protection
-		protection.TrustedOrigins(values...)
-
-		values[0] = "changed before publication"
+	origins := []string{"https://a.example"}
+	handler := csrf.Middleware(csrf.Options{
+		TrustedOrigins: origins,
+	})(func(http.ResponseWriter, *http.Request) error {
+		return nil
 	})
 
-	retained.settings.TrustedOrigins[0] = "changed after publication"
+	origins[0] = "https://evil.example"
 
-	if config.TrustedOrigins[0] != "https://app.example.com" {
-		t.Fatal("published settings alias caller or retained draft")
+	if crossSitePost(t, handler, "https://evil.example") {
+		t.Fatal("caller edit changed the trusted origins")
+	}
+
+	if !crossSitePost(t, handler, "https://a.example") {
+		t.Fatal("original origin lost")
 	}
 }

@@ -15,8 +15,8 @@ func TestLocaleIgnoresMalformedQualityValues(t *testing.T) {
 	t.Parallel()
 
 	for _, quality := range []string{"NaN", "+0.5", "0x1p-1", "1e-1", "0.1234", "1.001", "1.0000", "-0.1"} {
-		got := resolved(t, withAccept("es;q="+quality), func(policy *locale.Builder) {
-			policy.Catalog(testCatalog())
+		got := resolved(t, withAccept("es;q="+quality), {
+			Catalog: testCatalog(),
 		})
 
 		if got != "en" {
@@ -31,8 +31,8 @@ func TestLocaleAcceptsValidQualityBounds(t *testing.T) {
 	t.Parallel()
 
 	for _, quality := range []string{"1", "1.000", "0.999", "0.001"} {
-		got := resolved(t, withAccept("es;q="+quality), func(policy *locale.Builder) {
-			policy.Catalog(testCatalog())
+		got := resolved(t, withAccept("es;q="+quality), {
+			Catalog: testCatalog(),
 		})
 
 		requireLocale(t, got, "es")
@@ -44,8 +44,8 @@ func TestLocaleAcceptsValidQualityBounds(t *testing.T) {
 func TestLocaleDefaultWithoutCatalogEntryRemainsValid(t *testing.T) {
 	t.Parallel()
 
-	got := resolved(t, withAccept("fr"), func(policy *locale.Builder) {
-		policy.Catalog(validate.Catalog{Default: "de"})
+	got := resolved(t, withAccept("fr"), {
+		Catalog: validate.Catalog{Default: "de"},
 	})
 
 	requireLocale(t, got, "de")
@@ -57,8 +57,8 @@ func TestLocaleIgnoresAmbiguousQualityParameters(t *testing.T) {
 	t.Parallel()
 
 	for _, header := range []string{"es;q", "es;q=0.9;q=0"} {
-		got := resolved(t, withAccept(header), func(policy *locale.Builder) {
-			policy.Catalog(testCatalog())
+		got := resolved(t, withAccept(header), {
+			Catalog: testCatalog(),
 		})
 
 		requireLocale(t, got, "en")
@@ -71,8 +71,8 @@ func TestLocaleIgnoresMalformedLanguageRanges(t *testing.T) {
 	t.Parallel()
 
 	for _, tag := range []string{"es-*", "es--MX", "es-123456789", "es-!"} {
-		got := resolved(t, withAccept(tag), func(policy *locale.Builder) {
-			policy.Catalog(testCatalog())
+		got := resolved(t, withAccept(tag), {
+			Catalog: testCatalog(),
 		})
 
 		requireLocale(t, got, "en")
@@ -85,11 +85,11 @@ func TestLocaleUnderscoreCatalogKeysKeepValidHTTPHeaders(t *testing.T) {
 	t.Parallel()
 
 	var selected string
-	handler := locale.Middleware(func(policy *locale.Builder) {
-		policy.Catalog(validate.Catalog{
+	handler := locale.Middleware({
+		Catalog: validate.Catalog{
 			Default: "pt_BR",
 			Locales: map[string]validate.Messages{"pt_BR": {}},
-		})
+		},
 	})(func(_ http.ResponseWriter, request *http.Request) error {
 		selected = locale.FromContext(request.Context())
 
@@ -105,20 +105,17 @@ func TestLocaleUnderscoreCatalogKeysKeepValidHTTPHeaders(t *testing.T) {
 	}
 }
 
-// requireLocalePolicyPanic verifies invalid final configuration at the public
-// constructor, after later callbacks have had the opportunity to replace it.
-func requireLocalePolicyPanic(t *testing.T, configure locale.BuilderFunc) {
+// requireLocalePolicyPanic verifies invalid configuration at the public
+// constructor.
+func requireLocalePolicyPanic(t *testing.T, layer locale.Options) {
 	t.Helper()
 
-	called := false
 	defer func() {
-		if recover() == nil || !called {
-			t.Error("invalid locale policy was not rejected after all callbacks")
+		if recover() == nil {
+			t.Error("invalid locale policy was not rejected")
 		}
 	}()
-	locale.Middleware(configure, func(*locale.Builder) {
-		called = true
-	})
+	locale.Middleware(layer)
 }
 
 // TestLocaleRejectsInvalidCatalogTags keeps configured header values within
@@ -126,11 +123,11 @@ func requireLocalePolicyPanic(t *testing.T, configure locale.BuilderFunc) {
 func TestLocaleRejectsInvalidCatalogTags(t *testing.T) {
 	t.Parallel()
 
-	requireLocalePolicyPanic(t, func(policy *locale.Builder) {
-		policy.Catalog(validate.Catalog{
+	requireLocalePolicyPanic(t, {
+		Catalog: validate.Catalog{
 			Default: "en",
 			Locales: map[string]validate.Messages{"en\r\nX-Injected: yes": {}},
-		})
+		},
 	})
 }
 
@@ -139,8 +136,8 @@ func TestLocaleRejectsInvalidCatalogTags(t *testing.T) {
 func TestLocaleRejectsUnicodeCaseFoldedTag(t *testing.T) {
 	t.Parallel()
 
-	requireLocalePolicyPanic(t, func(policy *locale.Builder) {
-		policy.Catalog(validate.Catalog{Locales: map[string]validate.Messages{"K": {}}})
+	requireLocalePolicyPanic(t, {
+		Catalog: validate.Catalog{Locales: map[string]validate.Messages{"K": {}}},
 	})
 }
 
@@ -149,8 +146,8 @@ func TestLocaleRejectsUnicodeCaseFoldedTag(t *testing.T) {
 func TestLocaleRejectsInvalidDefaultTag(t *testing.T) {
 	t.Parallel()
 
-	requireLocalePolicyPanic(t, func(policy *locale.Builder) {
-		policy.Catalog(validate.Catalog{Default: "en, es"})
+	requireLocalePolicyPanic(t, {
+		Catalog: validate.Catalog{Default: "en, es"},
 	})
 }
 
@@ -159,11 +156,11 @@ func TestLocaleRejectsInvalidDefaultTag(t *testing.T) {
 func TestLocaleRejectsAmbiguousNormalizedTags(t *testing.T) {
 	t.Parallel()
 
-	requireLocalePolicyPanic(t, func(policy *locale.Builder) {
-		policy.Catalog(validate.Catalog{Locales: map[string]validate.Messages{
+	requireLocalePolicyPanic(t, {
+		Catalog: validate.Catalog{Locales: map[string]validate.Messages{
 			"pt-BR": {},
 			"pt_BR": {},
-		}})
+		}},
 	})
 }
 
@@ -172,8 +169,8 @@ func TestLocaleRejectsAmbiguousNormalizedTags(t *testing.T) {
 func TestLocaleRejectsMalformedCookieName(t *testing.T) {
 	t.Parallel()
 
-	requireLocalePolicyPanic(t, func(policy *locale.Builder) {
-		policy.Cookie("lang;other")
+	requireLocalePolicyPanic(t, {
+		Cookie: "lang;other",
 	})
 }
 
@@ -185,36 +182,29 @@ func TestLocaleEmptyCatalogAndSelectorsKeepFallback(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/?lang=es", nil)
 	request.Header.Set("Cookie", "lang=es")
 
-	got := resolved(t, request, func(policy *locale.Builder) {
-		policy.Catalog(validate.Catalog{})
-		policy.QueryParam("")
-		policy.Cookie("")
+	got := resolved(t, request, {
+		Catalog:    validate.Catalog{},
+		QueryParam: "",
+		Cookie:     "",
 	})
 
 	requireLocale(t, got, "en")
 }
 
-// TestLocaleConfigurationValidationUsesFinalSettings lets the final callback
-// repair an intermediate invalid catalog and cookie, without replay or mutation.
-func TestLocaleConfigurationValidationUsesFinalSettings(t *testing.T) {
+// TestLocaleConfigurationValidationUsesMergedSettings lets a later literal
+// repair an intermediate invalid catalog and cookie before validation runs.
+func TestLocaleConfigurationValidationUsesMergedSettings(t *testing.T) {
 	t.Parallel()
 
-	order := 0
-	got := resolved(t, withAccept("es"), func(policy *locale.Builder) {
-		order++
-		policy.Catalog(validate.Catalog{Default: "invalid,tag"})
-		policy.Cookie("bad;name")
-	}, func(policy *locale.Builder) {
-		if order != 1 {
-			t.Fatal("callbacks were replayed or reordered")
-		}
-
-		order++
-		policy.Catalog(testCatalog())
-		policy.Cookie("")
+	got := resolved(t, withAccept("es"), {
+		Catalog: validate.Catalog{Default: "invalid,tag"},
+		Cookie:  "bad;name",
+	}, {
+		Catalog: testCatalog(),
+		Cookie:  "lang",
 	})
 
-	if got != "es" || order != 2 {
-		t.Fatalf("locale = %q, callbacks = %d", got, order)
+	if got != "es" {
+		t.Fatalf("locale = %q, want es", got)
 	}
 }

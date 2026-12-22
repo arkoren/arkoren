@@ -27,13 +27,12 @@
 // [ErrNoCredentials] when the request has nothing it understands, so
 // [Middleware] tries the next one; any other error stops the request.
 // Anonymous requests continue without an identity; [Require] rejects them.
-// [Bearer] adapts a token verifier. [Require] uses [MiddlewareBuilder]
-// construction policies.
+// [Bearer] adapts a token verifier. [Require] takes [MiddlewareOptions].
 //
 // Browser sessions use [Guard], described below. Its [Guard.Authenticator]
 // reads the session record, asks the [UserProvider] on every request and builds
 // an identity with the stored factors and the provider's [UserRecord]. With
-// [GuardBuilder.Grants] it also loads the user's roles and scopes on every
+// [GuardOptions.Grants] it also loads the user's roles and scopes on every
 // request, typically from an application-owned permission store, so gate
 // permission and role rules work for sessions; a failed load fails the request.
 // Session identities then also pass scope rules, so routes reachable with the
@@ -53,8 +52,14 @@
 //	if err != nil {
 //		return err
 //	}
-//	guard, err := auth.NewGuard(users, store, func(policy *auth.GuardBuilder) {
-//		policy.SecondFactor(totp.Credential()).StepUp(passwords.Credential(), totp.Credential())
+//	guard, err := auth.NewGuard(users, store, {
+//		SecondFactor: {
+//			totp.Credential(),
+//		},
+//		StepUp: {
+//			passwords.Credential(),
+//			totp.Credential(),
+//		},
 //	})
 //	if err != nil {
 //		return err
@@ -62,8 +67,8 @@
 //	r.Use(session.Middleware(store))
 //	r.Use(csrf.Middleware())
 //	r.Use(auth.Middleware(guard.Authenticator(), auth.Bearer(verifyKey)))
-//	r.Use(ratelimit.Middleware(store, func(limiter *ratelimit.Builder) {
-//		limiter.KeyFunc(func(r *http.Request) string {
+//	r.Use(ratelimit.Middleware(store, {
+//		KeyFunc: func(r *http.Request) string {
 //			if current, err := request.Identity(r); err == nil {
 //				return "user:" + current.Subject()
 //			}
@@ -73,7 +78,7 @@
 //			// this is the limiter's default key; behind a proxy pass its
 //			// prefixes to ratelimit.TrustedProxyKey.
 //			return "ip:" + ratelimit.TrustedProxyKey()(r)
-//		})
+//		},
 //	}))
 //
 //	r.Post("/login", signIn)
@@ -93,7 +98,7 @@
 // calls [Guard.Begin] with the subject and every [Factor] it verified. Begin looks
 // the user up with the provider (a deleted or disabled user is
 // [ErrUnauthenticated]) and, unless the factors already reach [LevelMulti], asks
-// each [Credential] registered with [GuardBuilder.SecondFactor] whether the user
+// each [Credential] registered with [GuardOptions.SecondFactor] whether the user
 // is enrolled, so core never imports the package that owns the method. With no
 // enrolled method the user is logged in. Otherwise the login is parked as pending
 // and the request stays anonymous. Begin returns an [Outcome] whose
@@ -103,19 +108,19 @@
 // A pending login is finished by two core routes. [Guard.PendingHandler] (GET)
 // lists the user's methods and spends nothing. [Guard.ChallengeHandler] (POST
 // {"method": "otp", ...}) finds the registered credential, reserves one of the
-// user's [GuardBuilder.MaxAttempts] attempts, calls [Credential.Verify] with the
+// user's [GuardOptions.MaxAttempts] attempts, calls [Credential.Verify] with the
 // rest of the body and logs the user in, once. The attempt count is per user,
 // shared by all methods, sessions and requests; a wrong code costs the attempt, an
 // infrastructure error refunds it ([ErrInvalidCredential]). A user over the limit
 // is locked out of the second factor for the challenge window
-// ([GuardBuilder.ChallengeTTL]). Later lockouts double, up to 24 hours, as
+// ([GuardOptions.ChallengeTTL]). Later lockouts double, up to 24 hours, as
 // wrong codes add up in a 24 hour budget per user even when each window stays
 // under the limit; a successful challenge or [Guard.Unlock] resets it. A lockout
 // also blocks step-up and can be chained by anyone who knows the password.
 // [SecondFactorLocked] reports each lockout; the application must subscribe and
 // count it as a failure in its login throttle (ark/iam does not yet). A logged-in user proves themselves again
 // with [Guard.ConfirmHandler], the same route shape over the methods registered
-// with [GuardBuilder.StepUp]; it requires a browser session ([Identity.Session]).
+// with [GuardOptions.StepUp]; it requires a browser session ([Identity.Session]).
 // Modules that need their method accepted call [Guard.MustAccept] at composition.
 // Every transition regenerates the session ID.
 //
@@ -126,7 +131,7 @@
 // v0.6.0 replaced the factors and parked the login instead. [Guard.LogoutHandler]
 // returns the handler of the logout route: it ends the login with
 // [Guard.Logout], publishes [LoggedOut] and answers 204, or 303 with
-// [LogoutBuilder.Redirect].
+// [LogoutOptions.Redirect].
 //
 // The session holds one record (subject, factors, a hash of the user's
 // [UserRecord.Version] and a login-record ID) under one key, and a pending login
@@ -139,7 +144,7 @@
 // Every login (Begin without a second factor, and a successful challenge) creates a
 // [LoginRecord] with a random ID that survives session ID rotation. All records
 // of a user live in one entry of the cache given to [NewGuard], under
-// "arkoren:auth:logins", whose lifetime is [GuardBuilder.SessionLifetime] (set it
+// "arkoren:auth:logins", whose lifetime is [GuardOptions.SessionLifetime] (set it
 // to the session middleware's maximum lifetime). [Guard.Logins] lists them and
 // flags the current one, [Guard.Revoke], [Guard.RevokeOthers] and
 // [Guard.RevokeAll] log devices out, and [Guard.LoginsOf] serves administrators.
@@ -147,14 +152,14 @@
 // as [ErrNoCredentials], so a revoked device cannot list or revoke devices
 // either; it refreshes [LoginRecord.SeenAt] at most every five minutes, ignoring
 // a failed write. Records older than the session lifetime are never listed and
-// the next write removes them. At most [GuardBuilder.MaxLogins] records are kept
+// the next write removes them. At most [GuardOptions.MaxLogins] records are kept
 // and the oldest is dropped, which logs that device out. [Guard.Logout] removes its record and
 // [NewGuard] registers [Guard.RevokeAll] with [UserProvider.OnForget].
 //
 // Records hold the user agent (cut to 255 bytes) and client address, which are
-// personal data: [GuardBuilder.Devices] turns them off, and they never enter
+// personal data: [GuardOptions.DisableDevices] turns them off, and they never enter
 // telemetry or events. The address is the host of r.RemoteAddr unless
-// [GuardBuilder.ClientIP] says otherwise; behind a reverse proxy pass
+// [GuardOptions.ClientIP] says otherwise; behind a reverse proxy pass
 // ratelimit.TrustedProxyKey from core/http/middleware/ratelimit with your proxy
 // prefixes (it reports IPv6 addresses as their /64 prefix). Writes take a per-user cache lock and compare-and-put with a bounded
 // retry. A flushed cache logs everyone out, and each authenticated session
@@ -168,8 +173,8 @@
 // guard stamps every factor when it records it, keeping a time the login method
 // reports only when it is earlier, so a provider can make a factor older but
 // never fresher, and a factor dated in the future is not fresh. The rule of
-// [Guard.Fresh]: fresh means a factor of an enrolled [GuardBuilder.StepUp] method
-// within [GuardBuilder.FreshFor] (15 minutes by default); a user with no step-up
+// [Guard.Fresh]: fresh means a factor of an enrolled [GuardOptions.StepUp] method
+// within [GuardOptions.FreshFor] (15 minutes by default); a user with no step-up
 // method counts any recent factor. Too weak or too old is [ErrStepUpRequired]
 // (403) with the user's step-up methods in its "methods" extension, or
 // [ErrNoStepUpMethod] (403) when the user must log in again. A silent re-login
@@ -273,8 +278,8 @@
 //			return auth.Identity{}, auth.ErrUnauthenticated
 //		}
 //
-//		return auth.NewIdentity(key.OwnerSubject, func(principal *auth.IdentityBuilder) {
-//			principal.Scopes(key.Scopes...)
+//		return auth.NewIdentity(key.OwnerSubject, {
+//			Scopes: key.Scopes,
 //		}), nil
 //	})
 //
@@ -322,11 +327,11 @@
 // registration order in the caller's context, so hooks join the caller's
 // database transaction. The first error stops the run and is returned. When
 // every hook succeeded, Forget emits [UserForgotten] on the bus given to
-// [UserProviderBuilder.Events]; without a bus nothing is emitted.
+// [UserProviderOptions.Events]; without a bus nothing is emitted.
 //
 // # Events
 //
-// With [MiddlewareBuilder.Events], [Require] publishes [Rejected]
+// With [MiddlewareOptions.Events], [Require] publishes [Rejected]
 // ("http.auth.rejected") with the method of every anonymous request it
 // rejects. The response defaults to 401; ErrorResponse can replace it. Paths
 // are not published because they can contain identifiers or credentials.
@@ -336,7 +341,7 @@
 // listeners must select safe attributes. These payload limits do not change
 // HTTP problem instance rendering.
 //
-// [Guard.LogoutHandler], built with [LogoutBuilder.Events], publishes [LoggedOut]
+// [Guard.LogoutHandler], built with [LogoutOptions.Events], publishes [LoggedOut]
 // ("auth.user.logged-out") after a logged-in user logged out. It carries only
 // the subject.
 //
@@ -355,8 +360,8 @@
 //	if err != nil {
 //		return err
 //	}
-//	users, err := auth.NewUserProvider(driver, func(users *auth.UserProviderBuilder) {
-//		users.Events(app.Events())
+//	users, err := auth.NewUserProvider(driver, {
+//		Events: app.Events(),
 //	})
 //	if err != nil {
 //		return err

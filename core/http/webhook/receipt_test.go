@@ -29,9 +29,16 @@ var errAppCause = errors.New("not found secret-cause")
 func TestReceiptRejectionMatchesClassAndCause(t *testing.T) {
 	t.Parallel()
 
-	handler := newHandler(t, failingSource(errBadSignature), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.Reject(http.StatusUnauthorized, errBadSignature)
-	}))
+	handler := newHandler(t, failingSource(errBadSignature), bindEcho(&recorder{}), webhook.Options{
+		Reject: {
+			{
+				Status: http.StatusUnauthorized,
+				Errors: {
+					errBadSignature,
+				},
+			},
+		},
+	})
 
 	err := handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", strings.NewReader("x")))
 
@@ -77,9 +84,16 @@ func TestReceiptResponseSurvivesAppWideErrorMap(t *testing.T) {
 func TestReceiptRejectionSurvivesErrorMapOfClass(t *testing.T) {
 	t.Parallel()
 
-	handler := newHandler(t, failingSource(errBadSignature), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.Reject(http.StatusUnauthorized, errBadSignature)
-	}))
+	handler := newHandler(t, failingSource(errBadSignature), bindEcho(&recorder{}), webhook.Options{
+		Reject: {
+			{
+				Status: http.StatusUnauthorized,
+				Errors: {
+					errBadSignature,
+				},
+			},
+		},
+	})
 
 	mapped := errormap.Middleware(errormap.Map(webhook.ErrRejected, problem.Conflict()))(handler)
 
@@ -95,9 +109,9 @@ func TestReceiptRejectionSurvivesErrorMapOfClass(t *testing.T) {
 func TestOversizedReceiptSurvivesNativeErrorMap(t *testing.T) {
 	t.Parallel()
 
-	handler := newHandler(t, headerSource(), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.MaxBodySize(4)
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(&recorder{}), webhook.Options{
+		MaxBodySize: 4,
+	})
 
 	mapped := errormap.Middleware(errormap.Map(request.ErrBodyTooLarge, problem.NotFound()))(handler)
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("oversized secret-payload"))
@@ -123,9 +137,9 @@ func TestOversizedReceiptSurvivesNativeErrorMap(t *testing.T) {
 func TestOversizedReceiptSurvivesClassErrorMap(t *testing.T) {
 	t.Parallel()
 
-	handler := newHandler(t, headerSource(), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.MaxBodySize(4)
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(&recorder{}), webhook.Options{
+		MaxBodySize: 4,
+	})
 
 	mapped := errormap.Middleware(errormap.Map(webhook.ErrRejected, problem.Conflict()))(handler)
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("oversized"))
@@ -156,11 +170,11 @@ func TestOversizedReceiptKeepsClassCauseAndDiagnostics(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := newHandler(t, headerSource(), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.MaxBodySize(4)
-		receiver.Events(bus)
-		receiver.Label("orders")
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(&recorder{}), webhook.Options{
+		MaxBodySize: 4,
+		Events:      bus,
+		Label:       "orders",
+	})
 
 	writer := httptest.NewRecorder()
 
@@ -186,8 +200,8 @@ func TestReceiptCauseIsLoggedByRequestLog(t *testing.T) {
 
 	var logs bytes.Buffer
 	handler := newHandler(t, failingSource(errAppCause), bindEcho(&recorder{}))
-	logged := requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(slog.New(slog.NewTextHandler(&logs, nil)))
+	logged := requestlog.Middleware({
+		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 	})(errormap.Middleware(errormap.Map(errAppCause, problem.NotFound()))(handler))
 
 	response := logged.Record(httptest.NewRequest(http.MethodPost, "/", strings.NewReader("x")))
@@ -217,8 +231,10 @@ func TestDispatchKeepsDeliveryMetadataInQueue(t *testing.T) {
 
 	job := queue.NewJob[webhook.Delivery[invoice]]("invoice-paid")
 	fake := queuetest.New()
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Dispatch(invoiceEvent, queue.NewDispatcher(fake), job)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Dispatch(invoiceEvent, queue.NewDispatcher(fake), job),
+		},
 	})
 
 	if status := post(handler, "INV-1", "evt-1").StatusCode; status != http.StatusOK {
@@ -254,8 +270,10 @@ func TestDispatchFailureAnswers503(t *testing.T) {
 	fake := queuetest.New()
 	fake.FailWith(errors.New("queue down"))
 
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Dispatch(invoiceEvent, queue.NewDispatcher(fake), job)
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Dispatch(invoiceEvent, queue.NewDispatcher(fake), job),
+		},
 	})
 
 	if status := post(handler, "x", "").StatusCode; status != http.StatusServiceUnavailable {
@@ -267,10 +285,12 @@ func TestDispatchFailureAnswers503(t *testing.T) {
 func TestAcceptPermanentErrorAnswers503(t *testing.T) {
 	t.Parallel()
 
-	handler := newHandler(t, headerSource(), func(receiver *webhook.Builder[string]) {
-		receiver.Handle(echo, func(context.Context, webhook.Delivery[string]) error {
-			return queue.Permanent(errors.New("never"))
-		})
+	handler := newHandler(t, headerSource(), webhook.Options{
+		Bindings: {
+			webhook.Handle(echo, func(context.Context, webhook.Delivery[string]) error {
+				return queue.Permanent(errors.New("never"))
+			}),
+		},
 	})
 
 	if status := post(handler, "x", "").StatusCode; status != http.StatusServiceUnavailable {

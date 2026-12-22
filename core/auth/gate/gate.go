@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"arkoren.dev/core/options"
 	"context"
 	"net/http"
 	"reflect"
@@ -32,31 +33,30 @@ var ErrForbidden = problem.New({
 //
 // Example:
 //
-//	policy := gate.New(func(access *gate.Builder) {
-//		access.Events(app.Events())
+//	policy := gate.New({
+//		Events: app.Events(),
 //	})
 //
 //	admin := r.With(policy.Require(isAdmin))
 type Gate struct {
 	// config holds the event settings.
-	config settings
+	config Options
 }
 
-// New returns a Gate configured by callbacks run directly once in order on one
-// fresh draft. Nil entries panic; omitted or nil/empty expanded slices supply no
-// callbacks. The published settings are independent of retained drafts. New
-// does no I/O and cannot fail through a returned error.
+// New returns a Gate configured by [Options]. New does no I/O and cannot fail
+// through a returned error. An empty literal, or none, gives a gate that denies
+// exactly as its rules say and publishes no events.
 //
 // Example:
 //
-//	policy := gate.New(func(access *gate.Builder) {
-//		access.Events(app.Events())
+//	policy := gate.New({
+//		Events: app.Events(),
 //	})
 //	admin := router.New()
 //	admin.Use(policy.Require(isAdmin))
-func New(configure ...BuilderFunc) *Gate {
+func New(layers ...Options) *Gate {
 	return &Gate{
-		config: newSettings(configure...),
+		config: options.Merge(layers),
 	}
 }
 

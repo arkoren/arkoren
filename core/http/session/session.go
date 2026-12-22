@@ -312,7 +312,7 @@ func (session *Session) Extend(expiresAt time.Time) {
 // record with a tombstone so stale requests cannot revive the retired ID.
 // The old record is not physically deleted. A failed save leaves the old
 // session intact; a failed tombstone write can leave the old ID valid. Observe
-// [Builder.ErrorHandler] or [PersistFailed] for persistence failures.
+// [Options.ErrorHandler] or [PersistFailed] for persistence failures.
 //
 // WARNING: Call Regenerate after login or privilege changes to prevent session
 // fixation. It preserves authentication data and does not log the user out.
@@ -354,7 +354,7 @@ func (session *Session) Clear() {
 // record with a tombstone and expires the cookie instead of saving the session.
 // The tombstone prevents stale requests from reviving the retired ID; the
 // record is not physically deleted. If retirement fails, the cookie still
-// expires but the old ID can remain valid. Observe [Builder.ErrorHandler] or
+// expires but the old ID can remain valid. Observe [Options.ErrorHandler] or
 // [PersistFailed] for that failure.
 //
 // Example:

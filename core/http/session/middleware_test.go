@@ -183,8 +183,8 @@ func TestMiddlewareCreatesAndExposesSession(t *testing.T) {
 	t.Parallel()
 
 	driver := newDriver(t)
-	handler := session.Middleware(cache.New(driver), func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	handler := session.Middleware(cache.New(driver), {
+		AllowInsecure: true,
 	})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		value, ok := session.FromContext(request.Context())
 
@@ -244,8 +244,8 @@ func TestMiddlewareUsesCustomHandle(t *testing.T) {
 
 	handle := session.NewHandle()
 	driver := newDriver(t)
-	handler := session.Middleware(cache.New(driver), func(sessionPolicy *session.Builder) {
-		sessionPolicy.Handle(handle)
+	handler := session.Middleware(cache.New(driver), {
+		Handle: handle,
 	})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		_, defaultFound := session.FromContext(request.Context())
 		value, keyedFound := session.FromContextFor(request.Context(), handle)
@@ -269,14 +269,14 @@ func TestMiddlewareDistinctHandlesShareRequest(t *testing.T) {
 	store := cache.New(newDriver(t))
 	first, second := session.NewHandle(), session.NewHandle()
 	outer := session.Middleware(store)
-	admin := session.Middleware(store, func(cookies *session.Builder) {
-		cookies.Name("admin")
-		cookies.Handle(first)
+	admin := session.Middleware(store, {
+		Name:   "admin",
+		Handle: first,
 	})
 
-	staff := session.Middleware(store, func(cookies *session.Builder) {
-		cookies.Name("staff")
-		cookies.Handle(second)
+	staff := session.Middleware(store, {
+		Name:   "staff",
+		Handle: second,
 	})
 
 	handler := outer(admin(staff(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
@@ -457,8 +457,8 @@ func TestMiddlewareRoundTripsValuesExactly(t *testing.T) {
 		Y: big + 2,
 	}
 	driver := newDriver(t)
-	handler := session.Middleware(cache.New(driver), func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	handler := session.Middleware(cache.New(driver), {
+		AllowInsecure: true,
 	})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		current := mustSession(request)
 
@@ -505,18 +505,18 @@ func TestMiddlewareRoundTripsValuesExactly(t *testing.T) {
 
 // checkMiddlewareAccepts fails the test if building the session middleware with
 // opts panics.
-func checkMiddlewareAccepts(t *testing.T, opts ...func(*session.Builder)) {
+func checkMiddlewareAccepts(t *testing.T, layers ...session.Options) {
 	t.Helper()
 
-	session.Middleware(cache.New(newDriver(t)), opts...)
+	session.Middleware(cache.New(newDriver(t)), layers...)
 }
 
 // TestMiddlewareAcceptsValidPrefixedConfigHost verifies a valid prefix combination.
 func TestMiddlewareAcceptsValidPrefixedConfigHost(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewareAccepts(t, func(cookies *session.Builder) {
-		cookies.Name(session.HostPrefix + "sid")
+	checkMiddlewareAccepts(t, {
+		Name: session.HostPrefix + "sid",
 	})
 }
 
@@ -524,10 +524,10 @@ func TestMiddlewareAcceptsValidPrefixedConfigHost(t *testing.T) {
 func TestMiddlewareAcceptsValidPrefixedConfigHostExplicit(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewareAccepts(t, func(cookies *session.Builder) {
-		cookies.Name(session.HostPrefix + "sid")
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Path("/")
+	checkMiddlewareAccepts(t, {
+		Name: session.HostPrefix + "sid",
+	}, {
+		Path: "/",
 	})
 }
 
@@ -535,8 +535,8 @@ func TestMiddlewareAcceptsValidPrefixedConfigHostExplicit(t *testing.T) {
 func TestMiddlewareAcceptsValidPrefixedConfigSecure(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewareAccepts(t, func(cookies *session.Builder) {
-		cookies.Name(session.SecurePrefix + "sid")
+	checkMiddlewareAccepts(t, {
+		Name: session.SecurePrefix + "sid",
 	})
 }
 
@@ -544,10 +544,10 @@ func TestMiddlewareAcceptsValidPrefixedConfigSecure(t *testing.T) {
 func TestMiddlewareAcceptsValidPrefixedConfigSecureDomain(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewareAccepts(t, func(cookies *session.Builder) {
-		cookies.Name(session.SecurePrefix + "sid")
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Domain("example.com")
+	checkMiddlewareAccepts(t, {
+		Name: session.SecurePrefix + "sid",
+	}, {
+		Domain: "example.com",
 	})
 }
 
@@ -555,10 +555,10 @@ func TestMiddlewareAcceptsValidPrefixedConfigSecureDomain(t *testing.T) {
 func TestMiddlewareAcceptsValidPrefixedConfigSecureForPath(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewareAccepts(t, func(cookies *session.Builder) {
-		cookies.Name(session.SecurePrefix + "sid")
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Path("/app")
+	checkMiddlewareAccepts(t, {
+		Name: session.SecurePrefix + "sid",
+	}, {
+		Path: "/app",
 	})
 }
 
@@ -566,16 +566,16 @@ func TestMiddlewareAcceptsValidPrefixedConfigSecureForPath(t *testing.T) {
 func TestMiddlewareAcceptsValidPrefixedConfigPlainInsecure(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewareAccepts(t, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Name("sid")
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	checkMiddlewareAccepts(t, {
+		Name: "sid",
+	}, {
+		AllowInsecure: true,
 	})
 }
 
 // checkMiddlewarePanics fails the test unless building the session middleware
 // with opts panics.
-func checkMiddlewarePanics(t *testing.T, opts ...func(*session.Builder)) {
+func checkMiddlewarePanics(t *testing.T, layers ...session.Options) {
 	t.Helper()
 
 	defer func() {
@@ -583,17 +583,17 @@ func checkMiddlewarePanics(t *testing.T, opts ...func(*session.Builder)) {
 			t.Fatal("Middleware did not panic")
 		}
 	}()
-	session.Middleware(cache.New(newDriver(t)), opts...)
+	session.Middleware(cache.New(newDriver(t)), layers...)
 }
 
 // TestMiddlewarePanicsOnInvalidPrefixedConfigHostInsecure verifies a contradictory prefix setting.
 func TestMiddlewarePanicsOnInvalidPrefixedConfigHostInsecure(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewarePanics(t, func(cookies *session.Builder) {
-		cookies.Name(session.HostPrefix + "sid")
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	checkMiddlewarePanics(t, {
+		Name: session.HostPrefix + "sid",
+	}, {
+		AllowInsecure: true,
 	})
 }
 
@@ -601,10 +601,10 @@ func TestMiddlewarePanicsOnInvalidPrefixedConfigHostInsecure(t *testing.T) {
 func TestMiddlewarePanicsOnInvalidPrefixedConfigHostDomain(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewarePanics(t, func(cookies *session.Builder) {
-		cookies.Name(session.HostPrefix + "sid")
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Domain("example.com")
+	checkMiddlewarePanics(t, {
+		Name: session.HostPrefix + "sid",
+	}, {
+		Domain: "example.com",
 	})
 }
 
@@ -612,10 +612,10 @@ func TestMiddlewarePanicsOnInvalidPrefixedConfigHostDomain(t *testing.T) {
 func TestMiddlewarePanicsOnInvalidPrefixedConfigHostPath(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewarePanics(t, func(cookies *session.Builder) {
-		cookies.Name(session.HostPrefix + "sid")
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Path("/app")
+	checkMiddlewarePanics(t, {
+		Name: session.HostPrefix + "sid",
+	}, {
+		Path: "/app",
 	})
 }
 
@@ -623,10 +623,10 @@ func TestMiddlewarePanicsOnInvalidPrefixedConfigHostPath(t *testing.T) {
 func TestMiddlewarePanicsOnInvalidPrefixedConfigSecureInsecure(t *testing.T) {
 	t.Parallel()
 
-	checkMiddlewarePanics(t, func(cookies *session.Builder) {
-		cookies.Name(session.SecurePrefix + "sid")
-	}, func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	checkMiddlewarePanics(t, {
+		Name: session.SecurePrefix + "sid",
+	}, {
+		AllowInsecure: true,
 	})
 }
 
@@ -635,8 +635,8 @@ func TestMiddlewarePrefixedCookieRoundTrips(t *testing.T) {
 	t.Parallel()
 
 	name := session.HostPrefix + "sid"
-	handler := session.Middleware(cache.New(newDriver(t)), func(sessionPolicy *session.Builder) {
-		sessionPolicy.Name(name)
+	handler := session.Middleware(cache.New(newDriver(t)), {
+		Name: name,
 	})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		value := mustSession(request)
 
@@ -820,11 +820,11 @@ func TestMiddlewareTombstonedIDStartsFreshSession(t *testing.T) {
 
 // defaultCookieName returns the name of the cookie set by a middleware built
 // with opts and no explicit name.
-func defaultCookieName(t *testing.T, opts ...func(*session.Builder)) string {
+func defaultCookieName(t *testing.T, layers ...session.Options) string {
 	t.Helper()
 
 	value := session.New(time.Now().Add(time.Hour), nil)
-	handler := session.Middleware(cache.New(newDriver(t, value)), opts...)(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
+	handler := session.Middleware(cache.New(newDriver(t, value)), layers...)(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 		if err := mustSession(request).Put(session.NewField[int]("k"), 1); err != nil {
 			return err
 		}
@@ -854,8 +854,8 @@ func TestMiddlewareDefaultCookieIsHostPrefixed(t *testing.T) {
 func TestMiddlewareDefaultCookieAllowInsecureDropsPrefix(t *testing.T) {
 	t.Parallel()
 
-	if name := defaultCookieName(t, func(sessionPolicy *session.Builder) {
-		sessionPolicy.AllowInsecure(true)
+	if name := defaultCookieName(t, {
+		AllowInsecure: true,
 	}); name != "arkoren.session" {
 		t.Fatalf("name = %q", name)
 	}
@@ -865,8 +865,8 @@ func TestMiddlewareDefaultCookieAllowInsecureDropsPrefix(t *testing.T) {
 func TestMiddlewareDefaultCookieDomainDropsPrefix(t *testing.T) {
 	t.Parallel()
 
-	if name := defaultCookieName(t, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Domain("example.com")
+	if name := defaultCookieName(t, {
+		Domain: "example.com",
 	}); name != "arkoren.session" {
 		t.Fatalf("name = %q", name)
 	}
@@ -876,8 +876,8 @@ func TestMiddlewareDefaultCookieDomainDropsPrefix(t *testing.T) {
 func TestMiddlewareDefaultCookiePathDropsPrefix(t *testing.T) {
 	t.Parallel()
 
-	if name := defaultCookieName(t, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Path("/app")
+	if name := defaultCookieName(t, {
+		Path: "/app",
 	}); name != "arkoren.session" {
 		t.Fatalf("name = %q", name)
 	}
@@ -887,8 +887,8 @@ func TestMiddlewareDefaultCookiePathDropsPrefix(t *testing.T) {
 func TestMiddlewareExplicitCookieNameIsKept(t *testing.T) {
 	t.Parallel()
 
-	if name := defaultCookieName(t, func(sessionPolicy *session.Builder) {
-		sessionPolicy.Name("sid")
+	if name := defaultCookieName(t, {
+		Name: "sid",
 	}); name != "sid" {
 		t.Fatalf("name = %q", name)
 	}

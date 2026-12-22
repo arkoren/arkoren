@@ -12,7 +12,9 @@ import (
 func TestRetryAfterLargestWholeSeconds(t *testing.T) {
 	t.Parallel()
 
-	wait, ok := retryAfter(&http.Response{Header: http.Header{"Retry-After": {"9223372036"}}})
+	wait, ok := retryAfter(&http.Response{Header: http.Header{"Retry-After": {
+		"9223372036",
+	}}})
 
 	if !ok || wait != 9223372036*time.Second {
 		t.Fatalf("retryAfter = %v, %v", wait, ok)
@@ -23,7 +25,9 @@ func TestRetryAfterLargestWholeSeconds(t *testing.T) {
 func TestRetryAfterDurationOverflow(t *testing.T) {
 	t.Parallel()
 
-	wait, ok := retryAfter(&http.Response{Header: http.Header{"Retry-After": {"9223372037"}}})
+	wait, ok := retryAfter(&http.Response{Header: http.Header{"Retry-After": {
+		"9223372037",
+	}}})
 
 	if !ok || wait != time.Duration(math.MaxInt64) {
 		t.Fatalf("retryAfter = %v, %v", wait, ok)
@@ -34,7 +38,9 @@ func TestRetryAfterDurationOverflow(t *testing.T) {
 func TestRetryAfterUnsignedMaximum(t *testing.T) {
 	t.Parallel()
 
-	wait, ok := retryAfter(&http.Response{Header: http.Header{"Retry-After": {"18446744073709551615"}}})
+	wait, ok := retryAfter(&http.Response{Header: http.Header{"Retry-After": {
+		"18446744073709551615",
+	}}})
 
 	if !ok || wait != time.Duration(math.MaxInt64) {
 		t.Fatalf("retryAfter = %v, %v", wait, ok)

@@ -99,9 +99,9 @@ func TestTransportUpgradeBodyPreservesReadWriteAndCleanup(t *testing.T) {
 		attempt = request.Context()
 
 		return &http.Response{StatusCode: http.StatusSwitchingProtocols, Body: native}, nil
-	}), func(transport *client.Builder) {
-		transport.Telemetry(telemetrytest.New().Telemetry(t))
-		transport.AttemptTimeout(time.Hour)
+	}), {
+		Telemetry:      telemetrytest.New().Telemetry(t),
+		AttemptTimeout: time.Hour,
 	})
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "upgrade://local", nil)
@@ -303,9 +303,9 @@ func TestTransportUpgradeBodyPreservesErrors(t *testing.T) {
 		attempt = request.Context()
 
 		return &http.Response{StatusCode: http.StatusSwitchingProtocols, Body: native}, nil
-	}), func(transport *client.Builder) {
-		transport.Telemetry(telemetrytest.New().Telemetry(t))
-		transport.AttemptTimeout(time.Hour)
+	}), {
+		Telemetry:      telemetrytest.New().Telemetry(t),
+		AttemptTimeout: time.Hour,
 	})
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "upgrade://local", nil)
@@ -404,9 +404,9 @@ func TestTransportOrdinaryBodyRemainsReadOnly(t *testing.T) {
 				},
 			},
 		}, nil
-	}), func(transport *client.Builder) {
-		transport.Telemetry(telemetrytest.New().Telemetry(t))
-		transport.AttemptTimeout(time.Hour)
+	}), {
+		Telemetry:      telemetrytest.New().Telemetry(t),
+		AttemptTimeout: time.Hour,
 	})
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "upgrade://local", nil)

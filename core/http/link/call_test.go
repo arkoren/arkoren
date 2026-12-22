@@ -4,66 +4,36 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"arkoren.dev/foundation/key"
 )
 
-// TestMiddlewareBindingIsStoredAndRootDetached checks the dedicated middleware
-// role without running the request-time derivation at construction.
-func TestMiddlewareBindingIsStoredAndRootDetached(t *testing.T) {
+// TestMiddlewareBindingRunsAtRequestTime checks that the request-binding
+// function is stored, never called while constructing the middleware, and called
+// once per request.
+func TestMiddlewareBindingRunsAtRequestTime(t *testing.T) {
 	t.Parallel()
 
-	material, err := key.NewShared([]byte("current secret current secret 32"))
+	signer, err := New(signingFixture(t))
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ring, err := key.NewRing(material)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	signer, err := New(ring)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	calls := 0
 	bindings := 0
-	var retained *MiddlewareBuilder
-	middleware := Middleware(signer, func(policy *MiddlewareBuilder) {
-		retained = policy
-
-		if policy.BindRequest(func(*http.Request) ([]byte, error) {
+	middleware := Middleware(signer, MiddlewareOptions{
+		BindRequest: func(*http.Request) ([]byte, error) {
 			bindings++
 
 			return []byte("account revision"), nil
-		}) != policy {
-			t.Fatal("setting returned another draft")
-		}
-
-		calls++
-	}, func(policy *MiddlewareBuilder) {
-		if calls != 1 || retained != policy {
-			t.Fatal("callbacks were reordered or used different drafts")
-		}
-
-		calls++
-	})
-	retained.BindRequest(func(*http.Request) ([]byte, error) {
-		t.Fatal("retained draft changed request binding")
-
-		return nil, nil
+		},
 	})
 
-	if calls != 2 || bindings != 0 {
-		t.Fatal("configuration replayed or runtime binding ran eagerly")
+	if bindings != 0 {
+		t.Fatal("runtime binding ran eagerly")
 	}
 
-	signed, err := signer.Sign("/reset", Bind([]byte("account revision")))
+	signed, err := signer.Sign("/reset", CallOptions{
+		Binding: NewBinding([]byte("account revision")),
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -82,9 +52,9 @@ func TestMiddlewareBindingIsStoredAndRootDetached(t *testing.T) {
 	}
 }
 
-// TestMiddlewareOmissionAndNilPolicy keeps nil/empty expansions distinct from a
-// supplied nil entry, without changing the preexisting nil-signer panic order.
-func TestMiddlewareOmissionAndNilPolicy(t *testing.T) {
+// TestMiddlewareLaterLayerReplacesBinding checks that a later literal's
+// BindRequest replaces the earlier one.
+func TestMiddlewareLaterLayerReplacesBinding(t *testing.T) {
 	t.Parallel()
 
 	signer, err := New(signingFixture(t))
@@ -93,29 +63,64 @@ func TestMiddlewareOmissionAndNilPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var omitted []func(*MiddlewareBuilder)
-	Middleware(signer, omitted...)
-	Middleware(signer, []func(*MiddlewareBuilder){}...)
-	defer func() {
-		if recover() == nil {
-			t.Fatal("supplied nil policy was filtered")
-		}
-	}()
-	Middleware(signer, nil)
+	middleware := Middleware(signer, MiddlewareOptions{
+		BindRequest: func(*http.Request) ([]byte, error) {
+			t.Fatal("replaced binding function ran")
+
+			return nil, nil
+		},
+	}, MiddlewareOptions{
+		BindRequest: func(*http.Request) ([]byte, error) {
+			return []byte("later"), nil
+		},
+	})
+
+	signed, err := signer.Sign("/reset", CallOptions{
+		Binding: NewBinding([]byte("later")),
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := middleware(func(http.ResponseWriter, *http.Request) error {
+		return nil
+	})
+
+	if err := handler(httptest.NewRecorder(), httptest.NewRequest("GET", signed, nil)); err != nil {
+		t.Fatal(err)
+	}
 }
 
-// TestMiddlewareNilSignerPrecedesPolicies preserves required-input validation
-// timing: a nil signer is rejected before any construction callback is invoked.
-func TestMiddlewareNilSignerPrecedesPolicies(t *testing.T) {
+// TestMiddlewareNilSignerPanics preserves required-input validation: a nil
+// signer is rejected when the middleware is built.
+func TestMiddlewareNilSignerPanics(t *testing.T) {
 	t.Parallel()
 
-	called := false
 	defer func() {
-		if value := recover(); value != "link: signer must not be nil" || called {
-			t.Fatalf("panic = %v, callback ran = %v", value, called)
+		if value := recover(); value != "link: signer must not be nil" {
+			t.Fatalf("panic = %v", value)
 		}
 	}()
-	Middleware(nil, func(policy *MiddlewareBuilder) {
-		called = true
-	})
+	Middleware(nil)
+}
+
+// TestNewBindingDistinguishesEmptyFromNone checks that the zero Binding means no
+// binding while an empty or nil value is a binding.
+func TestNewBindingDistinguishesEmptyFromNone(t *testing.T) {
+	t.Parallel()
+
+	if newCall([]CallOptions{{}}).bound {
+		t.Fatal("zero literal is bound")
+	}
+
+	for _, value := range [][]byte{nil, {}} {
+		call := newCall([]CallOptions{{
+			Binding: NewBinding(value),
+		}})
+
+		if !call.bound || len(call.binding) != 0 {
+			t.Fatalf("NewBinding(%#v) = %+v", value, call)
+		}
+	}
 }

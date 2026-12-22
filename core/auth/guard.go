@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -10,12 +11,13 @@ import (
 	"time"
 
 	"arkoren.dev/core/http/session"
+	"arkoren.dev/core/options"
 	"arkoren.dev/core/service/cache"
 )
 
 const (
 	// maxLockout caps one escalating second-factor lockout (see
-	// [GuardBuilder.MaxAttempts]), unless the challenge window is longer.
+	// [GuardOptions.MaxAttempts]), unless the challenge window is longer.
 	maxLockout = 24 * time.Hour
 
 	// budgetTTL is the lifetime of a subject's failure budget, counted from its
@@ -43,7 +45,7 @@ const (
 // fixation.
 //
 // All methods read the session from the request context with the handle chosen
-// by [GuardBuilder.Handle], so [session.Middleware] must run first; without a
+// by [GuardOptions.Handle], so [session.Middleware] must run first; without a
 // session they return [session.ErrNoSession] (the authenticator returns
 // [ErrNoCredentials]). Methods change the session in memory; it is saved by the
 // session middleware, so change it before the response headers are written.
@@ -58,8 +60,14 @@ const (
 //
 // Example:
 //
-//	guard, err := auth.NewGuard(users, store, func(policy *auth.GuardBuilder) {
-//		policy.SecondFactor(totp.Credential()).StepUp(passwords.Credential(), totp.Credential())
+//	guard, err := auth.NewGuard(users, store, {
+//		SecondFactor: {
+//			totp.Credential(),
+//		},
+//		StepUp: {
+//			passwords.Credential(),
+//			totp.Credential(),
+//		},
 //	})
 //	if err != nil {
 //		return err
@@ -90,27 +98,29 @@ type Guard struct {
 	budgets cache.Namespace[int64]
 
 	// settings are the completed construction settings.
-	settings guardSettings
+	settings GuardOptions
 }
 
 // NewGuard returns a [Guard] over provider. store is the cache the application
 // also gives to [session.Middleware]; it keeps each user's login records (see
 // [Guard.Logins]). NewGuard registers [Guard.RevokeAll] with
 // [UserProvider.OnForget], so forgetting a user ends their sessions. It returns
-// an error when provider or store is nil, when [GuardBuilder.ChallengeTTL],
-// [GuardBuilder.MaxAttempts], [GuardBuilder.MaxLogins],
-// [GuardBuilder.SessionLifetime] or [GuardBuilder.FreshFor] is not positive,
-// when [GuardBuilder.ClientIP] is nil, or when a second-factor or step-up
+// an error when provider or store is nil, when [GuardOptions.ChallengeTTL],
+// [GuardOptions.MaxAttempts], [GuardOptions.MaxLogins],
+// [GuardOptions.SessionLifetime] or [GuardOptions.FreshFor] is negative (zero
+// selects the default), or when a second-factor or step-up
 // [Credential] has an empty method or a nil Enrolled, or repeats a method of its
-// registry. Construction does no I/O and the callbacks run once, in order.
+// registry. Construction does no I/O and the options are read once.
 //
 // Example:
 //
-//	guard, err := auth.NewGuard(users, store, func(policy *auth.GuardBuilder) {
-//		policy.ChallengeTTL(10 * time.Minute)
-//		policy.SecondFactor(totp.Credential())
+//	guard, err := auth.NewGuard(users, store, {
+//		ChallengeTTL: 10 * time.Minute,
+//		SecondFactor: {
+//			totp.Credential(),
+//		},
 //	})
-func NewGuard(provider *UserProvider, store *cache.Cache, configure ...GuardBuilderFunc) (*Guard, error) {
+func NewGuard(provider *UserProvider, store *cache.Cache, layers ...GuardOptions) (*Guard, error) {
 	if provider == nil {
 		return nil, errors.New("auth: nil user provider")
 	}
@@ -119,42 +129,48 @@ func NewGuard(provider *UserProvider, store *cache.Cache, configure ...GuardBuil
 		return nil, errors.New("auth: nil guard store")
 	}
 
-	settings := newGuardSettings(configure...)
+	settings := options.Merge(layers)
 
-	if settings.ChallengeTTL <= 0 {
+	if settings.ChallengeTTL < 0 {
 		return nil, errors.New("auth: guard challenge TTL must be positive")
 	}
 
-	if settings.MaxAttempts <= 0 {
+	if settings.MaxAttempts < 0 {
 		return nil, errors.New("auth: guard max attempts must be positive")
 	}
 
-	if err := validateCredentials("second-factor", settings.SecondFactors); err != nil {
+	if err := validateCredentials("second-factor", settings.SecondFactor); err != nil {
 		return nil, err
 	}
 
-	if err := validateCredentials("step-up", settings.StepUps); err != nil {
+	if err := validateCredentials("step-up", settings.StepUp); err != nil {
 		return nil, err
 	}
 
-	if settings.Fresh <= 0 {
+	if settings.FreshFor < 0 {
 		return nil, errors.New("auth: guard freshness window must be positive")
 	}
 
-	if settings.MaxLogins <= 0 {
+	if settings.MaxLogins < 0 {
 		return nil, errors.New("auth: guard max logins must be positive")
 	}
 
-	if settings.SessionLifetime <= 0 {
+	if settings.SessionLifetime < 0 {
 		return nil, errors.New("auth: guard session lifetime must be positive")
 	}
 
+	settings.ChallengeTTL = cmp.Or(settings.ChallengeTTL, defaultChallengeTTL)
+	settings.MaxAttempts = cmp.Or(settings.MaxAttempts, defaultMaxAttempts)
+	settings.FreshFor = cmp.Or(settings.FreshFor, defaultFresh)
+	settings.MaxLogins = cmp.Or(settings.MaxLogins, defaultMaxLogins)
+	settings.SessionLifetime = cmp.Or(settings.SessionLifetime, session.DefaultMaxLifetime)
+
 	if settings.ClientIP == nil {
-		return nil, errors.New("auth: nil client IP function")
+		settings.ClientIP = remoteHost
 	}
 
-	settings.SecondFactors = slices.Clone(settings.SecondFactors)
-	settings.StepUps = slices.Clone(settings.StepUps)
+	settings.SecondFactor = slices.Clone(settings.SecondFactor)
+	settings.StepUp = slices.Clone(settings.StepUp)
 
 	guard := &Guard{provider: provider, store: store, settings: settings, records: cache.NewNamespace[[]LoginRecord]("arkoren:auth:logins", {
 		TTL: settings.SessionLifetime,
@@ -244,7 +260,7 @@ func (guard *Guard) start(r *http.Request, current *session.Session, user UserRe
 // request stays anonymous. It looks the subject up with the provider on every
 // request and builds an [Identity] carrying the stored factors and the
 // provider's [UserRecord], so [UserFromContext] returns its Value. It is the only
-// code that sets [Identity.Session]. With [GuardBuilder.Grants] it also loads
+// code that sets [Identity.Session]. With [GuardOptions.Grants] it also loads
 // the user's roles and scopes once per request, after the login record check;
 // an error from that function is returned wrapped as "auth: load grants", so the
 // request fails instead of continuing without them. Without the option the identity carries
@@ -281,11 +297,11 @@ func (guard *Guard) Authenticator() Authenticator {
 			}
 		}
 
-		identity := NewIdentity(stored.Subject, func(principal *IdentityBuilder) {
-			principal.Factors(stored.Factors...)
-			principal.Record(user)
-			principal.Roles(roles...)
-			principal.Scopes(scopes...)
+		identity := NewIdentity(stored.Subject, {
+			Factors: stored.Factors,
+			Record:  user,
+			Roles:   roles,
+			Scopes:  scopes,
 		})
 		identity.session = true
 
@@ -297,7 +313,7 @@ func (guard *Guard) Authenticator() Authenticator {
 // [Guard.valid] passes and the login record is still active (see [Guard.seen]).
 // A missing session, a failed check and an inactive login record are
 // [ErrNoCredentials]; other errors pass through. It never calls
-// [GuardBuilder.Grants], so [Guard.Begin] can ask whether a user is logged in
+// [GuardOptions.Grants], so [Guard.Begin] can ask whether a user is logged in
 // without depending on the permission store.
 func (guard *Guard) active(r *http.Request) (sessionRecord, UserRecord, error) {
 	stored, user, err := guard.valid(r)

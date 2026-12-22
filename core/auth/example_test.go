@@ -29,7 +29,13 @@ type exampleUser struct {
 
 // exampleDriver builds a typed driver over a fixed set of users.
 func exampleDriver() *auth.TypedUserDriver[int64, exampleUser] {
-	users := map[int64]exampleUser{1: {ID: 1, Role: "admin"}, 2: {ID: 2, Suspended: true}}
+	users := map[int64]exampleUser{1: {
+		ID:   1,
+		Role: "admin",
+	}, 2: {
+		ID:        2,
+		Suspended: true,
+	}}
 
 	driver, err := auth.NewUserDriver(
 		func(_ context.Context, id int64) (exampleUser, error) {
@@ -40,9 +46,9 @@ func exampleDriver() *auth.TypedUserDriver[int64, exampleUser] {
 			return exampleUser{}, auth.ErrUserNotFound
 		},
 		func(user exampleUser) int64 { return user.ID },
-		func(driver *auth.UserDriverBuilder[exampleUser]) {
-			driver.Claims(func(user exampleUser) map[string]any { return map[string]any{"role": user.Role} })
-			driver.Disabled(func(user exampleUser) bool { return user.Suspended })
+		{
+			Claims:   func(user exampleUser) map[string]any { return map[string]any{"role": user.Role} },
+			Disabled: func(user exampleUser) bool { return user.Suspended },
 		},
 	)
 
@@ -54,8 +60,8 @@ func exampleDriver() *auth.TypedUserDriver[int64, exampleUser] {
 }
 
 func ExampleNewUserProvider() {
-	users, err := auth.NewUserProvider(exampleDriver(), func(users *auth.UserProviderBuilder) {
-		users.Events(event.New())
+	users, err := auth.NewUserProvider(exampleDriver(), {
+		Events: event.New(),
 	})
 
 	if err != nil {
@@ -103,8 +109,8 @@ func ExampleUserProvider_OnForget() {
 
 func ExampleUserProvider_Forget() {
 	events := event.New()
-	users, _ := auth.NewUserProvider(exampleDriver(), func(users *auth.UserProviderBuilder) {
-		users.Events(events)
+	users, _ := auth.NewUserProvider(exampleDriver(), {
+		Events: events,
 	})
 
 	_, _ = events.Listen(auth.UserForgotten, func(_ context.Context, forgotten auth.UserForgottenEvent) error {
@@ -119,10 +125,10 @@ func ExampleUserProvider_Forget() {
 	// <nil>
 }
 
-func ExampleUserProviderBuilder_Events() {
+func ExampleUserProviderOptions_Events() {
 	events := event.New()
-	users, _ := auth.NewUserProvider(exampleDriver(), func(users *auth.UserProviderBuilder) {
-		users.Events(events)
+	users, _ := auth.NewUserProvider(exampleDriver(), {
+		Events: events,
 	})
 
 	_, _ = events.Listen(auth.UserForgotten, func(context.Context, auth.UserForgottenEvent) error {
@@ -133,17 +139,6 @@ func ExampleUserProviderBuilder_Events() {
 
 	_ = users.Forget(context.Background(), "1")
 	// Output: event received
-}
-
-func ExampleUserProviderBuilderFunc() {
-	policy := auth.UserProviderBuilderFunc(func(users *auth.UserProviderBuilder) {
-		users.Events(event.New())
-	})
-
-	users, err := auth.NewUserProvider(exampleDriver(), policy)
-
-	fmt.Println(users != nil, err)
-	// Output: true <nil>
 }
 
 func ExampleUserForgotten() {
@@ -256,14 +251,14 @@ func ExampleTypedUserDriver_Find() {
 	// Output: true
 }
 
-func ExampleUserDriverBuilder() {
+func ExampleUserDriverOptions() {
 	driver, _ := auth.NewUserDriver(
 		func(_ context.Context, id int64) (exampleUser, error) { return exampleUser{ID: id}, nil },
 		func(user exampleUser) int64 { return user.ID },
-		func(driver *auth.UserDriverBuilder[exampleUser]) {
-			driver.Version(func(user exampleUser) string { return "v1" }).
-				Claims(func(user exampleUser) map[string]any { return map[string]any{"id": user.ID} }).
-				Disabled(func(user exampleUser) bool { return false })
+		{
+			Version:  func(user exampleUser) string { return "v1" },
+			Claims:   func(user exampleUser) map[string]any { return map[string]any{"id": user.ID} },
+			Disabled: func(user exampleUser) bool { return false },
 		},
 	)
 
@@ -273,12 +268,12 @@ func ExampleUserDriverBuilder() {
 	// Output: v1 5
 }
 
-func ExampleUserDriverBuilder_Version() {
+func ExampleUserDriverOptions_Version() {
 	driver, _ := auth.NewUserDriver(
 		func(_ context.Context, id int64) (exampleUser, error) { return exampleUser{ID: id}, nil },
 		func(user exampleUser) int64 { return user.ID },
-		func(driver *auth.UserDriverBuilder[exampleUser]) {
-			driver.Version(func(user exampleUser) string { return fmt.Sprint("v", user.ID) })
+		{
+			Version: func(user exampleUser) string { return fmt.Sprint("v", user.ID) },
 		},
 	)
 
@@ -288,44 +283,29 @@ func ExampleUserDriverBuilder_Version() {
 	// Output: v3
 }
 
-func ExampleUserDriverBuilder_Claims() {
+func ExampleUserDriverOptions_Claims() {
 	record, _ := exampleDriver().Find(context.Background(), "1")
 
 	fmt.Println(record.Claims)
 	// Output: map[role:admin]
 }
 
-func ExampleUserDriverBuilder_Disabled() {
+func ExampleUserDriverOptions_Disabled() {
 	_, err := exampleDriver().Find(context.Background(), "2")
 
 	fmt.Println(err)
 	// Output: auth: user disabled
 }
 
-func ExampleUserDriverBuilderFunc() {
-	policy := auth.UserDriverBuilderFunc[exampleUser](func(driver *auth.UserDriverBuilder[exampleUser]) {
-		driver.Version(func(user exampleUser) string { return "v1" })
-	})
-
-	driver, err := auth.NewUserDriver(
-		func(_ context.Context, id int64) (exampleUser, error) { return exampleUser{ID: id}, nil },
-		func(user exampleUser) int64 { return user.ID },
-		policy,
-	)
-
-	fmt.Println(driver != nil, err)
-	// Output: true <nil>
-}
-
-// exampleGuard returns a login over exampleDriver; policy callbacks configure it.
-func exampleGuard(configure ...auth.GuardBuilderFunc) *auth.Guard {
+// exampleGuard returns a login over exampleDriver; options configure it.
+func exampleGuard(layers ...auth.GuardOptions) *auth.Guard {
 	users, err := auth.NewUserProvider(exampleDriver())
 
 	if err != nil {
 		panic(err)
 	}
 
-	guard, err := auth.NewGuard(users, cache.New(memorycache.New()), configure...)
+	guard, err := auth.NewGuard(users, cache.New(memorycache.New()), layers...)
 
 	if err != nil {
 		panic(err)
@@ -350,8 +330,8 @@ func ExampleNewGuard() {
 		panic(err)
 	}
 
-	guard, err := auth.NewGuard(users, cache.New(memorycache.New()), func(policy *auth.GuardBuilder) {
-		policy.ChallengeTTL(10 * time.Minute)
+	guard, err := auth.NewGuard(users, cache.New(memorycache.New()), {
+		ChallengeTTL: 10 * time.Minute,
 	})
 
 	fmt.Println(guard != nil, err)
@@ -413,9 +393,13 @@ func ExampleGuard_Logout() {
 	// true
 }
 
-func ExampleGuardBuilder() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.ChallengeTTL(time.Minute).MaxAttempts(3).SecondFactor(exampleOTP)
+func ExampleGuardOptions() {
+	guard := exampleGuard({
+		ChallengeTTL: time.Minute,
+		MaxAttempts:  3,
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 
 	outcome, err := guard.Begin(exampleRequest(), "1", auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
@@ -424,11 +408,11 @@ func ExampleGuardBuilder() {
 	// Output: false <nil>
 }
 
-func ExampleGuardBuilder_Grants() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.Grants(func(_ context.Context, subject string) ([]string, []string, error) {
+func ExampleGuardOptions_Grants() {
+	guard := exampleGuard({
+		Grants: func(_ context.Context, subject string) ([]string, []string, error) {
 			return []string{"editor", "viewer"}, []string{"posts:read", "posts:write"}, nil
-		})
+		},
 	})
 
 	r := exampleRequest()
@@ -440,10 +424,10 @@ func ExampleGuardBuilder_Grants() {
 	// Output: [editor viewer] [posts:read posts:write] <nil>
 }
 
-func ExampleGuardBuilder_Handle() {
+func ExampleGuardOptions_Handle() {
 	handle := session.NewHandle()
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.Handle(handle)
+	guard := exampleGuard({
+		Handle: handle,
 	})
 
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -455,9 +439,12 @@ func ExampleGuardBuilder_Handle() {
 	// Output: true <nil>
 }
 
-func ExampleGuardBuilder_ChallengeTTL() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP).ChallengeTTL(10 * time.Minute)
+func ExampleGuardOptions_ChallengeTTL() {
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
+		ChallengeTTL: 10 * time.Minute,
 	})
 	r := exampleRequest()
 
@@ -467,9 +454,12 @@ func ExampleGuardBuilder_ChallengeTTL() {
 	// Output: false <nil>
 }
 
-func ExampleGuardBuilder_MaxAttempts() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP).MaxAttempts(2)
+func ExampleGuardOptions_MaxAttempts() {
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
+		MaxAttempts: 2,
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
@@ -490,13 +480,15 @@ func ExampleGuardBuilder_MaxAttempts() {
 	// true
 }
 
-func ExampleGuardBuilder_SecondFactor() {
+func ExampleGuardOptions_SecondFactor() {
 	enrolled := map[string]bool{"1": true}
 
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(credential(auth.MethodOTP, auth.KindPossession, func(subject string) (bool, error) {
-			return enrolled[subject], nil
-		}))
+	guard := exampleGuard({
+		SecondFactor: {
+			credential(auth.MethodOTP, auth.KindPossession, func(subject string) (bool, error) {
+				return enrolled[subject], nil
+			}),
+		},
 	})
 
 	outcome, err := guard.Begin(exampleRequest(), "1", auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
@@ -505,22 +497,15 @@ func ExampleGuardBuilder_SecondFactor() {
 	// Output: false <nil>
 }
 
-func ExampleGuardBuilderFunc() {
-	policy := auth.GuardBuilderFunc(func(policy *auth.GuardBuilder) {
-		policy.MaxAttempts(3)
-	})
-
-	fmt.Println(exampleGuard(policy) != nil)
-	// Output: true
-}
-
 func ExampleRequireLevel() {
 	handler := auth.RequireLevel(auth.LevelMulti)(router.Handler(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	}))
 
-	identity := auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Factors(auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
+	identity := auth.NewIdentity("1", {
+		Factors: {
+			auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
+		},
 	})
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	err := handler(httptest.NewRecorder(), r.WithContext(auth.NewContext(r.Context(), identity)))
@@ -535,8 +520,10 @@ func ExampleGuard_RequireFresh() {
 		return nil
 	}))
 
-	identity := auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Factors(auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge, At: time.Now()})
+	identity := auth.NewIdentity("1", {
+		Factors: {
+			auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge, At: time.Now()},
+		},
 	})
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 
@@ -631,9 +618,9 @@ func ExampleGuard_RevokeAll() {
 	// 0
 }
 
-func ExampleGuardBuilder_Devices() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.Devices(false)
+func ExampleGuardOptions_DisableDevices() {
+	guard := exampleGuard({
+		DisableDevices: true,
 	})
 	r := exampleRequest()
 	r.Header.Set("User-Agent", "Firefox")
@@ -645,9 +632,9 @@ func ExampleGuardBuilder_Devices() {
 	// Output: ""
 }
 
-func ExampleGuardBuilder_ClientIP() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.ClientIP(ratelimit.TrustedProxyKey(netip.MustParsePrefix("10.0.0.0/8")))
+func ExampleGuardOptions_ClientIP() {
+	guard := exampleGuard({
+		ClientIP: ratelimit.TrustedProxyKey(netip.MustParsePrefix("10.0.0.0/8")),
 	})
 	r := exampleRequest()
 	r.RemoteAddr = "10.0.0.1:4711"
@@ -672,9 +659,9 @@ func ExampleGuard_rateLimitKey() {
 	// Output: ip:198.51.100.7 true
 }
 
-func ExampleGuardBuilder_MaxLogins() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.MaxLogins(1)
+func ExampleGuardOptions_MaxLogins() {
+	guard := exampleGuard({
+		MaxLogins: 1,
 	})
 	first, second := exampleRequest(), exampleRequest()
 	_, _ = guard.Begin(first, "1", examplePassword)
@@ -686,9 +673,9 @@ func ExampleGuardBuilder_MaxLogins() {
 	// Output: true
 }
 
-func ExampleGuardBuilder_SessionLifetime() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SessionLifetime(7 * 24 * time.Hour)
+func ExampleGuardOptions_SessionLifetime() {
+	guard := exampleGuard({
+		SessionLifetime: 7 * 24 * time.Hour,
 	})
 
 	outcome, err := guard.Begin(exampleRequest(), "1", examplePassword)

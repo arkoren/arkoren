@@ -11,9 +11,10 @@
 // underscores are normalized for matching; context keeps the original catalog
 // key, while Content-Language trims whitespace and replaces underscores with
 // hyphens. Invalid tags, ambiguous normalized keys, or invalid nonempty cookie
-// names panic after all callbacks. An empty catalog falls back to English, and
-// empty query/cookie names disable those selectors. The middleware only reads
-// cookies; it does not issue cookies or configure their lifetime.
+// names panic when the middleware is built. A zero catalog is the built-in
+// English one, and empty query/cookie names disable those selectors. The
+// middleware only reads cookies; it does not issue cookies or configure their
+// lifetime.
 //
 // HTTP quality values must be zero or one with at most three decimal digits;
 // only zeros may follow one. Malformed, nonfinite, duplicate, or q=0 preferences
@@ -23,8 +24,8 @@
 // Example:
 //
 //	routes := router.New()
-//	routes.Use(locale.Middleware(func(language *locale.Builder) {
-//		language.QueryParam("lang")
-//		language.Cookie("language")
+//	routes.Use(locale.Middleware({
+//		QueryParam: "lang",
+//		Cookie: "language",
 //	}))
 package locale

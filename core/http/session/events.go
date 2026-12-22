@@ -25,7 +25,7 @@ type ExpiredEvent struct {
 }
 
 // Expired is published when [Middleware] loads a session past its expiry or
-// [Builder.MaxLifetime] and replaces it with a fresh one. It fires on the
+// [Options.MaxLifetime] and replaces it with a fresh one. It fires on the
 // first request after the expiry, not at the expiry itself. Sessions the
 // application ends with [Session.Destroy] publish [Destroyed] instead.
 //
@@ -137,7 +137,7 @@ type PersistFailedEvent struct {
 
 // PersistFailed is published when [Middleware] cannot persist session
 // changes after the handler ran, so the client keeps its previous session
-// state. It fires in addition to the [Builder.ErrorHandler] callback, which
+// state. It fires in addition to the [Options.ErrorHandler] callback, which
 // still receives the error itself. The event is published with a context
 // that is not canceled with the request, because persistence happens as the
 // response header is written.

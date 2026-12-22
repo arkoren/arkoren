@@ -35,7 +35,7 @@ const consumeMargin = time.Minute
 var ErrConsumed = errors.New("link was already used")
 
 // ErrNoCache reports that [Signer.Consume] was called on a signer created
-// without [Builder.Cache].
+// without [Options.Cache].
 // A malformed raw URL is rejected before this configuration check.
 //
 // Example:
@@ -62,7 +62,7 @@ var ErrNotTemporary = errors.New("link is not temporary")
 // form for any valid link, then call Consume in the handler that applies the
 // change.
 //
-// Consume verifies the signature, the binding ([Bind]), and the expiry exactly
+// Consume verifies the signature, the binding ([Binding]), and the expiry exactly
 // like [Signer.Verify], then records the link in the signer's cache with an
 // atomic add, so concurrent calls on one link have exactly one winner, even
 // across servers sharing a cache driver. It returns:
@@ -76,7 +76,7 @@ var ErrNotTemporary = errors.New("link is not temporary")
 //     may already have been committed, so the caller must not proceed or assume
 //     a retry can succeed. Offer a new link when recovery cannot establish use.
 //
-// With [Builder.Events], a successful call publishes [Consumed]; failures and
+// With [Options.Events], a successful call publishes [Consumed]; failures and
 // repeated calls publish nothing.
 //
 // Consume before committing the side effect. That gives at-most-once
@@ -91,7 +91,9 @@ var ErrNotTemporary = errors.New("link is not temporary")
 //
 // Example:
 //
-//	err := signer.Consume(ctx, rawURL, link.Bind(user.PasswordHash))
+//	err := signer.Consume(ctx, rawURL, {
+//		Binding: link.NewBinding(user.PasswordHash),
+//	})
 //	if errors.Is(err, link.ErrConsumed) {
 //		return link.ErrLinkUsed.Derive({
 //			Cause: err,
@@ -100,14 +102,14 @@ var ErrNotTemporary = errors.New("link is not temporary")
 //	if err != nil {
 //		return err
 //	}
-func (signer *Signer) Consume(ctx context.Context, rawURL string, opts ...CallOption) error {
+func (signer *Signer) Consume(ctx context.Context, rawURL string, calls ...CallOptions) error {
 	value, err := url.Parse(rawURL)
 
 	if err != nil {
 		return fmt.Errorf("parse link URL: %w", ErrInvalidURL)
 	}
 
-	return signer.ConsumeURL(ctx, value, opts...)
+	return signer.ConsumeURL(ctx, value, calls...)
 }
 
 // ConsumeRequest consumes the link a request was made to, using the same URL
@@ -117,11 +119,13 @@ func (signer *Signer) Consume(ctx context.Context, rawURL string, opts ...CallOp
 //
 // Example:
 //
-//	if err := signer.ConsumeRequest(r, link.Bind(user.PasswordHash)); err != nil {
+//	if err := signer.ConsumeRequest(r, {
+//		Binding: link.NewBinding(user.PasswordHash),
+//	}); err != nil {
 //		return err
 //	}
-func (signer *Signer) ConsumeRequest(request *http.Request, opts ...CallOption) error {
-	return signer.consume(request.Context(), request.Method, signer.requestURL(request), opts...)
+func (signer *Signer) ConsumeRequest(request *http.Request, calls ...CallOptions) error {
+	return signer.consume(request.Context(), request.Method, signer.requestURL(request), calls...)
 }
 
 // ConsumeURL consumes value without mutating it. value is a parsed signed URL,
@@ -131,22 +135,24 @@ func (signer *Signer) ConsumeRequest(request *http.Request, opts ...CallOption) 
 //
 // Example:
 //
-//	if err := signer.ConsumeURL(ctx, signedURL, link.Bind(user.PasswordHash)); err != nil {
+//	if err := signer.ConsumeURL(ctx, signedURL, {
+//		Binding: link.NewBinding(user.PasswordHash),
+//	}); err != nil {
 //		return err
 //	}
-func (signer *Signer) ConsumeURL(ctx context.Context, value *url.URL, opts ...CallOption) error {
-	return signer.consume(ctx, "", value, opts...)
+func (signer *Signer) ConsumeURL(ctx context.Context, value *url.URL, calls ...CallOptions) error {
+	return signer.consume(ctx, "", value, calls...)
 }
 
 // consume implements [Signer.ConsumeURL] and [Signer.ConsumeRequest]. method
 // is the request method for [ConsumedEvent.Method], empty when the caller has
 // no request. It publishes [Consumed] only when this call spent the link.
-func (signer *Signer) consume(ctx context.Context, method string, value *url.URL, opts ...CallOption) error {
+func (signer *Signer) consume(ctx context.Context, method string, value *url.URL, calls ...CallOptions) error {
 	if signer.cache == nil {
 		return ErrNoCache
 	}
 
-	link, err := signer.authenticate(value, newCall(opts))
+	link, err := signer.authenticate(value, newCall(calls))
 
 	if err != nil {
 		return err

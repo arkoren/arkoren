@@ -19,8 +19,8 @@ var (
 
 // levelOf builds an identity with factors and returns its level.
 func levelOf(factors ...auth.Factor) auth.Level {
-	return auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Factors(factors...)
+	return auth.NewIdentity("1", {
+		Factors: factors,
 	}).Level()
 }
 
@@ -38,7 +38,15 @@ func TestLevelNoFactorsIsNone(t *testing.T) {
 func TestLevelOneKindIsSingle(t *testing.T) {
 	t.Parallel()
 
-	for _, factors := range [][]auth.Factor{{password}, {password, password}, {otp, hardware}} {
+	for _, factors := range [][]auth.Factor{{
+		password,
+	}, {
+		password,
+		password,
+	}, {
+		otp,
+		hardware,
+	}} {
 		if got := levelOf(factors...); got != auth.LevelSingle {
 			t.Fatalf("level of %v = %v, want LevelSingle", factors, got)
 		}
@@ -49,7 +57,16 @@ func TestLevelOneKindIsSingle(t *testing.T) {
 func TestLevelTwoDistinctKindsIsMulti(t *testing.T) {
 	t.Parallel()
 
-	for _, factors := range [][]auth.Factor{{password, otp}, {password, biometric}, {hardware, biometric}} {
+	for _, factors := range [][]auth.Factor{{
+		password,
+		otp,
+	}, {
+		password,
+		biometric,
+	}, {
+		hardware,
+		biometric,
+	}} {
 		if got := levelOf(factors...); got != auth.LevelMulti {
 			t.Fatalf("level of %v = %v, want LevelMulti", factors, got)
 		}
@@ -61,7 +78,15 @@ func TestLevelTwoDistinctKindsIsMulti(t *testing.T) {
 func TestLevelFederatedNeverCountsTowardMulti(t *testing.T) {
 	t.Parallel()
 
-	for _, factors := range [][]auth.Factor{{federated}, {federated, federated}, {federated, password}} {
+	for _, factors := range [][]auth.Factor{{
+		federated,
+	}, {
+		federated,
+		federated,
+	}, {
+		federated,
+		password,
+	}} {
 		if got := levelOf(factors...); got != auth.LevelSingle {
 			t.Fatalf("level of %v = %v, want LevelSingle", factors, got)
 		}
@@ -69,15 +94,17 @@ func TestLevelFederatedNeverCountsTowardMulti(t *testing.T) {
 }
 
 // TestIdentityGettersReturnCopies verifies callers cannot mutate an identity
-// through returned slices, claims, or the slices they passed to the builder.
+// through returned slices, claims, or the slices they passed in the literal.
 func TestIdentityGettersReturnCopies(t *testing.T) {
 	t.Parallel()
 
 	factors := []auth.Factor{password}
 	scopes := []string{"read"}
 	claims := map[string]any{"role": "admin"}
-	identity := auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Factors(factors...).Scopes(scopes...).Record(auth.UserRecord{Claims: claims})
+	identity := auth.NewIdentity("1", {
+		Factors: factors,
+		Scopes:  scopes,
+		Record:  auth.UserRecord{Claims: claims},
 	})
 
 	factors[0] = otp
@@ -92,14 +119,13 @@ func TestIdentityGettersReturnCopies(t *testing.T) {
 	}
 }
 
-// TestIdentityRolesAreCopied verifies roles append across calls in order and
-// that neither the caller's slice nor a returned slice can change them.
+// TestIdentityRolesAreCopied verifies roles keep their order and that neither the caller's slice nor a returned slice can change them.
 func TestIdentityRolesAreCopied(t *testing.T) {
 	t.Parallel()
 
-	roles := []string{"editor"}
-	identity := auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		principal.Roles(roles...).Roles("viewer")
+	roles := []string{"editor", "viewer"}
+	identity := auth.NewIdentity("1", {
+		Roles: roles,
 	})
 
 	roles[0] = "admin"
@@ -114,38 +140,34 @@ func TestIdentityRolesAreCopied(t *testing.T) {
 	}
 }
 
-// TestIdentityRetainedBuilderCannotChangePublishedIdentity verifies the draft
-// is detached at publication.
-func TestIdentityRetainedBuilderCannotChangePublishedIdentity(t *testing.T) {
-	t.Parallel()
-
-	var retained *auth.IdentityBuilder
-	identity := auth.NewIdentity("1", func(principal *auth.IdentityBuilder) {
-		retained = principal
-		principal.Scopes("read")
-	})
-
-	retained.Scopes("admin").Actor("someone")
-
-	if len(identity.Scopes()) != 1 || identity.Actor() != "" {
-		t.Fatalf("scopes = %v, actor = %q", identity.Scopes(), identity.Actor())
-	}
-}
-
-// TestIdentityBuilderSettings verifies every builder setting reaches its getter,
-// in order, and that the zero identity is empty.
-func TestIdentityBuilderSettings(t *testing.T) {
+// TestIdentityOptions verifies every option reaches its getter, that a later
+// literal replaces a list whole, and that the zero identity is empty.
+func TestIdentityOptions(t *testing.T) {
 	t.Parallel()
 
 	at := time.Unix(1700000000, 0)
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Factors(auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge, At: at})
-	}, func(principal *auth.IdentityBuilder) {
-		principal.Factors(otp).Scopes("a").Scopes("b").Actor("support").Record(auth.UserRecord{Subject: "42", Version: "v1", Value: 7})
+	identity := auth.NewIdentity("42", {
+		Factors: {
+			{
+				Method: auth.MethodPassword,
+				Kind:   auth.KindKnowledge,
+				At:     at,
+			},
+		},
+		Scopes: {
+			"a",
+		},
+	}, {
+		Scopes: {
+			"b",
+			"c",
+		},
+		Actor:  "support",
+		Record: auth.UserRecord{Subject: "42", Version: "v1", Value: 7},
 	})
 
-	if identity.Subject() != "42" || identity.Actor() != "support" || len(identity.Factors()) != 2 ||
-		!identity.Factors()[0].At.Equal(at) || identity.Scopes()[1] != "b" ||
+	if identity.Subject() != "42" || identity.Actor() != "support" || len(identity.Factors()) != 1 ||
+		!identity.Factors()[0].At.Equal(at) || len(identity.Scopes()) != 2 || identity.Scopes()[0] != "b" ||
 		identity.Record().Version != "v1" || identity.Record().Value != 7 {
 		t.Fatalf("identity = %+v", identity)
 	}
@@ -156,8 +178,10 @@ func TestIdentityBuilderSettings(t *testing.T) {
 }
 
 func ExampleNewIdentity() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Factors(password)
+	identity := auth.NewIdentity("42", {
+		Factors: {
+			password,
+		},
 	})
 
 	fmt.Println(identity.Subject(), identity.Level() == auth.LevelSingle)
@@ -165,8 +189,14 @@ func ExampleNewIdentity() {
 }
 
 func ExampleIdentity() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Factors(password, otp).Scopes("posts:write")
+	identity := auth.NewIdentity("42", {
+		Factors: {
+			password,
+			otp,
+		},
+		Scopes: {
+			"posts:write",
+		},
 	})
 
 	fmt.Println(identity.Subject(), identity.Level() == auth.LevelMulti, identity.Scopes())
@@ -179,8 +209,10 @@ func ExampleIdentity_Subject() {
 }
 
 func ExampleIdentity_Factors() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Factors(password)
+	identity := auth.NewIdentity("42", {
+		Factors: {
+			password,
+		},
 	})
 
 	fmt.Println(identity.Factors()[0].Method)
@@ -188,8 +220,11 @@ func ExampleIdentity_Factors() {
 }
 
 func ExampleIdentity_Level() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Factors(password, password)
+	identity := auth.NewIdentity("42", {
+		Factors: {
+			password,
+			password,
+		},
 	})
 
 	fmt.Println(identity.Level() == auth.LevelSingle)
@@ -197,8 +232,10 @@ func ExampleIdentity_Level() {
 }
 
 func ExampleIdentity_Scopes() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Scopes("read")
+	identity := auth.NewIdentity("42", {
+		Scopes: {
+			"read",
+		},
 	})
 
 	fmt.Println(identity.Scopes())
@@ -206,8 +243,11 @@ func ExampleIdentity_Scopes() {
 }
 
 func ExampleIdentity_Roles() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Roles("editor", "viewer")
+	identity := auth.NewIdentity("42", {
+		Roles: {
+			"editor",
+			"viewer",
+		},
 	})
 
 	fmt.Println(identity.Roles())
@@ -215,8 +255,8 @@ func ExampleIdentity_Roles() {
 }
 
 func ExampleIdentity_Actor() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Actor("support-7")
+	identity := auth.NewIdentity("42", {
+		Actor: "support-7",
 	})
 
 	fmt.Println(identity.Actor())
@@ -224,71 +264,74 @@ func ExampleIdentity_Actor() {
 }
 
 func ExampleIdentity_Record() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Subject: "42", Version: "v1"})
+	identity := auth.NewIdentity("42", {
+		Record: auth.UserRecord{Subject: "42", Version: "v1"},
 	})
 
 	fmt.Println(identity.Record().Version)
 	// Output: v1
 }
 
-func ExampleIdentityBuilder() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Scopes("read").Actor("support-7")
+func ExampleIdentityOptions() {
+	identity := auth.NewIdentity("42", {
+		Scopes: {
+			"read",
+		},
+		Actor: "support-7",
 	})
 
 	fmt.Println(identity.Scopes(), identity.Actor())
 	// Output: [read] support-7
 }
 
-func ExampleIdentityBuilderFunc() {
-	policy := auth.IdentityBuilderFunc(func(principal *auth.IdentityBuilder) {
-		principal.Scopes("read")
-	})
-
-	fmt.Println(auth.NewIdentity("42", policy).Scopes())
-	// Output: [read]
-}
-
-func ExampleIdentityBuilder_Factors() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Factors(password, otp)
+func ExampleIdentityOptions_Factors() {
+	identity := auth.NewIdentity("42", {
+		Factors: {
+			password,
+			otp,
+		},
 	})
 
 	fmt.Println(identity.Level() == auth.LevelMulti)
 	// Output: true
 }
 
-func ExampleIdentityBuilder_Scopes() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Scopes("posts:read", "posts:write")
+func ExampleIdentityOptions_Scopes() {
+	identity := auth.NewIdentity("42", {
+		Scopes: {
+			"posts:read",
+			"posts:write",
+		},
 	})
 
 	fmt.Println(identity.Scopes())
 	// Output: [posts:read posts:write]
 }
 
-func ExampleIdentityBuilder_Roles() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Roles("editor", "viewer")
+func ExampleIdentityOptions_Roles() {
+	identity := auth.NewIdentity("42", {
+		Roles: {
+			"editor",
+			"viewer",
+		},
 	})
 
 	fmt.Println(identity.Roles())
 	// Output: [editor viewer]
 }
 
-func ExampleIdentityBuilder_Actor() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Actor("support-7")
+func ExampleIdentityOptions_Actor() {
+	identity := auth.NewIdentity("42", {
+		Actor: "support-7",
 	})
 
 	fmt.Println(identity.Actor())
 	// Output: support-7
 }
 
-func ExampleIdentityBuilder_Record() {
-	identity := auth.NewIdentity("42", func(principal *auth.IdentityBuilder) {
-		principal.Record(auth.UserRecord{Subject: "42", Value: "ann"})
+func ExampleIdentityOptions_Record() {
+	identity := auth.NewIdentity("42", {
+		Record: auth.UserRecord{Subject: "42", Value: "ann"},
 	})
 
 	fmt.Println(identity.Record().Value)

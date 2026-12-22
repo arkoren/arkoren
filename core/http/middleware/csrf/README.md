@@ -6,20 +6,22 @@ sites. `arkoren.dev/core/http/middleware/csrf` provides that protection with Go'
 origin in addition to same-origin requests:
 
 ```go
-r.Use(csrf.Middleware(func(protection *csrf.Builder) {
-	protection.TrustedOrigins("https://partner.example")
+r.Use(csrf.Middleware({
+	TrustedOrigins: {
+		"https://partner.example",
+	},
 }))
 ```
 
-Without a callback, `Middleware()` adds no trusted cross-origin exceptions.
+Without a literal, `Middleware()` adds no trusted cross-origin exceptions.
 GET, HEAD, and OPTIONS always pass and must not change state. Requests without
 `Sec-Fetch-Site` or `Origin` also pass. This is not authentication or authorization.
 
-Use `csrf.Builder.Protection` to supply your own `http.CrossOriginProtection`
-(for bypass patterns); `csrf.Builder.TrustedOrigins` origins are added to it.
-`csrf.Builder.ErrorResponse` replaces the default `csrf.ErrBlocked` problem.
+Use `csrf.Options.Protection` to supply your own `http.CrossOriginProtection`
+(for bypass patterns); `csrf.Options.TrustedOrigins` origins are added to it.
+`csrf.Options.ErrorResponse` replaces the default `csrf.ErrBlocked` problem.
 
-`Builder.Events` reports each blocked request synchronously. Its concrete path,
+`Options.Events` reports each blocked request synchronously. Its concrete path,
 Origin header, and native error can contain sensitive or client-controlled data;
 review those values before forwarding notifications outside the process.
 

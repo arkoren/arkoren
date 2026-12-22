@@ -12,15 +12,15 @@ Given an existing `store` (`*cache.Cache` from `arkoren.dev/core/service/cache`)
 and `r` router, keep sessions for one hour. Import `time` for the duration:
 
 ```go
-r.Use(session.Middleware(store, func(cookies *session.Builder) {
-	cookies.TTL(time.Hour)
-	cookies.SameSite("strict")
+r.Use(session.Middleware(store, {
+	TTL:      time.Hour,
+	SameSite: "strict",
 }))
 ```
 
 The default middleware needs no context-selection settings. For a custom context
 slot, allocate one `session.NewHandle()` and share it through
-`session.Builder.Handle`, `auth.GuardBuilder.Handle`, and
+`session.Options.Handle`, `auth.GuardOptions.Handle`, and
 `request.SessionOptions.Handle`. Copies select the same slot; separate constructor
 calls select different slots. The zero handle selects the default slot. Handles
 do not isolate cookies, cache records, or authorization; independent sessions also
@@ -28,7 +28,7 @@ need appropriate cookie and storage settings. See the
 [`auth` reference](https://pkg.go.dev/arkoren.dev/core/auth)
 for coordinated middleware, identity, and handler wiring.
 
-The default cookie is `__Host-arkoren.session` (plain `arkoren.session` with `Builder.AllowInsecure`, a
+The default cookie is `__Host-arkoren.session` (plain `arkoren.session` with `Options.AllowInsecure`, a
 domain, or a non-`/` path); upgrading from the old default logs existing sessions out once.
 
 Use an `auth.Guard` for authentication: its checked `Begin`, `Complete`, `Fail`,
@@ -36,7 +36,7 @@ Use an `auth.Guard` for authentication: its checked `Begin`, `Complete`, `Fail`,
 Call `Session.Regenerate` for other privilege changes to prevent session
 fixation. Call `Session.Destroy` to remove all data and retire the old ID. Persistence
 occurs before response headers, not when these methods return; monitor
-`Builder.ErrorHandler` or persistence events for storage failures.
+`Options.ErrorHandler` or persistence events for storage failures.
 Loaded-session persistence uses the cache driver's atomic `CompareAndPut`, so a
 pending save cannot overwrite successful retirement, even after its lease expires
 or when it proposes a regenerated ID. Upgrade all writers and drain older
@@ -50,11 +50,11 @@ Existing nil interface values round-trip; they are not missing fields.
 
 `MaxLifetime` caps initial expiry, renewal, and application `Extend` calls at the
 original creation deadline. Reaching that deadline discards a later save and
-cookie. A negative maximum still disables the cap. Best-effort lease release
+cookie. Exactly `-1` disables the cap; other negative values keep the default. Best-effort lease release
 has a separate ten-second context deadline; backends must honor that context.
 Zero selects default durations. Negative idle TTL or `PersistenceTimeout` fails
-middleware construction; negative maximum lifetime and renewal windows remain
-valid disabled settings.
+middleware construction; `-1` disables the maximum lifetime or the renewal
+window, and other negative values of those two keep the default.
 
 Session events report registered route patterns, not expanded URL paths; `Path`
 is empty without a matched pattern. Keep route literals free of secrets. The

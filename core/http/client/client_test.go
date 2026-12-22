@@ -20,9 +20,9 @@ import (
 	"arkoren.dev/core/service/telemetry/telemetrytest"
 )
 
-// TestConstructionStoresHooksWithoutReplayingPolicies checks callback storage
-// and retry-to-telemetry delegation without replaying construction policies.
-func TestConstructionStoresHooksWithoutReplayingPolicies(t *testing.T) {
+// TestConstructionStoresHooksWithoutInvokingThem checks hook storage and
+// retry-to-telemetry delegation: no hook runs before the first request.
+func TestConstructionStoresHooksWithoutInvokingThem(t *testing.T) {
 	t.Parallel()
 
 	instance := telemetrytest.New().Telemetry(t)
@@ -39,33 +39,28 @@ func TestConstructionStoresHooksWithoutReplayingPolicies(t *testing.T) {
 		return &http.Response{StatusCode: status, Body: http.NoBody, Header: make(http.Header)}, nil
 	})
 
-	policies := 0
-	var retained *client.Builder
-	transport := client.Transport(base, func(transport *client.Builder) {
-		retained = transport
-		policies++
-		transport.Attempts(2)
-		transport.Telemetry(instance)
-		transport.Backoff(func(int) time.Duration {
+	transport := client.Transport(base, {
+		Attempts:  2,
+		Telemetry: instance,
+		Backoff: func(int) time.Duration {
 			hooks[0]++
 
 			return 0
-		})
-		transport.RetryIf(func(response *http.Response, _ error) bool {
+		},
+		RetryIf: func(response *http.Response, _ error) bool {
 			hooks[1]++
 
 			return response.StatusCode == http.StatusServiceUnavailable
-		})
-		transport.Propagate(func(*http.Request) bool {
+		},
+		Propagate: func(*http.Request) bool {
 			hooks[2]++
 
 			return false
-		})
+		},
 	})
-	retained.Attempts(1)
 
-	if hooks != [3]int{} || policies != 1 {
-		t.Fatalf("construction hooks = %v, policy calls = %d", hooks, policies)
+	if hooks != [3]int{} {
+		t.Fatalf("construction hooks = %v", hooks)
 	}
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com", nil)
@@ -84,14 +79,16 @@ func TestConstructionStoresHooksWithoutReplayingPolicies(t *testing.T) {
 		t.Fatalf("status = %d, requests = %d", response.StatusCode, requests)
 	}
 
-	if hooks != [3]int{1, 2, 2} || policies != 1 {
-		t.Fatalf("request hooks = %v, policy calls = %d", hooks, policies)
+	if hooks != [3]int{1, 2, 2} {
+		t.Fatalf("request hooks = %v", hooks)
 	}
 }
 
 // ExampleTransport_directRoundTrip uses an in-memory protocol without networking.
 func ExampleTransport_directRoundTrip() {
-	files := fstest.MapFS{"health": {Data: []byte("ready")}}
+	files := fstest.MapFS{"health": {
+		Data: []byte("ready"),
+	}}
 	base := &http.Transport{}
 	base.RegisterProtocol("file", http.NewFileTransportFS(files))
 
@@ -142,11 +139,11 @@ func ExampleTransport() {
 	defer server.Close()
 	sender := &http.Client{
 		Transport: client.Transport(nil,
-			func(transport *client.Builder) {
-				transport.Attempts(5)
+			{
+				Attempts: 5,
 			},
-			func(transport *client.Builder) {
-				transport.Backoff(client.Backoff(10*time.Millisecond, 2, time.Second))
+			{
+				Backoff: client.Backoff(10*time.Millisecond, 2, time.Second),
 			},
 		),
 	}
@@ -229,9 +226,8 @@ func TestRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
 	}), req)
 
 	if err != nil {
@@ -254,9 +250,8 @@ func TestRetrySkipsInternalServerError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
 	}), req)
 
 	if err != nil {
@@ -279,9 +274,8 @@ func TestRetryReturnsLastResponseWhenExhausted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
 	}), req)
 
 	if err != nil {
@@ -304,9 +298,9 @@ func TestRetryUsesConfiguredAttempts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-		transport.Attempts(5)
+	resp, err := do(t, client.Transport(nil, {
+		Backoff:  noDelay,
+		Attempts: 5,
 	}), req)
 
 	if err != nil {
@@ -329,9 +323,9 @@ func TestRetryNegativeAttemptsDisablesRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-		transport.Attempts(-1)
+	resp, err := do(t, client.Transport(nil, {
+		Backoff:  noDelay,
+		Attempts: -1,
 	}), req)
 
 	if err != nil {
@@ -347,7 +341,9 @@ func TestRetryNegativeAttemptsDisablesRetries(t *testing.T) {
 // configured cap returns the current response without a resend.
 func TestRetryAfterBeyondCapStopsRetries(t *testing.T) {
 	server, calls := sequence(t, http.Header{
-		"Retry-After": {"3600"},
+		"Retry-After": {
+			"3600",
+		},
 	}, 429, 200)
 
 	req, err := http.NewRequest("GET", server.URL, nil)
@@ -356,9 +352,8 @@ func TestRetryAfterBeyondCapStopsRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
 	}), req)
 
 	if err != nil {
@@ -374,7 +369,9 @@ func TestRetryAfterBeyondCapStopsRetries(t *testing.T) {
 // permits an immediate resend of an eligible request.
 func TestRetryAfterZeroRetriesImmediately(t *testing.T) {
 	server, calls := sequence(t, http.Header{
-		"Retry-After": {"0"},
+		"Retry-After": {
+			"0",
+		},
 	}, 503, 200)
 
 	req, err := http.NewRequest("GET", server.URL, nil)
@@ -383,9 +380,8 @@ func TestRetryAfterZeroRetriesImmediately(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
 	}), req)
 
 	if err != nil {
@@ -408,9 +404,8 @@ func TestRetrySkipsUnsafePost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
 	}), req)
 
 	if err != nil {
@@ -435,9 +430,8 @@ func TestRetryPostWithIdempotencyKey(t *testing.T) {
 
 	req.Header.Set("Idempotency-Key", "k")
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
 	}), req)
 
 	if err != nil {
@@ -460,11 +454,11 @@ func TestRetryPredicateCannotOverrideMethodSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-		transport.RetryIf(func(*http.Response, error) bool {
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
+		RetryIf: func(*http.Response, error) bool {
 			return true
-		})
+		},
 	}), req)
 
 	if err != nil {
@@ -487,11 +481,11 @@ func TestRetryCustomPredicateAllowsInternalServerError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-		transport.RetryIf(func(response *http.Response, _ error) bool {
+	resp, err := do(t, client.Transport(nil, {
+		Backoff: noDelay,
+		RetryIf: func(response *http.Response, _ error) bool {
 			return response != nil && response.StatusCode == 500
-		})
+		},
 	}), req)
 
 	if err != nil {
@@ -522,8 +516,8 @@ func TestRetryBody(t *testing.T) {
 		bodies = nil
 		req, _ := http.NewRequest(http.MethodPut, server.URL, strings.NewReader("payload"))
 
-		resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-			transport.Backoff(noDelay)
+		resp, err := do(t, client.Transport(nil, {
+			Backoff: noDelay,
 		}), req)
 
 		if err != nil || resp.StatusCode != 200 {
@@ -539,8 +533,8 @@ func TestRetryBody(t *testing.T) {
 		bodies = nil
 		req, _ := http.NewRequest(http.MethodPut, server.URL, io.NopCloser(strings.NewReader("payload")))
 
-		resp, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-			transport.Backoff(noDelay)
+		resp, err := do(t, client.Transport(nil, {
+			Backoff: noDelay,
 		}), req)
 
 		if err != nil || resp.StatusCode != 503 || len(bodies) != 1 {
@@ -562,8 +556,8 @@ func TestRetryTransportError(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodGet, "http://example.invalid", nil)
 
 	_, err := (&http.Client{
-		Transport: client.Transport(base, func(transport *client.Builder) {
-			transport.Backoff(noDelay)
+		Transport: client.Transport(base, {
+			Backoff: noDelay,
 		}),
 	}).Do(req)
 
@@ -589,8 +583,8 @@ func TestCancelDuringBackoff(t *testing.T) {
 
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
 
-	_, err := do(t, client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(waiting)
+	_, err := do(t, client.Transport(nil, {
+		Backoff: waiting,
 	}), req)
 
 	if !errors.Is(err, context.Canceled) || calls.Load() != 1 {
@@ -602,7 +596,9 @@ func TestCancelDuringBackoff(t *testing.T) {
 // request deadline returns the last response without another attempt.
 func TestRetryAfterBeyondDeadline(t *testing.T) {
 	server, calls := sequence(t, http.Header{
-		"Retry-After": {"5"},
+		"Retry-After": {
+			"5",
+		},
 	}, 503, 200)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	t.Cleanup(cancel)
@@ -628,10 +624,10 @@ func TestAttemptTimeout(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	req, _ := http.NewRequest(http.MethodGet, server.URL, nil)
-	transport := client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-	}, func(transport *client.Builder) {
-		transport.AttemptTimeout(50 * time.Millisecond)
+	transport := client.Transport(nil, {
+		Backoff: noDelay,
+	}, {
+		AttemptTimeout: 50 * time.Millisecond,
 	})
 
 	resp, err := do(t, transport, req)
@@ -648,13 +644,13 @@ func TestTelemetry(t *testing.T) {
 	server, _ := sequence(t, nil, 503, 503, 200)
 	req, _ := http.NewRequest(http.MethodGet, server.URL, nil)
 
-	transport := client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-	}, func(transport *client.Builder) {
-		transport.Telemetry(fake.Telemetry(t))
+	transport := client.Transport(nil, {
+		Backoff: noDelay,
+	}, {
+		Telemetry: fake.Telemetry(t),
 	},
-		func(transport *client.Builder) {
-			transport.Logger(slog.New(slog.DiscardHandler))
+		{
+			Logger: slog.New(slog.DiscardHandler),
 		})
 
 	resp, err := do(t, transport, req)
@@ -688,7 +684,7 @@ func TestTelemetry(t *testing.T) {
 	}
 }
 
-// TestPropagateOption verifies Builder.Propagate gates trace context injection per request.
+// TestPropagateOption verifies Options.Propagate gates trace context injection per request.
 func TestPropagateOption(t *testing.T) {
 	t.Parallel()
 
@@ -719,9 +715,9 @@ func TestPropagateOption(t *testing.T) {
 	external = external.WithContext(ctx)
 
 	t.Run("default keeps external trace context private", func(t *testing.T) {
-		transport := client.Transport(base, func(transport *client.Builder) {
-			transport.Telemetry(instance)
-			transport.Backoff(noDelay)
+		transport := client.Transport(base, {
+			Telemetry: instance,
+			Backoff:   noDelay,
 		})
 
 		if _, err := do(t, transport, external); err != nil {
@@ -733,9 +729,9 @@ func TestPropagateOption(t *testing.T) {
 		}
 	})
 	t.Run("explicit propagation includes trace context", func(t *testing.T) {
-		transport := client.Transport(base, func(transport *client.Builder) {
-			transport.Telemetry(instance)
-			transport.Propagate(telemetry.PropagateAll)
+		transport := client.Transport(base, {
+			Telemetry: instance,
+			Propagate: telemetry.PropagateAll,
 		})
 
 		if _, err := do(t, transport, external); err != nil {

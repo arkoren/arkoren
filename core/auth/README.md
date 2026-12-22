@@ -18,7 +18,7 @@ routes.Get("/me", me)
 Requests without credentials remain anonymous until `Require` rejects them.
 Invalid credentials stop the chain. Return `ErrNoCredentials` only when your
 authenticator has nothing to handle, not for a rejected token. `Require` defaults
-to 401 with a Bearer challenge; `MiddlewareBuilder.ErrorResponse` can replace the
+to 401 with a Bearer challenge; `MiddlewareOptions.ErrorResponse` can replace the
 response.
 
 Read the identity with `request.Identity(r)` or `auth.FromContext`. When the
@@ -31,8 +31,8 @@ holding another type is reported as absent.
 Install session middleware and CSRF protection before cookie authentication.
 Create one `auth.NewGuard(provider, store)` and share it across authentication,
 login, and logout. Modules register `auth.Credential` values with
-`policy.SecondFactor(...)` (may finish a parked login) and `policy.StepUp(...)`
-(may re-prove a logged-in user). Every login method calls `Begin` with the
+`GuardOptions.SecondFactor` (may finish a parked login) and `GuardOptions.StepUp`
+(may re-prove a logged-in user); each is a complete list. Every login method calls `Begin` with the
 subject and the factors it verified and returns `outcome.Response(w)`: 204, or
 202 with the user's second-factor methods when a registered credential says one
 is needed. `guard.PendingHandler()` (GET), `guard.ChallengeHandler()` (POST
@@ -43,7 +43,7 @@ OpenAPI document. A session already
 logged in as that subject keeps its login instead: `Begin` adds the factors and
 skips the second-factor rules. `web.Post("/logout", guard.LogoutHandler(), auth.LogoutOperation)`
 owns the logout route: it ends the login, publishes `auth.LoggedOut` and
-answers 204, or 303 with `LogoutBuilder.Redirect`. `RequireLevel` and
+answers 204, or 303 with `LogoutOptions.Redirect`. `RequireLevel` and
 `guard.RequireFresh` protect routes by the factors of the identity, so they also
 work for tokens; `auth.RequireSession` keeps credential routes away from tokens.
 Factor time is the server's clock (a provider may only supply an earlier time, which makes a factor older), and a user who has a step-up method is fresh
@@ -51,10 +51,10 @@ only through one of them. The provider is asked on every
 request, so a deleted or disabled user is anonymous. Each login also creates a
 login record, so a user can list devices with `Logins` and log them out with
 `Revoke`, `RevokeOthers` and `RevokeAll`; a revoked device is anonymous on its
-next request. `policy.Grants(load)` loads the user's roles and scopes from your
+next request. `GuardOptions.Grants` loads the user's roles and scopes from your
 permission store on every authenticated request, so gate permission and role
-rules work for sessions; an error from `load` fails the request, so cache inside
-`load`. Sessions then also pass scope and permission rules, so keep CSRF
+rules work for sessions; an error from `Grants` fails the request, so cache inside
+`Grants`. Sessions then also pass scope and permission rules, so keep CSRF
 protection on every route a session cookie can reach. Handle mutation errors.
 Rotation does not prove persistence succeeded; session middleware owns saving,
 renewal, and retirement. Handles select context slots, not separate authorization
@@ -73,7 +73,7 @@ packages can find a user by subject and clean up user data through
 
 ## Observe rejection without publishing identity data
 
-Configure `auth.MiddlewareBuilder.Events` or `gate.Builder.Events` to publish
+Configure `auth.MiddlewareOptions.Events` or `gate.Options.Events` to publish
 observations. Authentication rejection carries `Method`; gate denial carries
 `Method` and the zero-based denying `Rule`. Neither payload carries paths,
 queries, identities, or raw causes. Paths were removed because they can contain

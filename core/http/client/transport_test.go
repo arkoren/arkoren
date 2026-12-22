@@ -23,11 +23,9 @@ import (
 
 // ExampleNewTransport configures TLS without changing the shared default pool.
 func ExampleNewTransport() {
-	transport, err := client.NewTransport(&tls.Config{MinVersion: tls.VersionTLS12},
-		func(transport *client.Builder) {
-			transport.Attempts(5)
-		},
-	)
+	transport, err := client.NewTransport(&tls.Config{MinVersion: tls.VersionTLS12}, {
+		Attempts: 5,
+	})
 
 	if err != nil {
 		fmt.Println(err)
@@ -63,20 +61,19 @@ func TestNewTransportVerifiedHTTPS(t *testing.T) {
 
 	config := &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	instance := telemetrytest.New().Telemetry(t)
-	policies, hooks := 0, 0
+	hooks := 0
 
-	transport, err := client.NewTransport(config, func(transport *client.Builder) {
-		policies++
-		transport.Attempts(2)
-		transport.Telemetry(instance)
-		transport.Backoff(func(int) time.Duration {
+	transport, err := client.NewTransport(config, {
+		Attempts:  2,
+		Telemetry: instance,
+		Backoff: func(int) time.Duration {
 			return 0
-		})
-		transport.Propagate(func(*http.Request) bool {
+		},
+		Propagate: func(*http.Request) bool {
 			hooks++
 
 			return false
-		})
+		},
 	})
 
 	if err != nil {
@@ -102,8 +99,8 @@ func TestNewTransportVerifiedHTTPS(t *testing.T) {
 		t.Fatalf("status = %d, requests = %d", response.StatusCode, requests.Load())
 	}
 
-	if policies != 1 || hooks != 2 {
-		t.Fatalf("policy calls = %d, propagation calls = %d", policies, hooks)
+	if hooks != 2 {
+		t.Fatalf("propagation calls = %d", hooks)
 	}
 }
 
@@ -261,8 +258,8 @@ func TestNewTransportNilDefault(t *testing.T) {
 		http.DefaultTransport = original
 	})
 
-	transport, err := client.NewTransport(nil, func(*client.Builder) {
-		t.Fatal("callback executed with invalid default")
+	transport, err := client.NewTransport(nil, {
+		Attempts: 2,
 	})
 
 	if err == nil || transport != nil {

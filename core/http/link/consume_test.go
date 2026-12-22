@@ -58,9 +58,9 @@ func TestConsumeCacheErrorCanLeaveLinkSpent(t *testing.T) {
 		err:    cause,
 	}
 	bus, published := listenConsumed(t)
-	signer := mustNewSigner(t, func(signer *link.Builder) {
-		signer.Cache(cache.New(driver))
-		signer.Events(bus)
+	signer := mustNewSigner(t, {
+		Cache:  cache.New(driver),
+		Events: bus,
 	})
 
 	signed := mustTemporary(t, signer, "/reset?account=42")
@@ -105,8 +105,8 @@ func TestConsumeMalformedURLPrecedesMissingCache(t *testing.T) {
 func ExampleSigner_Consume() {
 	signer, err := link.New(
 		ringOf(secret),
-		func(signer *link.Builder) {
-			signer.Cache(cache.New(memorycache.New()))
+		{
+			Cache: cache.New(memorycache.New()),
 		},
 	)
 
@@ -134,19 +134,19 @@ func ExampleSigner_Consume() {
 }
 
 // newCachedSigner creates an absolute signer with a memory cache.
-func newCachedSigner(t *testing.T, opts ...func(*link.Builder)) *link.Signer {
+func newCachedSigner(t *testing.T, layers ...link.Options) *link.Signer {
 	t.Helper()
 
-	return mustNewSigner(t, append([]func(*link.Builder){func(signer *link.Builder) {
-		signer.Cache(cache.New(memorycache.New()))
-	}}, opts...)...)
+	return mustNewSigner(t, append([]link.Options{{
+		Cache: cache.New(memorycache.New()),
+	}}, layers...)...)
 }
 
 // mustTemporary signs rawURL as a temporary link or fails the test.
-func mustTemporary(t *testing.T, signer *link.Signer, rawURL string, opts ...link.CallOption) string {
+func mustTemporary(t *testing.T, signer *link.Signer, rawURL string, calls ...link.CallOptions) string {
 	t.Helper()
 
-	signed, err := signer.Temporary(rawURL, time.Hour, opts...)
+	signed, err := signer.Temporary(rawURL, time.Hour, calls...)
 
 	if err != nil {
 		t.Fatalf("Temporary() error = %v", err)
@@ -155,11 +155,11 @@ func mustTemporary(t *testing.T, signer *link.Signer, rawURL string, opts ...lin
 	return signed
 }
 
-// serveWith runs target through Middleware built with opts and returns the
+// serveWith runs target through Middleware built with layers and returns the
 // response and whether the handler ran.
-func serveWith(signer *link.Signer, target string, opts ...func(*link.MiddlewareBuilder)) (*http.Response, bool) {
+func serveWith(signer *link.Signer, target string, layers ...link.MiddlewareOptions) (*http.Response, bool) {
 	called := false
-	handler := link.Middleware(signer, opts...)(func(http.ResponseWriter, *http.Request) error {
+	handler := link.Middleware(signer, layers...)(func(http.ResponseWriter, *http.Request) error {
 		called = true
 
 		return nil
@@ -315,8 +315,8 @@ func TestConsumeRecordOutlivesLinkByMargin(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		store := cache.New(memorycache.New())
-		signer := mustNewSigner(t, func(signer *link.Builder) {
-			signer.Cache(store)
+		signer := mustNewSigner(t, {
+			Cache: store,
 		})
 
 		signed := mustTemporary(t, signer, "/reset")
@@ -349,13 +349,19 @@ func TestBindMatchesOnlyTheSameValue(t *testing.T) {
 	t.Parallel()
 
 	signer := mustNewSigner(t)
-	signed := mustTemporary(t, signer, "/reset?user=42", link.Bind([]byte("hash-1")))
+	signed := mustTemporary(t, signer, "/reset?user=42", {
+		Binding: link.NewBinding([]byte("hash-1")),
+	})
 
-	if err := signer.Verify(signed, link.Bind([]byte("hash-1"))); err != nil {
+	if err := signer.Verify(signed, {
+		Binding: link.NewBinding([]byte("hash-1")),
+	}); err != nil {
 		t.Fatalf("Verify() with binding error = %v", err)
 	}
 
-	if err := signer.Verify(signed, link.Bind([]byte("hash-2"))); !errors.Is(err, link.ErrInvalidSignature) {
+	if err := signer.Verify(signed, {
+		Binding: link.NewBinding([]byte("hash-2")),
+	}); !errors.Is(err, link.ErrInvalidSignature) {
 		t.Fatalf("Verify() with wrong binding error = %v, want ErrInvalidSignature", err)
 	}
 
@@ -372,7 +378,9 @@ func TestBindOnUnboundLinkFails(t *testing.T) {
 	signer := mustNewSigner(t)
 	signed := mustSign(t, signer, "/reset?user=42")
 
-	if err := signer.Verify(signed, link.Bind([]byte("hash"))); !errors.Is(err, link.ErrInvalidSignature) {
+	if err := signer.Verify(signed, {
+		Binding: link.NewBinding([]byte("hash")),
+	}); !errors.Is(err, link.ErrInvalidSignature) {
 		t.Fatalf("Verify() error = %v, want ErrInvalidSignature", err)
 	}
 }
@@ -384,9 +392,13 @@ func TestBindEmptyValueDiffersFromNoBinding(t *testing.T) {
 	t.Parallel()
 
 	signer := mustNewSigner(t)
-	signed := mustSign(t, signer, "/reset", link.Bind(nil))
+	signed := mustSign(t, signer, "/reset", {
+		Binding: link.NewBinding(nil),
+	})
 
-	if err := signer.Verify(signed, link.Bind([]byte{})); err != nil {
+	if err := signer.Verify(signed, {
+		Binding: link.NewBinding([]byte{}),
+	}); err != nil {
 		t.Fatalf("Verify() with empty binding error = %v", err)
 	}
 
@@ -402,12 +414,16 @@ func TestBindCopiesValue(t *testing.T) {
 
 	signer := mustNewSigner(t)
 	value := []byte("hash-1")
-	option := link.Bind(value)
+	option := link.CallOptions{
+		Binding: link.NewBinding(value),
+	}
 	value[0] = 'X'
 
 	signed := mustSign(t, signer, "/reset", option)
 
-	if err := signer.Verify(signed, link.Bind([]byte("hash-1"))); err != nil {
+	if err := signer.Verify(signed, {
+		Binding: link.NewBinding([]byte("hash-1")),
+	}); err != nil {
 		t.Fatalf("Verify() error = %v, want the value as passed to Bind", err)
 	}
 }
@@ -419,20 +435,26 @@ func TestBindURLVariantsAgree(t *testing.T) {
 
 	signer := mustNewSigner(t)
 
-	signed, err := signer.TemporaryURL(mustParseURL(t, "/reset"), time.Hour, link.Bind([]byte("h")))
+	signed, err := signer.TemporaryURL(mustParseURL(t, "/reset"), time.Hour, {
+		Binding: link.NewBinding([]byte("h")),
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	permanent, err := signer.SignURL(mustParseURL(t, "/reset"), link.Bind([]byte("h")))
+	permanent, err := signer.SignURL(mustParseURL(t, "/reset"), {
+		Binding: link.NewBinding([]byte("h")),
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, value := range []string{signed.String(), permanent.String()} {
-		if err := signer.Verify(value, link.Bind([]byte("h"))); err != nil {
+		if err := signer.Verify(value, {
+			Binding: link.NewBinding([]byte("h")),
+		}); err != nil {
 			t.Fatalf("Verify(%q) error = %v", value, err)
 		}
 	}
@@ -468,12 +490,14 @@ func TestMiddlewareBindRequest(t *testing.T) {
 	t.Parallel()
 
 	signer := mustNewSigner(t)
-	signed := mustTemporary(t, signer, "/reset?user=42", link.Bind([]byte("hash-1")))
-	derive := func(value string) func(*link.MiddlewareBuilder) {
-		return func(policy *link.MiddlewareBuilder) {
-			policy.BindRequest(func(*http.Request) ([]byte, error) {
+	signed := mustTemporary(t, signer, "/reset?user=42", {
+		Binding: link.NewBinding([]byte("hash-1")),
+	})
+	derive := func(value string) link.MiddlewareOptions {
+		return link.MiddlewareOptions{
+			BindRequest: func(*http.Request) ([]byte, error) {
 				return []byte(value), nil
-			})
+			},
 		}
 	}
 
@@ -522,17 +546,19 @@ func TestMiddlewareBindRequestErrorRejectsAndPublishes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signer := mustNewSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := mustNewSigner(t, {
+		Events: bus,
 	})
 
-	signed := mustTemporary(t, signer, "/reset?user=42", link.Bind([]byte("hash-1")))
+	signed := mustTemporary(t, signer, "/reset?user=42", {
+		Binding: link.NewBinding([]byte("hash-1")),
+	})
 	lookupErr := errors.New("no such user")
 
-	response, called := serveWith(signer, signed, func(policy *link.MiddlewareBuilder) {
-		policy.BindRequest(func(*http.Request) ([]byte, error) {
+	response, called := serveWith(signer, signed, {
+		BindRequest: func(*http.Request) ([]byte, error) {
 			return nil, lookupErr
-		})
+		},
 	})
 	t.Cleanup(func() {
 		response.Body.Close()
@@ -563,8 +589,8 @@ func TestMiddlewareRejectsConsumedLinkWithoutEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signer := newCachedSigner(t, func(signer *link.Builder) {
-		signer.Events(bus)
+	signer := newCachedSigner(t, {
+		Events: bus,
 	})
 
 	signed := mustTemporary(t, signer, "/reset?user=42")
@@ -728,13 +754,17 @@ func TestInspectChecksBinding(t *testing.T) {
 	t.Parallel()
 
 	signer := mustNewSigner(t)
-	signed := mustTemporary(t, signer, "/reset", link.Bind([]byte("h")))
+	signed := mustTemporary(t, signer, "/reset", {
+		Binding: link.NewBinding([]byte("h")),
+	})
 
 	if _, err := signer.Inspect(t.Context(), signed); !errors.Is(err, link.ErrInvalidSignature) {
 		t.Fatalf("Inspect() without binding error = %v, want ErrInvalidSignature", err)
 	}
 
-	if _, err := signer.Inspect(t.Context(), signed, link.Bind([]byte("h"))); err != nil {
+	if _, err := signer.Inspect(t.Context(), signed, {
+		Binding: link.NewBinding([]byte("h")),
+	}); err != nil {
 		t.Fatalf("Inspect() with binding error = %v", err)
 	}
 }
@@ -744,8 +774,8 @@ func TestInspectChecksBinding(t *testing.T) {
 func TestInspectReportsPreviousSecret(t *testing.T) {
 	t.Parallel()
 
-	oldSigner, err := link.New(ringOf(oldSecret), func(signer *link.Builder) {
-		signer.Origin(testOrigin)
+	oldSigner, err := link.New(ringOf(oldSecret), {
+		Origin: testOrigin,
 	})
 
 	if err != nil {

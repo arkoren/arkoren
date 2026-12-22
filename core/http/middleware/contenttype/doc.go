@@ -1,6 +1,6 @@
 // Package contenttype provides opt-in middleware that rejects requests whose
 // body media type is not allowed. The default response is 415 Unsupported Media
-// Type; Builder.ErrorResponse can replace that problem and its status.
+// Type; Options.ErrorResponse can replace that problem and its status.
 //
 // On an existing JSON router, install the default policy before routes:
 //
@@ -17,7 +17,7 @@
 //
 // # Events
 //
-// With [Builder.Events], [Middleware] publishes [Rejected]
+// With [Options.Events], [Middleware] publishes [Rejected]
 // ("http.contenttype.rejected") with the method, the path, and the media type
 // (without parameters) of every content-type rejection, even when a custom
 // problem changes the HTTP status. Clients control that rate, so listeners must

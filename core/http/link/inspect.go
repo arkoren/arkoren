@@ -79,13 +79,13 @@ type Inspection struct {
 // show for a link without acting on it: offer a new link for an expired
 // reset, or re-issue links signed with a previous secret.
 //
-// Inspect checks the signature and binding ([Bind]) like [Signer.Verify], but
+// Inspect checks the signature and binding ([Binding]) like [Signer.Verify], but
 // an expired link is not an error: it returns the details with
 // [Inspection.Expired] set. Parsing or signer-mode validation returns
 // [ErrInvalidURL]; malformed signature data, forgery, or a wrong binding returns
 // [ErrInvalidSignature]. Every failure returns zero details, so unauthenticated
 // input never reveals expiry or previous-key metadata. With a cache
-// ([Builder.Cache]), [Inspection.Consumed] reports
+// ([Options.Cache]), [Inspection.Consumed] reports
 // whether the link was spent, and a cache failure returns a wrapped error.
 // Inspect never changes the link's state.
 //
@@ -95,14 +95,14 @@ type Inspection struct {
 //	if err == nil && details.Expired {
 //		// Offer to send a new link for details.URL.
 //	}
-func (signer *Signer) Inspect(ctx context.Context, rawURL string, opts ...CallOption) (Inspection, error) {
+func (signer *Signer) Inspect(ctx context.Context, rawURL string, calls ...CallOptions) (Inspection, error) {
 	value, err := url.Parse(rawURL)
 
 	if err != nil {
 		return Inspection{}, ErrInvalidURL
 	}
 
-	return signer.InspectURL(ctx, value, opts...)
+	return signer.InspectURL(ctx, value, calls...)
 }
 
 // InspectURL describes value without mutating it. nil or an unsuitable signer
@@ -118,8 +118,8 @@ func (signer *Signer) Inspect(ctx context.Context, rawURL string, opts ...CallOp
 //	if details.Consumed {
 //		return link.ErrLinkUsed
 //	}
-func (signer *Signer) InspectURL(ctx context.Context, value *url.URL, opts ...CallOption) (Inspection, error) {
-	link, err := signer.authenticate(value, newCall(opts))
+func (signer *Signer) InspectURL(ctx context.Context, value *url.URL, calls ...CallOptions) (Inspection, error) {
+	link, err := signer.authenticate(value, newCall(calls))
 
 	if err != nil {
 		return Inspection{}, err

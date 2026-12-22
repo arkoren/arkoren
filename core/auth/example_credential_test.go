@@ -57,8 +57,10 @@ func ExampleSecondFactorChallenge() {
 }
 
 func ExampleOutcome() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 
 	outcome, err := guard.Begin(exampleRequest(), "1", examplePassword)
@@ -75,8 +77,10 @@ func ExampleOutcome_Complete() {
 }
 
 func ExampleOutcome_Methods() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 	outcome, _ := guard.Begin(exampleRequest(), "1", examplePassword)
 
@@ -85,8 +89,10 @@ func ExampleOutcome_Methods() {
 }
 
 func ExampleOutcome_Challenge() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 	outcome, _ := guard.Begin(exampleRequest(), "1", examplePassword)
 
@@ -95,8 +101,10 @@ func ExampleOutcome_Challenge() {
 }
 
 func ExampleOutcome_Response() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 	outcome, _ := guard.Begin(exampleRequest(), "1", examplePassword)
 	recorder := httptest.NewRecorder()
@@ -108,8 +116,10 @@ func ExampleOutcome_Response() {
 }
 
 func ExamplePendingLogin() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -121,8 +131,10 @@ func ExamplePendingLogin() {
 }
 
 func ExampleGuard_Pending() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -135,8 +147,10 @@ func ExampleGuard_Pending() {
 }
 
 func ExampleGuard_PendingHandler() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -149,8 +163,10 @@ func ExampleGuard_PendingHandler() {
 }
 
 func ExampleGuard_ChallengeHandler() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -164,8 +180,10 @@ func ExampleGuard_ChallengeHandler() {
 }
 
 func ExampleGuard_ConfirmHandler() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.StepUp(exampleOTP)
+	guard := exampleGuard({
+		StepUp: {
+			exampleOTP,
+		},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -179,8 +197,10 @@ func ExampleGuard_ConfirmHandler() {
 }
 
 func ExampleGuard_MustAccept() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.SecondFactor(exampleOTP)
+	guard := exampleGuard({
+		SecondFactor: {
+			exampleOTP,
+		},
 	})
 
 	guard.MustAccept(auth.MethodOTP)
@@ -213,9 +233,11 @@ func ExampleGuard_RecentLogin() {
 	// Output: <nil>
 }
 
-func ExampleGuardBuilder_StepUp() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.StepUp(exampleOTP)
+func ExampleGuardOptions_StepUp() {
+	guard := exampleGuard({
+		StepUp: {
+			exampleOTP,
+		},
 	})
 
 	guard.MustAccept(auth.MethodOTP)
@@ -224,9 +246,9 @@ func ExampleGuardBuilder_StepUp() {
 	// Output: true
 }
 
-func ExampleGuardBuilder_FreshFor() {
-	guard := exampleGuard(func(policy *auth.GuardBuilder) {
-		policy.FreshFor(5 * time.Minute)
+func ExampleGuardOptions_FreshFor() {
+	guard := exampleGuard({
+		FreshFor: 5 * time.Minute,
 	})
 
 	fmt.Println(guard != nil)

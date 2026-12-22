@@ -22,7 +22,7 @@ import (
 //	}
 //	_ = current
 type SessionOptions struct {
-	// Handle selects the bridge configured with session.Builder.Handle. The zero
+	// Handle selects the bridge configured with session.Options.Handle. The zero
 	// Handle, the default, reads the default session context. A missing
 	// selected session never falls back to another handle or the default. Use
 	// it rather than middleware construction settings when several stores share

@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"arkoren.dev/core/options"
 	"cmp"
 	"context"
 	"fmt"
@@ -38,22 +39,29 @@ const maxRoleName = 64
 //		PostsRead  = gate.NewPermission("posts:read")
 //		PostsWrite = gate.NewPermission("posts:write")
 //
-//		Viewer = gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-//			role.Grants(PostsRead)
+//		Viewer = gate.NewRole("viewer", {
+//			Grants: {
+//				PostsRead,
+//			},
 //		})
-//		Editor = gate.NewRole("editor", func(role *gate.RoleBuilder) {
-//			role.Includes(Viewer).Grants(PostsWrite)
+//		Editor = gate.NewRole("editor", {
+//			Includes: {
+//				Viewer,
+//			},
+//			Grants: {
+//				PostsWrite,
+//			},
 //		})
 //	)
 type Role struct {
 	// name is the role name exactly as given to [NewRole].
 	name string
 
-	// grants are the permissions granted directly, in call order, owned by the
+	// grants are the permissions granted directly, in list order, owned by the
 	// role.
 	grants []Permission
 
-	// includes are the directly included roles, in call order, owned by the role.
+	// includes are the directly included roles, in list order, owned by the role.
 	includes []Role
 
 	// reached are the roles included directly or transitively, without the role
@@ -71,107 +79,69 @@ type Role struct {
 	err error
 }
 
-// RoleBuilder configures [NewRole] before publication. Callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic and
-// expanded nil or empty slices supply no edits. Methods append and return the
-// same draft, and retaining it cannot change a published role.
+// RoleOptions configures [NewRole]. Several literals merge as described for
+// [options.Merge]: a later non-empty list replaces an earlier one whole, so give
+// the complete list in one literal. A role built from an empty literal grants
+// nothing and includes nothing.
 //
 // Example:
 //
-//	editor := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-//		role.Includes(Viewer).Grants(PostsWrite)
+//	editor := gate.NewRole("editor", {
+//		Includes: {
+//			Viewer,
+//		},
+//		Grants: {
+//			PostsWrite,
+//		},
 //	})
-type RoleBuilder struct {
-	// grants accumulates [RoleBuilder.Grants] arguments.
-	grants []Permission
+type RoleOptions struct {
+	// Grants are the permissions the role grants directly. An invalid permission
+	// (see [Permission.Err]) makes the role invalid; the first such error is
+	// kept. Granting the same permission twice is harmless. The list is copied.
+	Grants []Permission
 
-	// includes accumulates [RoleBuilder.Includes] arguments.
-	includes []Role
-
-	// err is the first invalid argument seen by the draft.
-	err error
+	// Includes are the roles whose permissions this role also holds. An invalid
+	// role (see [Role.Err]) makes this role invalid; the first such error is
+	// kept. Including the same role twice is harmless. The list is copied.
+	Includes []Role
 }
 
-// RoleBuilderFunc configures a [RoleBuilder].
+// NewRole returns the role called name, configured by [RoleOptions]. A valid
+// name is 1 to 64 bytes of lowercase ASCII letters, digits, '_' and '-'.
+// NewRole never panics for invalid input: the first problem (the name first,
+// then the first invalid grant, then the first invalid include, then the first
+// name conflict in the hierarchy) is reported by [Role.Err]. NewRole computes
+// the expansion and flattened permissions once, so [Role.Expand] and
+// [Role.Permissions] only copy. The rules of this package panic when given an
+// invalid role.
 //
 // Example:
 //
-//	writes := gate.RoleBuilderFunc(func(role *gate.RoleBuilder) {
-//		role.Grants(PostsWrite)
+//	viewer := gate.NewRole("viewer", {
+//		Grants: {
+//			PostsRead,
+//		},
 //	})
-//	editor := gate.NewRole("editor", writes)
-type RoleBuilderFunc = func(*RoleBuilder)
+//	fmt.Println(viewer.Name(), viewer.Err())
+func NewRole(name string, layers ...RoleOptions) Role {
+	settings := options.Merge(layers)
 
-// Grants appends permissions the role grants directly. The arguments are
-// copied. An invalid permission (see [Permission.Err]) makes the role invalid;
-// the first such error is kept. Granting the same permission twice is harmless.
-//
-// Example:
-//
-//	editor := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-//		role.Grants(PostsRead, PostsWrite)
-//	})
-func (role *RoleBuilder) Grants(permissions ...Permission) *RoleBuilder {
-	for _, permission := range permissions {
+	role := Role{
+		name:     name,
+		grants:   settings.Grants,
+		includes: settings.Includes,
+	}
+
+	for _, permission := range role.grants {
 		if err := permission.Err(); err != nil && role.err == nil {
 			role.err = fmt.Errorf("grants an invalid permission: %w", err)
 		}
 	}
 
-	role.grants = append(role.grants, permissions...)
-
-	return role
-}
-
-// Includes appends roles whose permissions this role also holds. The arguments
-// are copied. An invalid role (see [Role.Err]) makes this role invalid; the
-// first such error is kept. Including the same role twice is harmless.
-//
-// Example:
-//
-//	admin := gate.NewRole("admin", func(role *gate.RoleBuilder) {
-//		role.Includes(Editor).Grants(UsersManage)
-//	})
-func (role *RoleBuilder) Includes(roles ...Role) *RoleBuilder {
-	for _, included := range roles {
+	for _, included := range role.includes {
 		if err := included.Err(); err != nil && role.err == nil {
 			role.err = fmt.Errorf("includes an invalid role: %w", err)
 		}
-	}
-
-	role.includes = append(role.includes, roles...)
-
-	return role
-}
-
-// NewRole returns the role called name, configured by callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic. A valid
-// name is 1 to 64 bytes of lowercase ASCII letters, digits, '_' and '-'.
-// NewRole never panics for invalid input: the callbacks still run, and the
-// first problem (the name first, then the first invalid grant or include, then
-// the first name conflict in the hierarchy) is reported by [Role.Err]. NewRole
-// computes the expansion and flattened permissions once, so [Role.Expand] and
-// [Role.Permissions] only copy. The rules of this package panic when given an invalid
-// role.
-//
-// Example:
-//
-//	viewer := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-//		role.Grants(PostsRead)
-//	})
-//	fmt.Println(viewer.Name(), viewer.Err())
-func NewRole(name string, configure ...RoleBuilderFunc) Role {
-	draft := &RoleBuilder{}
-
-	for _, configure := range configure {
-		configure(draft)
-	}
-
-	role := Role{
-		name:     name,
-		grants:   slices.Clone(draft.grants),
-		includes: slices.Clone(draft.includes),
-		err:      draft.err,
 	}
 
 	role.reach()
@@ -277,8 +247,10 @@ func (role Role) Name() string {
 //
 // Example:
 //
-//	broken := gate.NewRole("editor", func(role *gate.RoleBuilder) {
-//		role.Grants(gate.NewPermission("Posts Write"))
+//	broken := gate.NewRole("editor", {
+//		Grants: {
+//			gate.NewPermission("Posts Write"),
+//		},
 //	})
 //	fmt.Println(errors.Is(broken.Err(), gate.ErrInvalidName)) // true
 func (role Role) Err() error {
@@ -340,7 +312,7 @@ func (role Role) Permissions() []Permission {
 // It copies the role names before returning and panics at composition when no
 // role is given or when any role's [Role.Err] is not nil.
 //
-// Roles normally come only with sessions ([auth.GuardBuilder.Grants]). A token
+// Roles normally come only with sessions ([auth.GuardOptions.Grants]). A token
 // identity carries no roles, so HasRole denies every token unless a custom
 // authenticator sets them. Use [HasPermission] for authorization and keep role
 // checks for session-only routes and user interfaces.

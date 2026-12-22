@@ -10,86 +10,28 @@ import (
 	"arkoren.dev/core/service/cache/memorycache"
 )
 
-// TestConstructionCallbacksRunOnceInOrder checks the public constructor, identical
-// draft receivers, and replacement order without executing request-time hooks.
-func TestConstructionCallbacksRunOnceInOrder(t *testing.T) {
-	t.Parallel()
+// requireConstructionPanic fails unless building the middleware from layers
+// panics.
+func requireConstructionPanic(t *testing.T, layers ...Options) {
+	t.Helper()
 
-	var retained *Builder
-	order := 0
-	Middleware(cache.New(memorycache.New()), func(sessionPolicy *Builder) {
-		retained = sessionPolicy
-		order++
-
-		if sessionPolicy.Name("app.session") != sessionPolicy {
-			t.Fatal("setting returned another draft")
+	defer func() {
+		if recover() == nil {
+			t.Error("invalid options were not rejected")
 		}
-	}, func(sessionPolicy *Builder) {
-		if order != 1 || sessionPolicy != retained {
-			t.Fatal("callbacks were reordered or used different drafts")
-		}
-
-		order++
-	})
-
-	if order != 2 {
-		t.Fatalf("callback count = %d, want 2", order)
-	}
+	}()
+	Middleware(cache.New(memorycache.New()), layers...)
 }
 
-// TestConstructionOmissionAndEmptyExpansions supply zero callbacks. A supplied nil
-// is instead misuse and must panic before a later callback can execute.
-func TestConstructionOmissionAndEmptyExpansions(t *testing.T) {
+// TestMiddlewareAcceptsNoLiterals checks omitted and empty layer lists build
+// the default middleware.
+func TestMiddlewareAcceptsNoLiterals(t *testing.T) {
 	t.Parallel()
 
-	var omitted []func(*Builder)
+	var omitted []Options
 	Middleware(cache.New(memorycache.New()), omitted...)
-	Middleware(cache.New(memorycache.New()), []func(*Builder){}...)
-
-	reached := false
-	defer func() {
-		if recover() == nil || reached {
-			t.Fatal("nil entry was filtered or later callback ran")
-		}
-	}()
-	Middleware(cache.New(memorycache.New()), nil, func(sessionPolicy *Builder) {
-		reached = true
-	})
-}
-
-// TestConstructionApplicationPanicPropagates keeps callback misuse separate from
-// ordinary constructor validation and prevents later policies from executing.
-func TestConstructionApplicationPanicPropagates(t *testing.T) {
-	t.Parallel()
-
-	reached := false
-	defer func() {
-		if value := recover(); value != "construction sentinel" || reached {
-			t.Fatalf("panic = %v, later callback = %v", value, reached)
-		}
-	}()
-	Middleware(cache.New(memorycache.New()), func(sessionPolicy *Builder) {
-		panic("construction sentinel")
-	}, func(sessionPolicy *Builder) {
-		reached = true
-	})
-}
-
-// TestBuilderPublicationDetachesRoot checks completed settings do not retain the
-// mutable construction root. Services and function captures remain shared.
-func TestBuilderPublicationDetachesRoot(t *testing.T) {
-	t.Parallel()
-
-	var retained *Builder
-	config := newSettings(func(sessionPolicy *Builder) {
-		retained = sessionPolicy
-		sessionPolicy.Name("published")
-	})
-	retained.Name("changed")
-
-	if config.Name != "published" {
-		t.Fatal("retained draft changed published settings")
-	}
+	Middleware(cache.New(memorycache.New()), []Options{}...)
+	Middleware(cache.New(memorycache.New()), {})
 }
 
 // TestTombstoneTTLWithoutMaxLifetime checks tombstone retention against idle
@@ -98,93 +40,106 @@ func TestBuilderPublicationDetachesRoot(t *testing.T) {
 func TestTombstoneTTLWithoutMaxLifetime(t *testing.T) {
 	t.Parallel()
 
-	config := newSettings(func(sessionPolicy *Builder) {
-		sessionPolicy.MaxLifetime(-1)
-	}, func(sessionPolicy *Builder) {
-		sessionPolicy.TTL(time.Hour)
-	}).withDefaults()
+	config := complete([]Options{{
+		MaxLifetime: -1,
+	}, {
+		TTL: time.Hour,
+	}})
 
 	if got := tombstoneTTL(config); got != time.Hour {
 		t.Fatalf("tombstoneTTL = %s, want 1h", got)
 	}
 
-	config = newSettings(func(sessionPolicy *Builder) {
-		sessionPolicy.MaxLifetime(3 * time.Hour)
-	}).withDefaults()
+	config = complete([]Options{{
+		MaxLifetime: 3 * time.Hour,
+	}})
 
 	if got := tombstoneTTL(config); got != 3*time.Hour {
 		t.Fatalf("tombstoneTTL = %s, want 3h", got)
 	}
 }
 
-// TestCompletedSettingsUsesPrivateDefaultKey verifies stable runtime defaults.
-func TestCompletedSettingsUsesPrivateDefaultKey(t *testing.T) {
+// TestCompleteFillsSecureDefaults verifies every zero field of the literal
+// selects its secure default, including the host-prefixed cookie name.
+func TestCompleteFillsSecureDefaults(t *testing.T) {
 	t.Parallel()
 
-	first := newSettings()
+	config := complete(nil)
 
-	second := newSettings(func(sessionPolicy *Builder) {
-		sessionPolicy.settings = settings{}
-	})
+	want := Options{
+		Name:               HostPrefix + DefaultCookie,
+		Namespace:          cache.NewNamespace[jsontext.Value]("arkoren:session"),
+		Path:               "/",
+		SameSite:           "lax",
+		TTL:                DefaultTTL,
+		MaxLifetime:        DefaultMaxLifetime,
+		ExpirationDelta:    DefaultExpirationDelta,
+		PersistenceTimeout: 5 * time.Second,
+	}
 
-	if first.Handle != (Handle{}) || first.Handle != second.Handle || first.PersistenceTimeout != 5*time.Second {
-		t.Fatal("default runtime was not stable")
+	if !reflect.DeepEqual(config, want) {
+		t.Fatalf("config = %#v, want %#v", config, want)
+	}
+
+	if config.AllowInsecure || config.Partitioned || config.Domain != "" {
+		t.Fatal("insecure or domain-wide default")
 	}
 }
 
-// TestCompletedSettingsAppliesCallbacks verifies each setting.
-func TestCompletedSettingsAppliesCallbacks(t *testing.T) {
+// TestCompleteDefaultNameFollowsCookieAttributes verifies the host prefix is
+// dropped, never forced, when insecure cookies, a domain or a path rule it out.
+func TestCompleteDefaultNameFollowsCookieAttributes(t *testing.T) {
+	t.Parallel()
+
+	for _, layer := range []Options{
+		{
+			AllowInsecure: true,
+		},
+		{
+			Domain: "example.com",
+		},
+		{
+			Path: "/app",
+		},
+	} {
+		if got := complete([]Options{layer}).Name; got != DefaultCookie {
+			t.Fatalf("name for %#v = %q", layer, got)
+		}
+	}
+}
+
+// TestCompleteAppliesEverySetting verifies each setting and that later
+// literals replace earlier ones field by field.
+func TestCompleteAppliesEverySetting(t *testing.T) {
 	t.Parallel()
 
 	called := false
 	handle := NewHandle()
-	config := newSettings(
-		func(sessionPolicy *Builder) {
-			sessionPolicy.Name("n")
+	config := complete([]Options{{
+		Name:      "first",
+		Namespace: cache.NewNamespace[jsontext.Value]("first"),
+		Path:      "/ignored",
+	}, {
+		Name:            "n",
+		Namespace:       cache.NewNamespace[jsontext.Value]("p"),
+		Path:            "/app",
+		Domain:          "example.com",
+		AllowInsecure:   true,
+		SameSite:        "strict",
+		Partitioned:     true,
+		TTL:             time.Minute,
+		MaxLifetime:     time.Hour,
+		ExpirationDelta: time.Second,
+		Handle:          handle,
+		ErrorHandler: func(error) {
+			called = true
 		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.Namespace(cache.NewNamespace[jsontext.Value]("p"))
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.Path("/app")
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.Domain("example.com")
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.AllowInsecure(true)
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.SameSite("strict")
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.Partitioned(true)
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.TTL(time.Minute)
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.MaxLifetime(time.Hour)
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.ExpirationDelta(time.Second)
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.Handle(handle)
-		},
-		func(cookies *Builder) {
-			cookies.ErrorHandler(func(error) {
-				called = true
-			})
-		},
-		func(sessionPolicy *Builder) {
-			sessionPolicy.PersistenceTimeout(2 * time.Second)
-		},
-	)
+		PersistenceTimeout: 2 * time.Second,
+	}, {}})
 	config.ErrorHandler(nil)
 
 	config.ErrorHandler = nil
-	want := settings{
+	want := Options{
 		Name:               "n",
 		Namespace:          cache.NewNamespace[jsontext.Value]("p"),
 		Path:               "/app",
@@ -201,5 +156,92 @@ func TestCompletedSettingsAppliesCallbacks(t *testing.T) {
 
 	if !called || !reflect.DeepEqual(config, want) {
 		t.Fatalf("config = %#v", config)
+	}
+}
+
+// TestCompleteDisablesOnlyWithMinusOne verifies only exactly -1 turns the
+// absolute lifetime and the renewal window off; zero and other negative values
+// keep the defaults, so the cap is never lost to a stray negative value.
+func TestCompleteDisablesOnlyWithMinusOne(t *testing.T) {
+	t.Parallel()
+
+	off := complete([]Options{{
+		MaxLifetime:     -1,
+		ExpirationDelta: -1,
+	}})
+
+	if off.MaxLifetime != -1 || off.ExpirationDelta != -1 {
+		t.Fatalf("disabled = %v, %v", off.MaxLifetime, off.ExpirationDelta)
+	}
+
+	for _, value := range []time.Duration{0, -2, -time.Hour, -1 << 63} {
+		kept := complete([]Options{{
+			MaxLifetime:     value,
+			ExpirationDelta: value,
+		}})
+
+		if kept.MaxLifetime != DefaultMaxLifetime || kept.ExpirationDelta != DefaultExpirationDelta {
+			t.Fatalf("%v: kept = %v, %v", value, kept.MaxLifetime, kept.ExpirationDelta)
+		}
+	}
+}
+
+// TestMiddlewareRejectsInvalidOptions verifies the options that stay
+// construction errors, each judged on the merged value.
+func TestMiddlewareRejectsInvalidOptions(t *testing.T) {
+	t.Parallel()
+
+	requireConstructionPanic(t, {
+		TTL: -time.Second,
+	})
+	requireConstructionPanic(t, {
+		PersistenceTimeout: -time.Second,
+	})
+	requireConstructionPanic(t, {
+		SameSite: "sideways",
+	})
+	requireConstructionPanic(t, {
+		Namespace: cache.NewNamespace[jsontext.Value](""),
+	})
+	requireConstructionPanic(t, {
+		Name:          HostPrefix + "x",
+		AllowInsecure: true,
+	})
+	requireConstructionPanic(t, {
+		Name:   HostPrefix + "x",
+		Domain: "example.com",
+	})
+	requireConstructionPanic(t, {
+		Name: SecurePrefix + "x",
+	}, {
+		AllowInsecure: true,
+	})
+}
+
+// TestMiddlewareLaterLiteralRepairsEarlierInvalidOptions verifies validation
+// runs once on the merged value.
+func TestMiddlewareLaterLiteralRepairsEarlierInvalidOptions(t *testing.T) {
+	t.Parallel()
+
+	Middleware(cache.New(memorycache.New()), {
+		TTL:      -time.Second,
+		SameSite: "sideways",
+	}, {
+		TTL:      time.Hour,
+		SameSite: "strict",
+	})
+}
+
+// TestMiddlewareZeroNamespaceKeepsDefault checks an explicit zero namespace,
+// which a literal cannot tell from an omitted one, selects the default.
+func TestMiddlewareZeroNamespaceKeepsDefault(t *testing.T) {
+	t.Parallel()
+
+	config := complete([]Options{{
+		Namespace: cache.Namespace[jsontext.Value]{},
+	}})
+
+	if config.Namespace.Name() != "arkoren:session" {
+		t.Fatalf("namespace = %q", config.Namespace.Name())
 	}
 }

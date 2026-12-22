@@ -11,8 +11,8 @@ errors:
 
 ```go
 routes.Use(
-	requestlog.Middleware(func(log *requestlog.Builder) {
-		log.Logger(logger)
+	requestlog.Middleware({
+		Logger: logger,
 	}),
 	router.Recover(),
 )

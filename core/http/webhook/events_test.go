@@ -68,9 +68,10 @@ func TestHandlerPublishesReadFailureStage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := newHandler(t, headerSource(), bindEcho(&recorder{}, func(receiver *webhook.Builder[string]) {
-		receiver.Events(bus).Label("orders")
-	}))
+	handler := newHandler(t, headerSource(), bindEcho(&recorder{}), webhook.Options{
+		Events: bus,
+		Label:  "orders",
+	})
 
 	req := httptest.NewRequest(http.MethodPost, "/hook", failingReader{err: timeoutError{}})
 

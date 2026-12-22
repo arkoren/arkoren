@@ -153,8 +153,8 @@ func TestStateNegativeIdleTTLRejectedAtConstruction(t *testing.T) {
 			t.Fatal("negative idle TTL was accepted")
 		}
 	}()
-	session.Middleware(cache.New(memorycache.New()), func(cookies *session.Builder) {
-		cookies.TTL(-time.Second)
+	session.Middleware(cache.New(memorycache.New()), {
+		TTL: -time.Second,
 	})
 }
 
@@ -169,8 +169,8 @@ func TestStateNegativePersistenceTimeoutRejectedAtConstruction(t *testing.T) {
 			t.Fatal("negative persistence timeout was accepted")
 		}
 	}()
-	session.Middleware(cache.New(memorycache.New()), func(cookies *session.Builder) {
-		cookies.PersistenceTimeout(-time.Second)
+	session.Middleware(cache.New(memorycache.New()), {
+		PersistenceTimeout: -time.Second,
 	})
 }
 
@@ -292,9 +292,9 @@ func TestStateAbsoluteLifetimeCapsCookieAndCache(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := cache.New(memorycache.New())
 		createdAt := time.Now()
-		handler := session.Middleware(store, func(cookies *session.Builder) {
-			cookies.TTL(time.Hour)
-			cookies.MaxLifetime(time.Minute)
+		handler := session.Middleware(store, {
+			TTL:         time.Hour,
+			MaxLifetime: time.Minute,
 		})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 			return mustSession(request).Put(session.NewField[int]("cart"), 1)
 		}))
@@ -325,8 +325,8 @@ func TestStateAbsoluteLifetimeKeepsUnusedSessionUnpersisted(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		handler := session.Middleware(cache.New(memorycache.New()), func(cookies *session.Builder) {
-			cookies.MaxLifetime(time.Minute)
+		handler := session.Middleware(cache.New(memorycache.New()), {
+			MaxLifetime: time.Minute,
 		})(router.Handler(func(http.ResponseWriter, *http.Request) error {
 			return nil
 		}))
@@ -346,10 +346,10 @@ func TestStateAbsoluteLifetimeCapsRenewal(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		createdAt := time.Now()
-		handler := session.Middleware(cache.New(memorycache.New()), func(cookies *session.Builder) {
-			cookies.TTL(time.Minute)
-			cookies.MaxLifetime(90 * time.Second)
-			cookies.ExpirationDelta(30 * time.Second)
+		handler := session.Middleware(cache.New(memorycache.New()), {
+			TTL:             time.Minute,
+			MaxLifetime:     90 * time.Second,
+			ExpirationDelta: 30 * time.Second,
 		})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 			return mustSession(request).Put(session.NewField[int]("cart"), 1)
 		}))
@@ -385,8 +385,8 @@ func TestStateAbsoluteLifetimeRejectsLateFirstSave(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := cache.New(memorycache.New())
 		id := ""
-		handler := session.Middleware(store, func(cookies *session.Builder) {
-			cookies.MaxLifetime(time.Second)
+		handler := session.Middleware(store, {
+			MaxLifetime: time.Second,
 		})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 			id = mustSession(request).ID()
 			time.Sleep(time.Second)
@@ -449,8 +449,8 @@ func TestStateSessionCleanupHasFiniteBudget(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		driver := &stateCleanupDriver{Driver: memorycache.New()}
-		handler := session.Middleware(cache.New(driver), func(cookies *session.Builder) {
-			cookies.PersistenceTimeout(time.Second)
+		handler := session.Middleware(cache.New(driver), {
+			PersistenceTimeout: time.Second,
 		})(router.Handler(func(_ http.ResponseWriter, request *http.Request) error {
 			return mustSession(request).Put(session.NewField[int]("cart"), 1)
 		}))
@@ -499,8 +499,8 @@ func TestStateDestroyedEventUsesRoutePattern(t *testing.T) {
 	}
 
 	routes := router.New()
-	routes.Use(session.Middleware(cache.New(memorycache.New()), func(cookies *session.Builder) {
-		cookies.Events(bus)
+	routes.Use(session.Middleware(cache.New(memorycache.New()), {
+		Events: bus,
 	}))
 	routes.Post("/sessions/{id}/logout", func(_ http.ResponseWriter, request *http.Request) error {
 		mustSession(request).Destroy()
@@ -549,11 +549,11 @@ func TestStatePersistenceEventRedactsPathButPreservesCallbackError(t *testing.T)
 	var handled error
 	store := cache.New(stateFailureDriver{Driver: memorycache.New(), err: cause})
 	routes := router.New()
-	routes.Use(session.Middleware(store, func(cookies *session.Builder) {
-		cookies.Events(bus)
-		cookies.ErrorHandler(func(err error) {
+	routes.Use(session.Middleware(store, {
+		Events: bus,
+		ErrorHandler: func(err error) {
 			handled = err
-		})
+		},
 	}))
 	routes.Post("/accounts/{id}/cart", func(_ http.ResponseWriter, request *http.Request) error {
 		return mustSession(request).Put(session.NewField[int]("cart"), 1)

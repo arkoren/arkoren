@@ -45,10 +45,10 @@ func forgottenLog(t *testing.T, bus *event.Bus) func() []string {
 }
 
 // newProvider returns a provider over an empty memory driver.
-func newProvider(t *testing.T, configure ...auth.UserProviderBuilderFunc) *auth.UserProvider {
+func newProvider(t *testing.T, layers ...auth.UserProviderOptions) *auth.UserProvider {
 	t.Helper()
 
-	users, err := auth.NewUserProvider(memoryauth.New(), configure...)
+	users, err := auth.NewUserProvider(memoryauth.New(), layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +123,9 @@ func TestForgetErrorStopsAndSkipsEvent(t *testing.T) {
 
 	bus := event.New()
 	emitted := forgottenLog(t, bus)
-	users := newProvider(t, func(users *auth.UserProviderBuilder) { users.Events(bus) })
+	users := newProvider(t, {
+		Events: bus,
+	})
 	failure := errors.New("delete failed")
 
 	var calls []string
@@ -163,7 +165,9 @@ func TestForgetEmitsOnceOnSuccess(t *testing.T) {
 
 	bus := event.New()
 	emitted := forgottenLog(t, bus)
-	users := newProvider(t, func(users *auth.UserProviderBuilder) { users.Events(bus) })
+	users := newProvider(t, {
+		Events: bus,
+	})
 
 	users.OnForget(func(context.Context, string) error { return nil })
 
@@ -183,7 +187,9 @@ func TestForgetEmitsWithoutHooks(t *testing.T) {
 
 	bus := event.New()
 	emitted := forgottenLog(t, bus)
-	users := newProvider(t, func(users *auth.UserProviderBuilder) { users.Events(bus) })
+	users := newProvider(t, {
+		Events: bus,
+	})
 
 	if err := users.Forget(t.Context(), "7"); err != nil {
 		t.Fatal(err)

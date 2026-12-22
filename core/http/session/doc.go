@@ -3,11 +3,10 @@
 //
 // Use [Middleware] to load sessions from cookies, attach them to requests, and
 // persist records in any cache driver, such as arkoren.dev/driver/redis/rediscache.
-// Construction uses [Builder] callbacks, run directly once in order on a fresh
-// draft. Nil entries panic; expanded nil/empty slices supply none. Cookie and
-// persistence settings detach at publication; cache and event services stay
-// shared. A retained draft cannot change published middleware. Configure a
-// shared [Handle] with [Builder.Handle], auth.GuardBuilder.Handle, and
+// Construction takes [Options] literals: a later literal replaces each field the
+// earlier ones set, and a zero field selects its default. Cache and event
+// services stay shared. Configure a shared [Handle] with [Options.Handle],
+// auth.GuardOptions.Handle, and
 // request.SessionOptions.Handle; the zero Handle selects the default lookup. Handles are
 // comparable opaque selectors, not cookie or storage isolation. Use NewContextFor
 // and FromContextFor for explicit bridges; raw context keys do not populate them.
@@ -40,7 +39,7 @@
 // fixation. Regeneration preserves session data; use [Session.Destroy] to log
 // out and discard it. Before the final response headers, [Middleware] persists
 // these changes and retires the old ID with a tombstone, not physical deletion.
-// Persistence is skipped for 5xx responses. Observe [Builder.ErrorHandler] or
+// Persistence is skipped for 5xx responses. Observe [Options.ErrorHandler] or
 // [PersistFailed]: a failed retirement write can leave the old ID valid.
 // Loaded-session saves atomically match their original record before writing
 // either the same ID or a regenerated ID. A missing, changed, or retired guard
@@ -53,8 +52,9 @@
 // Detached best-effort lease cleanup retains trace values but has its own
 // ten-second deadline; backend context cooperation remains necessary.
 // Negative idle TTL or PersistenceTimeout is rejected during middleware
-// construction after callbacks. Zero still restores defaults; negative maximum
-// lifetime and expiration-delta settings retain their disabled meanings.
+// construction. Zero restores defaults; exactly -1 disables the maximum
+// lifetime or the expiration delta, and any other negative value of those two
+// keeps the default.
 //
 // # Cookie prefixes
 //
@@ -68,8 +68,8 @@
 // [HostPrefix] means sibling subdomains cannot overwrite the cookie. To pick the
 // name yourself:
 //
-//	session.Middleware(store, func(cookies *session.Builder) {
-//		cookies.Name(session.HostPrefix + "arkoren.session")
+//	session.Middleware(store, {
+//		Name: session.HostPrefix + "arkoren.session",
 //	})
 //
 // Upgrading from a version whose default was "arkoren.session" logs existing
@@ -77,32 +77,28 @@
 //
 // To share sessions across subdomains, use [SecurePrefix] with a domain:
 //
-//	session.Middleware(store,
-//		func(cookies *session.Builder) {
-//			cookies.Name(session.SecurePrefix + "arkoren.session")
-//		},
-//
-//		func(sessionPolicy *session.Builder) {
-//			sessionPolicy.Domain("example.com")
-//		})
+//	session.Middleware(store, {
+//		Name:   session.SecurePrefix + "arkoren.session",
+//		Domain: "example.com",
+//	})
 //
 // Prefixed cookies need HTTPS; the default name drops the prefix when
-// Builder.AllowInsecure is set, so local development needs no special casing:
+// Options.AllowInsecure is set, so local development needs no special casing:
 //
-//	session.Middleware(store, func(sessionPolicy *session.Builder) {
-//		sessionPolicy.AllowInsecure(app.Environment() == application.Development)
+//	session.Middleware(store, {
+//		AllowInsecure: app.Environment() == application.Development,
 //	})
 //
 // # Events
 //
-// With [Builder.Events], [Middleware] publishes [Expired] ("session.expired")
+// With [Options.Events], [Middleware] publishes [Expired] ("session.expired")
 // when it replaces an expired session, with its creation and expiry times
 // and never its ID or data. It publishes [Destroyed] ("session.destroyed")
 // with the request method and path once a session ended with
 // [Session.Destroy] has been retired in the store. It publishes [PersistFailed]
 // ("session.persist.failed") when saving, verifying, or retiring a session
 // record fails, with the failed operation, request method, and path, and
-// never the error text; [Builder.ErrorHandler] still receives the error.
+// never the error text; [Options.ErrorHandler] still receives the error.
 // Destroyed and PersistFailed carry registered route patterns, never expanded
 // URL paths; their Path is empty when no request pattern is available. Route
 // literals are application-owned and must not contain secrets.

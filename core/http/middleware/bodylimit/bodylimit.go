@@ -6,48 +6,8 @@ import (
 	"arkoren.dev/core/http/internal/bodysize"
 	"arkoren.dev/core/http/request"
 	"arkoren.dev/core/http/router"
+	"arkoren.dev/core/options"
 )
-
-// settings configures the body limit.
-type settings struct {
-	// Limit is the maximum body size in bytes. Zero or negative uses
-	// [request.DefaultMaxBodySize].
-	Limit int64
-}
-
-// Builder configures Middleware before publication. Callbacks run directly
-// once, synchronously in order on one fresh draft; nil entries panic. Retaining
-// the draft cannot change published settings. Methods return the same draft.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-//		limiter.Limit(1 << 20)
-//	}))
-type Builder struct {
-	// settings accumulates construction edits. Publication copies its completed
-	// value so retaining the draft cannot change the component.
-	settings settings
-}
-
-// Limit is the maximum body size in bytes. Zero or negative uses
-// [request.DefaultMaxBodySize].
-//
-// The setting replaces the previous value on this construction draft.
-// Publication keeps independent settings; functions and services stay shared.
-//
-// Example:
-//
-//	r := router.New()
-//	r.Use(bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-//		limiter.Limit(1024)
-//	}))
-func (limiter *Builder) Limit(limit int64) *Builder {
-	limiter.settings.Limit = limit
-
-	return limiter
-}
 
 // Middleware returns middleware that caps request bodies for a whole router
 // or group. A request whose Content-Length exceeds the limit is rejected with
@@ -69,13 +29,15 @@ func (limiter *Builder) Limit(limit int64) *Builder {
 // Example:
 //
 //	r := router.New()
-//	r.Use(bodylimit.Middleware(func(limiter *bodylimit.Builder) {
-//		limiter.Limit(1 << 20)
-//	})) // 1 MiB
-func Middleware(configure ...BuilderFunc) router.Middleware {
-	config := newSettings(configure...)
+//	r.Use(bodylimit.Middleware({
+//		Limit: 1 << 20, // 1 MiB
+//	}))
+func Middleware(layers ...Options) router.Middleware {
+	limit := options.Merge(layers).Limit
 
-	limit := config.Limit
+	if limit <= 0 {
+		limit = request.DefaultMaxBodySize
+	}
 
 	return func(next router.Handler) router.Handler {
 		return func(writer http.ResponseWriter, r *http.Request) error {

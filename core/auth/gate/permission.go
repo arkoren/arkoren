@@ -33,14 +33,21 @@ var ErrInvalidName = errors.New("gate: invalid name")
 //
 // Example:
 //
-//	viewer := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-//		role.Grants(PostsRead)
+//	viewer := gate.NewRole("viewer", {
+//		Grants: {
+//			PostsRead,
+//		},
 //	})
-//	other := gate.NewRole("viewer", func(role *gate.RoleBuilder) {
-//		role.Grants(PostsWrite)
+//	other := gate.NewRole("viewer", {
+//		Grants: {
+//			PostsWrite,
+//		},
 //	})
-//	admin := gate.NewRole("admin", func(role *gate.RoleBuilder) {
-//		role.Includes(viewer, other)
+//	admin := gate.NewRole("admin", {
+//		Includes: {
+//			viewer,
+//			other,
+//		},
 //	})
 //	fmt.Println(errors.Is(admin.Err(), gate.ErrDuplicateName)) // true
 var ErrDuplicateName = errors.New("gate: duplicate name")
@@ -53,7 +60,7 @@ var ErrDuplicateName = errors.New("gate: duplicate name")
 // On an [auth.Identity] a permission is a scope: whoever builds the identity
 // puts the names of the user's effective permissions in [auth.Identity.Scopes].
 // That is why names are restricted to valid OAuth scope tokens. A session gets
-// them from [auth.GuardBuilder.Grants]; an API token carries only the scopes it
+// them from [auth.GuardOptions.Grants]; an API token carries only the scopes it
 // was granted.
 //
 // The zero Permission has an empty name and is invalid.
@@ -119,7 +126,7 @@ func (permission Permission) Err() error {
 // instead of denying or allowing silently.
 //
 // A session identity holds the user's permissions when the guard has
-// [auth.GuardBuilder.Grants]; a token identity holds only the scopes the token
+// [auth.GuardOptions.Grants]; a token identity holds only the scopes the token
 // was granted, so the same rule also limits what a token can do. Prefer
 // permission checks over role checks for authorization.
 //

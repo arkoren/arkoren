@@ -15,20 +15,17 @@ import (
 	"arkoren.dev/core/service/cache"
 )
 
-// requireRatePolicyPanic verifies invalid policy rejection only after every
-// callback has run, allowing later callbacks to correct intermediate values.
-func requireRatePolicyPanic(t *testing.T, configure ratelimit.BuilderFunc) {
+// requireRatePolicyPanic verifies invalid configuration is rejected at the
+// public constructor.
+func requireRatePolicyPanic(t *testing.T, layer ratelimit.Options) {
 	t.Helper()
 
-	called := false
 	defer func() {
-		if recover() == nil || !called {
-			t.Error("invalid policy was not rejected after all callbacks")
+		if recover() == nil {
+			t.Error("invalid policy was not rejected")
 		}
 	}()
-	ratelimit.Middleware(newLimiter(), configure, func(*ratelimit.Builder) {
-		called = true
-	})
+	ratelimit.Middleware(newLimiter(), layer)
 }
 
 // TestRatePolicyRejectsNegativeLimit excludes an impossible request count rather
@@ -36,8 +33,8 @@ func requireRatePolicyPanic(t *testing.T, configure ratelimit.BuilderFunc) {
 func TestRatePolicyRejectsNegativeLimit(t *testing.T) {
 	t.Parallel()
 
-	requireRatePolicyPanic(t, func(policy *ratelimit.Builder) {
-		policy.Limit(-1)
+	requireRatePolicyPanic(t, {
+		Limit: -1,
 	})
 }
 
@@ -46,8 +43,8 @@ func TestRatePolicyRejectsNegativeLimit(t *testing.T) {
 func TestRatePolicyRejectsNegativeWindow(t *testing.T) {
 	t.Parallel()
 
-	requireRatePolicyPanic(t, func(policy *ratelimit.Builder) {
-		policy.Window(-time.Second)
+	requireRatePolicyPanic(t, {
+		Window: -time.Second,
 	})
 }
 
@@ -56,25 +53,22 @@ func TestRatePolicyRejectsNegativeWindow(t *testing.T) {
 func TestRatePolicyRejectsRetentionOverflow(t *testing.T) {
 	t.Parallel()
 
-	requireRatePolicyPanic(t, func(policy *ratelimit.Builder) {
-		policy.Window(time.Duration(math.MaxInt64/2 + 1))
+	requireRatePolicyPanic(t, {
+		Window: time.Duration(math.MaxInt64/2 + 1),
 	})
 }
 
-// TestRatePolicyRejectsMissingCache rejects the required dependency after
-// callbacks, not as a nil dereference while serving the first protected request.
+// TestRatePolicyRejectsMissingCache rejects the required dependency at
+// construction, not as a nil dereference while serving the first protected request.
 func TestRatePolicyRejectsMissingCache(t *testing.T) {
 	t.Parallel()
 
-	called := false
 	defer func() {
-		if recover() == nil || !called {
-			t.Fatal("missing cache was not rejected after callbacks")
+		if recover() == nil {
+			t.Fatal("missing cache was not rejected")
 		}
 	}()
-	ratelimit.Middleware(nil, func(*ratelimit.Builder) {
-		called = true
-	})
+	ratelimit.Middleware(nil)
 }
 
 // TestRatePolicyInvalidCountersFailClosed checks a corrupted negative counter
@@ -105,12 +99,12 @@ func checkInvalidRateCounter(t *testing.T, initial int64) {
 	}
 
 	called := false
-	handler := ratelimit.Middleware(store, func(policy *ratelimit.Builder) {
-		policy.Namespace(space)
-		policy.Limit(1)
-		policy.KeyFunc(func(*http.Request) string {
+	handler := ratelimit.Middleware(store, {
+		Namespace: space,
+		Limit:     1,
+		KeyFunc: func(*http.Request) string {
 			return "client"
-		})
+		},
 	})(func(http.ResponseWriter, *http.Request) error {
 		called = true
 
@@ -129,8 +123,8 @@ func checkInvalidRateCounter(t *testing.T, initial int64) {
 func TestRatePolicyLargeLimitKeepsRemainingCount(t *testing.T) {
 	t.Parallel()
 
-	handler := ratelimit.Middleware(newLimiter(), func(policy *ratelimit.Builder) {
-		policy.Limit(math.MaxInt)
+	handler := ratelimit.Middleware(newLimiter(), {
+		Limit: math.MaxInt,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -160,12 +154,12 @@ func TestRatePolicyLargePreviousCountDecaysPrecisely(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		handler := ratelimit.Middleware(store, func(policy *ratelimit.Builder) {
-			policy.Namespace(space)
-			policy.Limit(math.MaxInt)
-			policy.KeyFunc(func(*http.Request) string {
+		handler := ratelimit.Middleware(store, {
+			Namespace: space,
+			Limit:     math.MaxInt,
+			KeyFunc: func(*http.Request) string {
 				return "client"
-			})
+			},
 		})(func(http.ResponseWriter, *http.Request) error {
 			return nil
 		})
@@ -197,9 +191,9 @@ func TestRatePolicyLargePreviousCountDecaysPrecisely(t *testing.T) {
 func TestRatePolicyZeroValuesKeepDefaults(t *testing.T) {
 	t.Parallel()
 
-	handler := ratelimit.Middleware(newLimiter(), func(policy *ratelimit.Builder) {
-		policy.Limit(0)
-		policy.Window(0)
+	handler := ratelimit.Middleware(newLimiter(), {
+		Limit:  0,
+		Window: 0,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -211,32 +205,25 @@ func TestRatePolicyZeroValuesKeepDefaults(t *testing.T) {
 	}
 }
 
-// TestRatePolicyValidationUsesFinalSettings allows an invalid intermediate edit
-// to be corrected, while retaining the public callbacks' once/in-order contract.
-func TestRatePolicyValidationUsesFinalSettings(t *testing.T) {
+// TestRatePolicyValidationUsesMergedSettings allows an invalid earlier literal
+// to be corrected by a later one before validation runs.
+func TestRatePolicyValidationUsesMergedSettings(t *testing.T) {
 	t.Parallel()
 
-	order := 0
-	handler := ratelimit.Middleware(newLimiter(), func(policy *ratelimit.Builder) {
-		order++
-		policy.Window(-time.Second)
-		policy.Limit(-1)
-	}, func(policy *ratelimit.Builder) {
-		if order != 1 {
-			t.Fatal("callbacks were replayed or reordered")
-		}
-
-		order++
-		policy.Window(time.Minute)
-		policy.Limit(1)
+	handler := ratelimit.Middleware(newLimiter(), {
+		Window: -time.Second,
+		Limit:  -1,
+	}, {
+		Window: time.Minute,
+		Limit:  1,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
 
 	response := router.Handler(handler).Record(httptest.NewRequest(http.MethodGet, "/", nil))
 
-	if order != 2 || response.StatusCode != http.StatusNoContent {
-		t.Fatalf("callbacks = %d, status = %d", order, response.StatusCode)
+	if response.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d", response.StatusCode)
 	}
 }
 
@@ -249,9 +236,9 @@ func TestRatePolicyRecoveryNeverRoundsEarly(t *testing.T) {
 		window := (1<<29)*time.Second + time.Nanosecond
 		time.Sleep(window - time.Duration(time.Now().UnixNano()%int64(window)))
 
-		handler := ratelimit.Middleware(newLimiter(), func(policy *ratelimit.Builder) {
-			policy.Limit(1)
-			policy.Window(window)
+		handler := ratelimit.Middleware(newLimiter(), {
+			Limit:  1,
+			Window: window,
 		})(func(http.ResponseWriter, *http.Request) error {
 			return nil
 		})
@@ -278,9 +265,9 @@ func TestRatePolicyLargestWindowKeepsRetryAfterPositive(t *testing.T) {
 		window := time.Duration(math.MaxInt64 / 2)
 		time.Sleep(window - time.Duration(time.Now().UnixNano()%int64(window)))
 
-		handler := ratelimit.Middleware(newLimiter(), func(policy *ratelimit.Builder) {
-			policy.Limit(1)
-			policy.Window(window)
+		handler := ratelimit.Middleware(newLimiter(), {
+			Limit:  1,
+			Window: window,
 		})(func(http.ResponseWriter, *http.Request) error {
 			return nil
 		})

@@ -52,7 +52,7 @@ type BlockedEvent struct {
 }
 
 // Blocked is published when [Middleware] rejects a cross-origin request.
-// Supply its bus through [Builder.Events]; omitted or nil buses publish nothing.
+// Supply its bus through [Options.Events]; omitted or nil buses publish nothing.
 // Listeners run synchronously and cannot change the rejection outcome.
 //
 // Example:

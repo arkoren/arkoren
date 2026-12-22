@@ -36,10 +36,10 @@ func TestTransportPublishesRequestFailedWhenAttemptsRunOut(t *testing.T) {
 
 	server, _ := sequence(t, nil, http.StatusServiceUnavailable)
 	bus, failed := failedRequests(t)
-	transport := client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-	}, func(transport *client.Builder) {
-		transport.Events(bus)
+	transport := client.Transport(nil, {
+		Backoff: noDelay,
+	}, {
+		Events: bus,
 	})
 
 	request, err := http.NewRequest(http.MethodGet, server.URL, nil)
@@ -69,10 +69,10 @@ func TestTransportPublishesNothingOnSuccess(t *testing.T) {
 
 	server, _ := sequence(t, nil, http.StatusServiceUnavailable, http.StatusOK)
 	bus, failed := failedRequests(t)
-	transport := client.Transport(nil, func(transport *client.Builder) {
-		transport.Backoff(noDelay)
-	}, func(transport *client.Builder) {
-		transport.Events(bus)
+	transport := client.Transport(nil, {
+		Backoff: noDelay,
+	}, {
+		Events: bus,
 	})
 
 	request, err := http.NewRequest(http.MethodGet, server.URL, nil)
