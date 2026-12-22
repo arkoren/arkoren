@@ -33,7 +33,20 @@ func TestCreationOnlyAppPolicyNeverIncludesDevelopmentModule(t *testing.T) {
 }
 
 func lockedPolicy() Ruleset {
-	value := Ruleset{Name: "immutable", Target: "tag", Enforcement: "active", Actors: []Actor{}, Rules: []Rule{{Type: "creation"}, {Type: "update"}, {Type: "deletion"}, {Type: "non_fast_forward"}}}
+	value := Ruleset{Name: "immutable", Target: "tag", Enforcement: "active", Actors: []Actor{}, Rules: []Rule{
+		{
+			Type: "creation",
+		},
+		{
+			Type: "update",
+		},
+		{
+			Type: "deletion",
+		},
+		{
+			Type: "non_fast_forward",
+		},
+	}}
 	value.Conditions.Ref.Include = []string{"refs/tags/v*", "refs/tags/**/v*"}
 	value.Conditions.Ref.Exclude = []string{}
 	return value
@@ -41,7 +54,13 @@ func lockedPolicy() Ruleset {
 
 func TestImmutableRejectsAnyBypass(t *testing.T) {
 	record := lockedPolicy()
-	record.Actors = []Actor{{ID: 5540931, Type: "Integration", Mode: "always"}}
+	record.Actors = []Actor{
+		{
+			ID:   5540931,
+			Type: "Integration",
+			Mode: "always",
+		},
+	}
 	if err := immutable(record, true); err == nil {
 		t.Fatal("App allowed to bypass tag immutability")
 	}
@@ -85,8 +104,14 @@ func policyClient(t *testing.T, loseResponse bool) (github.Client, map[int]jsont
 		t.Fatal(err)
 	}
 	main := Ruleset{Name: "Protect main", Target: "branch", Enforcement: "active", Actors: []Actor{}, Rules: []Rule{
-		{Type: "pull_request", Parameters: jsontext.Value(`{"required_approving_review_count":0}`)},
-		{Type: "required_status_checks", Parameters: jsontext.Value(`{"strict_required_status_checks_policy":true,"required_status_checks":[{"context":"CI gate"},{"context":"website"}]}`)},
+		{
+			Type:       "pull_request",
+			Parameters: jsontext.Value(`{"required_approving_review_count":0}`),
+		},
+		{
+			Type:       "required_status_checks",
+			Parameters: jsontext.Value(`{"strict_required_status_checks_policy":true,"required_status_checks":[{"context":"CI gate"},{"context":"website"}]}`),
+		},
 	}}
 	main.Conditions.Ref.Include = []string{"~DEFAULT_BRANCH"}
 	main.Conditions.Ref.Exclude = []string{}

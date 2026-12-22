@@ -276,7 +276,14 @@ func TestExistingNeutralReleaseRetainsOriginalTitle(t *testing.T) {
 		if len(args) < 4 || args[0] != "api" {
 			t.Fatalf("existing release was mutated: %v", args)
 		}
-		return json.Marshal([]Release{{Tag: "core/v0.1.1", Name: "core/v0.1.1", Body: entry.Notes, Prerelease: true}})
+		return json.Marshal([]Release{
+			{
+				Tag:        "core/v0.1.1",
+				Name:       "core/v0.1.1",
+				Body:       entry.Notes,
+				Prerelease: true,
+			},
+		})
 	}}
 	if err := PublishReleases(t.Context(), client, batch); err != nil {
 		t.Fatal(err)

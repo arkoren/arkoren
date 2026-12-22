@@ -11,7 +11,14 @@ import (
 
 func TestSummaryPreservesEscapedUnicodeNotes(t *testing.T) {
 	version := "v0.1.1"
-	result := release.Plan{SHA: "abc", Modules: []release.Entry{{Directory: "core", ModulePath: "arkoren.dev/core", NextVersion: &version, Notes: "é 😀 <tag> ' & \""}}}
+	result := release.Plan{SHA: "abc", Modules: []release.Entry{
+		{
+			Directory:   "core",
+			ModulePath:  "arkoren.dev/core",
+			NextVersion: &version,
+			Notes:       "é 😀 <tag> ' & \"",
+		},
+	}}
 	want := "<pre>é 😀 &lt;tag&gt; &#x27; &amp; &quot;</pre>"
 	if !strings.Contains(release.Summary(result), want) {
 		t.Fatal(release.Summary(result))

@@ -198,8 +198,16 @@ var wrappers = []struct {
 	prefix, suffix string
 	lines          int
 }{
-	{"package p\nfunc _() {\n", "\n}\n", 2},
-	{"package p\n", "\n", 1},
+	{
+		"package p\nfunc _() {\n",
+		"\n}\n",
+		2,
+	},
+	{
+		"package p\n",
+		"\n",
+		1,
+	},
 }
 
 // exampleMarker starts a one-line example comment after the comment slashes.

@@ -161,7 +161,20 @@ func TestCollectReadsEveryPageAndExactAttemptJobs(t *testing.T) {
 		if !strings.Contains(path, "/runs/3/attempts/2/jobs?per_page=30") {
 			t.Fatalf("wrong attempt path: %s", path)
 		}
-		return encode(t, []any{map[string]any{"jobs": []evidence.Job{}}, map[string]any{"jobs": []evidence.Job{{Name: "CI gate", SHA: sha, Status: "completed", Conclusion: "success"}, {Name: "website", SHA: sha, Status: "completed", Conclusion: "success"}}}}), nil
+		return encode(t, []any{map[string]any{"jobs": []evidence.Job{}}, map[string]any{"jobs": []evidence.Job{
+			{
+				Name:       "CI gate",
+				SHA:        sha,
+				Status:     "completed",
+				Conclusion: "success",
+			},
+			{
+				Name:       "website",
+				SHA:        sha,
+				Status:     "completed",
+				Conclusion: "success",
+			},
+		}}}), nil
 	}
 	result, err := evidence.Collect(context.Background(), target(), read, func(context.Context, time.Duration) error { t.Fatal("unexpected wait"); return nil })
 	if err != nil || !result.Validated || result.Workflows["ci.yml"].Attempt != 2 {

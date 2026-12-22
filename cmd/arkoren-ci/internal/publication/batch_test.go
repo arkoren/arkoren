@@ -161,7 +161,11 @@ func TestHistoricalNotesRecoverWithoutChangingSignedBytes(t *testing.T) {
 func TestNewBatchRejectsPreviewHeading(t *testing.T) {
 	version := "v0.1.1"
 	plan := release.Plan{SchemaVersion: 2, Modules: []release.Entry{
-		{Directory: "core", NextVersion: &version, Notes: "## core/v0.1.1 (DRY RUN)\n"},
+		{
+			Directory:   "core",
+			NextVersion: &version,
+			Notes:       "## core/v0.1.1 (DRY RUN)\n",
+		},
 	}}
 	if _, err := NewBatch(plan); err == nil {
 		t.Fatal("new publication batch accepted preview heading")
@@ -212,7 +216,11 @@ func TestNeutralNotesRecoverWithoutChangingSignedBytes(t *testing.T) {
 func TestReadableBatchRejectsRawTagHeading(t *testing.T) {
 	version := "v0.1.1"
 	plan := release.Plan{SchemaVersion: 3, Modules: []release.Entry{
-		{Directory: "core", NextVersion: &version, Notes: "## core/v0.1.1\n"},
+		{
+			Directory:   "core",
+			NextVersion: &version,
+			Notes:       "## core/v0.1.1\n",
+		},
 	}}
 	if _, err := NewBatch(plan); err == nil {
 		t.Fatal("readable plan accepted a raw tag heading")

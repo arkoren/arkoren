@@ -72,11 +72,25 @@ func creationRules(modules []string) []Ruleset {
 	for _, module := range modules {
 		patterns = append(patterns, "refs/tags/"+module+"/v0.*")
 	}
-	locked := Ruleset{Name: "Lock unapproved version tag creation", Target: "tag", Enforcement: "active", Rules: []Rule{{Type: "creation"}}, Actors: []Actor{}}
+	locked := Ruleset{Name: "Lock unapproved version tag creation", Target: "tag", Enforcement: "active", Rules: []Rule{
+		{
+			Type: "creation",
+		},
+	}, Actors: []Actor{}}
 	locked.Conditions.Ref.Include = []string{"refs/tags/v*", "refs/tags/**/v*"}
 	locked.Conditions.Ref.Exclude = patterns
-	app := Ruleset{Name: "Arkoren Releases canonical v0 tag creation", Target: "tag", Enforcement: "active", Rules: []Rule{{Type: "creation"}},
-		Actors: []Actor{{ID: 5540931, Type: "Integration", Mode: "always"}}}
+	app := Ruleset{Name: "Arkoren Releases canonical v0 tag creation", Target: "tag", Enforcement: "active", Rules: []Rule{
+		{
+			Type: "creation",
+		},
+	},
+		Actors: []Actor{
+			{
+				ID:   5540931,
+				Type: "Integration",
+				Mode: "always",
+			},
+		}}
 	app.Conditions.Ref.Include = patterns
 	app.Conditions.Ref.Exclude = []string{}
 

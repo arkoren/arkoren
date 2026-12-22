@@ -150,8 +150,12 @@ func TestDriftReportsEveryConflictAtOnce(t *testing.T) {
 	coreItem.Body = "edited core"
 	driverItem.Body = "edited driver"
 	history := []Batch{
-		{Plan: release.Plan{SchemaVersion: 3, Modules: []release.Entry{core}}},
-		{Plan: release.Plan{SchemaVersion: 3, Modules: []release.Entry{driver}}},
+		{
+			Plan: release.Plan{SchemaVersion: 3, Modules: []release.Entry{core}},
+		},
+		{
+			Plan: release.Plan{SchemaVersion: 3, Modules: []release.Entry{driver}},
+		},
 	}
 	known := map[string]Release{coreItem.Tag: coreItem, driverItem.Tag: driverItem}
 	err := Drift(history, known, map[string]string{})
@@ -166,7 +170,11 @@ func TestDriftReportsEveryConflictAtOnce(t *testing.T) {
 func TestDriftSkipsReleasesNotCreatedYet(t *testing.T) {
 	t.Parallel()
 	entry, _ := readableEntry("core")
-	history := []Batch{{Plan: release.Plan{SchemaVersion: 3, Modules: []release.Entry{entry}}}}
+	history := []Batch{
+		{
+			Plan: release.Plan{SchemaVersion: 3, Modules: []release.Entry{entry}},
+		},
+	}
 	if err := Drift(history, map[string]Release{}, map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +183,11 @@ func TestDriftSkipsReleasesNotCreatedYet(t *testing.T) {
 func TestDriftRejectsCorrectionWithoutPublishedSignedRelease(t *testing.T) {
 	t.Parallel()
 	entry, item := readableEntry("core")
-	history := []Batch{{Plan: release.Plan{SchemaVersion: 3, Modules: []release.Entry{entry}}}}
+	history := []Batch{
+		{
+			Plan: release.Plan{SchemaVersion: 3, Modules: []release.Entry{entry}},
+		},
+	}
 	known := map[string]Release{item.Tag: item}
 	err := Drift(history, known, map[string]string{"core/v0.9.9": strings.Repeat("a", 64)})
 	if err == nil || !strings.Contains(err.Error(), "correction for core/v0.9.9 names no published signed release") {
