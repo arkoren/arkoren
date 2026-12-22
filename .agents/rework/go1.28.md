@@ -273,6 +273,12 @@ package's `ErrInvalidConfig`.
 - Workflow step durations use `-1` for no delay, no cap or no limit, since zero now
   means the default. A constant backoff is `Factor: 1`. There is no named constant.
 
+- `request.BodyOptions.MaxSize`: only exactly `-1` is unlimited; other negative values
+  keep the limit, so a miscalculated size never opens an endpoint. Apply the same
+  rule wherever "unlimited" removes a protection.
+- Every `XOperation` is a `router.Operation` variable. A second media type goes in
+  `Alternatives`. AsyncAPI channels, messages, servers and operations are keyed maps.
+
 ### Contract changes for drivers
 
 Conformance suites are `Run(t, newDriver, layers ...Options)`: `WithX(v)` is field `X`,
@@ -347,7 +353,7 @@ can restore it.
 | problem | `foundation/problem`, `certificate`, `totp` | infra | done |
 | core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | done |
 | core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | done |
-| core-http | Adopt the new `problem` in all of `core`; `router`, `request`, `response`, `swagger`, `server`, `asyncapi` | problem, core-schema | todo |
+| core-http | Adopt the new `problem` in all of `core`; `router`, `request`, `response`, `swagger`, `server`, `asyncapi` | problem, core-schema | done |
 | core-web | `client`, `link`, `middleware`, `session`, `webhook`, `auth`, `auth/gate` | core-http | todo |
 | core-app | `application`, `event`, `telemetry` | core-data | todo |
 | core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | done |
