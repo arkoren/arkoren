@@ -133,8 +133,11 @@ type settings struct {
 //
 // Example:
 //
-//	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-//		"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+//	driver, err := rabbitmqqueue.New(url, {
+//		"emails": {
+//			Name:       "jobs.emails",
+//			RoutingKey: "emails",
+//		},
 //	})
 //	if err != nil {
 //		return err

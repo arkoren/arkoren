@@ -309,9 +309,13 @@ func (execution *runtime) Wait(signal string, timeout time.Duration) ([]byte, er
 //
 // Example:
 //
-//	index, value, err := execution.Select([]workflow.RawCase{
-//		{Signal: "approved"},
-//		{After: time.Minute},
+//	index, value, err := execution.Select({
+//		{
+//			Signal: "approved",
+//		},
+//		{
+//			After: time.Minute,
+//		},
 //	})
 //	if err != nil {
 //		return nil, err
