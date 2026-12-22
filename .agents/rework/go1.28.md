@@ -60,7 +60,8 @@ var admin = gate.NewRole("admin", {
 ```
 
 Never `{Grants: {manage}}`. Ordinary typed lists such as `[]string{"a", "b"}` keep
-their normal formatting. `make style` checks this in Go files; check Markdown by eye.
+their normal formatting. Inside an options literal, leave the list or map type out
+(`Tools: {`, not `Tools: []llm.Tool{`). `make style` checks this in Go files; check Markdown by eye.
 
 ### 4. The zero value is the default
 
@@ -258,6 +259,12 @@ package's `ErrInvalidConfig`.
   current step. When converting any explicit `Setting(0)` or `Setting(false)` call,
   check whether zero now means the default, and use `-1` or the `DisableX` field.
 
+- `mcp.ToolOptions` and `llm.ToolOptions` share `Description`, `Input` and
+  `Available`. A nil `Available` offers the tool to everyone, so code that builds a
+  policy must never return a nil function.
+- `llm.RunOption` functions are the `llm.RunOptions` literal, last on `Run` and
+  `RunStream`.
+
 Add a decision here when a task needs one that this document does not cover. Raise it
 with the coordinator first if it changes a public API.
 
@@ -284,8 +291,8 @@ with the coordinator first if it changes a public API.
 3. Change source, doc comments, runnable examples and tests together. Do not edit
    consumer guides outside the documentation tasks; list what they need in your report.
 4. Run the module checks, then the CI jobs for the modules you changed with `act`
-   (`make act MODULE=<module>`). Integration uses fixed host ports: `make act` takes a
-   shared lock, so wait for it rather than bypassing it.
+   (`make act MODULE=<module>`). Runs share container names and host ports: `make act`
+   takes a shared lock, so wait for it rather than bypassing it.
 5. Commit with a conventional message and no attribution lines. Do not push or merge.
 6. Report: what changed, the commands you ran with their results, anything failing,
    decisions you took, and guide pages that need changes.
@@ -319,7 +326,7 @@ can restore it.
 | validate | `foundation/validate`: rule 9 | infra | done |
 | problem | `foundation/problem`, `certificate`, `totp` | infra | done |
 | core-data | `core/options`, `database`, `migrate`, `pagination`; adopt the new `query` | query | done |
-| core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | todo |
+| core-schema | Adopt the new `validate` in all of `core`; `mcp`, `llm` | validate, core-data | done |
 | core-http | `problem`, `router`, `request`, `response`, `swagger`, `asyncapi`, `client`, `link`, `middleware`, `server`, `session`, `webhook` | problem, core-schema | todo |
 | core-app | `application`, `event`, `auth`, `auth/gate`, `telemetry` | core-data | todo |
 | core-async | `queue`, `broadcast`, `schedule`, `workflow` | core-data | todo |

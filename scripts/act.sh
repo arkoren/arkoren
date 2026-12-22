@@ -8,15 +8,17 @@
 #
 # The committed tree is cloned into a temporary directory, so uncommitted work is
 # never tested: a dirty checkout is refused, and the clone works from a Git
-# worktree whose .git is a file. Integration jobs publish fixed host ports, so they
-# take a lock shared by every worktree of the repository (a directory in the
-# common Git directory). A lock whose owner process is gone is reclaimed.
+# worktree whose .git is a file. act derives container names from the job alone and
+# integration jobs publish fixed host ports, so two runs would remove each other's
+# containers: every run takes a lock shared by all worktrees of the repository (a
+# directory in the common Git directory). A lock whose owner process is gone is
+# reclaimed.
 #
 # Environment:
 #   ACT                   act binary (default: act)
 #   ACT_IMAGE             runner image for ubuntu-latest
 #                         (default: catthehacker/ubuntu:act-latest)
-#   ACT_LOCK_TIMEOUT      seconds to wait for the integration lock (default 3600)
+#   ACT_LOCK_TIMEOUT      seconds to wait for the lock (default 3600)
 #   ACT_LOCK_POLL         seconds between lock attempts (default 5)
 #   ACT_LOCK_DIR          lock directory (default: <common git dir>/arkoren-act.lock)
 #   ACT_KEEP              set to keep the temporary directory for inspection
@@ -91,7 +93,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Take the repository-wide integration lock, reclaiming one whose owner died.
+# Take the repository-wide lock, reclaiming one whose owner died.
 # A lock directory without a recorded owner can only be left by a crash between
 # mkdir and the pid write; it is never reclaimed automatically, so the timeout
 # message names it for manual removal.
@@ -102,16 +104,16 @@ acquire_lock() {
   until mkdir "$dir" 2>/dev/null; do
     owner=$(cat "$dir/pid" 2>/dev/null || true)
     if [[ -n "$owner" ]] && ! kill -0 "$owner" 2>/dev/null; then
-      printf 'Reclaiming stale integration lock of process %s\n' "$owner" >&2
+      printf 'Reclaiming stale act lock of process %s\n' "$owner" >&2
       rm -f -- "$dir/pid" "$dir/owner"
       rmdir -- "$dir" 2>/dev/null || true
       continue
     fi
     if (( waited >= lock_timeout )); then
-      printf 'Timed out waiting for the integration lock %s (owner %s); remove it if no act run is active\n' "$dir" "${owner:-unknown}" >&2
+      printf 'Timed out waiting for the act lock %s (owner %s); remove it if no act run is active\n' "$dir" "${owner:-unknown}" >&2
       exit 1
     fi
-    printf 'Integration lock held by process %s (%s); waiting\n' "${owner:-?}" "$(cat "$dir/owner" 2>/dev/null || echo unknown)" >&2
+    printf 'act lock held by process %s (%s); waiting\n' "${owner:-?}" "$(cat "$dir/owner" 2>/dev/null || echo unknown)" >&2
     sleep "$lock_poll"
     waited=$((waited + lock_poll))
   done
@@ -137,12 +139,13 @@ unset GITHUB_TOKEN GH_TOKEN
 # Pull the runner image once, then keep act from checking the registry again.
 docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/dev/null
 
+acquire_lock
+
 for job in "${jobs[@]}"; do
   args=(workflow_dispatch -W .github/workflows/ci.yml -j "$job" -P "ubuntu-latest=$image" --pull=false --rm -s GITHUB_TOKEN=)
   case "$job" in
     check) args+=(--matrix "module:$module") ;;
     integration)
-      acquire_lock
       # The workflow names its Compose project ci-RUN_ID-ATTEMPT-MODULE and act
       # always reports run 1 attempt 1, so the name is fixed and, under the
       # lock, only ever used by this script.
