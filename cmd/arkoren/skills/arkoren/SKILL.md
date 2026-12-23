@@ -331,7 +331,7 @@ opaque to inference.
 
 - [Mail Overview](references/guides/mail/overview.md): Send transactional email through a portable facade and distinguish submission acceptance from recipient delivery.
 - [Mail Drivers](references/guides/mail/drivers.md): Configure outbound mail transports and optional provider notification or inbound receivers without confusing submission with delivery.
-- [Composing Messages](references/guides/mail/composing-messages.md): Build immutable email messages with recipient groups, alternative bodies, attachments, and inline images.
+- [Composing Messages](references/guides/mail/composing-messages.md): Write email messages as plain structs with recipient groups, alternative bodies, attachments, and inline images.
 - [Sender Defaults](references/guides/mail/configuration.md): Share sender and reply-to addresses across messages and override them without mutating published values.
 - [Events and Telemetry](references/guides/mail/events-and-telemetry.md): Observe mail submission attempts with bounded outcome events, spans, and metrics while preserving privacy and uncertainty boundaries.
 
