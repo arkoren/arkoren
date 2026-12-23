@@ -69,9 +69,11 @@ func TestRefundPreflightThenOneMutationWithoutHydration(t *testing.T) {
 		return response(http.StatusOK, `{"id":"re_native","object":"refund","payment_intent":"pi_native","status":"pending","amount":500,"currency":"usd"}`), nil
 	})
 
-	refund, err := backend.RefundPayment(t.Context(), payment.NewRefundRequest(
-		"pi_native", payment.Money{Amount: 500, Currency: "USD"}, "refund-123",
-	))
+	refund, err := backend.RefundPayment(t.Context(), {
+		PaymentID:      "pi_native",
+		Amount:         payment.Money{Amount: 500, Currency: "USD"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if err != nil || attempts != 2 || refund.Status != payment.RefundStatusPending {
 		t.Fatalf("refund: %+v; %v; attempts=%d", refund, err, attempts)
@@ -96,9 +98,11 @@ func TestRefundCurrencyMismatchNeverSubmitsAmount(t *testing.T) {
 		return response(http.StatusOK, `{"id":"pi_native","object":"payment_intent","status":"succeeded","amount":2500,"currency":"eur"}`), nil
 	})
 
-	_, err := backend.RefundPayment(t.Context(), payment.NewRefundRequest(
-		"pi_native", payment.Money{Amount: 500, Currency: "USD"}, "refund-123",
-	))
+	_, err := backend.RefundPayment(t.Context(), {
+		PaymentID:      "pi_native",
+		Amount:         payment.Money{Amount: 500, Currency: "USD"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidRequest) || attempts != 1 {
 		t.Fatalf("currency mismatch: %v; attempts=%d", err, attempts)

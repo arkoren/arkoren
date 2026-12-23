@@ -27,11 +27,12 @@ import (
 backend, err := stripepayment.New(apiKey)
 client := payment.New(backend)
 amount, err := payment.NewMoney("USD", 2500)
-checkout, err := client.CreateCheckout(ctx, payment.NewCheckoutRequest(
-    amount, "https://shop.example/paid", "order-123",
-    {
-        Reference: "order-123",
-    }))
+checkout, err := client.CreateCheckout(ctx, {
+	Amount:         amount,
+	ReturnURL:      "https://shop.example/paid",
+	IdempotencyKey: "order-123",
+	Reference:      "order-123",
+})
 _ = checkout.ApprovalURL // Customer redirect; do not log this sensitive URL.
 ```
 
@@ -65,11 +66,12 @@ For guest card-backed SDK payment UI, call the same facade's `PreparePayment`
 with an authorized server price and a separately persisted operation key:
 
 ```go
-prepared, err := client.PreparePayment(ctx, payment.NewPreparePaymentRequest(amount, "order-123-native",
-    {
-        Reference: "order-123",
-        Channel:   payment.ClientChannelIOS,
-    }))
+prepared, err := client.PreparePayment(ctx, {
+	Amount:         amount,
+	IdempotencyKey: "order-123-native",
+	Reference:      "order-123",
+	Channel:        payment.ClientChannelIOS,
+})
 ```
 
 Save `prepared.PaymentID` against the authorized order. Its required

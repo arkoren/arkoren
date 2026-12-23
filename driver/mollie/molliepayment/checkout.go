@@ -17,8 +17,11 @@ import (
 //
 // Example:
 //
-//	checkout, err := backend.CreateCheckout(ctx, payment.NewCheckoutRequest(
-//		payment.Money{Amount: 1200, Currency: "EUR"}, "https://shop.example/paid", "order-123"))
+//	checkout, err := backend.CreateCheckout(ctx, {
+//		Amount:         payment.Money{Amount: 1200, Currency: "EUR"},
+//		ReturnURL:      "https://shop.example/paid",
+//		IdempotencyKey: "order-123",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -28,21 +31,21 @@ func (driver *Driver) CreateCheckout(ctx context.Context, request payment.Checko
 		return payment.Checkout{}, err
 	}
 
-	decimal, err := request.Amount().Decimal()
+	decimal, err := request.Amount.Decimal()
 
 	if err != nil {
 		return payment.Checkout{}, err
 	}
 
 	body := map[string]any{
-		"amount":      resource.Amount{Currency: request.Amount().Currency, Value: decimal},
-		"description": cmp.Or(request.Description(), "Payment"), "redirectUrl": request.ReturnURL(),
+		"amount":      resource.Amount{Currency: request.Amount.Currency, Value: decimal},
+		"description": cmp.Or(request.Description, "Payment"), "redirectUrl": request.ReturnURL,
 		"method": "creditcard", "sequenceType": "oneoff", "captureMode": "automatic",
-		"metadata": map[string]string{"reference": request.Reference()},
+		"metadata": map[string]string{"reference": request.Reference},
 	}
 
-	if request.CancelURL() != "" {
-		body["cancelUrl"] = request.CancelURL()
+	if request.CancelURL != "" {
+		body["cancelUrl"] = request.CancelURL
 	}
 
 	if driver.webhookURL != "" {
@@ -51,7 +54,7 @@ func (driver *Driver) CreateCheckout(ctx context.Context, request payment.Checko
 
 	var observed resource.Payment
 
-	if err := driver.call(ctx, operation{path: "/payments", key: request.IdempotencyKey(), body: body}, &observed); err != nil {
+	if err := driver.call(ctx, operation{path: "/payments", key: request.IdempotencyKey, body: body}, &observed); err != nil {
 		return payment.Checkout{}, err
 	}
 

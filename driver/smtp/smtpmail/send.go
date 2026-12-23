@@ -20,17 +20,17 @@ import (
 //
 // Example using a configured driver and request context:
 //
-//	message := mail.NewMessage(mail.Recipients{
+//	message := mail.Message{
 //		To: []mail.Address{
 //			{
 //				Email: "person@example.com",
 //			},
 //		},
-//	}, mail.Body{Text: "Hello."}, {
+//		Text: "Hello.",
 //		From: {
 //			Email: "sender@example.com",
 //		},
-//	})
+//	}
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {
 //		return err // Acceptance can be unknown; do not retry blindly.

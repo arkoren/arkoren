@@ -16,9 +16,11 @@ import (
 // checkoutRequest is a valid baseline request for failure-path tests. Every test
 // owns its copy, and no remote account or credentials are involved.
 func checkoutRequest() payment.CheckoutRequest {
-	return payment.NewCheckoutRequest(
-		payment.Money{Amount: 2500, Currency: "USD"}, "https://shop.example/paid", "order-123",
-	)
+	return payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 2500, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-123",
+	}
 }
 
 func TestMutation503IsUnknownAndNeverRetried(t *testing.T) {
@@ -193,17 +195,21 @@ func TestInvalidRequestsNeverReachStripe(t *testing.T) {
 		t.Fatalf("empty checkout: %v", err)
 	}
 
-	_, err = backend.CreateSubscriptionCheckout(t.Context(), payment.NewSubscriptionCheckoutRequest(
-		"plan_not_a_price", "https://shop.example/paid", "signup-123",
-	))
+	_, err = backend.CreateSubscriptionCheckout(t.Context(), {
+		PlanReference:  "plan_not_a_price",
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "signup-123",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("not a price: %v", err)
 	}
 
-	_, err = backend.RefundPayment(t.Context(), payment.NewRefundRequest(
-		"cs_not_a_payment", payment.Money{Amount: 500, Currency: "USD"}, "refund-123",
-	))
+	_, err = backend.RefundPayment(t.Context(), {
+		PaymentID:      "cs_not_a_payment",
+		Amount:         payment.Money{Amount: 500, Currency: "USD"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("not a PaymentIntent: %v", err)
@@ -262,9 +268,11 @@ func TestRefund503NeverReplaysAfterPreflight(t *testing.T) {
 		return response(http.StatusServiceUnavailable, `{"error":{"type":"api_error","message":"fixture"}}`), nil
 	})
 
-	_, err := backend.RefundPayment(t.Context(), payment.NewRefundRequest(
-		"pi_native", payment.Money{Amount: 500, Currency: "USD"}, "refund-123",
-	))
+	_, err := backend.RefundPayment(t.Context(), {
+		PaymentID:      "pi_native",
+		Amount:         payment.Money{Amount: 500, Currency: "USD"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if !errors.Is(err, payment.ErrOutcomeUnknown) || attempts != 2 {
 		t.Fatalf("refund mutation: %v; attempts=%d", err, attempts)
@@ -289,7 +297,9 @@ func TestCancelMalformedSuccessIsUnknownWithoutHydration(t *testing.T) {
 		return response(http.StatusOK, `{}`), nil
 	})
 
-	err := backend.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("sub_native"))
+	err := backend.CancelSubscription(t.Context(), {
+		SubscriptionID: "sub_native",
+	})
 
 	if !errors.Is(err, payment.ErrOutcomeUnknown) || attempts != 2 {
 		t.Fatalf("cancellation mutation: %v; attempts=%d", err, attempts)

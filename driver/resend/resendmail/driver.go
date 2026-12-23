@@ -72,17 +72,17 @@ func NewFrom(client *resend.Client) *Driver {
 //
 // Example using a configured driver and request context:
 //
-//	message := mail.NewMessage(mail.Recipients{
+//	message := mail.Message{
 //		To: []mail.Address{
 //			{
 //				Email: "person@example.com",
 //			},
 //		},
-//	}, mail.Body{Text: "Hello."}, {
+//		Text: "Hello.",
 //		From: {
 //			Email: "sender@example.com",
 //		},
-//	})
+//	}
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {
 //		return err
@@ -94,15 +94,15 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 	}
 
 	request := &resend.SendEmailRequest{
-		From:        message.From().String(),
-		To:          formatAll(message.To()),
-		Cc:          formatAll(message.CC()),
-		Bcc:         formatAll(message.BCC()),
-		ReplyTo:     formats(message.ReplyTo()),
-		Subject:     message.Subject(),
-		Text:        message.TextBody(),
-		Html:        message.HTMLBody(),
-		Attachments: attachments(message.Attachments()),
+		From:        message.From.String(),
+		To:          formatAll(message.To),
+		Cc:          formatAll(message.CC),
+		Bcc:         formatAll(message.BCC),
+		ReplyTo:     formats(message.ReplyTo),
+		Subject:     message.Subject,
+		Text:        message.Text,
+		Html:        message.HTML,
+		Attachments: attachments(message.Attachments),
 	}
 
 	response, err := driver.client.Emails.SendWithContext(ctx, request)

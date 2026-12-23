@@ -82,7 +82,7 @@ func TestClientSendUsesRawMIME(t *testing.T) {
 func sendRawMIME(t *testing.T, sdk *captureClient) mail.Receipt {
 	t.Helper()
 
-	receipt, err := NewFrom(sdk).Send(t.Context(), mail.NewMessage(mail.Recipients{
+	receipt, err := NewFrom(sdk).Send(t.Context(), {
 		To: []mail.Address{
 			{
 				Email: "person@example.com",
@@ -98,7 +98,7 @@ func sendRawMIME(t *testing.T, sdk *captureClient) mail.Receipt {
 				Email: "hidden@example.com",
 			},
 		},
-	}, mail.Body{Text: "Hello.", HTML: `<img src="cid:logo">`}, {
+		Text: "Hello.", HTML: `<img src="cid:logo">`,
 		From: mail.Address{Email: "sender@example.com"},
 		ReplyTo: {
 			{
@@ -119,7 +119,7 @@ func sendRawMIME(t *testing.T, sdk *captureClient) mail.Receipt {
 				ContentID:   "logo",
 			},
 		},
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -205,15 +205,15 @@ func TestClientSendWrapsSESError(t *testing.T) {
 		err: errors.New("unavailable"),
 	}
 
-	_, err := NewFrom(sdk).Send(t.Context(), mail.NewMessage(mail.Recipients{
+	_, err := NewFrom(sdk).Send(t.Context(), {
 		To: []mail.Address{
 			{
 				Email: "person@example.com",
 			},
 		},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: mail.Address{Email: "sender@example.com"},
-	}))
+	})
 
 	if !errors.Is(err, sdk.err) {
 		t.Fatalf("error = %v", err)
@@ -268,16 +268,16 @@ func newSESClient() *sesv2.Client {
 
 // miniStackMessage creates a unique message for SES MiniStack verification.
 func miniStackMessage(name string) mail.Message {
-	return mail.NewMessage(mail.Recipients{
+	return mail.Message{
 		To: []mail.Address{
 			{
 				Email: fmt.Sprintf("recipient-%s@example.test", name),
 			},
 		},
-	}, mail.Body{Text: fmt.Sprintf("MiniStack SES body %s", name)}, {
+		Text:    fmt.Sprintf("MiniStack SES body %s", name),
 		From:    mail.Address{Email: fmt.Sprintf("sender-%s@example.test", name)},
 		Subject: fmt.Sprintf("MiniStack SES %s", name),
-	})
+	}
 }
 
 // newMiniStackTestName returns a sanitized random name for MiniStack resources.

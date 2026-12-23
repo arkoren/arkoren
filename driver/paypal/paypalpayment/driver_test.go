@@ -114,8 +114,11 @@ func TestMalformedReadJSONIsUnavailable(t *testing.T) {
 // checkoutRequest supplies a valid mutation so error tests isolate provider
 // behavior rather than the core's independent request validation boundary.
 func checkoutRequest() payment.CheckoutRequest {
-	return payment.NewCheckoutRequest(payment.Money{Amount: 1200, Currency: "USD"},
-		"https://shop.example/paid", "order-123")
+	return payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-123",
+	}
 }
 
 // TestMalformedOAuthJSONIsUnavailable fails before dispatching the business

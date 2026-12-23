@@ -91,7 +91,10 @@ func TestSendTTLOverflow(t *testing.T) {
 
 	driver, subscription, _ := fixture(t)
 
-	_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{TTL: 1 << 62})
+	_, err := driver.Send(t.Context(), {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{TTL: 1 << 62})
 
 	if !errors.Is(err, push.ErrInvalidMessage) {
 		t.Fatal(err)
@@ -291,12 +294,14 @@ func TestSendWire(t *testing.T) {
 		}, nil
 	})
 
-	message := push.NewMessage(subscription, "Ready", {
-		Body: "Collect now",
+	message := push.Message{
+		To:    subscription,
+		Title: "Ready",
+		Body:  "Collect now",
 		Data: {
 			"order": "42",
 		},
-	})
+	}
 
 	receipt, err := driver.Send(t.Context(), message, push.SendConfig{TTL: 1900 * time.Millisecond})
 
@@ -387,7 +392,10 @@ func TestSendNormalizesHTTPSContact(t *testing.T) {
 		return &http.Response{StatusCode: 201, Body: http.NoBody}, nil
 	})
 
-	if _, err := normalized.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{}); err != nil {
+	if _, err := normalized.Send(t.Context(), {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -407,7 +415,10 @@ func TestSendNoStore(t *testing.T) {
 	})
 
 	for _, retention := range []time.Duration{0, time.Millisecond} {
-		_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{TTL: retention})
+		_, err := driver.Send(t.Context(), {
+			To:    subscription,
+			Title: "Ready",
+		}, push.SendConfig{TTL: retention})
 
 		if err != nil {
 			t.Fatal(err)
@@ -432,7 +443,10 @@ func TestSendStandardPortAudience(t *testing.T) {
 		return &http.Response{StatusCode: 201, Body: http.NoBody}, nil
 	})
 
-	if _, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{}); err != nil {
+	if _, err := driver.Send(t.Context(), {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -451,7 +465,10 @@ func TestSendInvalidSubscriptionKeys(t *testing.T) {
 
 	subscription.Keys.Auth = "secret-invalid-key"
 
-	_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})
+	_, err := driver.Send(t.Context(), {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, push.ErrInvalidMessage) || strings.Contains(err.Error(), "secret-invalid-key") {
 		t.Fatal("invalid key accepted or exposed")
@@ -475,7 +492,10 @@ func TestAuthorizationCapacityFailsBeforeDispatch(t *testing.T) {
 		return nil, nil
 	})
 
-	_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})
+	_, err := driver.Send(t.Context(), {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, push.ErrUnavailable) || errors.Is(err, push.ErrOutcomeUnknown) {
 		t.Fatalf("capacity failure class = %v", err)
@@ -526,13 +546,19 @@ func TestSendEncodedBoundary(t *testing.T) {
 		return &http.Response{StatusCode: 201, Body: http.NoBody}, nil
 	})
 
-	message := push.NewMessage(subscription, strings.Repeat("a", 3981))
+	message := push.Message{
+		To:    subscription,
+		Title: strings.Repeat("a", 3981),
+	}
 
 	if _, err := driver.Send(t.Context(), message, push.SendConfig{}); err != nil {
 		t.Fatal(err)
 	}
 
-	message = push.NewMessage(subscription, strings.Repeat("a", 3982))
+	message = push.Message{
+		To:    subscription,
+		Title: strings.Repeat("a", 3982),
+	}
 
 	if _, err := driver.Send(t.Context(), message, push.SendConfig{}); !errors.Is(err, push.ErrInvalidMessage) {
 		t.Fatalf("oversized error = %v", err)
@@ -549,7 +575,10 @@ func TestSendEscapedBoundary(t *testing.T) {
 	t.Parallel()
 
 	driver, subscription, _ := fixture(t)
-	message := push.NewMessage(subscription, strings.Repeat("\"", 2000))
+	message := push.Message{
+		To:    subscription,
+		Title: strings.Repeat("\"", 2000),
+	}
 
 	if _, err := driver.Send(t.Context(), message, push.SendConfig{}); !errors.Is(err, push.ErrInvalidMessage) {
 		t.Fatalf("escaped oversize error = %v", err)
@@ -563,7 +592,10 @@ func TestSendUnsupportedToken(t *testing.T) {
 
 	driver, _, _ := fixture(t)
 
-	_, err := driver.Send(t.Context(), push.NewMessage(push.Token("native-secret"), "Ready"), push.SendConfig{})
+	_, err := driver.Send(t.Context(), {
+		To:    push.Token("native-secret"),
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, push.ErrUnsupported) {
 		t.Fatal(err)
@@ -584,7 +616,10 @@ func TestSendTransportError(t *testing.T) {
 		return nil, native
 	})
 
-	receipt, err := driver.Send(t.Context(), push.NewMessage(subscription, "secret-title"), push.SendConfig{})
+	receipt, err := driver.Send(t.Context(), {
+		To:    subscription,
+		Title: "secret-title",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, push.ErrOutcomeUnknown) || !errors.Is(err, context.Canceled) {
 		t.Fatalf("error identity lost: %v", err)
@@ -616,7 +651,10 @@ func TestSendCanceledPreflight(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := driver.Send(ctx, push.NewMessage(subscription, "Ready"), push.SendConfig{})
+	_, err := driver.Send(ctx, {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, context.Canceled) || errors.Is(err, push.ErrOutcomeUnknown) {
 		t.Fatal("preflight cancellation misclassified")
@@ -638,7 +676,10 @@ func TestSendCancellationAfterDispatch(t *testing.T) {
 		return nil, request.Context().Err()
 	})
 
-	_, err := driver.Send(ctx, push.NewMessage(subscription, "Ready"), push.SendConfig{})
+	_, err := driver.Send(ctx, {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, context.Canceled) || !errors.Is(err, push.ErrOutcomeUnknown) {
 		t.Fatal("dispatch cancellation identity or uncertainty lost")
@@ -658,7 +699,10 @@ func TestSendFiniteTimeout(t *testing.T) {
 			return nil, request.Context().Err()
 		})
 
-		_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})
+		_, err := driver.Send(t.Context(), {
+			To:    subscription,
+			Title: "Ready",
+		}, push.SendConfig{})
 
 		if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, push.ErrOutcomeUnknown) {
 			t.Fatal("finite operation deadline missing or misclassified")
@@ -705,7 +749,10 @@ func TestSendRejectsProtocolUpgradeWithoutReading(t *testing.T) {
 
 		result := make(chan error, 1)
 		workers.Go(func() {
-			_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})
+			_, err := driver.Send(t.Context(), {
+				To:    subscription,
+				Title: "Ready",
+			}, push.SendConfig{})
 			result <- err
 		})
 
@@ -753,7 +800,10 @@ func TestSendReusesAuthorization(t *testing.T) {
 
 	for range 8 {
 		workers.Go(func() {
-			if _, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{}); err != nil {
+			if _, err := driver.Send(t.Context(), {
+				To:    subscription,
+				Title: "Ready",
+			}, push.SendConfig{}); err != nil {
 				t.Error(err)
 			}
 		})

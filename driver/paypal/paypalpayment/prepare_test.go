@@ -50,13 +50,14 @@ func TestPreparePaymentFacadeWire(t *testing.T) {
 
 	client := payment.New(backend)
 
-	prepared, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
-			Channel:         payment.ClientChannelAndroid,
-			DeviceReference: "sdk-risk-123",
-			Reference:       "order-123",
-			Description:     "Book",
-		}))
+	prepared, err := client.PreparePayment(t.Context(), {
+		Amount:          payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey:  "prepare-123",
+		Channel:         payment.ClientChannelAndroid,
+		DeviceReference: "sdk-risk-123",
+		Reference:       "order-123",
+		Description:     "Book",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -96,10 +97,11 @@ func TestPreparePaymentNativeChannelsShareProfile(t *testing.T) {
 	}))
 
 	for _, channel := range []payment.ClientChannel{"", payment.ClientChannelIOS, payment.ClientChannelAndroid} {
-		_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-			payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
-				Channel: channel,
-			}))
+		_, err := backend.PreparePayment(t.Context(), {
+			Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+			IdempotencyKey: "prepare-123",
+			Channel:        channel,
+		})
 
 		if err != nil {
 			t.Fatal(err)
@@ -123,16 +125,20 @@ func TestPreparedOrderRequiresObservedApproval(t *testing.T) {
 	provider, backend := newMerchant(t)
 	client := payment.New(backend)
 
-	prepared, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
-			DeviceReference: "sdk-risk-123",
-		}))
+	prepared, err := client.PreparePayment(t.Context(), {
+		Amount:          payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey:  "prepare-123",
+		DeviceReference: "sdk-risk-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = client.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest(prepared.CheckoutID, "capture-123"))
+	_, err = client.CompleteCheckout(t.Context(), {
+		CheckoutID:     prepared.CheckoutID,
+		IdempotencyKey: "capture-123",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidState) {
 		t.Fatal("unapproved native order was capturable")
@@ -155,10 +161,11 @@ func TestPreparedOrderCapturesOnlyAfterApproval(t *testing.T) {
 	provider, backend := newMerchant(t)
 	client := payment.New(backend)
 
-	prepared, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
-			DeviceReference: "sdk-risk-123",
-		}))
+	prepared, err := client.PreparePayment(t.Context(), {
+		Amount:          payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey:  "prepare-123",
+		DeviceReference: "sdk-risk-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +176,10 @@ func TestPreparedOrderCapturesOnlyAfterApproval(t *testing.T) {
 	}
 
 	checkout, err := client.CompleteCheckout(t.Context(),
-		payment.NewCompleteCheckoutRequest(prepared.CheckoutID, "capture-123"))
+		{
+			CheckoutID:     prepared.CheckoutID,
+			IdempotencyKey: "capture-123",
+		})
 
 	if err != nil {
 		t.Fatal(err)
@@ -197,10 +207,11 @@ func TestPreparePaymentWebRejectedBeforeIO(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
-			Channel: payment.ClientChannelWeb,
-		}))
+	_, err := backend.PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey: "prepare-123",
+		Channel:        payment.ClientChannelWeb,
+	})
 
 	if !errors.Is(err, payment.ErrUnsupported) || len(provider.calls("/v1/oauth2/token")) != 0 {
 		t.Fatal("web preparation did not fail locally")
@@ -214,10 +225,11 @@ func TestPreparePaymentCallbackRejectedBeforeIO(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
-			ReturnURL: "shopapp://paypal/return",
-		}))
+	_, err := backend.PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey: "prepare-123",
+		ReturnURL:      "shopapp://paypal/return",
+	})
 
 	if !errors.Is(err, payment.ErrUnsupported) || len(provider.calls("/v1/oauth2/token")) != 0 {
 		t.Fatal("unused callback was ignored or dispatched")
@@ -273,7 +285,10 @@ func TestPreparePaymentInvalidAmountsNeverDispatch(t *testing.T) {
 			Currency: "HUF",
 		},
 	} {
-		_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(amount, "prepare-123"))
+		_, err := backend.PreparePayment(t.Context(), {
+			Amount:         amount,
+			IdempotencyKey: "prepare-123",
+		})
 
 		if !errors.Is(err, payment.ErrInvalidRequest) {
 			t.Fatalf("invalid amount error = %v", err)
@@ -292,8 +307,10 @@ func TestPreparePaymentUnsupportedCurrencyNeverDispatch(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1000, Currency: "KWD"}, "prepare-123"))
+	_, err := backend.PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 1000, Currency: "KWD"},
+		IdempotencyKey: "prepare-123",
+	})
 
 	if !errors.Is(err, payment.ErrUnsupported) || len(provider.calls("/v1/oauth2/token")) != 0 {
 		t.Fatal("unsupported currency was dispatched or changed category")
@@ -310,10 +327,11 @@ func TestPreparePaymentUnsafeRiskDataNeverDispatch(t *testing.T) {
 	for _, reference := range []string{
 		"private\r\nInjected: secret", "private value", "private-☃", strings.Repeat("x", 256),
 	} {
-		_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-			payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
-				DeviceReference: reference,
-			}))
+		_, err := backend.PreparePayment(t.Context(), {
+			Amount:          payment.Money{Amount: 1200, Currency: "USD"},
+			IdempotencyKey:  "prepare-123",
+			DeviceReference: reference,
+		})
 
 		if !errors.Is(err, payment.ErrInvalidRequest) || strings.Contains(err.Error(), "private") {
 			t.Fatalf("unsafe or disclosed risk-data error: %v", err)
@@ -340,8 +358,10 @@ func TestPreparePaymentMalformedSuccessIsUnknown(t *testing.T) {
 			return response(http.StatusCreated, body), nil
 		}))
 
-		prepared, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-			payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123"))
+		prepared, err := backend.PreparePayment(t.Context(), {
+			Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+			IdempotencyKey: "prepare-123",
+		})
 
 		if !errors.Is(err, payment.ErrOutcomeUnknown) || attempts != 1 {
 			t.Fatalf("malformed preparation replayed or lost uncertainty: %v", err)
@@ -366,10 +386,11 @@ func TestPreparePaymentServerFailureIsSafeAndNeverRetried(t *testing.T) {
 			`{"name":"INTERNAL_SERVER_ERROR","message":"private-risk-secret"}`), nil
 	}))
 
-	_, err := backend.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123", {
-			DeviceReference: "private-risk-secret",
-		}))
+	_, err := backend.PreparePayment(t.Context(), {
+		Amount:          payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey:  "prepare-123",
+		DeviceReference: "private-risk-secret",
+	})
 
 	if !errors.Is(err, payment.ErrOutcomeUnknown) || attempts != 1 {
 		t.Fatal("uncertain create was replayed or classified as a rejection")
@@ -400,7 +421,10 @@ func TestPreparePaymentExplicitRecoveryKeepsCallerKey(t *testing.T) {
 		return nil, io.ErrUnexpectedEOF
 	}))
 
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-123")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey: "prepare-123",
+	}
 
 	_, err := backend.PreparePayment(t.Context(), request)
 

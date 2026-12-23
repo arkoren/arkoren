@@ -85,19 +85,17 @@ func NewFrom(client client) *Driver {
 //
 // Example using a configured driver and request context:
 //
-//	message := mail.NewMessage({
+//	message := mail.Message{
 //		To: {
 //			{
 //				Email: "person@example.com",
 //			},
 //		},
-//	}, {
 //		Text: "Hello.",
-//	}, {
 //		From: {
 //			Email: "sender@example.com",
 //		},
-//	})
+//	}
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {
 //		return err
@@ -108,7 +106,7 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 		return mail.Receipt{}, err
 	}
 
-	messageID, err := mail.NewMessageID(emailDomain(message.From().Email))
+	messageID, err := mail.NewMessageID(emailDomain(message.From.Email))
 
 	if err != nil {
 		return mail.Receipt{}, fmt.Errorf("generate message ID: %w", err)
@@ -121,11 +119,11 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 	}
 
 	input := &sesv2.SendEmailInput{
-		FromEmailAddress: aws.String(message.From().Email),
+		FromEmailAddress: aws.String(message.From.Email),
 		Destination: &types.Destination{
-			ToAddresses:  emails(message.To()),
-			CcAddresses:  emails(message.CC()),
-			BccAddresses: emails(message.BCC()),
+			ToAddresses:  emails(message.To),
+			CcAddresses:  emails(message.CC),
+			BccAddresses: emails(message.BCC),
 		},
 		Content: &types.EmailContent{
 			Raw: &types.RawMessage{
@@ -134,7 +132,7 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 		},
 	}
 
-	replyTo := message.ReplyTo()
+	replyTo := message.ReplyTo
 
 	if len(replyTo) != 0 {
 		input.ReplyToAddresses = emails(replyTo)

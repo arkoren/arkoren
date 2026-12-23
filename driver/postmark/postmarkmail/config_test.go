@@ -60,16 +60,16 @@ func TestPostmarkHTTPClientSendsThroughClient(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hi"}, {
+		Text: "Hi",
 		From: {
 			Email: "sender@example.com",
 		},
 		Subject: "Hello",
-	})
+	}
 
 	if _, err := driver.Send(t.Context(), message); err != nil {
 		t.Fatal(err)

@@ -24,8 +24,11 @@ func TestInvalidRefundDoesNotDispatch(t *testing.T) {
 		return nil, io.EOF
 	})
 
-	_, err := driver.RefundPayment(t.Context(), payment.NewRefundRequest("re_example",
-		payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+	_, err := driver.RefundPayment(t.Context(), {
+		PaymentID:      "re_example",
+		Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidRequest) || errors.Is(err, payment.ErrOutcomeUnknown) {
 		t.Fatalf("invalid refund error = %v", err)
@@ -46,8 +49,11 @@ func TestRefundCancellationAfterDispatchIsUnknown(t *testing.T) {
 		return nil, request.Context().Err()
 	})
 
-	_, err := driver.RefundPayment(ctx, payment.NewRefundRequest("tr_example",
-		payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+	_, err := driver.RefundPayment(ctx, {
+		PaymentID:      "tr_example",
+		Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if !errors.Is(err, payment.ErrOutcomeUnknown) || !errors.Is(err, context.Canceled) {
 		t.Fatalf("dispatched refund cancellation error = %v", err)
@@ -70,8 +76,11 @@ func TestRefundLostResponseIsUnknownWithoutReplay(t *testing.T) {
 		return nil, io.ErrUnexpectedEOF
 	})
 
-	_, err := driver.RefundPayment(t.Context(), payment.NewRefundRequest("tr_example",
-		payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+	_, err := driver.RefundPayment(t.Context(), {
+		PaymentID:      "tr_example",
+		Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if !errors.Is(err, payment.ErrOutcomeUnknown) || calls != 1 {
 		t.Fatalf("lost refund response was not safely classified: %v", err)
@@ -106,8 +115,11 @@ func TestRefundSendsExplicitPartialAmountAndKey(t *testing.T) {
 		return response(201, `{"id":"re_example","paymentId":"tr_example","status":"queued","amount":{"currency":"EUR","value":"1.00"}}`), nil
 	})
 
-	_, err := driver.RefundPayment(t.Context(), payment.NewRefundRequest("tr_example",
-		payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+	_, err := driver.RefundPayment(t.Context(), {
+		PaymentID:      "tr_example",
+		Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -126,8 +138,11 @@ func TestRefundPendingHasOwnReadableCompoundIdentity(t *testing.T) {
 	server := &fixture{}
 	driver := newDriver(t, server.RoundTrip)
 
-	refund, err := driver.RefundPayment(t.Context(), payment.NewRefundRequest("tr_example",
-		payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+	refund, err := driver.RefundPayment(t.Context(), {
+		PaymentID:      "tr_example",
+		Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -178,8 +193,11 @@ func TestRefundMismatchedResponseParentIsUnknown(t *testing.T) {
 		return response(201, `{"id":"re_example","paymentId":"tr_other","status":"pending","amount":{"currency":"EUR","value":"1.00"}}`), nil
 	})
 
-	_, err := driver.RefundPayment(t.Context(), payment.NewRefundRequest("tr_example",
-		payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+	_, err := driver.RefundPayment(t.Context(), {
+		PaymentID:      "tr_example",
+		Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if !errors.Is(err, payment.ErrOutcomeUnknown) {
 		t.Fatalf("mismatched parent error = %v", err)
@@ -214,8 +232,11 @@ func TestRefundMissingFieldsIsUnknown(t *testing.T) {
 			return response(201, body), nil
 		})
 
-		_, err := driver.RefundPayment(t.Context(), payment.NewRefundRequest("tr_example",
-			payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+		_, err := driver.RefundPayment(t.Context(), {
+			PaymentID:      "tr_example",
+			Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+			IdempotencyKey: "refund-123",
+		})
 
 		if !errors.Is(err, payment.ErrOutcomeUnknown) {
 			t.Fatalf("missing refund fields must be unknown: %v", err)

@@ -35,12 +35,12 @@ func TestSubscriptionCheckoutUsesExistingPriceAndCorrelation(t *testing.T) {
 		return response(http.StatusOK, `{"id":"cs_subscription","object":"checkout.session","mode":"subscription","status":"open","payment_status":"unpaid"}`), nil
 	})
 
-	checkout, err := backend.CreateSubscriptionCheckout(t.Context(), payment.NewSubscriptionCheckoutRequest(
-		"price_monthly", "https://shop.example/account", "signup-123",
-		{
-			Reference: "signup-123",
-		},
-	))
+	checkout, err := backend.CreateSubscriptionCheckout(t.Context(), {
+		PlanReference:  "price_monthly",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "signup-123",
+		Reference:      "signup-123",
+	})
 
 	if err != nil || checkout.Kind != payment.CheckoutKindSubscription || attempts != 1 {
 		t.Fatalf("subscription checkout: %+v; %v", checkout, err)
@@ -134,11 +134,10 @@ func TestCancelSubscriptionImmediateNoProrationOrHydration(t *testing.T) {
 		return response(http.StatusOK, `{"id":"sub_external","object":"subscription","status":"canceled"}`), nil
 	})
 
-	err := backend.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("sub_external",
-		{
-			Reason: "Customer request",
-		},
-	))
+	err := backend.CancelSubscription(t.Context(), {
+		SubscriptionID: "sub_external",
+		Reason:         "Customer request",
+	})
 
 	if err != nil || attempts != 2 {
 		t.Fatalf("cancel: %v; attempts=%d", err, attempts)
@@ -159,7 +158,9 @@ func TestCancelAlreadyCanceledIsSuccessfulReadOnly(t *testing.T) {
 		return response(http.StatusOK, `{"id":"sub_external","object":"subscription","status":"canceled"}`), nil
 	})
 
-	err := backend.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("sub_external"))
+	err := backend.CancelSubscription(t.Context(), {
+		SubscriptionID: "sub_external",
+	})
 
 	if err != nil || attempts != 1 {
 		t.Fatalf("already canceled: %v; attempts=%d", err, attempts)

@@ -15,8 +15,11 @@ import (
 //
 // Example:
 //
-//	refund, err := backend.RefundPayment(ctx, payment.NewRefundRequest("capture:ABC",
-//		payment.Money{Amount: 500, Currency: "USD"}, "refund-123"))
+//	refund, err := backend.RefundPayment(ctx, {
+//		PaymentID:      "capture:ABC",
+//		Amount:         payment.Money{Amount: 500, Currency: "USD"},
+//		IdempotencyKey: "refund-123",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -26,13 +29,13 @@ func (driver *Driver) RefundPayment(ctx context.Context, request payment.RefundR
 		return payment.Refund{}, err
 	}
 
-	native, err := captureID(request.PaymentID())
+	native, err := captureID(request.PaymentID)
 
 	if err != nil {
 		return payment.Refund{}, err
 	}
 
-	decimal, err := paypal.Decimal(request.Amount())
+	decimal, err := paypal.Decimal(request.Amount)
 
 	if err != nil {
 		return payment.Refund{}, err
@@ -40,11 +43,11 @@ func (driver *Driver) RefundPayment(ctx context.Context, request payment.RefundR
 
 	// body always includes the explicit amount, never an implicit balance refund.
 	body := map[string]any{"amount": map[string]string{
-		"currency_code": request.Amount().Currency, "value": decimal,
+		"currency_code": request.Amount.Currency, "value": decimal,
 	}}
 	var resource paypal.Movement
 	err = driver.client.Call(ctx, paypal.Request{Method: http.MethodPost,
-		Path: "/v2/payments/captures/" + native + "/refund", Key: request.IdempotencyKey(),
+		Path: "/v2/payments/captures/" + native + "/refund", Key: request.IdempotencyKey,
 		Body: body}, &resource)
 
 	if err != nil {
@@ -58,7 +61,7 @@ func (driver *Driver) RefundPayment(ctx context.Context, request payment.RefundR
 	}
 
 	// The mutation target is an observed relationship, not a hydration guess.
-	refund.PaymentID = request.PaymentID()
+	refund.PaymentID = request.PaymentID
 
 	return refund, nil
 }

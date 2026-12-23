@@ -45,7 +45,10 @@ func TestProviderRateLimit(t *testing.T) {
 		}, nil
 	})
 
-	_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})
+	_, err := driver.Send(t.Context(), {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{})
 	var rejected *ProviderError
 
 	if !errors.As(err, &rejected) || !errors.Is(err, push.ErrRateLimited) {
@@ -140,7 +143,10 @@ func TestProviderRedirectDoesNotRepeat(t *testing.T) {
 		}, nil
 	})
 
-	_, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})
+	_, err := driver.Send(t.Context(), {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if err == nil || calls != 1 || strings.Contains(err.Error(), "secret") {
 		t.Fatal("redirect followed, accepted or exposed")
@@ -209,7 +215,10 @@ func TestAcceptedResponseCleanupCannotFail(t *testing.T) {
 		return &http.Response{StatusCode: 201, Body: body}, nil
 	})
 
-	receipt, err := driver.Send(t.Context(), push.NewMessage(subscription, "Ready"), push.SendConfig{})
+	receipt, err := driver.Send(t.Context(), {
+		To:    subscription,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if err != nil || receipt.ID != "" || !body.closed || body.read > 4096 {
 		t.Fatal("cleanup changed acceptance or exceeded its bound")

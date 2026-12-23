@@ -35,7 +35,9 @@ func TestCancelDispatchedFailureDoesNotReconcileOrReplay(t *testing.T) {
 		return nil, request.Context().Err()
 	}))
 
-	err := backend.CancelSubscription(ctx, payment.NewCancelSubscriptionRequest("I-SUB"))
+	err := backend.CancelSubscription(ctx, {
+		SubscriptionID: "I-SUB",
+	})
 
 	for _, target := range []error{payment.ErrOutcomeUnknown, context.Canceled, cause} {
 		if !errors.Is(err, target) {
@@ -78,7 +80,9 @@ func TestCancel204DoesNotHydrate(t *testing.T) {
 	provider, backend := newMerchant(t)
 	provider.subscriptionStatus = "ACTIVE"
 
-	err := backend.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("I-SUB"))
+	err := backend.CancelSubscription(t.Context(), {
+		SubscriptionID: "I-SUB",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +125,9 @@ func TestCancelConflictAllowsOneCanceledObservation(t *testing.T) {
 		return response(200, `{"id":"I-SUB","status":"CANCELLED"}`), nil
 	}))
 
-	err := backend.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("I-SUB"))
+	err := backend.CancelSubscription(t.Context(), {
+		SubscriptionID: "I-SUB",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +145,9 @@ func TestPendingSubscriptionCannotCancel(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	err := backend.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("I-SUB"))
+	err := backend.CancelSubscription(t.Context(), {
+		SubscriptionID: "I-SUB",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidState) {
 		t.Fatal(err)

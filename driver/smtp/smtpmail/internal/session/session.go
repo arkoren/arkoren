@@ -180,7 +180,7 @@ func sendMessage(server *smtp.Client, message mail.Message, contents []byte) err
 // It includes BCC recipients without adding a MIME header and wraps the first
 // server rejection with the failed envelope operation.
 func setEnvelope(server *smtp.Client, message mail.Message) error {
-	if err := server.Mail(message.From().Email); err != nil {
+	if err := server.Mail(message.From.Email); err != nil {
 		return fmt.Errorf("set smtp sender: %w", err)
 	}
 
@@ -215,5 +215,5 @@ func writeMessage(server *smtp.Client, contents []byte) error {
 // recipients returns a detached envelope list in To, CC, BCC order. The To
 // getter already returns owned storage, so appending cannot mutate message.
 func recipients(message mail.Message) []mail.Address {
-	return append(append(message.To(), message.CC()...), message.BCC()...)
+	return append(append(message.To, message.CC...), message.BCC...)
 }

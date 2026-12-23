@@ -141,17 +141,17 @@ func New(token string, layers ...Options) (*Driver, error) {
 //
 // Example using a configured driver and request context:
 //
-//	message := mail.NewMessage(mail.Recipients{
+//	message := mail.Message{
 //		To: []mail.Address{
 //			{
 //				Email: "person@example.com",
 //			},
 //		},
-//	}, mail.Body{Text: "Hello."}, {
+//		Text: "Hello.",
 //		From: {
 //			Email: "sender@example.com",
 //		},
-//	})
+//	}
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {
 //		return err
@@ -184,15 +184,15 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 // attachment bytes; native wire field names remain independent of mail's API.
 func encodeMessage(message mail.Message) ([]byte, error) {
 	payload := request{
-		From:        message.From().String(),
-		To:          formats(message.To()),
-		CC:          formats(message.CC()),
-		BCC:         formats(message.BCC()),
-		ReplyTo:     formats(message.ReplyTo()),
-		Subject:     message.Subject(),
-		TextBody:    message.TextBody(),
-		HTMLBody:    message.HTMLBody(),
-		Attachments: attachments(message.Attachments()),
+		From:        message.From.String(),
+		To:          formats(message.To),
+		CC:          formats(message.CC),
+		BCC:         formats(message.BCC),
+		ReplyTo:     formats(message.ReplyTo),
+		Subject:     message.Subject,
+		TextBody:    message.Text,
+		HTMLBody:    message.HTML,
+		Attachments: attachments(message.Attachments),
 	}
 	data, err := json.Marshal(payload)
 

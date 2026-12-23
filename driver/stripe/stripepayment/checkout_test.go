@@ -74,14 +74,14 @@ func TestCreateCheckoutSendsInlineMinorUnitsAndNativeID(t *testing.T) {
 		return response(http.StatusOK, `{"id":"cs_native","object":"checkout.session","mode":"payment","status":"open","payment_status":"unpaid","url":"https://checkout.stripe.com/private","amount_total":2500,"currency":"usd","client_reference_id":"order-123"}`), nil
 	})
 
-	checkout, err := backend.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
-		payment.Money{Amount: 2500, Currency: "USD"}, "https://shop.example/paid", "order-123",
-		{
-			Description: "Book",
-			CancelURL:   "https://shop.example/cart",
-			Reference:   "order-123",
-		},
-	))
+	checkout, err := backend.CreateCheckout(t.Context(), {
+		Amount:         payment.Money{Amount: 2500, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-123",
+		Description:    "Book",
+		CancelURL:      "https://shop.example/cart",
+		Reference:      "order-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -117,9 +117,11 @@ func TestCreateCheckoutDefaultNameAndZeroDecimalCurrency(t *testing.T) {
 		return response(http.StatusOK, `{"id":"cs_native","object":"checkout.session","mode":"payment","status":"open"}`), nil
 	})
 
-	_, err := backend.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
-		payment.Money{Amount: 500, Currency: "JPY"}, "https://shop.example/paid", "order-123",
-	))
+	_, err := backend.CreateCheckout(t.Context(), {
+		Amount:         payment.Money{Amount: 500, Currency: "JPY"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +175,10 @@ func TestCompleteCheckoutOnlyReadsNoPaymentRequired(t *testing.T) {
 		return response(http.StatusOK, `{"id":"cs_native","object":"checkout.session","mode":"subscription","status":"complete","payment_status":"no_payment_required"}`), nil
 	})
 
-	checkout, err := backend.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest("cs_native", "complete-123"))
+	checkout, err := backend.CompleteCheckout(t.Context(), {
+		CheckoutID:     "cs_native",
+		IdempotencyKey: "complete-123",
+	})
 
 	if err != nil || checkout.PaymentStatus != payment.StatusNotRequired || attempts != 1 {
 		t.Fatalf("completion: %+v; %v; attempts=%d", checkout, err, attempts)
@@ -191,7 +196,10 @@ func TestCompleteCheckoutRefusesOpenFlow(t *testing.T) {
 		return response(http.StatusOK, `{"id":"cs_native","object":"checkout.session","status":"open"}`), nil
 	})
 
-	_, err := backend.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest("cs_native", "complete-123"))
+	_, err := backend.CompleteCheckout(t.Context(), {
+		CheckoutID:     "cs_native",
+		IdempotencyKey: "complete-123",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidState) {
 		t.Fatalf("open checkout: %v", err)

@@ -67,12 +67,13 @@ With `client` from the previous example and your request context `ctx`, create
 one checkout. Persist the request and its stable idempotency key before calling:
 
 ```go
-checkout, err := client.CreateCheckout(ctx, payment.NewCheckoutRequest(
-    payment.Money{Amount: 1200, Currency: "EUR"}, "https://shop.example/paid", "order-123",
-    {
-        Description: "Book order",
-        Reference:   "order-123",
-    }))
+checkout, err := client.CreateCheckout(ctx, {
+	Amount:         payment.Money{Amount: 1200, Currency: "EUR"},
+	ReturnURL:      "https://shop.example/paid",
+	IdempotencyKey: "order-123",
+	Description:    "Book order",
+	Reference:      "order-123",
+})
 // Persist checkout.ID and checkout.PaymentID, then redirect to checkout.ApprovalURL.
 ```
 
@@ -94,8 +95,11 @@ the provider response and return caller-owned optional pointers.
 With the saved payment ID, create a refund using a different persisted key:
 
 ```go
-refund, err := client.RefundPayment(ctx, payment.NewRefundRequest(checkout.PaymentID,
-    payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+refund, err := client.RefundPayment(ctx, {
+	PaymentID:      checkout.PaymentID,
+	Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+	IdempotencyKey: "refund-123",
+})
 // Persist refund.ID verbatim; use client.GetRefund(ctx, refund.ID) to reconcile.
 ```
 

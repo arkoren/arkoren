@@ -18,8 +18,11 @@ func TestRefundSendsExplicitAmountWithoutHydration(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	refund, err := backend.RefundPayment(t.Context(), payment.NewRefundRequest("capture:CAPTURE",
-		payment.Money{Amount: 100, Currency: "USD"}, "refund-123"))
+	refund, err := backend.RefundPayment(t.Context(), {
+		PaymentID:      "capture:CAPTURE",
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +69,11 @@ func TestRefundReplayKeepsCallerKeyAndPendingIdentity(t *testing.T) {
 	t.Parallel()
 
 	provider, backend := newMerchant(t)
-	request := payment.NewRefundRequest("capture:CAPTURE", payment.Money{Amount: 100, Currency: "USD"}, "refund-replay")
+	request := payment.RefundRequest{
+		PaymentID:      "capture:CAPTURE",
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "refund-replay",
+	}
 
 	first, err := backend.RefundPayment(t.Context(), request)
 
@@ -91,7 +98,7 @@ func TestRefundReplayKeepsCallerKeyAndPendingIdentity(t *testing.T) {
 	}
 
 	for _, sent := range calls {
-		if sent.header.Get("PayPal-Request-Id") != request.IdempotencyKey() {
+		if sent.header.Get("PayPal-Request-Id") != request.IdempotencyKey {
 			t.Fatal("caller refund key changed")
 		}
 	}
@@ -143,8 +150,11 @@ func TestRefundDispatchedCancellationRetainsCause(t *testing.T) {
 		return nil, request.Context().Err()
 	}))
 
-	_, err := backend.RefundPayment(ctx, payment.NewRefundRequest("capture:CAPTURE",
-		payment.Money{Amount: 100, Currency: "USD"}, "refund-canceled"))
+	_, err := backend.RefundPayment(ctx, {
+		PaymentID:      "capture:CAPTURE",
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "refund-canceled",
+	})
 
 	for _, target := range []error{payment.ErrOutcomeUnknown, payment.ErrUnavailable, context.Canceled, cause} {
 		if !errors.Is(err, target) {

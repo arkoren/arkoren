@@ -53,8 +53,10 @@ func TestPreparePaymentUnsupportedWithoutIO(t *testing.T) {
 
 	client := payment.New(backend)
 
-	_, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1200, Currency: "EUR"}, "prepare-123"))
+	_, err := client.PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 1200, Currency: "EUR"},
+		IdempotencyKey: "prepare-123",
+	})
 
 	if !errors.Is(err, payment.ErrUnsupported) || errors.Is(err, payment.ErrOutcomeUnknown) {
 		t.Fatal(err)

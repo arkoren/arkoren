@@ -46,7 +46,11 @@ func (driver *Driver) GetPayment(ctx context.Context, id payment.ID) (payment.Pa
 //
 //	amount, err := payment.NewMoney("USD", 500)
 //	if err != nil { return err }
-//	refund, err := backend.RefundPayment(ctx, payment.NewRefundRequest("pi_example", amount, "refund-123"))
+//	refund, err := backend.RefundPayment(ctx, {
+//		PaymentID:      "pi_example",
+//		Amount:         amount,
+//		IdempotencyKey: "refund-123",
+//	})
 //	if err != nil { return err }
 //	_ = refund.ID
 func (driver *Driver) RefundPayment(ctx context.Context, request payment.RefundRequest) (payment.Refund, error) {
@@ -54,13 +58,13 @@ func (driver *Driver) RefundPayment(ctx context.Context, request payment.RefundR
 		return payment.Refund{}, err
 	}
 
-	original, err := driver.GetPayment(ctx, request.PaymentID())
+	original, err := driver.GetPayment(ctx, request.PaymentID)
 
 	if err != nil {
 		return payment.Refund{}, err
 	}
 
-	if original.Amount.Currency != request.Amount().Currency {
+	if original.Amount.Currency != request.Amount.Currency {
 		return payment.Refund{}, payment.ErrInvalidRequest
 	}
 
@@ -69,10 +73,10 @@ func (driver *Driver) RefundPayment(ctx context.Context, request payment.RefundR
 	}
 
 	params := &stripe.RefundCreateParams{
-		PaymentIntent: stripe.String(string(request.PaymentID())),
-		Amount:        stripe.Int64(request.Amount().Amount),
+		PaymentIntent: stripe.String(string(request.PaymentID)),
+		Amount:        stripe.Int64(request.Amount.Amount),
 	}
-	params.SetIdempotencyKey(request.IdempotencyKey())
+	params.SetIdempotencyKey(request.IdempotencyKey)
 
 	refund, err := driver.client.V1Refunds.Create(ctx, params)
 

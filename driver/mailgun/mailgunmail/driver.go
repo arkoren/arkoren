@@ -127,17 +127,17 @@ func NewFrom(client *mailgun.Client, domain string) (*Driver, error) {
 //
 // Example using a configured driver and request context:
 //
-//	message := mail.NewMessage(mail.Recipients{
+//	message := mail.Message{
 //		To: []mail.Address{
 //			{
 //				Email: "person@example.com",
 //			},
 //		},
-//	}, mail.Body{Text: "Hello."}, {
+//		Text: "Hello.",
 //		From: {
 //			Email: "sender@example.com",
 //		},
-//	})
+//	}
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {
 //		return err
@@ -150,7 +150,7 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 
 	value := driver.newMessage(message)
 
-	if err := addAttachments(value, message.Attachments()); err != nil {
+	if err := addAttachments(value, message.Attachments); err != nil {
 		return mail.Receipt{}, err
 	}
 
@@ -170,19 +170,19 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 // snapshot is used both for the omission check and the provider header.
 func (driver *Driver) newMessage(message mail.Message) *mailgun.PlainMessage {
 	value := mailgun.NewMessage(
-		driver.domain, message.From().String(), message.Subject(), message.TextBody(), addresses(message.To())...,
+		driver.domain, message.From.String(), message.Subject, message.Text, addresses(message.To)...,
 	)
-	value.SetHTML(message.HTMLBody())
+	value.SetHTML(message.HTML)
 
-	for _, address := range message.CC() {
+	for _, address := range message.CC {
 		value.AddCC(address.String())
 	}
 
-	for _, address := range message.BCC() {
+	for _, address := range message.BCC {
 		value.AddBCC(address.String())
 	}
 
-	replyTo := message.ReplyTo()
+	replyTo := message.ReplyTo
 
 	if len(replyTo) != 0 {
 		value.SetReplyTo(formats(replyTo))

@@ -49,17 +49,17 @@ func (driver *Driver) GetSubscription(
 //
 // Example:
 //
-//	err := backend.CancelSubscription(ctx, payment.NewCancelSubscriptionRequest("sub_example",
-//		{
-//			Reason: "Customer request",
-//		}))
+//	err := backend.CancelSubscription(ctx, {
+//		SubscriptionID: "sub_example",
+//		Reason:         "Customer request",
+//	})
 //	if err != nil { return err }
 func (driver *Driver) CancelSubscription(ctx context.Context, request payment.CancelSubscriptionRequest) error {
 	if err := request.Validate(ctx); err != nil {
 		return err
 	}
 
-	subscription, err := driver.GetSubscription(ctx, request.SubscriptionID())
+	subscription, err := driver.GetSubscription(ctx, request.SubscriptionID)
 
 	if err != nil {
 		return err
@@ -78,13 +78,13 @@ func (driver *Driver) CancelSubscription(ctx context.Context, request payment.Ca
 		Prorate:    stripe.Bool(false),
 	}
 
-	if request.Reason() != "" {
+	if request.Reason != "" {
 		params.CancellationDetails = &stripe.SubscriptionCancelCancellationDetailsParams{
-			Comment: stripe.String(request.Reason()),
+			Comment: stripe.String(request.Reason),
 		}
 	}
 
-	result, err := driver.client.V1Subscriptions.Cancel(ctx, string(request.SubscriptionID()), params)
+	result, err := driver.client.V1Subscriptions.Cancel(ctx, string(request.SubscriptionID), params)
 
 	if err != nil {
 		return mutationError(err)

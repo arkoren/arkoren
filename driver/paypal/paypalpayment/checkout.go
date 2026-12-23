@@ -18,8 +18,11 @@ import (
 //
 // Example:
 //
-//	checkout, err := backend.CreateCheckout(ctx, payment.NewCheckoutRequest(
-//		payment.Money{Amount: 1250, Currency: "USD"}, "https://shop.example/paid", "order-123"))
+//	checkout, err := backend.CreateCheckout(ctx, {
+//		Amount:         payment.Money{Amount: 1250, Currency: "USD"},
+//		ReturnURL:      "https://shop.example/paid",
+//		IdempotencyKey: "order-123",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -29,7 +32,7 @@ func (driver *Driver) CreateCheckout(ctx context.Context, request payment.Checko
 		return payment.Checkout{}, err
 	}
 
-	unit, err := purchaseUnit(request.Amount(), request.Reference(), request.Description())
+	unit, err := purchaseUnit(request.Amount, request.Reference, request.Description)
 
 	if err != nil {
 		return payment.Checkout{}, err
@@ -40,14 +43,14 @@ func (driver *Driver) CreateCheckout(ctx context.Context, request payment.Checko
 	body := map[string]any{
 		"intent": "CAPTURE", "purchase_units": []any{unit},
 		"payment_source": map[string]any{"paypal": map[string]any{"experience_context": map[string]string{
-			"return_url": request.ReturnURL(), "cancel_url": cmp.Or(request.CancelURL(), request.ReturnURL()),
+			"return_url": request.ReturnURL, "cancel_url": cmp.Or(request.CancelURL, request.ReturnURL),
 			"user_action": "PAY_NOW",
 		}}},
 	}
 	var resource paypal.Order
 
 	if err := driver.client.Call(ctx, paypal.Request{Method: http.MethodPost,
-		Path: "/v2/checkout/orders", Key: request.IdempotencyKey(), Body: body}, &resource); err != nil {
+		Path: "/v2/checkout/orders", Key: request.IdempotencyKey, Body: body}, &resource); err != nil {
 		return payment.Checkout{}, err
 	}
 
@@ -86,8 +89,11 @@ func purchaseUnit(money payment.Money, reference, description string) (map[strin
 //
 // Example:
 //
-//	checkout, err := backend.CreateSubscriptionCheckout(ctx, payment.NewSubscriptionCheckoutRequest(
-//		"P-MONTHLY", "https://shop.example/account", "signup-123"))
+//	checkout, err := backend.CreateSubscriptionCheckout(ctx, {
+//		PlanReference:  "P-MONTHLY",
+//		ReturnURL:      "https://shop.example/account",
+//		IdempotencyKey: "signup-123",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -100,18 +106,18 @@ func (driver *Driver) CreateSubscriptionCheckout(
 	}
 
 	// body starts approval only; there is no hidden activation call.
-	body := map[string]any{"plan_id": request.PlanReference(),
-		"application_context": map[string]string{"user_action": "SUBSCRIBE_NOW", "return_url": request.ReturnURL(),
-			"cancel_url": cmp.Or(request.CancelURL(), request.ReturnURL())}}
+	body := map[string]any{"plan_id": request.PlanReference,
+		"application_context": map[string]string{"user_action": "SUBSCRIBE_NOW", "return_url": request.ReturnURL,
+			"cancel_url": cmp.Or(request.CancelURL, request.ReturnURL)}}
 
-	if request.Reference() != "" {
-		body["custom_id"] = request.Reference()
+	if request.Reference != "" {
+		body["custom_id"] = request.Reference
 	}
 
 	var resource paypal.Subscription
 
 	if err := driver.client.Call(ctx, paypal.Request{Method: http.MethodPost,
-		Path: "/v1/billing/subscriptions", Key: request.IdempotencyKey(), Body: body}, &resource); err != nil {
+		Path: "/v1/billing/subscriptions", Key: request.IdempotencyKey, Body: body}, &resource); err != nil {
 		return payment.Checkout{}, err
 	}
 
@@ -178,7 +184,10 @@ func (driver *Driver) GetCheckout(ctx context.Context, id payment.CheckoutID) (p
 //
 // Example:
 //
-//	checkout, err := backend.CompleteCheckout(ctx, payment.NewCompleteCheckoutRequest("order:ABC", "capture-123"))
+//	checkout, err := backend.CompleteCheckout(ctx, {
+//		CheckoutID:     "order:ABC",
+//		IdempotencyKey: "capture-123",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -190,7 +199,7 @@ func (driver *Driver) CompleteCheckout(
 		return payment.Checkout{}, err
 	}
 
-	checkout, err := driver.GetCheckout(ctx, request.CheckoutID())
+	checkout, err := driver.GetCheckout(ctx, request.CheckoutID)
 
 	if err != nil {
 		return payment.Checkout{}, err
@@ -216,11 +225,11 @@ func (driver *Driver) CompleteCheckout(
 func (driver *Driver) capture(ctx context.Context, request payment.CompleteCheckoutRequest) (payment.Checkout, error) {
 	var resource paypal.Order
 	err := driver.client.Call(ctx, paypal.Request{Method: http.MethodPost,
-		Path: "/v2/checkout/orders/" + strings.TrimPrefix(string(request.CheckoutID()), "order:") + "/capture",
-		Key:  request.IdempotencyKey(), Body: map[string]any{}}, &resource)
+		Path: "/v2/checkout/orders/" + strings.TrimPrefix(string(request.CheckoutID), "order:") + "/capture",
+		Key:  request.IdempotencyKey, Body: map[string]any{}}, &resource)
 
 	if paypal.Issue(err, "ORDER_ALREADY_CAPTURED") {
-		return driver.capturedConflict(ctx, request.CheckoutID(), err)
+		return driver.capturedConflict(ctx, request.CheckoutID, err)
 	}
 
 	if err != nil {

@@ -21,8 +21,11 @@ func TestSandboxCreateAndReadCheckout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 
-	checkout, err := backend.CreateCheckout(ctx, payment.NewCheckoutRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "https://shop.example/paid", "sandbox-"+rand.Text()))
+	checkout, err := backend.CreateCheckout(ctx, {
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "sandbox-" + rand.Text(),
+	})
 
 	if err != nil {
 		t.Fatal(err)

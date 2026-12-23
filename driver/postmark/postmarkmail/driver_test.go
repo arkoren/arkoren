@@ -88,7 +88,7 @@ func sendPostmarkMessage(t *testing.T, client *postmarkmail.Driver, ctx context.
 
 // documentedPostmarkMessage creates the message used by the JSON contract test.
 func documentedPostmarkMessage() mail.Message {
-	return mail.NewMessage(mail.Recipients{
+	return mail.Message{
 		To: []mail.Address{
 			{
 				Name:  "Doe, Jane",
@@ -107,7 +107,7 @@ func documentedPostmarkMessage() mail.Message {
 			Name:  `Hidden "Bob"`,
 			Email: "hidden@example.com",
 		}},
-	}, mail.Body{Text: "Hello.", HTML: "<strong>Hello.</strong>"}, {
+		Text: "Hello.", HTML: "<strong>Hello.</strong>",
 		From: {
 			Name:  `Sender, "Primary"`,
 			Email: "sender@example.com",
@@ -123,7 +123,7 @@ func documentedPostmarkMessage() mail.Message {
 				Email: "second-reply@example.com",
 			},
 		},
-	})
+	}
 }
 
 // verifyPostmarkJSON verifies Postmark's documented request method and fields.
@@ -211,11 +211,11 @@ func verifyPostmarkAttachment(t *testing.T, request *http.Request) {
 
 // postmarkAttachmentMessage creates the regular attachment contract message.
 func postmarkAttachmentMessage() mail.Message {
-	return mail.NewMessage(mail.Recipients{
+	return mail.Message{
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: {
 			Email: "sender@example.com",
 		},
@@ -226,7 +226,7 @@ func postmarkAttachmentMessage() mail.Message {
 				Data:        []byte("report"),
 			},
 		},
-	})
+	}
 }
 
 // TestClientSendEncodesPostmarkInlineAttachment verifies Send supplies a
@@ -248,11 +248,11 @@ func verifyPostmarkInlineAttachment(t *testing.T, request *http.Request) {
 
 // postmarkInlineAttachmentMessage creates the inline attachment contract message.
 func postmarkInlineAttachmentMessage() mail.Message {
-	return mail.NewMessage(mail.Recipients{
+	return mail.Message{
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: {
 			Email: "sender@example.com",
 		},
@@ -265,7 +265,7 @@ func postmarkInlineAttachmentMessage() mail.Message {
 				ContentID:   "logo",
 			},
 		},
-	})
+	}
 }
 
 // postmarkAttachments decodes the attachment portion of a Postmark request.
@@ -365,15 +365,15 @@ func TestClientSendParsesPostmarkReceipt(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	t.Cleanup(cancel)
 
-	receipt, err := client.Send(ctx, mail.NewMessage(mail.Recipients{
+	receipt, err := client.Send(ctx, {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: {
 			Email: "sender@example.com",
 		},
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -405,15 +405,15 @@ func TestClientSendReturnsPostmarkError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	t.Cleanup(cancel)
 
-	receipt, err := client.Send(ctx, mail.NewMessage(mail.Recipients{
+	receipt, err := client.Send(ctx, {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: {
 			Email: "sender@example.com",
 		},
-	}))
+	})
 
 	assertPostmarkError(t, receipt, err)
 }
@@ -503,13 +503,13 @@ func TestSendPrefixesPostmarkInlineCID(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{
 			{
 				Email: "person@example.com",
 			},
 		},
-	}, mail.Body{HTML: `<img src="cid:logo">`}, {
+		HTML: `<img src="cid:logo">`,
 		From: {
 			Email: "sender@example.com",
 		},
@@ -527,7 +527,7 @@ func TestSendPrefixesPostmarkInlineCID(t *testing.T) {
 				Data:        []byte("report"),
 			},
 		},
-	})
+	}
 
 	receipt, err := driver.Send(t.Context(), message)
 
@@ -535,7 +535,7 @@ func TestSendPrefixesPostmarkInlineCID(t *testing.T) {
 		t.Fatalf("Send = %#v, %v", receipt, err)
 	}
 
-	if message.Attachments()[0].ContentID != "logo" {
+	if message.Attachments[0].ContentID != "logo" {
 		t.Fatal("Send changed the portable content ID")
 	}
 }
@@ -640,17 +640,17 @@ func TestSendRejectsSameOriginRedirect(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{
 			{
 				Email: "person@example.com",
 			},
 		},
-	}, mail.Body{Text: "private synthetic message"}, {
+		Text: "private synthetic message",
 		From: {
 			Email: "sender@example.com",
 		},
-	})
+	}
 
 	receipt, err := driver.Send(t.Context(), message)
 
@@ -709,17 +709,17 @@ func assertSendRejectsRedirect(t *testing.T, status int, client *http.Client) {
 		t.Fatal(err)
 	}
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{
 			{
 				Email: "person@example.com",
 			},
 		},
-	}, mail.Body{Text: "private synthetic message"}, {
+		Text: "private synthetic message",
 		From: {
 			Email: "sender@example.com",
 		},
-	})
+	}
 
 	receipt, err := driver.Send(t.Context(), message)
 

@@ -286,11 +286,11 @@ func newMailpitClient(t *testing.T) *Driver {
 func sendMailpitMessage(t *testing.T, client *Driver, ctx context.Context, subject, text string, attachment []byte, name string) mail.Receipt {
 	t.Helper()
 
-	receipt, err := client.Send(ctx, mail.NewMessage(mail.Recipients{
+	receipt, err := client.Send(ctx, {
 		To: []mail.Address{{
 			Email: fmt.Sprintf("recipient-%s@example.test", name),
 		}},
-	}, mail.Body{Text: text}, {
+		Text: text,
 		From: {
 			Email: fmt.Sprintf("sender-%s@example.test", name),
 		},
@@ -302,7 +302,7 @@ func sendMailpitMessage(t *testing.T, client *Driver, ctx context.Context, subje
 				Data:        attachment,
 			},
 		},
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -616,16 +616,16 @@ func serveGreeting(listener net.Listener) {
 
 // testMessage returns a minimal valid message.
 func testMessage() mail.Message {
-	return mail.NewMessage(mail.Recipients{
+	return mail.Message{
 		To: []mail.Address{{
 			Email: "to@example.test",
 		}},
-	}, mail.Body{Text: "body"}, {
+		Text: "body",
 		From: {
 			Email: "sender@example.test",
 		},
 		Subject: "subject",
-	})
+	}
 }
 
 // newTestMessageName returns a sanitized, random name for remote test data.

@@ -98,7 +98,10 @@ func TestCaptureRepresentationKeepsKnownCaptureAmount(t *testing.T) {
 	}))
 
 	checkout, err := backend.CompleteCheckout(t.Context(),
-		payment.NewCompleteCheckoutRequest("order:ORDER", "capture-123"))
+		{
+			CheckoutID:     "order:ORDER",
+			IdempotencyKey: "capture-123",
+		})
 
 	if err != nil {
 		t.Fatal(err)

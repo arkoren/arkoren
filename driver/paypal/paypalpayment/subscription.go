@@ -59,10 +59,10 @@ func (driver *Driver) GetSubscription(ctx context.Context, id payment.Subscripti
 //
 // Example:
 //
-//	err := backend.CancelSubscription(ctx, payment.NewCancelSubscriptionRequest("I-ABC",
-//		{
-//			Reason: "Customer request",
-//		}))
+//	err := backend.CancelSubscription(ctx, {
+//		SubscriptionID: "I-ABC",
+//		Reason:         "Customer request",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -71,7 +71,7 @@ func (driver *Driver) CancelSubscription(ctx context.Context, request payment.Ca
 		return err
 	}
 
-	subscription, err := driver.GetSubscription(ctx, request.SubscriptionID())
+	subscription, err := driver.GetSubscription(ctx, request.SubscriptionID)
 
 	if err != nil {
 		return err
@@ -89,11 +89,11 @@ func (driver *Driver) CancelSubscription(ctx context.Context, request payment.Ca
 	}
 
 	err = driver.client.Call(ctx, paypal.Request{Method: http.MethodPost,
-		Path: "/v1/billing/subscriptions/" + string(request.SubscriptionID()) + "/cancel",
-		Body: map[string]string{"reason": cmp.Or(request.Reason(), "Customer request")}}, nil)
+		Path: "/v1/billing/subscriptions/" + string(request.SubscriptionID) + "/cancel",
+		Body: map[string]string{"reason": cmp.Or(request.Reason, "Customer request")}}, nil)
 
 	if paypal.Issue(err, "SUBSCRIPTION_STATUS_INVALID") {
-		return driver.canceledConflict(ctx, request.SubscriptionID(), err)
+		return driver.canceledConflict(ctx, request.SubscriptionID, err)
 	}
 
 	return err

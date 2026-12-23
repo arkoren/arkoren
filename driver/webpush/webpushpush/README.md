@@ -25,7 +25,10 @@ import (
 
 driver, err := webpushpush.New(identity, "mailto:push@example.com")
 sender := push.New(driver)
-message := push.NewMessage(subscription, "Order shipped")
+message := push.Message{
+	To:    subscription,
+	Title: "Order shipped",
+}
 
 _, err = sender.Send(ctx, message)
 ```

@@ -21,17 +21,14 @@ import (
 )
 
 // preparationRequest supplies a server-owned attempt with no card details. Each
-// test receives an immutable value, with optional construction edits for its case.
-func preparationRequest(layers ...payment.PreparePaymentRequestOptions) payment.PreparePaymentRequest {
-	defaults := payment.PreparePaymentRequestOptions{
-		Reference:   "order-123",
-		Description: "Order 123",
+// call returns a fresh value, so a test edits its fields to build its own case.
+func preparationRequest() payment.PreparePaymentRequest {
+	return {
+		Amount:         payment.Money{Amount: 2500, Currency: "USD"},
+		IdempotencyKey: "mobile-order-123",
+		Reference:      "order-123",
+		Description:    "Order 123",
 	}
-	layers = append([]payment.PreparePaymentRequestOptions{defaults}, layers...)
-
-	return payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 2500, Currency: "USD"}, "mobile-order-123", layers...,
-	)
 }
 
 // TestPreparePaymentSendsOnlyNativeInitializationRequest asserts the complete
@@ -141,9 +138,10 @@ func TestPreparePaymentZeroDecimalAndEmptyOptionalText(t *testing.T) {
 		return response(http.StatusOK, `{"id":"pi_native","object":"payment_intent","client_secret":"pi_native_secret_fixture"}`), nil
 	})
 
-	_, err := payment.New(backend).PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 1000, Currency: "JPY"}, "mobile-jpy-123",
-	))
+	_, err := payment.New(backend).PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 1000, Currency: "JPY"},
+		IdempotencyKey: "mobile-jpy-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -303,7 +301,10 @@ func TestPreparationNonpositiveAmountNeverDispatches(t *testing.T) {
 	})
 
 	for _, amount := range []int64{0, -1} {
-		request := payment.NewPreparePaymentRequest(payment.Money{Amount: amount, Currency: "USD"}, "order-123")
+		request := payment.PreparePaymentRequest{
+			Amount:         payment.Money{Amount: amount, Currency: "USD"},
+			IdempotencyKey: "order-123",
+		}
 
 		_, err := payment.New(backend).PreparePayment(t.Context(), request)
 
@@ -325,7 +326,10 @@ func TestPreparationUnsupportedCurrencyNeverDispatches(t *testing.T) {
 	})
 
 	for _, currency := range []string{"usd", "XXX", ""} {
-		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 2500, Currency: currency}, "order-123")
+		request := payment.PreparePaymentRequest{
+			Amount:         payment.Money{Amount: 2500, Currency: currency},
+			IdempotencyKey: "order-123",
+		}
 
 		_, err := payment.New(backend).PreparePayment(t.Context(), request)
 
@@ -347,7 +351,10 @@ func TestPreparationInvalidKeyNeverDispatchesOrEchoesInput(t *testing.T) {
 	})
 
 	for _, key := range []string{"", "sensitive\nvalue", "sensitive key", strings.Repeat("s", 39)} {
-		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 2500, Currency: "USD"}, key)
+		request := payment.PreparePaymentRequest{
+			Amount:         payment.Money{Amount: 2500, Currency: "USD"},
+			IdempotencyKey: key,
+		}
 
 		_, err := payment.New(backend).PreparePayment(t.Context(), request)
 
@@ -369,9 +376,8 @@ func TestPreparationInvalidReferenceNeverDispatches(t *testing.T) {
 	})
 
 	for _, reference := range []string{"sensitive\x00", "\xff", strings.Repeat("界", 128)} {
-		request := preparationRequest({
-			Reference: reference,
-		})
+		request := preparationRequest()
+		request.Reference = reference
 
 		_, err := payment.New(backend).PreparePayment(t.Context(), request)
 
@@ -393,9 +399,8 @@ func TestPreparationInvalidDescriptionNeverDispatches(t *testing.T) {
 	})
 
 	for _, description := range []string{"sensitive\n", "\xff", strings.Repeat("界", 128)} {
-		request := preparationRequest({
-			Description: description,
-		})
+		request := preparationRequest()
+		request.Description = description
 
 		_, err := payment.New(backend).PreparePayment(t.Context(), request)
 
@@ -686,10 +691,9 @@ func TestPreparationEmptySuccessIsUnknown(t *testing.T) {
 func TestPreparationAcceptsUnicodeTextAtLimitWithoutNormalization(t *testing.T) {
 	t.Parallel()
 
-	request := preparationRequest({
-		Reference:   strings.Repeat("界", 127),
-		Description: "Native payment – 商品",
-	})
+	request := preparationRequest()
+	request.Reference = strings.Repeat("界", 127)
+	request.Description = "Native payment – 商品"
 	before := request
 
 	if err := request.Validate(t.Context()); err != nil {
@@ -793,11 +797,11 @@ func TestPreparationSupportedChannelsKeepGuestIntentProtocol(t *testing.T) {
 
 			return response(http.StatusOK, `{"id":"pi_native","object":"payment_intent","client_secret":"pi_native_secret_fixture"}`), nil
 		})
-		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 2500, Currency: "USD"}, "order-123",
-			{
-				Channel: channel,
-			},
-		)
+		request := payment.PreparePaymentRequest{
+			Amount:         payment.Money{Amount: 2500, Currency: "USD"},
+			IdempotencyKey: "order-123",
+			Channel:        channel,
+		}
 
 		_, err := payment.New(backend).PreparePayment(t.Context(), request)
 
@@ -817,9 +821,8 @@ func TestPreparationUnknownChannelNeverDispatches(t *testing.T) {
 
 		return nil, errors.New("unexpected dispatch")
 	})
-	request := preparationRequest({
-		Channel: payment.ClientChannel("unknown"),
-	})
+	request := preparationRequest()
+	request.Channel = payment.ClientChannel("unknown")
 
 	_, err := payment.New(backend).PreparePayment(t.Context(), request)
 
@@ -838,9 +841,8 @@ func TestPreparationReturnURLNeverDispatches(t *testing.T) {
 
 		return nil, errors.New("unexpected dispatch")
 	})
-	request := preparationRequest({
-		ReturnURL: "https://shop.example/return",
-	})
+	request := preparationRequest()
+	request.ReturnURL = "https://shop.example/return"
 
 	_, err := payment.New(backend).PreparePayment(t.Context(), request)
 
@@ -859,9 +861,8 @@ func TestPreparationDeviceReferenceNeverDispatches(t *testing.T) {
 
 		return nil, errors.New("unexpected dispatch")
 	})
-	request := preparationRequest({
-		DeviceReference: "device-risk-123",
-	})
+	request := preparationRequest()
+	request.DeviceReference = "device-risk-123"
 
 	_, err := payment.New(backend).PreparePayment(t.Context(), request)
 

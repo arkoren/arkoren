@@ -87,7 +87,7 @@ func sendResendMessage(t *testing.T, sdk *resend.Client, ctx context.Context, me
 
 // resendJSONMessage creates the message used by the Resend request contract test.
 func resendJSONMessage() mail.Message {
-	return mail.NewMessage(mail.Recipients{
+	return mail.Message{
 		To: []mail.Address{
 			{
 				Name:  "Doe, Jane",
@@ -106,7 +106,7 @@ func resendJSONMessage() mail.Message {
 			Name:  `Hidden "Bob"`,
 			Email: "blind@example.com",
 		}},
-	}, mail.Body{Text: "Plain text.", HTML: "<p>HTML</p>"}, {
+		Text: "Plain text.", HTML: "<p>HTML</p>",
 		From: {
 			Name:  `Sender, "Primary"`,
 			Email: "sender@example.com",
@@ -122,7 +122,7 @@ func resendJSONMessage() mail.Message {
 				Email: "second-reply@example.com",
 			},
 		},
-	})
+	}
 }
 
 // verifyResendMessage verifies the documented Resend email request fields.
@@ -274,11 +274,11 @@ func matchesResendAttachment(attachment resendAttachmentPayload, content, filena
 
 // resendAttachmentMessage creates the attachment message used by the contract test.
 func resendAttachmentMessage() mail.Message {
-	return mail.NewMessage(mail.Recipients{
+	return mail.Message{
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, {
+		Text: "Body",
 		From: {
 			Email: "sender@example.com",
 		},
@@ -296,7 +296,7 @@ func resendAttachmentMessage() mail.Message {
 				ContentID:   "logo",
 			},
 		},
-	})
+	}
 }
 
 // TestClientSendParsesResendReceipt verifies Resend response IDs become mail
@@ -321,15 +321,15 @@ func TestClientSendParsesResendReceipt(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), resendRequestTimeout)
 	t.Cleanup(cancel)
 
-	receipt, err := resendmail.NewFrom(sdk).Send(ctx, mail.NewMessage(mail.Recipients{
+	receipt, err := resendmail.NewFrom(sdk).Send(ctx, {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, {
+		Text: "Body",
 		From: {
 			Email: "sender@example.com",
 		},
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -363,15 +363,15 @@ func TestClientSendReturnsResendError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), resendRequestTimeout)
 	t.Cleanup(cancel)
 
-	_, err = resendmail.NewFrom(sdk).Send(ctx, mail.NewMessage(mail.Recipients{
+	_, err = resendmail.NewFrom(sdk).Send(ctx, {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, {
+		Text: "Body",
 		From: {
 			Email: "sender@example.com",
 		},
-	}))
+	})
 
 	if err == nil {
 		t.Fatal("expected Resend error")

@@ -20,7 +20,11 @@ import (
 //	amount, err := payment.NewMoney("USD", 2500)
 //	if err != nil { return err }
 //	checkout, err := backend.CreateCheckout(ctx,
-//		payment.NewCheckoutRequest(amount, "https://shop.example/paid", "order-123"))
+//		payment.CheckoutRequest{
+//			Amount:         amount,
+//			ReturnURL:      "https://shop.example/paid",
+//			IdempotencyKey: "order-123",
+//		})
 //	if err != nil { return err }
 //	_ = checkout.ApprovalURL
 func (driver *Driver) CreateCheckout(ctx context.Context, request payment.CheckoutRequest) (payment.Checkout, error) {
@@ -28,19 +32,19 @@ func (driver *Driver) CreateCheckout(ctx context.Context, request payment.Checko
 		return payment.Checkout{}, err
 	}
 
-	params := checkoutParams(request.ReturnURL(), request.CancelURL(), request.Reference(), request.IdempotencyKey())
+	params := checkoutParams(request.ReturnURL, request.CancelURL, request.Reference, request.IdempotencyKey)
 	params.Mode = stripe.String("payment")
 	params.PaymentIntentData = &stripe.CheckoutSessionCreatePaymentIntentDataParams{
-		Description: stripe.String(request.Description()),
-		Metadata:    map[string]string{"reference": request.Reference()},
+		Description: stripe.String(request.Description),
+		Metadata:    map[string]string{"reference": request.Reference},
 	}
 	params.LineItems = []*stripe.CheckoutSessionCreateLineItemParams{{
 		Quantity: stripe.Int64(1),
 		PriceData: &stripe.CheckoutSessionCreateLineItemPriceDataParams{
-			Currency:   stripe.String(strings.ToLower(request.Amount().Currency)),
-			UnitAmount: stripe.Int64(request.Amount().Amount),
+			Currency:   stripe.String(strings.ToLower(request.Amount.Currency)),
+			UnitAmount: stripe.Int64(request.Amount.Amount),
 			ProductData: &stripe.CheckoutSessionCreateLineItemPriceDataProductDataParams{
-				Name: stripe.String(cmp.Or(request.Description(), "Payment")),
+				Name: stripe.String(cmp.Or(request.Description, "Payment")),
 			},
 		},
 	}}
@@ -62,7 +66,11 @@ func (driver *Driver) CreateCheckout(ctx context.Context, request payment.Checko
 //
 // Example:
 //
-//	request := payment.NewSubscriptionCheckoutRequest("price_monthly", "https://shop.example/account", "signup-123")
+//	request := payment.SubscriptionCheckoutRequest{
+//		PlanReference:  "price_monthly",
+//		ReturnURL:      "https://shop.example/account",
+//		IdempotencyKey: "signup-123",
+//	}
 //	checkout, err := backend.CreateSubscriptionCheckout(ctx, request)
 //	if err != nil { return err }
 //	_ = checkout.ApprovalURL
@@ -73,17 +81,17 @@ func (driver *Driver) CreateSubscriptionCheckout(
 		return payment.Checkout{}, err
 	}
 
-	if err := protocol.CheckFamily(request.PlanReference(), "price_"); err != nil {
+	if err := protocol.CheckFamily(request.PlanReference, "price_"); err != nil {
 		return payment.Checkout{}, err
 	}
 
-	params := checkoutParams(request.ReturnURL(), request.CancelURL(), request.Reference(), request.IdempotencyKey())
+	params := checkoutParams(request.ReturnURL, request.CancelURL, request.Reference, request.IdempotencyKey)
 	params.Mode = stripe.String("subscription")
 	params.SubscriptionData = &stripe.CheckoutSessionCreateSubscriptionDataParams{
-		Metadata: map[string]string{"reference": request.Reference()},
+		Metadata: map[string]string{"reference": request.Reference},
 	}
 	params.LineItems = []*stripe.CheckoutSessionCreateLineItemParams{{
-		Price:    stripe.String(request.PlanReference()),
+		Price:    stripe.String(request.PlanReference),
 		Quantity: stripe.Int64(1),
 	}}
 
@@ -160,7 +168,10 @@ func (driver *Driver) GetCheckout(ctx context.Context, id payment.CheckoutID) (p
 //
 // Example:
 //
-//	checkout, err := backend.CompleteCheckout(ctx, payment.NewCompleteCheckoutRequest("cs_example", "complete-123"))
+//	checkout, err := backend.CompleteCheckout(ctx, {
+//		CheckoutID:     "cs_example",
+//		IdempotencyKey: "complete-123",
+//	})
 //	if err != nil { return err }
 //	_ = checkout.PaymentStatus
 func (driver *Driver) CompleteCheckout(
@@ -170,7 +181,7 @@ func (driver *Driver) CompleteCheckout(
 		return payment.Checkout{}, err
 	}
 
-	result, err := driver.GetCheckout(ctx, request.CheckoutID())
+	result, err := driver.GetCheckout(ctx, request.CheckoutID)
 
 	if err != nil {
 		return payment.Checkout{}, err

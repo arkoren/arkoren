@@ -18,12 +18,13 @@ func TestCreateCheckoutWire(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	_, err := backend.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "https://shop.example/paid", "create-123",
-		{
-			Reference:   "order-123",
-			Description: "Book",
-		}))
+	_, err := backend.CreateCheckout(t.Context(), {
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "create-123",
+		Reference:      "order-123",
+		Description:    "Book",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +152,10 @@ func TestCapturePendingDoesNotBecomePaid(t *testing.T) {
 	}
 
 	checkout, err := backend.CompleteCheckout(t.Context(),
-		payment.NewCompleteCheckoutRequest("order:ORDER", "capture-123"))
+		{
+			CheckoutID:     "order:ORDER",
+			IdempotencyKey: "capture-123",
+		})
 
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +185,10 @@ func TestCapturePreservesKnownFields(t *testing.T) {
 	provider.orderStatus = "APPROVED"
 
 	checkout, err := backend.CompleteCheckout(t.Context(),
-		payment.NewCompleteCheckoutRequest("order:ORDER", "capture-123"))
+		{
+			CheckoutID:     "order:ORDER",
+			IdempotencyKey: "capture-123",
+		})
 
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +212,10 @@ func TestCompletedOrderDoesNotCaptureAgain(t *testing.T) {
 	provider.orderStatus = "COMPLETED"
 
 	if _, err := backend.CompleteCheckout(t.Context(),
-		payment.NewCompleteCheckoutRequest("order:ORDER", "another-capture")); err != nil {
+		{
+			CheckoutID:     "order:ORDER",
+			IdempotencyKey: "another-capture",
+		}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -221,11 +231,12 @@ func TestSubscriptionCreationReturnsNativeIdentity(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	checkout, err := backend.CreateSubscriptionCheckout(t.Context(), payment.NewSubscriptionCheckoutRequest(
-		"P-MONTHLY", "https://shop.example/account", "subscribe-123",
-		{
-			Reference: "signup-123",
-		}))
+	checkout, err := backend.CreateSubscriptionCheckout(t.Context(), {
+		PlanReference:  "P-MONTHLY",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "subscribe-123",
+		Reference:      "signup-123",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +265,10 @@ func TestSubscriptionCompletionOnlyObservesApproval(t *testing.T) {
 	}
 
 	observed, err := backend.CompleteCheckout(t.Context(),
-		payment.NewCompleteCheckoutRequest("subscription:I-SUB", "observe-123"))
+		{
+			CheckoutID:     "subscription:I-SUB",
+			IdempotencyKey: "observe-123",
+		})
 
 	if err != nil {
 		t.Fatal(err)
@@ -282,8 +296,11 @@ func TestWrongFamiliesAndSalesNeverDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = backend.RefundPayment(t.Context(), payment.NewRefundRequest("sale:SALE",
-		payment.Money{Amount: 100, Currency: "USD"}, "refund-123"))
+	_, err = backend.RefundPayment(t.Context(), {
+		PaymentID:      "sale:SALE",
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "refund-123",
+	})
 
 	if !errors.Is(err, payment.ErrUnsupported) {
 		t.Fatal(err)
@@ -343,7 +360,10 @@ func TestCaptureConflictAllowsOneObservation(t *testing.T) {
 	}))
 
 	checkout, err := backend.CompleteCheckout(t.Context(),
-		payment.NewCompleteCheckoutRequest("order:ORDER", "capture-123"))
+		{
+			CheckoutID:     "order:ORDER",
+			IdempotencyKey: "capture-123",
+		})
 
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +385,10 @@ func TestUnapprovedOrderCannotCapture(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	_, err := backend.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest("order:ORDER", "capture-123"))
+	_, err := backend.CompleteCheckout(t.Context(), {
+		CheckoutID:     "order:ORDER",
+		IdempotencyKey: "capture-123",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidState) {
 		t.Fatal(err)
@@ -399,8 +422,11 @@ func TestForintUsesWholeProviderUnits(t *testing.T) {
 			"purchase_units":[{"amount":{"currency_code":"HUF","value":"10"}}]}`), nil
 	}))
 
-	checkout, err := backend.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
-		payment.Money{Amount: 1000, Currency: "HUF"}, "https://shop.example/paid", "huf-order"))
+	checkout, err := backend.CreateCheckout(t.Context(), {
+		Amount:         payment.Money{Amount: 1000, Currency: "HUF"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "huf-order",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -410,8 +436,11 @@ func TestForintUsesWholeProviderUnits(t *testing.T) {
 		t.Fatal("incoming HUF major units were reinterpreted as canonical minor units")
 	}
 
-	refund, err := backend.RefundPayment(t.Context(), payment.NewRefundRequest("capture:CAPTURE",
-		payment.Money{Amount: 1000, Currency: "HUF"}, "huf-refund"))
+	refund, err := backend.RefundPayment(t.Context(), {
+		PaymentID:      "capture:CAPTURE",
+		Amount:         payment.Money{Amount: 1000, Currency: "HUF"},
+		IdempotencyKey: "huf-refund",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -435,15 +464,21 @@ func TestFractionalForintRejectedBeforeIO(t *testing.T) {
 
 	provider, backend := newMerchant(t)
 
-	_, err := backend.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
-		payment.Money{Amount: 1234, Currency: "HUF"}, "https://shop.example/paid", "huf-order"))
+	_, err := backend.CreateCheckout(t.Context(), {
+		Amount:         payment.Money{Amount: 1234, Currency: "HUF"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "huf-order",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatal(err)
 	}
 
-	_, err = backend.RefundPayment(t.Context(), payment.NewRefundRequest("capture:CAPTURE",
-		payment.Money{Amount: 1234, Currency: "HUF"}, "huf-refund"))
+	_, err = backend.RefundPayment(t.Context(), {
+		PaymentID:      "capture:CAPTURE",
+		Amount:         payment.Money{Amount: 1234, Currency: "HUF"},
+		IdempotencyKey: "huf-refund",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatal(err)
@@ -462,8 +497,11 @@ func TestUnsupportedThreeDecimalCurrenciesRejectedBeforeIO(t *testing.T) {
 	provider, backend := newMerchant(t)
 
 	for _, currency := range []string{"BHD", "KWD", "OMR", "KRW", "INR", "ZAR"} {
-		_, err := backend.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
-			payment.Money{Amount: 1000, Currency: currency}, "https://shop.example/paid", "unsupported-order"))
+		_, err := backend.CreateCheckout(t.Context(), {
+			Amount:         payment.Money{Amount: 1000, Currency: currency},
+			ReturnURL:      "https://shop.example/paid",
+			IdempotencyKey: "unsupported-order",
+		})
 
 		if !errors.Is(err, payment.ErrUnsupported) {
 			t.Fatal(err)

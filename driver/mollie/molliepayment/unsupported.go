@@ -13,7 +13,10 @@ import (
 //
 // Example:
 //
-//	_, err := backend.CompleteCheckout(ctx, payment.NewCompleteCheckoutRequest("tr_example", "complete-123"))
+//	_, err := backend.CompleteCheckout(ctx, {
+//		CheckoutID:     "tr_example",
+//		IdempotencyKey: "complete-123",
+//	})
 //	if !errors.Is(err, payment.ErrUnsupported) {
 //		return err
 //	}
@@ -22,7 +25,7 @@ func (driver *Driver) CompleteCheckout(ctx context.Context, request payment.Comp
 		return payment.Checkout{}, err
 	}
 
-	if err := resource.NativeID(string(request.CheckoutID()), "tr_"); err != nil {
+	if err := resource.NativeID(string(request.CheckoutID), "tr_"); err != nil {
 		return payment.Checkout{}, err
 	}
 
@@ -40,7 +43,10 @@ func (driver *Driver) CompleteCheckout(ctx context.Context, request payment.Comp
 //	if err != nil {
 //		return err
 //	}
-//	_, err = backend.PreparePayment(ctx, payment.NewPreparePaymentRequest(amount, "order-123"))
+//	_, err = backend.PreparePayment(ctx, {
+//		Amount:         amount,
+//		IdempotencyKey: "order-123",
+//	})
 //	if !errors.Is(err, payment.ErrUnsupported) {
 //		return err
 //	}
@@ -60,8 +66,11 @@ func (driver *Driver) PreparePayment(
 //
 // Example:
 //
-//	_, err := backend.CreateSubscriptionCheckout(ctx, payment.NewSubscriptionCheckoutRequest(
-//		"plan-monthly", "https://shop.example/account", "signup-123"))
+//	_, err := backend.CreateSubscriptionCheckout(ctx, {
+//		PlanReference:  "plan-monthly",
+//		ReturnURL:      "https://shop.example/account",
+//		IdempotencyKey: "signup-123",
+//	})
 //	if !errors.Is(err, payment.ErrUnsupported) {
 //		return err
 //	}
@@ -96,10 +105,10 @@ func (driver *Driver) GetSubscription(ctx context.Context, id payment.Subscripti
 //
 // Example:
 //
-//	err := backend.CancelSubscription(ctx, payment.NewCancelSubscriptionRequest("sub_example",
-//		{
-//			Reason: "Customer request",
-//		}))
+//	err := backend.CancelSubscription(ctx, {
+//		SubscriptionID: "sub_example",
+//		Reason:         "Customer request",
+//	})
 //	if !errors.Is(err, payment.ErrUnsupported) {
 //		return err
 //	}

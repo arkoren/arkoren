@@ -103,8 +103,11 @@ func newDriver(t *testing.T, transport roundTrip) *molliepayment.Driver {
 // checkoutRequest supplies portable valid input; individual tests change only
 // the field whose validation or wire representation is under observation.
 func checkoutRequest() payment.CheckoutRequest {
-	return payment.NewCheckoutRequest(payment.Money{Amount: 1200, Currency: "USD"},
-		"https://shop.example/paid", "order-123")
+	return payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-123",
+	}
 }
 
 // fixture models payment approval and refund progress independently. Its

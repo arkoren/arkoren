@@ -47,7 +47,10 @@ const (
 //	if err != nil {
 //		return err
 //	}
-//	_, err = driver.Send(ctx, push.NewMessage(subscription, "Ready"), push.SendConfig{})
+//	_, err = driver.Send(ctx, {
+//		To:    subscription,
+//		Title: "Ready",
+//	}, push.SendConfig{})
 //	return err
 type Driver struct {
 	// private is an independent base64url private scalar for library signing.
@@ -100,7 +103,10 @@ type payload struct {
 //
 // Example:
 //
-//	message := push.NewMessage(subscription, "Your export is ready")
+//	message := push.Message{
+//		To:    subscription,
+//		Title: "Your export is ready",
+//	}
 //	_, err := driver.Send(ctx, message, push.SendConfig{TTL: time.Hour})
 //	if errors.Is(err, push.ErrNotFound) {
 //		invalidateSubmittedVersion()
@@ -111,7 +117,7 @@ func (driver *Driver) Send(ctx context.Context, message push.Message, config pus
 		return push.Receipt{}, err
 	}
 
-	subscription, ok := message.To().(push.Subscription)
+	subscription, ok := message.To.(push.Subscription)
 
 	if !ok {
 		return push.Receipt{}, fmt.Errorf("web push requires a browser subscription: %w", push.ErrUnsupported)
@@ -186,7 +192,7 @@ func encodeMessage(message push.Message, config push.SendConfig) ([]byte, error)
 		return nil, fmt.Errorf("web push TTL exceeds supported range: %w", push.ErrInvalidMessage)
 	}
 
-	encoded, err := json.Marshal(payload{Title: message.Title(), Body: message.Body(), Data: message.Data()})
+	encoded, err := json.Marshal(payload{Title: message.Title, Body: message.Body, Data: message.Data})
 
 	if err != nil {
 		return nil, fmt.Errorf("web push JSON encoding failed: %w", push.ErrInvalidMessage)

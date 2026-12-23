@@ -35,7 +35,10 @@ import (
 //	amount, err := payment.NewMoney("USD", 2500)
 //	if err != nil { return err }
 //	client := payment.New(backend)
-//	prepared, err := client.PreparePayment(ctx, payment.NewPreparePaymentRequest(amount, "order-123"))
+//	prepared, err := client.PreparePayment(ctx, {
+//		Amount:         amount,
+//		IdempotencyKey: "order-123",
+//	})
 //	if err != nil { return err }
 //	authorization, ok := prepared.Action.Authorization()
 //	if !ok { return payment.ErrInvalidState }
@@ -47,7 +50,7 @@ func (driver *Driver) PreparePayment(
 		return payment.Preparation{}, err
 	}
 
-	if request.ReturnURL() != "" || request.DeviceReference() != "" {
+	if request.ReturnURL != "" || request.DeviceReference != "" {
 		return payment.Preparation{}, payment.ErrUnsupported
 	}
 
@@ -77,22 +80,22 @@ func (driver *Driver) PreparePayment(
 // without sending customer credentials, expansions, or confirmation inputs.
 func preparationParams(request payment.PreparePaymentRequest) *stripe.PaymentIntentCreateParams {
 	params := &stripe.PaymentIntentCreateParams{
-		Amount:                    stripe.Int64(request.Amount().Amount),
-		Currency:                  stripe.String(strings.ToLower(request.Amount().Currency)),
+		Amount:                    stripe.Int64(request.Amount.Amount),
+		Currency:                  stripe.String(strings.ToLower(request.Amount.Currency)),
 		CaptureMethod:             stripe.String("automatic"),
 		ConfirmationMethod:        stripe.String("automatic"),
 		AllowedPaymentMethodTypes: []*string{stripe.String("card")},
 	}
 
-	if request.Reference() != "" {
-		params.Metadata = map[string]string{"reference": request.Reference()}
+	if request.Reference != "" {
+		params.Metadata = map[string]string{"reference": request.Reference}
 	}
 
-	if request.Description() != "" {
-		params.Description = stripe.String(request.Description())
+	if request.Description != "" {
+		params.Description = stripe.String(request.Description)
 	}
 
-	params.SetIdempotencyKey(request.IdempotencyKey())
+	params.SetIdempotencyKey(request.IdempotencyKey)
 
 	return params
 }

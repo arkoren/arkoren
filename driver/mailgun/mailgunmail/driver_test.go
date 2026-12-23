@@ -43,7 +43,7 @@ func TestClientSendPostsDocumentedMultipartFields(t *testing.T) {
 
 // documentedMailgunMessage creates the message used by the multipart contract test.
 func documentedMailgunMessage() mail.Message {
-	return mail.NewMessage(mail.Recipients{
+	return mail.Message{
 		To: []mail.Address{
 			{
 				Name:  "Doe, Jane",
@@ -62,7 +62,7 @@ func documentedMailgunMessage() mail.Message {
 			Name:  `Hidden "Bob"`,
 			Email: "hidden@example.com",
 		}},
-	}, mail.Body{Text: "Text body", HTML: "<p>HTML body</p>"}, {
+		Text: "Text body", HTML: "<p>HTML body</p>",
 		From: {
 			Name:  `Sender, "Primary"`,
 			Email: "sender@example.com",
@@ -78,7 +78,7 @@ func documentedMailgunMessage() mail.Message {
 				Email: "second-reply@example.com",
 			},
 		},
-	})
+	}
 }
 
 // verifyMailgunMultipartFields verifies the documented Mailgun multipart fields.
@@ -308,11 +308,11 @@ func readMailgunAttachment(t *testing.T, attachment *multipart.FileHeader) []byt
 func sendMailgunAttachments(t *testing.T, client *mailgunmail.Driver) {
 	t.Helper()
 
-	_, err := client.Send(t.Context(), mail.NewMessage(mail.Recipients{
+	_, err := client.Send(t.Context(), {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, {
+		Text: "Body",
 		From: {
 			Email: "sender@example.com",
 		},
@@ -331,7 +331,7 @@ func sendMailgunAttachments(t *testing.T, client *mailgunmail.Driver) {
 				ContentID:   "logo.png",
 			},
 		},
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -356,16 +356,16 @@ func TestClientSendParsesMailgunReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	receipt, err := client.Send(t.Context(), mail.NewMessage(mail.Recipients{
+	receipt, err := client.Send(t.Context(), {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, {
+		Text: "Body",
 		From: {
 			Email: "sender@example.com",
 		},
 		Subject: "Hello",
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -395,16 +395,16 @@ func TestClientSendReturnsMailgunError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = client.Send(t.Context(), mail.NewMessage(mail.Recipients{
+	_, err = client.Send(t.Context(), {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, {
+		Text: "Body",
 		From: {
 			Email: "sender@example.com",
 		},
 		Subject: "Hello",
-	}))
+	})
 
 	assertMailgunError(t, err)
 }
@@ -436,11 +436,11 @@ func TestClientSendRejectsMismatchedInlineContentID(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = client.Send(t.Context(), mail.NewMessage(mail.Recipients{
+	_, err = client.Send(t.Context(), {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Body"}, {
+		Text: "Body",
 		From: {
 			Email: "sender@example.com",
 		},
@@ -453,7 +453,7 @@ func TestClientSendRejectsMismatchedInlineContentID(t *testing.T) {
 				ContentID:   "logo",
 			},
 		},
-	}))
+	})
 
 	if err == nil || !strings.Contains(err.Error(), "content ID must equal filename") {
 		t.Fatalf("error = %v", err)
@@ -495,17 +495,17 @@ func TestMalformedEndpointFailsAtSend(t *testing.T) {
 		t.Fatalf("SDK endpoint setup unexpectedly rejected the URL: %v", err)
 	}
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{
 			{
 				Email: "person@example.com",
 			},
 		},
-	}, mail.Body{Text: "synthetic message"}, {
+		Text: "synthetic message",
 		From: {
 			Email: "sender@example.com",
 		},
-	})
+	}
 
 	receipt, err := driver.Send(t.Context(), message)
 

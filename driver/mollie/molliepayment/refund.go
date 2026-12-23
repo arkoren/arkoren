@@ -16,8 +16,11 @@ import (
 //
 // Example:
 //
-//	refund, err := backend.RefundPayment(ctx, payment.NewRefundRequest("tr_example",
-//		payment.Money{Amount: 100, Currency: "EUR"}, "refund-123"))
+//	refund, err := backend.RefundPayment(ctx, {
+//		PaymentID:      "tr_example",
+//		Amount:         payment.Money{Amount: 100, Currency: "EUR"},
+//		IdempotencyKey: "refund-123",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -27,27 +30,27 @@ func (driver *Driver) RefundPayment(ctx context.Context, request payment.RefundR
 		return payment.Refund{}, err
 	}
 
-	if err := resource.NativeID(string(request.PaymentID()), "tr_"); err != nil {
+	if err := resource.NativeID(string(request.PaymentID), "tr_"); err != nil {
 		return payment.Refund{}, err
 	}
 
-	decimal, err := request.Amount().Decimal()
+	decimal, err := request.Amount.Decimal()
 
 	if err != nil {
 		return payment.Refund{}, err
 	}
 
 	var observed resource.Refund
-	action := operation{path: "/payments/" + string(request.PaymentID()) + "/refunds",
-		key: request.IdempotencyKey(), body: map[string]any{
-			"amount": resource.Amount{Currency: request.Amount().Currency, Value: decimal},
+	action := operation{path: "/payments/" + string(request.PaymentID) + "/refunds",
+		key: request.IdempotencyKey, body: map[string]any{
+			"amount": resource.Amount{Currency: request.Amount.Currency, Value: decimal},
 		}}
 
 	if err := driver.call(ctx, action, &observed); err != nil {
 		return payment.Refund{}, err
 	}
 
-	if observed.PaymentID != string(request.PaymentID()) {
+	if observed.PaymentID != string(request.PaymentID) {
 		return payment.Refund{}, mutationError(errors.New("mollie response refund parent mismatch"))
 	}
 

@@ -20,7 +20,10 @@
 //	amount, err := payment.NewMoney("USD", 2500)
 //	if err != nil { return err }
 //	client := payment.New(backend)
-//	prepared, err := client.PreparePayment(ctx, payment.NewPreparePaymentRequest(amount, "order-123"))
+//	prepared, err := client.PreparePayment(ctx, {
+//		Amount:         amount,
+//		IdempotencyKey: "order-123",
+//	})
 //	if err != nil { return err }
 //	authorization, ok := prepared.Action.Authorization()
 //	if !ok { return payment.ErrInvalidState }

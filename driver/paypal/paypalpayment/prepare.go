@@ -25,7 +25,10 @@ import (
 //	if err != nil {
 //		return err
 //	}
-//	prepared, err := backend.PreparePayment(ctx, payment.NewPreparePaymentRequest(amount, "order-123"))
+//	prepared, err := backend.PreparePayment(ctx, {
+//		Amount:         amount,
+//		IdempotencyKey: "order-123",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -40,11 +43,11 @@ func (driver *Driver) PreparePayment(
 		return payment.Preparation{}, err
 	}
 
-	if request.Channel() == payment.ClientChannelWeb || request.ReturnURL() != "" {
+	if request.Channel == payment.ClientChannelWeb || request.ReturnURL != "" {
 		return payment.Preparation{}, payment.ErrUnsupported
 	}
 
-	unit, err := purchaseUnit(request.Amount(), request.Reference(), request.Description())
+	unit, err := purchaseUnit(request.Amount, request.Reference, request.Description)
 
 	if err != nil {
 		return payment.Preparation{}, err
@@ -52,14 +55,14 @@ func (driver *Driver) PreparePayment(
 
 	var resource paypal.Order
 	err = driver.client.Call(ctx, paypal.Request{Method: http.MethodPost, Path: "/v2/checkout/orders",
-		Key: request.IdempotencyKey(), DeviceReference: request.DeviceReference(),
+		Key: request.IdempotencyKey, DeviceReference: request.DeviceReference,
 		Body: map[string]any{"intent": "CAPTURE", "purchase_units": []any{unit}}}, &resource)
 
 	if err != nil {
 		return payment.Preparation{}, err
 	}
 
-	return preparedOrder(resource, request.Amount())
+	return preparedOrder(resource, request.Amount)
 }
 
 // preparedOrder validates the actual provider representation before publishing

@@ -34,11 +34,12 @@ server-side amount/reference, not buyer-supplied pricing. Persist the operation
 key before dispatch; an uncertain result is not permission to create a fresh key:
 
 ```go
-checkout, err := client.CreateCheckout(ctx, payment.NewCheckoutRequest(
-    payment.Money{Amount: 1250, Currency: "USD"}, "https://shop.example/paid", "create-order-123",
-    {
-        Reference: "order-123",
-    }))
+checkout, err := client.CreateCheckout(ctx, {
+	Amount:         payment.Money{Amount: 1250, Currency: "USD"},
+	ReturnURL:      "https://shop.example/paid",
+	IdempotencyKey: "create-order-123",
+	Reference:      "order-123",
+})
 _ = checkout.ApprovalURL // Redirect the buyer; do not log this sensitive URL.
 ```
 

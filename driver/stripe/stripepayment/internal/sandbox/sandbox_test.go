@@ -17,12 +17,11 @@ func TestSandboxPrepareAndRead(t *testing.T) {
 	backend := sandboxBackend(t)
 	client := payment.New(backend)
 
-	result, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 100, Currency: "USD"}, "prepare-"+rand.Text(),
-		{
-			Reference: "arkoren-sandbox",
-		},
-	))
+	result, err := client.PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-" + rand.Text(),
+		Reference:      "arkoren-sandbox",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -48,12 +47,11 @@ func TestSandboxPreparedTestCardPaymentAndRefund(t *testing.T) {
 	backend := sandboxBackend(t)
 	client := payment.New(backend)
 
-	result, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 100, Currency: "USD"}, "prepare-"+rand.Text(),
-		{
-			Reference: "arkoren-sandbox-refund",
-		},
-	))
+	result, err := client.PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-" + rand.Text(),
+		Reference:      "arkoren-sandbox-refund",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -71,9 +69,11 @@ func TestSandboxPreparedTestCardPaymentAndRefund(t *testing.T) {
 		t.Fatal("provider-neutral read did not observe test payment success")
 	}
 
-	refund, err := client.RefundPayment(t.Context(), payment.NewRefundRequest(
-		result.PaymentID, payment.Money{Amount: 100, Currency: "USD"}, "refund-"+rand.Text(),
-	))
+	refund, err := client.RefundPayment(t.Context(), {
+		PaymentID:      result.PaymentID,
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "refund-" + rand.Text(),
+	})
 
 	if err != nil {
 		t.Fatal(err)
