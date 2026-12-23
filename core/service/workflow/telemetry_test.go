@@ -485,8 +485,9 @@ func TestWorkerTelemetryIsSeparateAndParentsRetries(t *testing.T) {
 		MaxDuration: time.Minute,
 	})
 
-	registry, err := workflow.NewRegistry([]workflow.Definition{definition, step}, {
-		Telemetry: workerService,
+	registry, err := workflow.NewRegistry({
+		Definitions: {definition, step},
+		Telemetry:   workerService,
 	})
 
 	if err != nil {
@@ -730,8 +731,9 @@ func TestRestoredOrchestrationDoesNotObserveAttempts(t *testing.T) {
 		MaxDuration: time.Minute,
 	})
 
-	registry, err := workflow.NewRegistry([]workflow.Definition{definition, step}, {
-		Telemetry: service,
+	registry, err := workflow.NewRegistry({
+		Definitions: {definition, step},
+		Telemetry:   service,
 	})
 
 	if err != nil {

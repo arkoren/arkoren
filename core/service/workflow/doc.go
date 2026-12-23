@@ -150,8 +150,9 @@
 // calls. Result duration is wait latency, not execution time. Configure worker
 // observations separately through NewRegistry and RegistryOptions.Telemetry:
 //
-//	registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, {
-//		Telemetry: observations,
+//	registry, err := workflow.NewRegistry({
+//		Definitions: {Onboard, SendWelcome},
+//		Telemetry:   observations,
 //	})
 //	if err != nil {
 //		return err

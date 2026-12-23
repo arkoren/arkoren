@@ -432,7 +432,9 @@ func counter(m *sync.Map, key string) *atomic.Int32 {
 // Include them even when a suite option requires rejection of a particular policy.
 //
 //	definitions := workflowtest.Definitions()
-//	registry, err := workflow.NewRegistry(definitions)
+//	registry, err := workflow.NewRegistry({
+//		Definitions: definitions,
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -468,8 +470,9 @@ func Registry(t testing.TB, extra ...workflow.Definition) *workflow.Registry {
 
 	service := telemetrytest.New().Telemetry(t)
 
-	registry, err := workflow.NewRegistry(append(Definitions(), extra...), {
-		Telemetry: service,
+	registry, err := workflow.NewRegistry({
+		Definitions: append(Definitions(), extra...),
+		Telemetry:   service,
 	})
 
 	if err != nil {

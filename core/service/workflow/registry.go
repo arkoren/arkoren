@@ -79,8 +79,9 @@ type StepHandler struct {
 // [Handlers] uses JSON and follows the dynamic process telemetry default.
 // Published handlers snapshot settings; service implementations stay shared.
 //
-//	registry, err := workflow.NewRegistry(definitions, {
-//		Telemetry: observations,
+//	registry, err := workflow.NewRegistry({
+//		Definitions: definitions,
+//		Telemetry:   observations,
 //	})
 //	if err != nil {
 //		return err
@@ -241,18 +242,24 @@ func (registry *Registry) Step(name string) (StepHandler, bool) {
 
 // RegistryOptions configures [NewRegistry]: worker registration independent
 // of client pods. A later literal replaces the non-zero fields of an earlier
-// one (see [options.Merge]). Services stay shared.
+// one, a list whole (see [options.Merge]). Services stay shared.
 //
 // Example:
 //
-//	registry, err := workflow.NewRegistry(definitions, {
-//		Telemetry: observations,
+//	registry, err := workflow.NewRegistry({
+//		Definitions: definitions,
+//		Telemetry:   observations,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = registry.Steps()
 type RegistryOptions struct {
+	// Definitions lists the workflows and steps this worker registers. The
+	// list is copied; an empty one registers nothing. Each definition is
+	// validated as [Handlers] describes.
+	Definitions []Definition
+
 	// Codec encodes payloads. Nil, the default, selects JSON. It is shared, not
 	// cloned, and must match the client's codec.
 	Codec Codec
@@ -264,18 +271,23 @@ type RegistryOptions struct {
 	Telemetry *telemetry.Telemetry
 }
 
-// NewRegistry validates definitions and publishes an immutable worker registry.
-// It has the same validation and handler-snapshot semantics as HandlersWith.
-// Configure worker telemetry here even when clients run in a different pod.
-// Without layers JSON and the dynamic process telemetry default apply.
+// NewRegistry validates [RegistryOptions.Definitions] and publishes an immutable
+// worker registry. It has the same validation and handler-snapshot semantics as
+// HandlersWith. Configure worker telemetry here even when clients run in a
+// different pod. Without a codec or telemetry, JSON and the dynamic process
+// telemetry default apply. For a registry that needs neither, [Handlers] takes
+// the definitions directly.
 //
-//	registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, {
-//		Telemetry: observations,
+//	registry, err := workflow.NewRegistry({
+//		Definitions: {Onboard, SendWelcome},
+//		Telemetry:   observations,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = registry.Workflows()
-func NewRegistry(definitions []Definition, layers ...RegistryOptions) (*Registry, error) {
-	return newRegistry(options.Merge(layers), definitions)
+func NewRegistry(layers ...RegistryOptions) (*Registry, error) {
+	settings := options.Merge(layers)
+
+	return newRegistry(settings, settings.Definitions)
 }

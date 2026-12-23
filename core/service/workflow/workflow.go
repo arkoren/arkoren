@@ -16,7 +16,9 @@ import (
 // owned by this package rather than arbitrary caller implementations.
 //
 //	definitions := []workflow.Definition{Onboard, SendWelcome}
-//	registry, err := workflow.NewRegistry(definitions)
+//	registry, err := workflow.NewRegistry({
+//		Definitions: definitions,
+//	})
 //	if err != nil {
 //		return err
 //	}
