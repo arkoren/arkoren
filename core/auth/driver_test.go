@@ -125,9 +125,7 @@ func TestNewUserDriverRejectsMismatchedFunctions(t *testing.T) {
 		"version": {
 			Version: func(string) string { return "" },
 		},
-		"claims": {
-			Claims: "claims",
-		},
+		"claims": {Claims: "claims"},
 		"disabled": {
 			Disabled: func(*account) string { return "" },
 		},

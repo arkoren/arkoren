@@ -101,14 +101,10 @@ func TestUnauthorizedReturnsExpectedDetails(t *testing.T) {
 	t.Parallel()
 
 	assertProblemDetails(t, problem.Unauthorized(`Basic realm="api"`), problem.New({
-		Type:   "about:blank",
-		Title:  "Unauthorized",
-		Status: http.StatusUnauthorized,
-		Headers: {
-			"WWW-Authenticate": {
-				`Basic realm="api"`,
-			},
-		},
+		Type:    "about:blank",
+		Title:   "Unauthorized",
+		Status:  http.StatusUnauthorized,
+		Headers: {"WWW-Authenticate": {`Basic realm="api"`}},
 	}))
 }
 

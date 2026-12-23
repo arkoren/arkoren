@@ -28,9 +28,7 @@ func TestConformance(t *testing.T) {
 		}
 
 		driver, err := natsbroadcast.New({
-			URLs: {
-				natsTestURL,
-			},
+			URLs:   {natsTestURL},
 			Prefix: "conformance" + hex.EncodeToString(id),
 		})
 

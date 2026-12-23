@@ -72,9 +72,7 @@ func newHandler(t *testing.T, event webhook.Event[resendwebhook.Envelope, resend
 	}
 
 	handler, err := webhook.Handler(source, {
-		Bindings: {
-			webhook.Handle(event, accept),
-		},
+		Bindings: {webhook.Handle(event, accept)},
 	})
 
 	if err != nil {

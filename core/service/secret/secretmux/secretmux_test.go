@@ -45,22 +45,10 @@ func TestNewRejectsInvalidSources(t *testing.T) {
 
 	memory := memorysecret.New()
 	failures := map[string]secretmux.Options{
-		"no sources": {},
-		"empty scheme": {
-			Sources: map[string]secret.Driver{
-				"": memory,
-			},
-		},
-		"colon in scheme": {
-			Sources: map[string]secret.Driver{
-				"a:b": memory,
-			},
-		},
-		"nil driver": {
-			Sources: map[string]secret.Driver{
-				"memory": nil,
-			},
-		},
+		"no sources":      {},
+		"empty scheme":    {Sources: map[string]secret.Driver{"": memory}},
+		"colon in scheme": {Sources: map[string]secret.Driver{"a:b": memory}},
+		"nil driver":      {Sources: map[string]secret.Driver{"memory": nil}},
 	}
 
 	for name, configure := range failures {

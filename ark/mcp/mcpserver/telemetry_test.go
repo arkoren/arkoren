@@ -36,9 +36,7 @@ func TestTelemetryExecutionErrorsArePayloadFree(t *testing.T) {
 	})
 
 	server, err := mcpserver.New("test", "1", {
-		Tools: {
-			tool,
-		},
+		Tools:     {tool},
 		Telemetry: service,
 		Logger:    slog.New(slog.DiscardHandler),
 	})

@@ -143,14 +143,10 @@ func New(token string, layers ...Options) (*Driver, error) {
 //
 //	message := mail.Message{
 //		To: []mail.Address{
-//			{
-//				Email: "person@example.com",
-//			},
+//			{Email: "person@example.com"},
 //		},
 //		Text: "Hello.",
-//		From: {
-//			Email: "sender@example.com",
-//		},
+//		From: {Email: "sender@example.com"},
 //	}
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {

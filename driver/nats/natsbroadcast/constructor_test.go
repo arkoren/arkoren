@@ -96,9 +96,7 @@ func TestInvalidURLErrorDoesNotExposeCredentials(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsbroadcast.New({
-		URLs: {
-			"nats://alice:private%zz@broker:4222",
-		},
+		URLs: {"nats://alice:private%zz@broker:4222"},
 	})
 
 	if err == nil {
@@ -124,9 +122,7 @@ func TestMalformedSchemelessURLErrorsDoNotExposeCredentials(t *testing.T) {
 		"constructor-private-token@:4222",
 	} {
 		_, err := natsbroadcast.New({
-			URLs: {
-				value,
-			},
+			URLs: {value},
 		})
 
 		if !errors.Is(err, natsbroadcast.ErrInvalidConfig) {

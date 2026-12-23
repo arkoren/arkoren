@@ -34,18 +34,10 @@ func TestCreationOnlyAppPolicyNeverIncludesDevelopmentModule(t *testing.T) {
 
 func lockedPolicy() Ruleset {
 	value := Ruleset{Name: "immutable", Target: "tag", Enforcement: "active", Actors: []Actor{}, Rules: []Rule{
-		{
-			Type: "creation",
-		},
-		{
-			Type: "update",
-		},
-		{
-			Type: "deletion",
-		},
-		{
-			Type: "non_fast_forward",
-		},
+		{Type: "creation"},
+		{Type: "update"},
+		{Type: "deletion"},
+		{Type: "non_fast_forward"},
 	}}
 	value.Conditions.Ref.Include = []string{"refs/tags/v*", "refs/tags/**/v*"}
 	value.Conditions.Ref.Exclude = []string{}

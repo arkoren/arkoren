@@ -251,11 +251,7 @@ type Page struct {
 	// Example:
 	//
 	//	page := storage.Page{
-	//		Objects: {
-	//			{
-	//				Key: "report.pdf",
-	//			},
-	//		},
+	//		Objects: {{Key: "report.pdf"}},
 	//	}
 	//	fmt.Println(page.Objects[0].Key) // report.pdf
 	Objects []ObjectInfo

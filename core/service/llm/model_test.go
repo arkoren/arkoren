@@ -378,13 +378,7 @@ func TestGenerateRejectsMalformedRequests(t *testing.T) {
 
 	bad := map[string]llm.Request{
 		"no messages": {},
-		"empty parts": {
-			Messages: []llm.Message{
-				{
-					Role: llm.RoleUser,
-				},
-			},
-		},
+		"empty parts": {Messages: []llm.Message{{Role: llm.RoleUser}}},
 		"nil part": {
 			Messages: []llm.Message{
 				{

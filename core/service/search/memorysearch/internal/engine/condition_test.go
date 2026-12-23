@@ -50,9 +50,7 @@ func TestMixedTypesNeverMatchOrPanic(t *testing.T) {
 				Operator: operator,
 				Value:    float64(1),
 			}},
-			Orders: []search.Order{{
-				Field: "n",
-			}},
+			Orders: []search.Order{{Field: "n"}},
 		}
 
 		matches, err := driver.Search(t.Context(), schema, spec, 10, 0)
@@ -266,9 +264,7 @@ func TestNotInNormalizesNumbersAndTimestamps(t *testing.T) {
 	index := search.NewIndex("docs", func(document map[string]any) string {
 		return document["id"].(string)
 	}, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 		Filterable: {
 			"n",
 			"at",
@@ -276,9 +272,7 @@ func TestNotInNormalizesNumbersAndTimestamps(t *testing.T) {
 	})
 
 	engine := search.New(memorysearch.New(), {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {

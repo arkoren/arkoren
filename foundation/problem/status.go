@@ -66,9 +66,7 @@ func BadRequest() Details {
 func Unauthorized(challenge string) Details {
 	return unauthorizedProblem.Derive({
 		Headers: http.Header{
-			"WWW-Authenticate": {
-				challenge,
-			},
+			"WWW-Authenticate": {challenge},
 		},
 	})
 }

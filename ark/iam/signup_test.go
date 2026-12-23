@@ -138,9 +138,7 @@ func TestProviderKeepClaimsIsPerProvider(t *testing.T) {
 		sys := newApp(t, db, instance, with({
 			Providers: {
 				iam.NewProvider(fakeProvider{name: "keeps"}, signUp, {
-					KeepClaims: {
-						"name",
-					},
+					KeepClaims: {"name"},
 				}),
 				iam.NewProvider(fakeProvider{name: "forgets"}, signUp),
 			},
@@ -174,9 +172,7 @@ func TestProviderKeepClaimsRefusesProtocolClaims(t *testing.T) {
 		_, err := newFacade(t, with({
 			Providers: {
 				iam.NewProvider(fakeProvider{name: "fake"}, {
-					KeepClaims: {
-						name,
-					},
+					KeepClaims: {name},
 				}),
 			},
 		}))

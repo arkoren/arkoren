@@ -45,9 +45,7 @@ var ListOperation = web.Problems({
 	Summary: "List API tokens",
 	Description: "Lists the logged-in user's tokens, newest first, without their secrets. " +
 		"Needs a browser session: a token cannot list tokens.",
-	Tags: {
-		"tokens",
-	},
+	Tags: {"tokens"},
 	Responses: {
 		http.StatusOK: {
 			Description: "The user's tokens",
@@ -68,12 +66,8 @@ var CreateOperation = web.Problems({
 	Summary: "Create a personal API token",
 	Description: "Creates a named, scoped token for the logged-in user. The secret is shown once, in the " +
 		"response. Needs a browser session and a fresh login, so a hijacked old session cannot mint a long-lived credential.",
-	Tags: {
-		"tokens",
-	},
-	Body: {
-		Schema: requestSchema,
-	},
+	Tags: {"tokens"},
+	Body: {Schema: requestSchema},
 	Responses: {
 		http.StatusCreated: {
 			Description: "Token created; the secret is shown once",
@@ -93,21 +87,9 @@ var DeleteOperation = web.Problems({
 	Summary: "Revoke an API token",
 	Description: "Revokes one of the logged-in user's tokens. A token that does not exist, or belongs to " +
 		"someone else, is not found. Needs a browser session.",
-	Tags: {
-		"tokens",
-	},
-	Parameters: {
-		{
-			Name:   "id",
-			In:     "path",
-			Schema: router.RawSchema(idParameter),
-		},
-	},
-	Responses: {
-		http.StatusNoContent: {
-			Description: "Token revoked",
-		},
-	},
+	Tags:       {"tokens"},
+	Parameters: {{Name: "id", In: "path", Schema: router.RawSchema(idParameter)}},
+	Responses:  {http.StatusNoContent: {Description: "Token revoked"}},
 }, web.SessionProblems, []problem.Details{ErrNotFound})
 
 // ExchangeOperation describes [Issuer.ExchangeHandler]. It trades a browser
@@ -124,19 +106,13 @@ var ExchangeOperation = web.Problems({
 		"the token and no cookie. Needs a browser session whose login is at most five minutes old; a device logs in " +
 		"through the ordinary routes and exchanges right away. The token carries the scopes the user may hold now. " +
 		"The secret is shown once.",
-	Tags: {
-		"tokens",
-	},
-	Body: {
-		Schema: deviceSchema,
-	},
+	Tags: {"tokens"},
+	Body: {Schema: deviceSchema},
 	Responses: {
 		http.StatusCreated: {
 			Description: "Device token issued; the secret is shown once",
 			Schema:      validate.Infer[secretBody](),
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 	},
 }, web.BodyProblems, web.SessionProblems, web.VerifiedProblems, []problem.Details{auth.ErrNoStepUpMethod, ErrInvalidRequest})
@@ -152,12 +128,6 @@ var DeleteCurrentOperation = web.Problems({
 	Summary: "Revoke the presented device token",
 	Description: "Revokes the token the request presented, which is how a device logs out. " +
 		"Accepts any token of this issuer as a bearer credential; a browser session or another credential is unauthenticated.",
-	Tags: {
-		"tokens",
-	},
-	Responses: {
-		http.StatusNoContent: {
-			Description: "Token revoked",
-		},
-	},
+	Tags:      {"tokens"},
+	Responses: {http.StatusNoContent: {Description: "Token revoked"}},
 }, web.SessionProblems)

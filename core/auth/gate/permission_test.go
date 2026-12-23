@@ -145,9 +145,7 @@ func ExampleHasPermission() {
 	postsRead := gate.NewPermission("posts:read")
 	postsWrite := gate.NewPermission("posts:write")
 	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", {
-		Scopes: {
-			"posts:read",
-		},
+		Scopes: {"posts:read"},
 	}))
 
 	fmt.Println(gate.Authorize(ctx, gate.HasPermission(postsRead)))
@@ -159,9 +157,7 @@ func ExampleHasPermission() {
 
 func ExampleHasAnyPermission() {
 	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", {
-		Scopes: {
-			"posts:moderate",
-		},
+		Scopes: {"posts:moderate"},
 	}))
 
 	rule := gate.HasAnyPermission(gate.NewPermission("posts:write"), gate.NewPermission("posts:moderate"))

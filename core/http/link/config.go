@@ -16,10 +16,8 @@ import (
 // Example:
 //
 //	signer, err := link.New(ring, {
-//		Origin: "https://app.example.com",
-//		IgnoreQuery: {
-//			"utm_source",
-//		},
+//		Origin:      "https://app.example.com",
+//		IgnoreQuery: {"utm_source"},
 //	})
 //	if err != nil {
 //		return err

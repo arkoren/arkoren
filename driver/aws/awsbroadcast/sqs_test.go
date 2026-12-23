@@ -284,9 +284,7 @@ func TestSQSPublishSuppliesFIFOFields(t *testing.T) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header: http.Header{
-					"Content-Type": {
-						"application/x-amz-json-1.0",
-					},
+					"Content-Type": {"application/x-amz-json-1.0"},
 				},
 				Body: io.NopCloser(strings.NewReader("{}")),
 			}, nil
@@ -457,9 +455,7 @@ func TestConsumeParsesDirectMessageAndDeletesSuccess(t *testing.T) {
 	message := testMessage(t)
 	client := &fakeSQSClient{
 		receives: []*sqs.ReceiveMessageOutput{
-			{
-				Messages: []types.Message{delivery(message, "receipt", "broker")},
-			},
+			{Messages: []types.Message{delivery(message, "receipt", "broker")}},
 		},
 	}
 	driver := testDriver(t, client)
@@ -540,9 +536,7 @@ func TestConsumeLeavesHandlerFailureUndeleted(t *testing.T) {
 
 	client := &fakeSQSClient{
 		receives: []*sqs.ReceiveMessageOutput{
-			{
-				Messages: []types.Message{delivery(testMessage(t), "receipt", "")},
-			},
+			{Messages: []types.Message{delivery(testMessage(t), "receipt", "")}},
 		},
 	}
 	driver := testDriver(t, client)
@@ -573,9 +567,7 @@ func TestConsumeDeletesMalformedAndSkipsMissingReceipt(t *testing.T) {
 						Body:          aws.String("invalid"),
 						ReceiptHandle: aws.String("receipt"),
 					},
-					{
-						Body: aws.String(`{"name":"users.created"}`),
-					},
+					{Body: aws.String(`{"name":"users.created"}`)},
 				},
 			},
 		},

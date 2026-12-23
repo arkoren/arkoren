@@ -14,12 +14,7 @@ func TestServerCredentialsRejected(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Servers: {
-			"main": {
-				Host:     "user:secret@broker.example:9092",
-				Protocol: "kafka",
-			},
-		},
+		Servers: {"main": {Host: "user:secret@broker.example:9092", Protocol: "kafka"}},
 	})
 
 	_, err := document.JSON()
@@ -34,12 +29,7 @@ func TestServerIPv6Host(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Servers: {
-			"main": {
-				Host:     "[::1]:9092",
-				Protocol: "kafka",
-			},
-		},
+		Servers: {"main": {Host: "[::1]:9092", Protocol: "kafka"}},
 	})
 
 	if _, err := document.JSON(); err != nil {
@@ -91,14 +81,10 @@ func TestSecurityReferencesUseAsyncAPIShape(t *testing.T) {
 			"main": {
 				Host:     "broker.example:9092",
 				Protocol: "kafka",
-				Security: {
-					"login",
-				},
+				Security: {"login"},
 			},
 		},
-		SecuritySchemes: {
-			"login": asyncapi.RawObject(`{"type":"userPassword"}`),
-		},
+		SecuritySchemes: {"login": asyncapi.RawObject(`{"type":"userPassword"}`)},
 	})
 
 	data, err := document.JSON()
@@ -117,9 +103,7 @@ func TestUnknownSecurityType(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		SecuritySchemes: {
-			"login": asyncapi.RawObject(`{"type":"unknown"}`),
-		},
+		SecuritySchemes: {"login": asyncapi.RawObject(`{"type":"unknown"}`)},
 	})
 
 	if _, err := document.JSON(); err == nil {
@@ -138,9 +122,7 @@ func TestAnnotationLikeServerIDsRejectMissingSecurity(t *testing.T) {
 				id: {
 					Host:     "broker.example:9092",
 					Protocol: "kafka",
-					Security: {
-						id,
-					},
+					Security: {id},
 				},
 			},
 		})

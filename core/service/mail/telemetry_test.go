@@ -24,11 +24,9 @@ func TestNilTelemetryResolvesDefaultPerSend(t *testing.T) {
 	})
 
 	_, err := mailer.Send(t.Context(), {
-		To: []mail.Address{{
-			Email: "recipient@example.com",
-		}},
+		To:   []mail.Address{{Email: "recipient@example.com"}},
 		Text: "Hello.",
-		From: mail.Address{Email: "sender@example.com"},
+		From: {Email: "sender@example.com"},
 	})
 
 	if err != nil {
@@ -61,7 +59,7 @@ func newTraced(t *testing.T, driver mail.Driver) (*mail.Mailer, *telemetrytest.F
 	return mail.New(driver, {
 		Telemetry: fake.Telemetry(t),
 	}, {
-		From: mail.Address{Email: "noreply@example.com"},
+		From: {Email: "noreply@example.com"},
 	}), fake
 }
 
@@ -73,23 +71,11 @@ func TestSendEmitsSpanAndMetrics(t *testing.T) {
 	mailer, fake := newTraced(t, mailtest.New())
 
 	_, err := mailer.Send(t.Context(), {
-		To: []mail.Address{{
-			Email: secretAddress,
-		}, {
-			Email: "bob@example.com",
-		}},
-		BCC: []mail.Address{{
-			Email: "carol@example.com",
-		}},
-		Text:    "https://example.com/reset?token=secret",
-		Subject: "Reset your password",
-		Attachments: {
-			mail.Attachment{
-				Filename:    "alice.pdf",
-				ContentType: "application/pdf",
-				Data:        []byte("x"),
-			},
-		},
+		To:          []mail.Address{{Email: secretAddress}, {Email: "bob@example.com"}},
+		BCC:         []mail.Address{{Email: "carol@example.com"}},
+		Text:        "https://example.com/reset?token=secret",
+		Subject:     "Reset your password",
+		Attachments: {{Filename: "alice.pdf", ContentType: "application/pdf", Data: []byte("x")}},
 	})
 
 	if err != nil {
@@ -126,9 +112,7 @@ func TestSendClassifiesErrors(t *testing.T) {
 	mailer, fake := newTraced(t, failingDriver{err: relay})
 
 	valid := mail.Message{
-		To: []mail.Address{{
-			Email: secretAddress,
-		}},
+		To:   []mail.Address{{Email: secretAddress}},
 		Text: "hi",
 	}
 

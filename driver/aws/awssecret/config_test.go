@@ -16,9 +16,7 @@ func TestOptionsMergeLayers(t *testing.T) {
 			Region:   "old",
 			Endpoint: "http://localhost:4566",
 		},
-		{
-			Region: "new",
-		},
+		{Region: "new"},
 		{},
 	})
 

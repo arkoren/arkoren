@@ -120,9 +120,7 @@ type Options struct {
 // Example:
 //
 //	grants := apitoken.NewGrants(apitoken.AnyScope, {
-//		Scopes: {
-//			Scopes: {"posts:read"},
-//		},
+//		Scopes: {Scopes: {"posts:read"}},
 //	})
 type Grants struct {
 	// grantable returns the catalog scopes a subject may hold now.
@@ -187,9 +185,7 @@ type GrantsOptions struct {
 // Example:
 //
 //	grants := apitoken.NewGrants(grantableScopes, {
-//		Scopes: {
-//			Scopes: {"posts:read", "posts:write", "users:write"},
-//		},
+//		Scopes: {Scopes: {"posts:read", "posts:write", "users:write"}},
 //	})
 //
 // where grantableScopes is a named function:

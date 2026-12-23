@@ -78,9 +78,7 @@ import (
 //	}
 //	merged := options.Merge([]Options{
 //		base,
-//		{
-//			Timeout: time.Second,
-//		},
+//		{Timeout: time.Second},
 //	})
 //	fmt.Println(merged.Table, merged.Timeout) // entries 1s
 func Merge[T any](layers []T) T {

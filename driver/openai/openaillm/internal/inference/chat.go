@@ -234,9 +234,7 @@ func chatAssistantMessage(message llm.Message) ([]openai.ChatCompletionMessagePa
 		assistant.Content.OfString = openai.String(text.String())
 	}
 
-	return []openai.ChatCompletionMessageParamUnion{{
-		OfAssistant: &assistant,
-	}}, nil
+	return []openai.ChatCompletionMessageParamUnion{{OfAssistant: &assistant}}, nil
 }
 
 // chatStop maps a Chat Completions finish reason to a stop reason. Servers

@@ -735,9 +735,7 @@ func requireStartRejected(t *testing.T, layers []Options, env map[string]string)
 // startup, before any usable exporter state is published.
 func TestStartRejectsUnsupportedProtocol(t *testing.T) {
 	requireStartRejected(t, []Options{
-		{
-			Protocol: "carrier-pigeon",
-		},
+		{Protocol: "carrier-pigeon"},
 	}, nil)
 }
 

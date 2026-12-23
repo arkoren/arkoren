@@ -222,12 +222,8 @@ func (verifier *Verifier) Verify(ctx context.Context, input Input) (Result, erro
 	defer cancel()
 
 	form := url.Values{
-		"secret": {
-			verifier.secret,
-		},
-		"response": {
-			input.Token,
-		},
+		"secret":   {verifier.secret},
+		"response": {input.Token},
 	}
 
 	if input.RemoteIP.IsValid() {

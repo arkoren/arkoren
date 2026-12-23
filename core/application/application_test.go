@@ -723,9 +723,7 @@ func TestLoggerIdentityAttributesNone(t *testing.T) {
 func TestLoggerIdentityAttributesName(t *testing.T) {
 	t.Parallel()
 
-	checkLoggerIdentity(t, []application.Options{{
-		Name: "billing",
-	}},
+	checkLoggerIdentity(t, []application.Options{{Name: "billing"}},
 		[]string{"env=development", "service=billing"}, []string{"version="})
 }
 
@@ -746,9 +744,7 @@ func TestLoggerIdentityAttributesBoth(t *testing.T) {
 func TestLoggerIdentityAttributesVersionOnly(t *testing.T) {
 	t.Parallel()
 
-	checkLoggerIdentity(t, []application.Options{{
-		Version: "1.2.3",
-	}},
+	checkLoggerIdentity(t, []application.Options{{Version: "1.2.3"}},
 		[]string{"version=1.2.3"}, []string{"service="})
 }
 

@@ -298,13 +298,7 @@ func TestCursorPaginateSignedRejectsUnsignedCursor(t *testing.T) {
 	t.Parallel()
 
 	plain := database.New(adapterStub{selectFn: func(dest any) {
-		*dest.(*[]paginateRow) = []paginateRow{{
-			ID: 1,
-		}, {
-			ID: 2,
-		}, {
-			ID: 3,
-		}}
+		*dest.(*[]paginateRow) = []paginateRow{{ID: 1}, {ID: 2}, {ID: 3}}
 	}})
 
 	b := query.Table("rows").OrderBy("id")
@@ -348,11 +342,7 @@ func TestCursorPaginateSignedRejectsOtherSecret(t *testing.T) {
 func TestPaginateCollectionItems(t *testing.T) {
 	t.Parallel()
 
-	input := []paginateRow{{
-		ID: 3,
-	}, {
-		ID: 4,
-	}}
+	input := []paginateRow{{ID: 3}, {ID: 4}}
 	db := database.New(adapterStub{selectFn: func(dest any) {
 		*dest.(*[]paginateRow) = input
 	}})
@@ -385,13 +375,7 @@ func TestPaginateCollectionItems(t *testing.T) {
 func TestCursorPaginateCollectionKeepsSQLAnchor(t *testing.T) {
 	t.Parallel()
 
-	input := []paginateRow{{
-		ID: 3,
-	}, {
-		ID: 4,
-	}, {
-		ID: 5,
-	}}
+	input := []paginateRow{{ID: 3}, {ID: 4}, {ID: 5}}
 	db := database.New(adapterStub{selectFn: func(dest any) {
 		*dest.(*[]paginateRow) = input
 	}})

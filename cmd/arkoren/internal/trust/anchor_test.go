@@ -375,9 +375,7 @@ func TestCertificateTrustLinuxUnsupportedLayoutNeverCreatesDirectories(t *testin
 
 	path := filepath.Join(t.TempDir(), "absent")
 
-	_, err := findLinuxTrustLayout([]linuxTrustLayout{{
-		directory: path,
-	}})
+	_, err := findLinuxTrustLayout([]linuxTrustLayout{{directory: path}})
 
 	if err == nil || !strings.Contains(err.Error(), "unsupported Linux") {
 		t.Fatalf("expected unsupported layout, got %v", err)

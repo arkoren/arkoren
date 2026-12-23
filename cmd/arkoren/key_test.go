@@ -284,9 +284,7 @@ func TestKeyRejectsUsage(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{
-			"generate",
-		}, {
+		{"generate"}, {
 			"generate",
 			"rsa",
 			"--out",

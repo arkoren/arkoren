@@ -109,9 +109,7 @@ func TestMCPTracesFilterBeforeLimit(t *testing.T) {
 		time.Sleep(time.Second)
 
 		ctx, root := capture.signals.Tracer("test").Start(t.Context(), "GET /fail", {
-			Attrs: {
-				telemetry.String("http.route", "/fail"),
-			},
+			Attrs: {telemetry.String("http.route", "/fail")},
 		})
 		_, child := capture.signals.Tracer("test").Start(ctx, "db query")
 		child.SetStatus(telemetry.Error, "failed")
@@ -151,10 +149,8 @@ func TestMCPTraceTreeJoinsLogsAndOmitsEmptyContainers(t *testing.T) {
 	capture := newCaptured(t)
 	logger := slog.New(capture.signals.Handler(slog.DiscardHandler))
 	ctx, root := capture.signals.Tracer("checkout").Start(t.Context(), "GET /pay", {
-		Kind: telemetry.Server,
-		Attrs: {
-			telemetry.String("http.route", "/pay"),
-		},
+		Kind:  telemetry.Server,
+		Attrs: {telemetry.String("http.route", "/pay")},
 	})
 	logger.InfoContext(ctx, "charging", "attempt", 1)
 

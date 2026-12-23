@@ -119,9 +119,7 @@ func New(address string, layers ...Options) (*Driver, error) {
 //
 //	client, err := opensearchapi.NewClient(opensearchapi.Config{
 //		Client: opensearch.Config{
-//			Addresses: {
-//				"https://search.internal:9200",
-//			},
+//			Addresses: {"https://search.internal:9200"},
 //		},
 //	})
 //	if err != nil {

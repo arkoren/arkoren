@@ -401,9 +401,7 @@ func TestValidateJSONLocalizesViolations(t *testing.T) {
 	catalog := validate.Catalog{
 		Default: "es",
 		Locales: map[string]validate.Messages{
-			"es": {
-				"decode": "no se puede decodificar con la representación JSON configurada",
-			},
+			"es": {"decode": "no se puede decodificar con la representación JSON configurada"},
 		},
 	}
 	ctx := validate.NewCatalogContext(context.Background(), catalog)

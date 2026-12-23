@@ -44,7 +44,7 @@ func TestClientSendPostsDocumentedMultipartFields(t *testing.T) {
 // documentedMailgunMessage creates the message used by the multipart contract test.
 func documentedMailgunMessage() mail.Message {
 	return mail.Message{
-		To: []mail.Address{
+		To: {
 			{
 				Name:  "Doe, Jane",
 				Email: "person@example.com",
@@ -54,14 +54,8 @@ func documentedMailgunMessage() mail.Message {
 				Email: "second@example.com",
 			},
 		},
-		CC: []mail.Address{{
-			Name:  "Copy, Carol",
-			Email: "copy@example.com",
-		}},
-		BCC: []mail.Address{{
-			Name:  `Hidden "Bob"`,
-			Email: "hidden@example.com",
-		}},
+		CC:   {{Name: "Copy, Carol", Email: "copy@example.com"}},
+		BCC:  {{Name: `Hidden "Bob"`, Email: "hidden@example.com"}},
 		Text: "Text body", HTML: "<p>HTML body</p>",
 		From: {
 			Name:  `Sender, "Primary"`,
@@ -309,13 +303,9 @@ func sendMailgunAttachments(t *testing.T, client *mailgunmail.Driver) {
 	t.Helper()
 
 	_, err := client.Send(t.Context(), {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
-		Text: "Body",
-		From: {
-			Email: "sender@example.com",
-		},
+		To:      []mail.Address{{Email: "person@example.com"}},
+		Text:    "Body",
+		From:    {Email: "sender@example.com"},
 		Subject: "Hello",
 		Attachments: {
 			{
@@ -357,13 +347,9 @@ func TestClientSendParsesMailgunReceipt(t *testing.T) {
 	}
 
 	receipt, err := client.Send(t.Context(), {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
-		Text: "Body",
-		From: {
-			Email: "sender@example.com",
-		},
+		To:      []mail.Address{{Email: "person@example.com"}},
+		Text:    "Body",
+		From:    {Email: "sender@example.com"},
 		Subject: "Hello",
 	})
 
@@ -396,13 +382,9 @@ func TestClientSendReturnsMailgunError(t *testing.T) {
 	}
 
 	_, err = client.Send(t.Context(), {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
-		Text: "Body",
-		From: {
-			Email: "sender@example.com",
-		},
+		To:      []mail.Address{{Email: "person@example.com"}},
+		Text:    "Body",
+		From:    {Email: "sender@example.com"},
 		Subject: "Hello",
 	})
 
@@ -437,13 +419,9 @@ func TestClientSendRejectsMismatchedInlineContentID(t *testing.T) {
 	}
 
 	_, err = client.Send(t.Context(), {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:   []mail.Address{{Email: "person@example.com"}},
 		Text: "Body",
-		From: {
-			Email: "sender@example.com",
-		},
+		From: {Email: "sender@example.com"},
 		Attachments: {
 			{
 				Filename:    "logo.png",
@@ -496,15 +474,9 @@ func TestMalformedEndpointFailsAtSend(t *testing.T) {
 	}
 
 	message := mail.Message{
-		To: []mail.Address{
-			{
-				Email: "person@example.com",
-			},
-		},
+		To:   {{Email: "person@example.com"}},
 		Text: "synthetic message",
-		From: {
-			Email: "sender@example.com",
-		},
+		From: {Email: "sender@example.com"},
 	}
 
 	receipt, err := driver.Send(t.Context(), message)

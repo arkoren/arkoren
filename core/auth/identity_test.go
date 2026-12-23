@@ -38,9 +38,7 @@ func TestLevelNoFactorsIsNone(t *testing.T) {
 func TestLevelOneKindIsSingle(t *testing.T) {
 	t.Parallel()
 
-	for _, factors := range [][]auth.Factor{{
-		password,
-	}, {
+	for _, factors := range [][]auth.Factor{{password}, {
 		password,
 		password,
 	}, {
@@ -78,9 +76,7 @@ func TestLevelTwoDistinctKindsIsMulti(t *testing.T) {
 func TestLevelFederatedNeverCountsTowardMulti(t *testing.T) {
 	t.Parallel()
 
-	for _, factors := range [][]auth.Factor{{
-		federated,
-	}, {
+	for _, factors := range [][]auth.Factor{{federated}, {
 		federated,
 		federated,
 	}, {
@@ -147,16 +143,8 @@ func TestIdentityOptions(t *testing.T) {
 
 	at := time.Unix(1700000000, 0)
 	identity := auth.NewIdentity("42", {
-		Factors: {
-			{
-				Method: auth.MethodPassword,
-				Kind:   auth.KindKnowledge,
-				At:     at,
-			},
-		},
-		Scopes: {
-			"a",
-		},
+		Factors: {{Method: auth.MethodPassword, Kind: auth.KindKnowledge, At: at}},
+		Scopes:  {"a"},
 	}, {
 		Scopes: {
 			"b",
@@ -179,9 +167,7 @@ func TestIdentityOptions(t *testing.T) {
 
 func ExampleNewIdentity() {
 	identity := auth.NewIdentity("42", {
-		Factors: {
-			password,
-		},
+		Factors: {password},
 	})
 
 	fmt.Println(identity.Subject(), identity.Level() == auth.LevelSingle)
@@ -194,9 +180,7 @@ func ExampleIdentity() {
 			password,
 			otp,
 		},
-		Scopes: {
-			"posts:write",
-		},
+		Scopes: {"posts:write"},
 	})
 
 	fmt.Println(identity.Subject(), identity.Level() == auth.LevelMulti, identity.Scopes())
@@ -210,9 +194,7 @@ func ExampleIdentity_Subject() {
 
 func ExampleIdentity_Factors() {
 	identity := auth.NewIdentity("42", {
-		Factors: {
-			password,
-		},
+		Factors: {password},
 	})
 
 	fmt.Println(identity.Factors()[0].Method)
@@ -233,9 +215,7 @@ func ExampleIdentity_Level() {
 
 func ExampleIdentity_Scopes() {
 	identity := auth.NewIdentity("42", {
-		Scopes: {
-			"read",
-		},
+		Scopes: {"read"},
 	})
 
 	fmt.Println(identity.Scopes())
@@ -274,10 +254,8 @@ func ExampleIdentity_Record() {
 
 func ExampleIdentityOptions() {
 	identity := auth.NewIdentity("42", {
-		Scopes: {
-			"read",
-		},
-		Actor: "support-7",
+		Scopes: {"read"},
+		Actor:  "support-7",
 	})
 
 	fmt.Println(identity.Scopes(), identity.Actor())

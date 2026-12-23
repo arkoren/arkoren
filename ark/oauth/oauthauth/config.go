@@ -80,9 +80,7 @@ type Options struct {
 	// Example:
 	//
 	//	options := oauth.Options{
-	//		Audiences: {
-	//			"https://api.example.com",
-	//		},
+	//		Audiences: {"https://api.example.com"},
 	//	}
 	//	_ = options
 	Audiences []string
@@ -132,9 +130,7 @@ type Options struct {
 	// Example:
 	//
 	//	options := oauth.Options{
-	//		NativeAudiences: {
-	//			"com.example.app",
-	//		},
+	//		NativeAudiences: {"com.example.app"},
 	//	}
 	//	_ = options
 	NativeAudiences []string

@@ -68,9 +68,7 @@ func TestNKeySeedSignsNativeNonce(t *testing.T) {
 		}
 	})
 	driver, err := natsbroadcast.New({
-		URLs: {
-			endpoint,
-		},
+		URLs:     {endpoint},
 		NKeySeed: string(seed),
 	})
 
@@ -190,9 +188,7 @@ func TestSchemelessURLTokenPreservesNativeAuthentication(t *testing.T) {
 		}
 	})
 	config := natsbroadcast.Options{
-		URLs: {
-			"wire-private-token@" + strings.TrimPrefix(endpoint, "nats://"),
-		},
+		URLs: {"wire-private-token@" + strings.TrimPrefix(endpoint, "nats://")},
 	}
 
 	for _, output := range configDiagnostics(t, config) {
@@ -249,9 +245,7 @@ func TestStopWaitsForNativeDrainFlush(t *testing.T) {
 		_, _ = fmt.Fprint(conn, "PONG\r\n")
 	})
 	driver, err := natsbroadcast.New({
-		URLs: {
-			endpoint,
-		},
+		URLs: {endpoint},
 	})
 
 	if err != nil {

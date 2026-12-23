@@ -15,9 +15,7 @@ func TestHeaderCopiesInputValues(t *testing.T) {
 
 	values := []string{"first"}
 	p := problem.New({
-		Headers: {
-			"x-owned": values,
-		},
+		Headers: {"x-owned": values},
 	})
 
 	values[0] = "changed"
@@ -33,9 +31,7 @@ func TestDeriveHeaderCanonicalizesNameAndCopiesValues(t *testing.T) {
 
 	values := []string{"first", "second"}
 	result := problem.BadRequest().Derive({
-		Headers: {
-			"x-trace": values,
-		},
+		Headers: {"x-trace": values},
 	})
 
 	values[0] = "modified"

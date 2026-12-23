@@ -21,18 +21,10 @@ func TestFakeConformance(t *testing.T) {
 func TestFakeRecordsDeepCopy(t *testing.T) {
 	fake := mailtest.New()
 	message := mail.Message{
-		To: []mail.Address{{
-			Email: "b@example.com",
-		}},
-		Text: "hi",
-		From: mail.Address{Email: "a@example.com"},
-		Attachments: {
-			mail.Attachment{
-				Filename:    "f",
-				ContentType: "text/plain",
-				Data:        []byte("data"),
-			},
-		},
+		To:          []mail.Address{{Email: "b@example.com"}},
+		Text:        "hi",
+		From:        {Email: "a@example.com"},
+		Attachments: {{Filename: "f", ContentType: "text/plain", Data: []byte("data")}},
 	}
 
 	if _, err := fake.Send(t.Context(), message); err != nil {
@@ -54,11 +46,9 @@ func TestFakeRecordsDeepCopy(t *testing.T) {
 func TestFakeFailureInjection(t *testing.T) {
 	fake := mailtest.New()
 	message := mail.Message{
-		To: []mail.Address{{
-			Email: "b@example.com",
-		}},
+		To:   []mail.Address{{Email: "b@example.com"}},
 		Text: "hi",
-		From: mail.Address{Email: "a@example.com"},
+		From: {Email: "a@example.com"},
 	}
 
 	boom := errors.New("boom")
@@ -98,9 +88,7 @@ func TestFakeFailureInjection(t *testing.T) {
 func TestFakeAssertionsRequireEveryPredicate(t *testing.T) {
 	fake := mailtest.New()
 	message := mail.Message{
-		To: []mail.Address{{
-			Email: "b@example.com",
-		}},
+		To:      []mail.Address{{Email: "b@example.com"}},
 		Text:    "hi",
 		From:    mail.Address{Email: "a@example.com"},
 		Subject: "hello",
@@ -129,13 +117,11 @@ func TestFakeAssertionsRequireEveryPredicate(t *testing.T) {
 func ExampleFake() {
 	fake := mailtest.New()
 	mailer := mail.New(fake, {
-		From: mail.Address{Email: "noreply@example.com"},
+		From: {Email: "noreply@example.com"},
 	})
 
 	_, err := mailer.Send(context.Background(), {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:      []mail.Address{{Email: "person@example.com"}},
 		Text:    "Hello.",
 		Subject: "Welcome",
 	})

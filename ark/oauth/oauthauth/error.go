@@ -126,20 +126,16 @@ var ErrNoChallengeURL = errors.New("oauth: second factor required but Options.Ch
 // err adds only the reason.
 func invalidCallback(err error) problem.Details {
 	return ErrInvalidCallback.Derive({
-		Extensions: {
-			"reason": "invalid_callback",
-		},
-		Cause: err,
+		Extensions: {"reason": "invalid_callback"},
+		Cause:      err,
 	})
 }
 
 // invalidLoginRequest adds login-request failure details to the standard problem.
 func invalidLoginRequest(err error) problem.Details {
 	return ErrInvalidLoginRequest.Derive({
-		Extensions: {
-			"reason": "invalid_login_request",
-		},
-		Cause: err,
+		Extensions: {"reason": "invalid_login_request"},
+		Cause:      err,
 	})
 }
 

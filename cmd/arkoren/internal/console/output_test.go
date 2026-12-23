@@ -57,11 +57,7 @@ func TestOutputStyleTranslatesOnlyOnTerminals(t *testing.T) {
 func TestOutputStyleJSONFlagsKeepJSONOnTerminals(t *testing.T) {
 	t.Parallel()
 
-	for _, flags := range []Globals{{
-		JSON: true,
-	}, {
-		Compact: true,
-	}} {
+	for _, flags := range []Globals{{JSON: true}, {Compact: true}} {
 		if (Environment{IsTerminal: true, Presentation: flags}).OutputStyle().Text {
 			t.Fatalf("flags %+v printed text", flags)
 		}

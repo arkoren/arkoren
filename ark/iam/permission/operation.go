@@ -30,9 +30,7 @@ var SelfOperation = web.Problems({
 	Summary: "Own permissions",
 	Description: "Lists the roles and permissions of the request's identity. It reads the identity, never the " +
 		"table: a browser session shows what the guard loaded, and a token shows its effective scopes and no roles.",
-	Tags: {
-		"permissions",
-	},
+	Tags: {"permissions"},
 	Responses: {
 		http.StatusOK: {
 			Description: "The identity's roles and permissions",
@@ -53,16 +51,8 @@ var UserOperation = web.Problems({
 	Summary: "Permissions of a user",
 	Description: "Lists a user's directly assigned roles and permissions and every permission the user holds. " +
 		"The caller needs a browser session (a token is refused) whose identity holds the management permission.",
-	Tags: {
-		"permissions",
-	},
-	Parameters: {
-		{
-			Name:   "subject",
-			In:     "path",
-			Schema: router.RawSchema(subjectParameter),
-		},
-	},
+	Tags:       {"permissions"},
+	Parameters: {{Name: "subject", In: "path", Schema: router.RawSchema(subjectParameter)}},
 	Responses: {
 		http.StatusOK: {
 			Description: "The user's roles and permissions",
@@ -92,9 +82,7 @@ func manage(operation router.Operation, content, lastHolder bool) router.Operati
 		},
 	}
 	operation.Responses = map[int]router.Response{
-		http.StatusNoContent: {
-			Description: "Done; the write is idempotent",
-		},
+		http.StatusNoContent: {Description: "Done; the write is idempotent"},
 	}
 
 	problems := []problem.Details{gate.ErrForbidden, ErrUnknownGrant, ErrNotGrantable, ErrUserNotFound}

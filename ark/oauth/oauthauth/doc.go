@@ -48,9 +48,7 @@
 //			"profile",
 //			"email",
 //		},
-//		Audiences: {
-//			"https://api.example.com",
-//		},
+//		Audiences:     {"https://api.example.com"},
 //		AllowInsecure: compose.App().Environment() == application.Development,
 //	}))
 //

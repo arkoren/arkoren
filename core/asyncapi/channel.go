@@ -17,11 +17,7 @@ import (
 //			"invoices": {
 //				Address:     "billing.invoices",
 //				Description: "Invoice lifecycle",
-//				Messages: {
-//					"issued": {
-//						Payload: asyncapi.RawSchema(`{"type":"object"}`),
-//					},
-//				},
+//				Messages:    {"issued": {Payload: asyncapi.RawSchema(`{"type":"object"}`)}},
 //			},
 //		},
 //	})

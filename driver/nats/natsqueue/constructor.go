@@ -19,9 +19,7 @@ import (
 //
 //	driver, err := natsqueue.New("JOBS", {
 //		Queues: {
-//			Queues: {
-//				"emails": {Subject: "jobs.emails", Durable: "emails"},
-//			},
+//			Queues:  {"emails": {Subject: "jobs.emails", Durable: "emails"}},
 //			AckWait: time.Minute,
 //		},
 //	})

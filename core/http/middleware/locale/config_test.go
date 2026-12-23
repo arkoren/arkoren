@@ -14,14 +14,10 @@ func TestCatalogDetachesBothMapLayers(t *testing.T) {
 	catalog := validate.Catalog{
 		Default: "en",
 		Locales: map[string]validate.Messages{
-			"en": {
-				"required": "original",
-			},
+			"en": {"required": "original"},
 		},
 	}
-	config := complete([]Options{{
-		Catalog: catalog,
-	}})
+	config := complete([]Options{{Catalog: catalog}})
 
 	catalog.Locales["en"]["required"] = "changed after publication"
 	catalog.Locales["es"] = validate.Messages{}

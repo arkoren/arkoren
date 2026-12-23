@@ -172,11 +172,7 @@ func require(config MiddlewareOptions) router.Middleware {
 
 	if reflect.ValueOf(response).IsZero() {
 		response = ErrUnauthenticated.Derive({
-			Headers: {
-				"WWW-Authenticate": {
-					"Bearer",
-				},
-			},
+			Headers: {"WWW-Authenticate": {"Bearer"}},
 		})
 	}
 

@@ -53,12 +53,7 @@ func TestNewLaterLayerReplacesEarlierSettings(t *testing.T) {
 	t.Parallel()
 
 	driver, err := New("amqp://localhost:5672/", {
-		Queues: {
-			"work": {
-				Name:       "jobs.work",
-				RoutingKey: "work",
-			},
-		},
+		Queues:   {"work": {Name: "jobs.work", RoutingKey: "work"}},
 		Exchange: "billing:jobs",
 		Prefetch: 4,
 	}, {
@@ -79,12 +74,7 @@ func TestNewAppliesDocumentedDefaults(t *testing.T) {
 	t.Parallel()
 
 	driver, err := New("amqp://localhost:5672/", {
-		Queues: {
-			"work": {
-				Name:       "jobs.work",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs.work", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -112,15 +102,9 @@ func TestNewRejectsNegativeLimits(t *testing.T) {
 	}
 
 	for _, settings := range []Options{
-		{
-			Prefetch: -1,
-		},
-		{
-			RetryDelay: -time.Second,
-		},
-		{
-			MaxRetryDelay: -time.Second,
-		},
+		{Prefetch: -1},
+		{RetryDelay: -time.Second},
+		{MaxRetryDelay: -time.Second},
 	} {
 		settings.Queues = queues
 

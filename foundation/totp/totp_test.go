@@ -163,27 +163,13 @@ func TestEmptySecretIsRejected(t *testing.T) {
 func TestInvalidSettingsAreReported(t *testing.T) {
 	t.Parallel()
 	settings := []totp.Options{
-		{
-			Algorithm: "MD5",
-		},
-		{
-			Digits: 5,
-		},
-		{
-			Digits: 9,
-		},
-		{
-			Period: 1500 * time.Millisecond,
-		},
-		{
-			Period: -time.Second,
-		},
-		{
-			Window: 2,
-		},
-		{
-			Window: -2,
-		},
+		{Algorithm: "MD5"},
+		{Digits: 5},
+		{Digits: 9},
+		{Period: 1500 * time.Millisecond},
+		{Period: -time.Second},
+		{Window: 2},
+		{Window: -2},
 	}
 	for index, setting := range settings {
 		scheme := totp.New("Acme", setting)

@@ -17,9 +17,7 @@ import (
 //
 //	driver, err := rabbitmqqueue.New(url, {
 //		Queues: {
-//			Queues: {
-//				"emails": {Name: "jobs.emails", RoutingKey: "emails"},
-//			},
+//			Queues:   {"emails": {Name: "jobs.emails", RoutingKey: "emails"}},
 //			Prefetch: 16,
 //		},
 //	})

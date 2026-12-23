@@ -135,9 +135,7 @@ func TestStrideLazySlidingMaxIntStep(t *testing.T) {
 		windows = append(windows, window)
 	}
 
-	if !reflect.DeepEqual(windows, [][]int{{
-		1,
-	}}) {
+	if !reflect.DeepEqual(windows, [][]int{{1}}) {
 		t.Fatalf("windows = %v, want [[1]]", windows)
 	}
 
@@ -1218,9 +1216,7 @@ func TestLazySliceChunkSplitsIntoChunksOfGivenSize(t *testing.T) {
 		}, {
 			3,
 			4,
-		}, {
-			5,
-		},
+		}, {5},
 	}, chunks) {
 		t.Fatal("values differ")
 	}

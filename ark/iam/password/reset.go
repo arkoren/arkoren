@@ -221,11 +221,7 @@ func defaultResetEmail(message ResetMessage, href string) mail.Message {
 	body := reason + "\n\n" + href + "\n\nThe link works until " + message.ExpiresAt.UTC().Format(time.RFC1123) + " and only once. If you did not ask for this, you can ignore this email."
 
 	return mail.Message{
-		To: {
-			{
-				Email: message.Address,
-			},
-		},
+		To:      {{Email: message.Address}},
 		Text:    body,
 		Subject: subject,
 	}
@@ -234,9 +230,7 @@ func defaultResetEmail(message ResetMessage, href string) mail.Message {
 // resetLink returns the path and query that a reset link of subject is signed
 // for.
 func resetLink(subject string) string {
-	return (&url.URL{Path: resetPath, RawQuery: url.Values{"subject": {
-		subject,
-	}}.Encode()}).String()
+	return (&url.URL{Path: resetPath, RawQuery: url.Values{"subject": {subject}}.Encode()}).String()
 }
 
 // errNoTarget is returned by [Verifier.resetTarget] for an unknown or disabled

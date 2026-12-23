@@ -82,11 +82,7 @@ func TestQuerySchemaMetadataDoesNotValidateValues(t *testing.T) {
 				Schema: router.RawSchema(`{"type":"integer","minimum":10}`),
 			},
 		},
-		Responses: {
-			http.StatusOK: {
-				Schema: router.RawSchema(`{"type":"integer"}`),
-			},
-		},
+		Responses: {http.StatusOK: {Schema: router.RawSchema(`{"type":"integer"}`)}},
 	})
 
 	if _, err := routes.OpenAPI("Queries", "1"); err != nil {

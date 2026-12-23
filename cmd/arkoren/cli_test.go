@@ -410,11 +410,7 @@ func TestStaticCLIRootHelpIsOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, args := range [][]string{nil, {
-		"--help",
-	}, {
-		"-h",
-	}, {
+	for _, args := range [][]string{nil, {"--help"}, {"-h"}, {
 		"--url=invalid",
 		"--env-file=missing",
 		"--help",
@@ -1057,18 +1053,10 @@ func TestRemoteHelpHonorsNoColorEnvironment(t *testing.T) {
 func TestBareGroupHelpIsBoldOnTerminals(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{
-		"add",
-	}, {
+	for _, args := range [][]string{{"add"}, {
 		"add",
 		"ark",
-	}, {
-		"key",
-	}, {
-		"skills",
-	}, {
-		"certificate",
-	}, {
+	}, {"key"}, {"skills"}, {"certificate"}, {
 		"certificate",
 		"root",
 	}} {
@@ -1093,17 +1081,7 @@ func TestLeafHelpDescribesEveryLocalCommand(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{
-			"new",
-		}, {
-			"check",
-		}, {
-			"map",
-		}, {
-			"tools",
-		}, {
-			"status",
-		},
+		{"new"}, {"check"}, {"map"}, {"tools"}, {"status"},
 		{
 			"add",
 			"feature",
@@ -5754,12 +5732,8 @@ func TestLocalReportsHonorCompactNoColor(t *testing.T) {
 			"--key",
 			"fixture-key.pem",
 		},
-		{
-			"tools",
-		},
-		{
-			"--version",
-		},
+		{"tools"},
+		{"--version"},
 	} {
 		env.Stdout.(*bytes.Buffer).Reset()
 		env.Stderr.(*bytes.Buffer).Reset()
@@ -5830,12 +5804,8 @@ func TestLocalReportsUseTerminalStyle(t *testing.T) {
 			"--key",
 			"fixture-key.pem",
 		},
-		{
-			"tools",
-		},
-		{
-			"--version",
-		},
+		{"tools"},
+		{"--version"},
 	} {
 		env.Stdout.(*bytes.Buffer).Reset()
 
@@ -6149,9 +6119,7 @@ func TestErrorReportsOmitDuplicateProtocolFields(t *testing.T) {
 	var output bytes.Buffer
 	failure := &remote.APIError{
 		Type: "invalid_input", Title: "Invalid input",
-		Fields: map[string][]string{"/amount": {
-			"too large",
-		}},
+		Fields:  map[string][]string{"/amount": {"too large"}},
 		Details: []byte(`{"fields":{"/amount":["too large"]},"limit":9007199254740993}`),
 	}
 
@@ -6672,13 +6640,11 @@ func (billing *billing) tools() []mcp.Tool {
 		Input:       paymentsSchema,
 		ReadOnly:    true,
 		CLI: {
-			Group:     "billing",
-			Operation: "payments",
-			Summary:   "Payments and invoices",
-			Cursor:    true,
-			Positional: {
-				"status",
-			},
+			Group:      "billing",
+			Operation:  "payments",
+			Summary:    "Payments and invoices",
+			Cursor:     true,
+			Positional: {"status"},
 			Examples: {
 				{
 					Description: "Failed payments",
@@ -6934,10 +6900,8 @@ func (rig *rig) failedTrace(ctx context.Context) string {
 	})
 
 	ctx, child := tracer.Start(ctx, "payments charge", {
-		Kind: telemetry.Client,
-		Attrs: {
-			telemetry.String("error.type", "payment.Declined"),
-		},
+		Kind:  telemetry.Client,
+		Attrs: {telemetry.String("error.type", "payment.Declined")},
 	})
 
 	logger.ErrorContext(ctx, "payment declined", "order_id", 42)

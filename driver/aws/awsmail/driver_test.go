@@ -83,28 +83,13 @@ func sendRawMIME(t *testing.T, sdk *captureClient) mail.Receipt {
 	t.Helper()
 
 	receipt, err := NewFrom(sdk).Send(t.Context(), {
-		To: []mail.Address{
-			{
-				Email: "person@example.com",
-			},
-		},
-		CC: []mail.Address{
-			{
-				Email: "copy@example.com",
-			},
-		},
-		BCC: []mail.Address{
-			{
-				Email: "hidden@example.com",
-			},
-		},
-		Text: "Hello.", HTML: `<img src="cid:logo">`,
-		From: mail.Address{Email: "sender@example.com"},
-		ReplyTo: {
-			{
-				Email: "reply@example.com",
-			},
-		},
+		To:      {{Email: "person@example.com"}},
+		CC:      {{Email: "copy@example.com"}},
+		BCC:     {{Email: "hidden@example.com"}},
+		Text:    "Hello.",
+		HTML:    `<img src="cid:logo">`,
+		From:    {Email: "sender@example.com"},
+		ReplyTo: {{Email: "reply@example.com"}},
 		Attachments: {
 			{
 				Filename:    "report.txt",
@@ -206,13 +191,9 @@ func TestClientSendWrapsSESError(t *testing.T) {
 	}
 
 	_, err := NewFrom(sdk).Send(t.Context(), {
-		To: []mail.Address{
-			{
-				Email: "person@example.com",
-			},
-		},
+		To:   {{Email: "person@example.com"}},
 		Text: "Hello.",
-		From: mail.Address{Email: "sender@example.com"},
+		From: {Email: "sender@example.com"},
 	})
 
 	if !errors.Is(err, sdk.err) {
@@ -269,11 +250,7 @@ func newSESClient() *sesv2.Client {
 // miniStackMessage creates a unique message for SES MiniStack verification.
 func miniStackMessage(name string) mail.Message {
 	return mail.Message{
-		To: []mail.Address{
-			{
-				Email: fmt.Sprintf("recipient-%s@example.test", name),
-			},
-		},
+		To:      {{Email: fmt.Sprintf("recipient-%s@example.test", name)}},
 		Text:    fmt.Sprintf("MiniStack SES body %s", name),
 		From:    mail.Address{Email: fmt.Sprintf("sender-%s@example.test", name)},
 		Subject: fmt.Sprintf("MiniStack SES %s", name),

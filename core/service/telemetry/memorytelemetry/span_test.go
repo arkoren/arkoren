@@ -46,9 +46,7 @@ func TestIDsOnly(t *testing.T) {
 	})
 
 	_, span := facade.Tracer("t").Start(t.Context(), "ids", {
-		Attrs: {
-			telemetry.String("k", "v"),
-		},
+		Attrs: {telemetry.String("k", "v")},
 	})
 	span.SetAttributes(telemetry.String("late", "v"))
 	span.AddEvent("e")
@@ -82,9 +80,7 @@ func TestSpanSnapshotOperationsSurviveConcurrentReset(t *testing.T) {
 
 	tracer := facade.Tracer("snapshot")
 	_, span := tracer.Start(t.Context(), "original", {
-		Attrs: {
-			telemetry.String("key", "value"),
-		},
+		Attrs: {telemetry.String("key", "value")},
 	})
 	span.AddEvent("event", telemetry.String("key", "value"))
 	span.End()

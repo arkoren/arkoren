@@ -946,18 +946,10 @@ func TestNewRejectsInvalidSettings(t *testing.T) {
 	t.Parallel()
 
 	for _, settings := range []openaillm.Options{
-		{
-			API: openaillm.API("unknown"),
-		},
-		{
-			StrictSchemas: openaillm.StrictMode("maybe"),
-		},
-		{
-			MaxRetries: -1,
-		},
-		{
-			EmbedBatchSize: -1,
-		},
+		{API: openaillm.API("unknown")},
+		{StrictSchemas: openaillm.StrictMode("maybe")},
+		{MaxRetries: -1},
+		{EmbedBatchSize: -1},
 	} {
 		if _, err := openaillm.New(settings); err == nil {
 			t.Error("New accepted an invalid setting")

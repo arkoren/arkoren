@@ -19,9 +19,7 @@ func TestEmptyOptionsKeepDefaults(t *testing.T) {
 
 	for _, layers := range [][]mysql.Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver, err := mysql.New("user@tcp(127.0.0.1:1)/db", layers...)
 
@@ -88,18 +86,10 @@ func TestNewRejectsNegativePoolLimits(t *testing.T) {
 	t.Parallel()
 
 	for _, layer := range []mysql.Options{
-		{
-			MaxOpenConns: -1,
-		},
-		{
-			MaxIdleConns: -1,
-		},
-		{
-			ConnMaxLifetime: -time.Nanosecond,
-		},
-		{
-			ConnMaxIdleTime: -time.Nanosecond,
-		},
+		{MaxOpenConns: -1},
+		{MaxIdleConns: -1},
+		{ConnMaxLifetime: -time.Nanosecond},
+		{ConnMaxIdleTime: -time.Nanosecond},
 	} {
 		if _, err := mysql.New("user@tcp(127.0.0.1:1)/db", layer); !errors.Is(err, mysql.ErrInvalidConfig) {
 			t.Errorf("New() error = %v, want ErrInvalidConfig", err)

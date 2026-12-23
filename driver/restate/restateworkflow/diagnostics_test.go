@@ -35,9 +35,7 @@ func TestOwnershipDiagnosticsCaptureBeforeCleanup(t *testing.T) {
 			}
 
 			return []map[string]any{
-				{
-					"id": "inv_fixture",
-				},
+				{"id": "inv_fixture"},
 			}, nil
 		})
 		t.Error("forced diagnostic failure")

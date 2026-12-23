@@ -37,9 +37,7 @@ func TestProviderRateLimit(t *testing.T) {
 		return &http.Response{
 			StatusCode: 429,
 			Header: http.Header{
-				"Retry-After": {
-					"120",
-				},
+				"Retry-After": {"120"},
 			},
 			Body: http.NoBody,
 		}, nil
@@ -135,9 +133,7 @@ func TestProviderRedirectDoesNotRepeat(t *testing.T) {
 		return &http.Response{
 			StatusCode: 307,
 			Header: http.Header{
-				"Location": {
-					"https://127.0.0.1/secret",
-				},
+				"Location": {"https://127.0.0.1/secret"},
 			},
 			Body: http.NoBody,
 		}, nil

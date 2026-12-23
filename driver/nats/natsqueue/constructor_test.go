@@ -28,12 +28,7 @@ func TestNewRejectsFailureSubjectInWorkTopology(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
+		Queues:         {"work": {Subject: "jobs.work", Durable: "work"}},
 		FailureSubject: "jobs.work",
 	})
 
@@ -47,12 +42,7 @@ func TestNewRejectsInvalidNativeStreamName(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("invalid.stream", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
@@ -65,12 +55,7 @@ func TestNewRejectsInvalidNativeDurableName(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "invalid.durable",
-			},
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "invalid.durable"}},
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
@@ -84,12 +69,7 @@ func TestNewRejectsWildcardWorkSubject(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.>",
-				Durable: "work",
-			},
-		},
+		Queues: {"work": {Subject: "jobs.>", Durable: "work"}},
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
@@ -103,12 +83,7 @@ func TestNewRejectsZeroHeartbeatInterval(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
+		Queues:  {"work": {Subject: "jobs.work", Durable: "work"}},
 		AckWait: time.Nanosecond,
 	})
 
@@ -123,15 +98,8 @@ func TestNewRejectsUnsupportedURLScheme(t *testing.T) {
 	t.Parallel()
 
 	_, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			"https://localhost:4222",
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:   {"https://localhost:4222"},
 	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {

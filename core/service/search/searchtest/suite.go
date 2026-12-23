@@ -272,9 +272,7 @@ func (suite suite) fixtureFor(t *testing.T, index func(name string) search.Index
 	name := "conf_" + strings.ToLower(rand.Text())[:16]
 	fx := fixture{index: index(name)}
 	fx.engine = search.New(suite.newDriver(t), {
-		Indexes: {
-			fx.index,
-		},
+		Indexes: {fx.index},
 	})
 	t.Cleanup(func() {
 		if err := fx.engine.Drop(context.WithoutCancel(t.Context()), fx.index); err != nil {
@@ -709,9 +707,7 @@ func pagingCases(t *testing.T, s suite) {
 			"p07",
 			"p08",
 			"p09",
-		}, {
-			"p10",
-		}}; page <= 4; page++ {
+		}, {"p10"}}; page <= 4; page++ {
 			got, err := fx.engine.Search(t.Context(), fx.query(""), pagination.PageParams{Page: page, PerPage: 3})
 
 			must(t, "Search", err)
@@ -1031,9 +1027,7 @@ func lifecycleCases(t *testing.T, s suite) {
 		driver := s.newDriver(t)
 		index := search.NewIndex[product]("conf_"+strings.ToLower(rand.Text())[:16], nil,
 			{
-				Searchable: {
-					"title",
-				},
+				Searchable: {"title"},
 			})
 		t.Cleanup(func() {
 			if err := driver.Drop(context.WithoutCancel(t.Context()), index.Schema()); err != nil {
@@ -1042,9 +1036,7 @@ func lifecycleCases(t *testing.T, s suite) {
 		})
 
 		engine := search.New(driver, {
-			Indexes: {
-				index,
-			},
+			Indexes: {index},
 		})
 
 		ctx := t.Context()
@@ -1098,12 +1090,8 @@ func lifecycleCases(t *testing.T, s suite) {
 					"title",
 					"description",
 				},
-				Filterable: {
-					"category",
-				},
-				Sortable: {
-					"price",
-				},
+				Filterable: {"category"},
+				Sortable:   {"price"},
 			})
 		}
 
@@ -1115,9 +1103,7 @@ func lifecycleCases(t *testing.T, s suite) {
 		changed := search.NewIndex(fx.index.Name(), func(product product) string {
 			return product.ID
 		}, {
-			Searchable: {
-				"title",
-			},
+			Searchable: {"title"},
 			Filterable: {
 				"category",
 				"price",
@@ -1129,9 +1115,7 @@ func lifecycleCases(t *testing.T, s suite) {
 		})
 
 		next := search.New(fx.engine.Driver(), {
-			Indexes: {
-				changed,
-			},
+			Indexes: {changed},
 		})
 
 		wantErr(t, "Check of the new definition", next.Check(t.Context()), search.ErrSchemaChanged)
@@ -1217,9 +1201,7 @@ func lifecycleCases(t *testing.T, s suite) {
 		registered := newIndex("conf_" + strings.ToLower(rand.Text())[:16])
 		other := newIndex("conf_" + strings.ToLower(rand.Text())[:16])
 		engine := search.New(counter, {
-			Indexes: {
-				registered,
-			},
+			Indexes: {registered},
 		})
 
 		ctx := t.Context()
@@ -1251,9 +1233,7 @@ func lifecycleCases(t *testing.T, s suite) {
 		counter := &countingDriver{Driver: s.newDriver(t)}
 		index := newIndex("conf_" + strings.ToLower(rand.Text())[:16])
 		engine := search.New(counter, {
-			Indexes: {
-				index,
-			},
+			Indexes: {index},
 		})
 
 		for _, query := range []search.Query[product]{

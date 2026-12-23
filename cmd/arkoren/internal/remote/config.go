@@ -118,12 +118,8 @@ func resolveSettings(flagURL, flagToken string, envFile *string, env func(string
 	if envFile == nil && found.url.from == fromDotEnv &&
 		(found.token.from == fromFlag || found.token.from == fromEnv) {
 		return settings{}, console.Fail(console.TypeUsage, []console.Step{
-			{
-				Text: "Pin the trusted URL with --url or " + EnvURL,
-			},
-			{
-				Text: "Or approve a trusted file with --env-file PATH",
-			},
+			{Text: "Pin the trusted URL with --url or " + EnvURL},
+			{Text: "Or approve a trusted file with --env-file PATH"},
 		}, "inspector URL from implicit ./.env cannot use an environment or flag token")
 	}
 

@@ -517,9 +517,7 @@ func TestSettlementRequiresConfirmedCount(t *testing.T) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header: http.Header{
-					"Content-Type": {
-						"application/json",
-					},
+					"Content-Type": {"application/json"},
 				},
 				Body: io.NopCloser(strings.NewReader(`{"success":true,"result":{"ackCount":0,"retryCount":0,"warnings":{"lease-2":"expired"}}}`)),
 			}, nil
@@ -566,9 +564,7 @@ func TestRetryRequiresMatchingCount(t *testing.T) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header: http.Header{
-					"Content-Type": {
-						"application/json",
-					},
+					"Content-Type": {"application/json"},
 				},
 				Body: io.NopCloser(strings.NewReader(`{"success":true,"result":{"ackCount":1,"retryCount":0}}`)),
 			}, nil

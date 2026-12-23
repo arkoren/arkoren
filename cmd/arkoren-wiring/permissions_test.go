@@ -15,17 +15,11 @@ var (
 	postsWrite = gate.NewPermission("posts:write")
 
 	viewer = gate.NewRole("viewer", {
-		Grants: {
-			postsRead,
-		},
+		Grants: {postsRead},
 	})
 	editor = gate.NewRole("editor", {
-		Includes: {
-			viewer,
-		},
-		Grants: {
-			postsWrite,
-		},
+		Includes: {viewer},
+		Grants:   {postsWrite},
 	})
 )
 
@@ -38,9 +32,7 @@ func TestPasswordLoginThenGrantRoleThenGate(t *testing.T) {
 
 	sys := newSystem(t, {
 		Permissions: iam.NewPermissions({
-			Roles: {
-				editor,
-			},
+			Roles: {editor},
 		}),
 	})
 	register(t, sys, sys.browser)

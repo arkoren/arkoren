@@ -32,15 +32,8 @@ func TestStartCancellationReachesStreamLookup(t *testing.T) {
 		return nil
 	})
 	driver, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			endpoint,
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:   {endpoint},
 	})
 
 	if err != nil {
@@ -77,15 +70,8 @@ func TestStartRejectsHeadersOnlyConsumer(t *testing.T) {
 		return []byte(`{"config":{"durable_name":"work","filter_subject":"jobs.work","ack_policy":"explicit","ack_wait":30000000000,"max_ack_pending":1,"max_batch":1,"headers_only":true}}`)
 	})
 	driver, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			endpoint,
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:   {endpoint},
 	})
 
 	if err != nil {
@@ -110,15 +96,8 @@ func TestStartRejectsInsufficientPullExpiry(t *testing.T) {
 		return []byte(`{"config":{"durable_name":"work","filter_subject":"jobs.work","ack_policy":"explicit","ack_wait":30000000000,"max_ack_pending":1,"max_batch":1,"max_expires":1000000000}}`)
 	})
 	driver, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			endpoint,
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:   {endpoint},
 	})
 
 	if err != nil {
@@ -143,15 +122,8 @@ func TestStopExpiredContextStillClosesOwnedConnection(t *testing.T) {
 		return []byte(`{"config":{"durable_name":"work","filter_subject":"jobs.work","ack_policy":"explicit","ack_wait":30000000000,"max_ack_pending":1,"max_batch":1}}`)
 	})
 	driver, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			endpoint,
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:   {endpoint},
 	})
 
 	if err != nil {
@@ -183,15 +155,8 @@ func TestStartPreservesStreamLookupFailureClass(t *testing.T) {
 		return []byte(`{"error":{"code":403,"err_code":10000,"description":"denied"}}`)
 	})
 	driver, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			endpoint,
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:   {endpoint},
 	})
 
 	if err != nil {
@@ -225,15 +190,8 @@ func TestStartCancellationReachesConsumerLookup(t *testing.T) {
 		return nil
 	})
 	driver, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			endpoint,
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:   {endpoint},
 	})
 
 	if err != nil {
@@ -275,15 +233,8 @@ func TestStartCancellationReachesStreamProvisioning(t *testing.T) {
 		return nil
 	})
 	driver, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			endpoint,
-		},
+		Queues:    {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:      {endpoint},
 		Provision: true,
 	})
 
@@ -333,15 +284,8 @@ func TestConsumeCancellationReachesConsumerBinding(t *testing.T) {
 		return nil
 	})
 	driver, err := natsqueue.New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			endpoint,
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
+		URLs:   {endpoint},
 	})
 
 	if err != nil {

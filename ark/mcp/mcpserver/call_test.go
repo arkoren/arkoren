@@ -167,9 +167,7 @@ func TestOutputSchemaSDKOverflowReturnsDeclarationError(t *testing.T) {
 	}
 
 	server, err := mcpserver.New("test", "1", {
-		Tools: {
-			tool,
-		},
+		Tools: {tool},
 	})
 
 	if err == nil || server != nil {
@@ -193,9 +191,7 @@ func TestInputSchemaSDKOverflowReturnsDeclarationError(t *testing.T) {
 	}
 
 	server, err := mcpserver.New("test", "1", {
-		Tools: {
-			tool,
-		},
+		Tools: {tool},
 	})
 
 	if err == nil || server != nil {

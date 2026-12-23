@@ -35,9 +35,7 @@
 //
 //	driver, err := cloudflarequeue.New(token, accountID, {
 //		Queues: {
-//			Queues: {
-//				"emails": queueID,
-//			},
+//			Queues:    {"emails": queueID},
 //			BatchSize: 5,
 //		},
 //	})

@@ -14,9 +14,7 @@
 //
 //	routes := router.New()
 //	routes.Use(cors.Middleware({
-//		AllowedOrigins: {
-//			"https://app.example.com",
-//		},
+//		AllowedOrigins:   {"https://app.example.com"},
 //		AllowCredentials: true,
 //	}))
 package cors

@@ -516,9 +516,7 @@ func TestStrideTrySlidingMaxIntStepContinuesErrors(t *testing.T) {
 		events = append(events, window)
 	}
 
-	if !reflect.DeepEqual(events, [][]int{{
-		1,
-	}, nil, nil}) {
+	if !reflect.DeepEqual(events, [][]int{{1}, nil, nil}) {
 		t.Fatalf("events = %v, want [[1] error error]", events)
 	}
 }
@@ -1193,9 +1191,7 @@ func TestTryLazySliceChunkYieldsChunksAndErrors(t *testing.T) {
 		{
 			1,
 			2,
-		}, {
-			3,
-		},
+		}, {3},
 	}, chunks) {
 		t.Fatal("values differ")
 	}

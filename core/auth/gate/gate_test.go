@@ -245,9 +245,7 @@ func TestHasScopesCopiesRequired(t *testing.T) {
 	required[0] = "read"
 
 	if ok, _ := rule(t.Context(), auth.NewIdentity("1", {
-		Scopes: {
-			"read",
-		},
+		Scopes: {"read"},
 	})); ok {
 		t.Fatal("rule followed caller edit")
 	}
@@ -267,9 +265,7 @@ func ExampleBind() {
 
 func ExampleHasScopes() {
 	ctx := auth.NewContext(context.Background(), auth.NewIdentity("42", {
-		Scopes: {
-			"posts:read",
-		},
+		Scopes: {"posts:read"},
 	}))
 
 	fmt.Println(gate.Authorize(ctx, gate.HasScopes("posts:read")))

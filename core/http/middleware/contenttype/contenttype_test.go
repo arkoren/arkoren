@@ -18,9 +18,7 @@ import (
 func ExampleOptions() {
 	routes := router.New()
 	routes.Use(contenttype.Middleware({
-		Allowed: {
-			"application/json",
-		},
+		Allowed: {"application/json"},
 	}))
 
 	request := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader("data"))
@@ -266,9 +264,7 @@ func TestMiddlewareCustomListAcceptsForm(t *testing.T) {
 
 	checkStatus(t, http.MethodPost, "a=b", "application/x-www-form-urlencoded",
 		http.StatusNoContent, {
-			Allowed: {
-				"application/x-www-form-urlencoded",
-			},
+			Allowed: {"application/x-www-form-urlencoded"},
 		})
 }
 
@@ -278,9 +274,7 @@ func TestMiddlewareCustomListDropsJSON(t *testing.T) {
 
 	checkStatus(t, http.MethodPost, "{}", "application/json",
 		http.StatusUnsupportedMediaType, {
-			Allowed: {
-				"application/x-www-form-urlencoded",
-			},
+			Allowed: {"application/x-www-form-urlencoded"},
 		})
 }
 
@@ -289,9 +283,7 @@ func TestMiddlewareCustomListMixedCaseEntry(t *testing.T) {
 	t.Parallel()
 
 	checkStatus(t, http.MethodPost, "x", "text/plain", http.StatusNoContent, {
-		Allowed: {
-			"Text/Plain",
-		},
+		Allowed: {"Text/Plain"},
 	})
 }
 
@@ -301,9 +293,7 @@ func TestMiddlewareCustomSuffixEntry(t *testing.T) {
 
 	checkStatus(t, http.MethodPost, "<a/>", "application/atom+xml",
 		http.StatusNoContent, {
-			Allowed: {
-				"+xml",
-			},
+			Allowed: {"+xml"},
 		})
 }
 

@@ -61,9 +61,7 @@ func TestFieldComparisons(t *testing.T) {
 	mismatch := base
 	mismatch.Password, mismatch.Confirm = "secret", "other"
 
-	requireCodes(t, schema.Validate(ctx, mismatch), map[string][]string{"/Confirm": {
-		"eq_field",
-	}})
+	requireCodes(t, schema.Validate(ctx, mismatch), map[string][]string{"/Confirm": {"eq_field"}})
 
 	same := base
 	same.Password, same.Confirm = "secret", "secret"
@@ -73,9 +71,7 @@ func TestFieldComparisons(t *testing.T) {
 	lower := base
 	lower.Min, lower.Max = 5, 3
 
-	requireCodes(t, schema.Validate(ctx, lower), map[string][]string{"/Max": {
-		"gte_field",
-	}})
+	requireCodes(t, schema.Validate(ctx, lower), map[string][]string{"/Max": {"gte_field"}})
 
 	equal := base
 	equal.Min, equal.Max = 3, 3
@@ -86,9 +82,7 @@ func TestFieldComparisons(t *testing.T) {
 	reversed := base
 	reversed.From, reversed.To = start, start.Add(-time.Hour)
 
-	requireCodes(t, schema.Validate(ctx, reversed), map[string][]string{"/To": {
-		"after_field",
-	}})
+	requireCodes(t, schema.Validate(ctx, reversed), map[string][]string{"/To": {"after_field"}})
 }
 
 // TestFieldComparisonParams verifies the comparison names the other field
@@ -161,11 +155,7 @@ func TestAllFieldComparisonRelations(t *testing.T) {
 			"gt_field",
 			"ne_field",
 		},
-		"/Fh": {
-			"lt_field",
-		},
-		"/Uh": {
-			"lte_field",
-		},
+		"/Fh": {"lt_field"},
+		"/Uh": {"lte_field"},
 	})
 }

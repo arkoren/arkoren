@@ -48,9 +48,7 @@ const (
 //
 //	duration := meter.Histogram("duration", {
 //		Unit: "s",
-//		Keys: {
-//			"result",
-//		},
+//		Keys: {"result"},
 //		Buckets: {
 //			0.1,
 //			0.5,
@@ -92,9 +90,7 @@ type InstrumentOptions struct {
 //
 //	meter := service.Meter("example.com/cache")
 //	requests := meter.Counter("requests", {
-//		Keys: {
-//			"result",
-//		},
+//		Keys: {"result"},
 //	})
 //	requests.Add(ctx, 1, telemetry.String("result", "hit"))
 type Meter struct {
@@ -316,9 +312,7 @@ func labelValues(keys []string, attrs []Attr) []string {
 // Create it once and reuse it; negative increments are ignored by Add.
 //
 //	requests := meter.Counter("requests", {
-//		Keys: {
-//			"result",
-//		},
+//		Keys: {"result"},
 //	})
 //	requests.Add(ctx, 1, telemetry.String("result", "hit"))
 type Counter struct {
@@ -353,9 +347,7 @@ type UpDownCounter struct {
 // declared keys are dropped.
 //
 //	active := meter.UpDownCounter("active", {
-//		Keys: {
-//			"worker",
-//		},
+//		Keys: {"worker"},
 //	})
 //	active.Add(ctx, -1, telemetry.String("worker", "primary"))
 func (counter UpDownCounter) Add(ctx context.Context, delta int64, attrs ...Attr) {
@@ -400,9 +392,7 @@ type Gauge struct {
 // keys are dropped. NaN is ignored.
 //
 //	depth := meter.Gauge("queue.depth", {
-//		Keys: {
-//			"queue",
-//		},
+//		Keys: {"queue"},
 //	})
 //	depth.Set(ctx, 12, telemetry.String("queue", "default"))
 func (gauge Gauge) Set(ctx context.Context, value float64, attrs ...Attr) {

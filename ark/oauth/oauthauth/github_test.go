@@ -108,9 +108,7 @@ func TestGitHubFlow(t *testing.T) {
 	client := startClient(t, t.Context(), provider, {
 		ClientSecret: "secret",
 		RedirectURL:  "http://app.test/callback",
-		Audiences: {
-			"cid",
-		},
+		Audiences:    {"cid"},
 	})
 
 	jar := cookieJar{}

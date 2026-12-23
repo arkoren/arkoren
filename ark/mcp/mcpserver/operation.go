@@ -30,9 +30,7 @@ var Operation = router.Operation{
 		"application/json. A request is answered with its JSON-RPC response at 200; a notification is answered " +
 		"with an empty 202. Tool errors are reported inside the JSON-RPC result, not as HTTP errors. " +
 		"There are no sessions and no GET event stream; other methods answer 405.",
-	Tags: {
-		"mcp",
-	},
+	Tags: {"mcp"},
 	Body: {
 		Media: "application/json",
 		Schema: router.RawSchema(`{"type":"object","required":["jsonrpc"],"properties":{
@@ -47,17 +45,13 @@ var Operation = router.Operation{
 			Schema: router.RawSchema(`{"type":"object","required":["jsonrpc"],"properties":{
 		"jsonrpc":{"type":"string","const":"2.0"},"id":{},"result":{},"error":{"type":"object"}},"additionalProperties":true}`),
 		},
-		http.StatusAccepted: {
-			Description: "A notification was accepted; there is no body",
-		},
+		http.StatusAccepted: {Description: "A notification was accepted; there is no body"},
 		http.StatusBadRequest: {
 			Description: "The message is not valid JSON-RPC or the request is not acceptable to the transport",
 		},
 		http.StatusMethodNotAllowed: {
 			Description: "Only POST is served",
-			Headers: {
-				"Allow": router.RawSchema(`{"type":"string","const":"POST"}`),
-			},
+			Headers:     {"Allow": router.RawSchema(`{"type":"string","const":"POST"}`)},
 		},
 	},
 }

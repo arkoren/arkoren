@@ -86,15 +86,9 @@ func NewFrom(client client) *Driver {
 // Example using a configured driver and request context:
 //
 //	message := mail.Message{
-//		To: {
-//			{
-//				Email: "person@example.com",
-//			},
-//		},
+//		To:   {{Email: "person@example.com"}},
 //		Text: "Hello.",
-//		From: {
-//			Email: "sender@example.com",
-//		},
+//		From: {Email: "sender@example.com"},
 //	}
 //	receipt, err := driver.Send(ctx, message)
 //	if err != nil {

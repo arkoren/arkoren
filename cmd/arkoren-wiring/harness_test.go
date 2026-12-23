@@ -332,23 +332,17 @@ func newSystemWith(t *testing.T, builtIn, signUp bool, layers ...iam.Options) *s
 	db := database.New(driver)
 	sys := &system{t: t, provider: newFakeProvider(t), mail: mailtest.New(), jobs: queuetest.New()}
 	mailer := mail.New(sys.mail, {
-		From: {
-			Email: "noreply@app.test",
-		},
+		From: {Email: "noreply@app.test"},
 	})
 	dispatcher := queue.NewDispatcher(sys.jobs)
 	sys.consumer = queue.NewConsumer(sys.jobs)
 	ctx := oidc.ClientContext(t.Context(), sys.provider.httpClient())
 	google, err := oauthauth.New(oauthauth.Google(), newCipher(t), "cid", {
-		ClientSecret: "secret",
-		RedirectURL:  "http://app.test/google/callback",
-		Audiences: {
-			"cid",
-		},
-		NativeAudiences: {
-			nativeAudience,
-		},
-		AllowInsecure: true,
+		ClientSecret:    "secret",
+		RedirectURL:     "http://app.test/google/callback",
+		Audiences:       {"cid"},
+		NativeAudiences: {nativeAudience},
+		AllowInsecure:   true,
 	})
 	if err != nil {
 		t.Fatalf("oauthauth.New: %v", err)
@@ -375,9 +369,7 @@ func newSystemWith(t *testing.T, builtIn, signUp bool, layers ...iam.Options) *s
 				SignUp: signUp,
 			}),
 		},
-		Session: {
-			AllowInsecure: true,
-		},
+		Session: {AllowInsecure: true},
 	}
 	if builtIn {
 		base.Directory = iam.NewDirectory({

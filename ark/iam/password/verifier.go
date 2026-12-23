@@ -345,9 +345,7 @@ type credentialBody struct {
 // Example:
 //
 //	guard, err := auth.NewGuard(provider, store, {
-//		StepUp: {
-//			verifier.Credential(),
-//		},
+//		StepUp: {verifier.Credential()},
 //	})
 func (verifier *Verifier) Credential() auth.Credential {
 	return auth.Credential{

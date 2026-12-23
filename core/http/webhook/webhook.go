@@ -107,9 +107,7 @@ var ErrUnavailable = problem.New({
 // The namespace's default zero TTL retains deduplication markers without expiry.
 //
 //	handler, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Handle(InvoicePaid, acceptInvoice),
-//		},
+//		Bindings: {webhook.Handle(InvoicePaid, acceptInvoice)},
 //		Deduplicate: {
 //			Cache:     store,
 //			Namespace: cache.NewNamespace[bool]("billing"),

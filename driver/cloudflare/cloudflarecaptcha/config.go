@@ -75,9 +75,7 @@ type Options struct {
 // Example:
 //
 //	v, err := cloudflarecaptcha.New("server-secret", {
-//		Hostnames: {
-//			Hostnames: {"example.com"},
-//		},
+//		Hostnames: {Hostnames: {"example.com"}},
 //	})
 //	if err != nil {
 //		return err

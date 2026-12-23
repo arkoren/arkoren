@@ -386,9 +386,7 @@ func TestResetRejectsIncompleteSettings(t *testing.T) {
 				Queue: dispatcher,
 				Reset: password.NewReset(signer, nil, resetPage),
 			},
-			{
-				Reset: password.NewReset(signer, mailer, resetPage),
-			},
+			{Reset: password.NewReset(signer, mailer, resetPage)},
 			{
 				Queue: dispatcher,
 				Reset: password.NewReset(signer, mailer, ""),
@@ -463,9 +461,7 @@ func TestDefaultResetEmails(t *testing.T) {
 		})
 		sys.registerAda(t, sys.client)
 		ctx := testContext(t)
-		for _, request := range []password.ResetRequest{{
-			Identifier: "ada@example.com",
-		}, {
+		for _, request := range []password.ResetRequest{{Identifier: "ada@example.com"}, {
 			Identifier: "ada@example.com",
 			Notice:     true,
 		}} {

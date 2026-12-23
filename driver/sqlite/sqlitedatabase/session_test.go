@@ -306,9 +306,7 @@ func TestMigratePinsOneConnectionAcrossTransactionBoundaries(t *testing.T) {
 			DisableTransaction: true,
 		}),
 		migrate.NewMigration("transactional", {
-			Steps: {
-				query.Raw("CREATE TABLE persisted AS SELECT value FROM migration_marker"),
-			},
+			Steps: {query.Raw("CREATE TABLE persisted AS SELECT value FROM migration_marker")},
 		}),
 		migrate.NewMigration("autocommit", {
 			Steps: {
@@ -317,9 +315,7 @@ func TestMigratePinsOneConnectionAcrossTransactionBoundaries(t *testing.T) {
 			DisableTransaction: true,
 		}),
 		migrate.NewMigration("last", {
-			Steps: {
-				query.Raw("INSERT INTO persisted SELECT value FROM migration_marker"),
-			},
+			Steps: {query.Raw("INSERT INTO persisted SELECT value FROM migration_marker")},
 		}),
 	)
 	ctx := migrationTestContext(t)

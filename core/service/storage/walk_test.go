@@ -77,21 +77,13 @@ func TestWalkFollowsOpaqueCursorsAcrossEmptyAndShortPages(t *testing.T) {
 	t.Parallel()
 
 	pages := map[string]storage.Page{
-		"initial+/=": {
-			NextCursor: "empty+/=",
-		},
+		"initial+/=": {NextCursor: "empty+/="},
 		"empty+/=": {
-			Objects: []storage.ObjectInfo{{
-				Key: "reports/a",
-			}},
+			Objects:    []storage.ObjectInfo{{Key: "reports/a"}},
 			NextCursor: "short+/=",
 		},
 		"short+/=": {
-			Objects: []storage.ObjectInfo{{
-				Key: "reports/b",
-			}, {
-				Key: "reports/c",
-			}},
+			Objects: []storage.ObjectInfo{{Key: "reports/b"}, {Key: "reports/c"}},
 		},
 	}
 	driver := &walkDriver{list: func(_ context.Context, options storage.ListSpec) (storage.Page, error) {
@@ -111,13 +103,7 @@ func TestWalkFollowsOpaqueCursorsAcrossEmptyAndShortPages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []storage.ObjectInfo{{
-		Key: "reports/a",
-	}, {
-		Key: "reports/b",
-	}, {
-		Key: "reports/c",
-	}}
+	want := []storage.ObjectInfo{{Key: "reports/a"}, {Key: "reports/b"}, {Key: "reports/c"}}
 
 	if !reflect.DeepEqual(items, want) {
 		t.Fatalf("items = %v, want %v", items, want)
@@ -160,9 +146,7 @@ func TestWalkBreakStopsBeforeNextPage(t *testing.T) {
 	t.Parallel()
 
 	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{
-			Key: "a",
-		}}, NextCursor: "next"}, nil
+		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
 	}}
 
 	for _, err := range storage.New(driver).Walk(t.Context(), storage.ListOptions{}) {
@@ -208,9 +192,7 @@ func TestWalkTakeStopsAtPageBoundary(t *testing.T) {
 	t.Parallel()
 
 	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{
-			Key: "a",
-		}}, NextCursor: "next"}, nil
+		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
 	}}
 
 	items, err := storage.New(driver).Walk(t.Context(), storage.ListOptions{}).Take(1).Items()
@@ -299,9 +281,7 @@ func TestWalkCancellationBetweenPages(t *testing.T) {
 	t.Cleanup(cancel)
 
 	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{
-			Key: "a",
-		}}, NextCursor: "next"}, nil
+		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
 	}}
 
 	walk := storage.New(driver).Walk(ctx, storage.ListOptions{}).TapEach(func(_ int, _ storage.ObjectInfo) error {
@@ -328,9 +308,7 @@ func TestWalkCancellationDuringFetch(t *testing.T) {
 	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
 		cancel()
 
-		return storage.Page{Objects: []storage.ObjectInfo{{
-			Key: "a",
-		}}, NextCursor: "next"}, nil
+		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
 	}}
 
 	items, err := storage.New(driver).Walk(ctx, storage.ListOptions{}).Items()
@@ -353,18 +331,14 @@ func TestWalkLaterPageErrorReturnsPrefixWithoutRetry(t *testing.T) {
 			}}, NextCursor: "retry"}, failure
 		}
 
-		return storage.Page{Objects: []storage.ObjectInfo{{
-			Key: "a",
-		}}, NextCursor: "next"}, nil
+		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}}, NextCursor: "next"}, nil
 	}}
 
 	walk := storage.New(driver).Walk(t.Context(), storage.ListOptions{})
 
 	items, err := walk.Items()
 
-	if !reflect.DeepEqual(items, []storage.ObjectInfo{{
-		Key: "a",
-	}}) || !errors.Is(err, failure) {
+	if !reflect.DeepEqual(items, []storage.ObjectInfo{{Key: "a"}}) || !errors.Is(err, failure) {
 		t.Fatalf("items = %v, err = %v", items, err)
 	}
 
@@ -407,11 +381,7 @@ func TestWalkNonpositiveLimitsPreserveDriverDefaults(t *testing.T) {
 	t.Parallel()
 
 	driver := &walkDriver{list: func(context.Context, storage.ListSpec) (storage.Page, error) {
-		return storage.Page{Objects: []storage.ObjectInfo{{
-			Key: "a",
-		}, {
-			Key: "b",
-		}}}, nil
+		return storage.Page{Objects: []storage.ObjectInfo{{Key: "a"}, {Key: "b"}}}, nil
 	}}
 
 	files := storage.New(driver)

@@ -39,9 +39,7 @@
 //				Editor,
 //				Admin,
 //			},
-//			KeepOne: {
-//				Admin,
-//			},
+//			KeepOne: {Admin},
 //		}),
 //		Providers: {
 //			iam.NewProvider(google),

@@ -173,9 +173,7 @@ func (consumer *Consumer) Driver() ConsumerDriver {
 // consumer whose restriction would never run those jobs.
 //
 //	consumer := queue.NewConsumer(driver, {
-//		Queues: {
-//			"emails",
-//		},
+//		Queues: {"emails"},
 //	})
 //	fmt.Println(consumer.Queues())
 //	// Output: [emails]

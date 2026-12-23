@@ -403,11 +403,7 @@ func TestNilEmbeddedPointerRequired(t *testing.T) {
 	input := embedOuter{}
 
 	requireCodes(t, required.Validate(context.Background(), input),
-		map[string][]string{"/Name": {
-			"required",
-		}, "/Tags": {
-			"required",
-		}})
+		map[string][]string{"/Name": {"required"}, "/Tags": {"required"}})
 
 	parsed, err := required.Parse(context.Background(), input)
 
@@ -454,9 +450,7 @@ func TestNilEmbeddedPointerConditions(t *testing.T) {
 	requireCodes(t, schema.Validate(context.Background(), embedOuter{
 		X: 1,
 	}),
-		map[string][]string{"/Name": {
-			"required_if",
-		}})
+		map[string][]string{"/Name": {"required_if"}})
 	requireCodes(t, schema.Validate(context.Background(), embedOuter{}), nil)
 }
 
@@ -473,17 +467,11 @@ func TestNilEmbeddedPointerNested(t *testing.T) {
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), nestedEmbed{}),
-		map[string][]string{"/inner/Name": {
-			"required",
-		}})
+		map[string][]string{"/inner/Name": {"required"}})
 	requireCodes(t, schema.Validate(context.Background(), nestedEmbed{
 		Opt: &embedOuter{},
 	}),
-		map[string][]string{"/inner/Name": {
-			"required",
-		}, "/Opt/Name": {
-			"required",
-		}})
+		map[string][]string{"/inner/Name": {"required"}, "/Opt/Name": {"required"}})
 }
 
 // TestNormalizeNestedAndInput checks nested normalization on detached results
@@ -817,14 +805,10 @@ func TestStructRuleReusableAcrossTypes(t *testing.T) {
 		Name: "Grace",
 	})
 	requireCodes(t, firstSchema.Validate(context.Background(), first{}), map[string][]string{
-		"/first_name": {
-			"required",
-		},
+		"/first_name": {"required"},
 	})
 	requireCodes(t, secondSchema.Validate(context.Background(), second{}), map[string][]string{
-		"/second_name": {
-			"required",
-		},
+		"/second_name": {"required"},
 	})
 
 	firstDoc, err := firstSchema.JSONSchema()
@@ -971,9 +955,7 @@ func TestStructFieldsSeeEachOthersDefaults(t *testing.T) {
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), address{}), map[string][]string{
-		"/Street": {
-			"required_if",
-		},
+		"/Street": {"required_if"},
 	})
 	requireParse(t, schema, address{
 		Street: "Main",
@@ -1074,9 +1056,7 @@ func TestStructFieldsMapIsCopiedOnInput(t *testing.T) {
 		Street: "Main",
 	})
 	requireCodes(t, schema.Validate(context.Background(), address{}), map[string][]string{
-		"/Street": {
-			"required",
-		},
+		"/Street": {"required"},
 	})
 
 	got, err := schema.JSONSchema()
@@ -1165,21 +1145,11 @@ func TestStructNestedPaths(t *testing.T) {
 	})
 
 	requireCodes(t, err, map[string][]string{
-		"/name": {
-			"required",
-		},
-		"/Email": {
-			"string.email",
-		},
-		"/address/Street": {
-			"required",
-		},
-		"/address/city": {
-			"string.min",
-		},
-		"/nick": {
-			"string.min",
-		},
+		"/name":           {"required"},
+		"/Email":          {"string.email"},
+		"/address/Street": {"required"},
+		"/address/city":   {"string.min"},
+		"/nick":           {"string.min"},
 	})
 }
 
@@ -1398,18 +1368,10 @@ func TestStructEmbeddedPromotion(t *testing.T) {
 	err := schema.Validate(context.Background(), embedding{})
 
 	requireCodes(t, err, map[string][]string{
-		"/id": {
-			"required",
-		},
-		"/Kind": {
-			"required",
-		},
-		"/Name": {
-			"required",
-		},
-		"/tagged/Label": {
-			"required",
-		},
+		"/id":           {"required"},
+		"/Kind":         {"required"},
+		"/Name":         {"required"},
+		"/tagged/Label": {"required"},
 	})
 
 	requirePanic(t, func() {
@@ -1570,19 +1532,13 @@ func TestStructNilEmbeddedPointer(t *testing.T) {
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), pointerEmbed{}),
-		map[string][]string{"/id": {
-			"required",
-		}, "/Name": {
-			"required",
-		}})
+		map[string][]string{"/id": {"required"}, "/Name": {"required"}})
 
 	requireCodes(t, schema.Validate(context.Background(), pointerEmbed{
 		Base: &Base{},
 		Name: "n",
 	}),
-		map[string][]string{"/id": {
-			"required",
-		}})
+		map[string][]string{"/id": {"required"}})
 }
 
 // escaped uses slash and tilde characters in JSON names. Diagnostics must
@@ -1604,12 +1560,8 @@ func TestStructPointerEscaping(t *testing.T) {
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), escaped{}), map[string][]string{
-		"/a~1b": {
-			"required",
-		},
-		"/c~0d": {
-			"required",
-		},
+		"/a~1b": {"required"},
+		"/c~0d": {"required"},
 	})
 }
 
@@ -1640,9 +1592,7 @@ func TestStructOptionalNestedPointer(t *testing.T) {
 	requireCodes(t, schema.Validate(context.Background(), optionalNested{
 		Home: &address{},
 	}),
-		map[string][]string{"/Home/Street": {
-			"required",
-		}})
+		map[string][]string{"/Home/Street": {"required"}})
 }
 
 // bundle places the same child object in slices and maps. Nested failures must
@@ -1667,19 +1617,13 @@ func TestStructNestedSliceAndMap(t *testing.T) {
 	})
 
 	err := schema.Validate(context.Background(), bundle{
-		Items: []address{{
-			Street: "x",
-		}, {}},
+		Items: []address{{Street: "x"}, {}},
 		Index: map[string]address{"k": {}},
 	})
 
 	requireCodes(t, err, map[string][]string{
-		"/Items/1/Street": {
-			"required",
-		},
-		"/Index/k/Street": {
-			"required",
-		},
+		"/Items/1/Street": {"required"},
+		"/Index/k/Street": {"required"},
 	})
 }
 
@@ -1710,15 +1654,11 @@ func TestStructCheckFailAndAt(t *testing.T) {
 	requireCodes(t, schema.Validate(context.Background(), customCheck{
 		Name: "root",
 	}),
-		map[string][]string{"": {
-			"custom.root",
-		}})
+		map[string][]string{"": {"custom.root"}})
 	requireCodes(t, schema.Validate(context.Background(), customCheck{
 		Name: "x",
 	}),
-		map[string][]string{"/End": {
-			"custom.order",
-		}})
+		map[string][]string{"/End": {"custom.order"}})
 }
 
 // TestStructCheckAtUnknownField verifies At with a bad field aborts with
@@ -1769,9 +1709,7 @@ func TestCheckWrappedFailIsViolation(t *testing.T) {
 		return errors.Join(errors.New("context"), validate.Fail("taken", nil))
 	})
 
-	requireCodes(t, schema.Validate(context.Background(), "x"), map[string][]string{"": {
-		"taken",
-	}})
+	requireCodes(t, schema.Validate(context.Background(), "x"), map[string][]string{"": {"taken"}})
 }
 
 // TestCheckSkippedWhenAbsent verifies Check only runs for present values.

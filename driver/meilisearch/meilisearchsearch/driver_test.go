@@ -103,9 +103,7 @@ func newNoteFixture(t *testing.T, prefix string) noteFixture {
 		Sortable:   []string{"size"},
 	})
 	engine := search.New(newDriver(t, prefix), {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 	t.Cleanup(func() {
 		_ = engine.Drop(t.Context(), index) // Best-effort test cleanup.
@@ -170,9 +168,7 @@ func TestIndexPrefixSeparatesIndexes(t *testing.T) {
 	fx := newNoteFixture(t, "one_")
 
 	other := search.New(newDriver(t, "two_"), {
-		Indexes: {
-			fx.index,
-		},
+		Indexes: {fx.index},
 	})
 
 	if err := other.Check(t.Context()); !errors.Is(err, search.ErrNotFound) {
@@ -301,9 +297,7 @@ func TestEmptyOptionsKeepDefaults(t *testing.T) {
 
 	for _, layers := range [][]meilisearchsearch.Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver, err := meilisearchsearch.New(server.URL, layers...)
 

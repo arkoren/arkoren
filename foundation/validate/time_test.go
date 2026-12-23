@@ -29,9 +29,7 @@ func TestTimeBeforeField(t *testing.T) {
 		Start: moment,
 		End:   moment,
 	}),
-		map[string][]string{"/Start": {
-			"before_field",
-		}})
+		map[string][]string{"/Start": {"before_field"}})
 }
 
 // TestZeroTimeWithLocationIsAbsent verifies a zero instant in any
@@ -81,9 +79,7 @@ func TestZeroTimeWithLocationIsAbsent(t *testing.T) {
 		Flag:  "x",
 		Other: zero,
 	}),
-		map[string][]string{"/Other": {
-			"required_with",
-		}})
+		map[string][]string{"/Other": {"required_with"}})
 
 	present := validate.Struct[timeHolder]({
 		"Flag":  validate.String().RequiredIf(validate.Present("At")),
@@ -97,9 +93,7 @@ func TestZeroTimeWithLocationIsAbsent(t *testing.T) {
 	requireCodes(t, present.Validate(ctx, timeHolder{
 		At: time.Unix(1, 0).In(loc),
 	}),
-		map[string][]string{"/Flag": {
-			"required_if",
-		}})
+		map[string][]string{"/Flag": {"required_if"}})
 
 	rejected, err := validate.Slice(validate.Time()).RejectZero().Parse(ctx, []time.Time{zero, time.Unix(1, 0)})
 
@@ -139,9 +133,7 @@ func TestNormalizeTime(t *testing.T) {
 
 	err = validate.Time().UTC().Required().Validate(ctx, time.Time{})
 
-	requireCodes(t, err, map[string][]string{"": {
-		"required",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"required"}})
 }
 
 // TestTimeRulesAfterPass verifies the AfterPass time rule case with a pinned clock.

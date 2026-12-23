@@ -273,9 +273,7 @@ func TestPaymentEventsRedactPreparationSecretsAndNativeErrors(t *testing.T) {
 	}
 
 	want := []payment.OperationEvent{
-		{
-			Operation: "prepare_payment",
-		},
+		{Operation: "prepare_payment"},
 		{
 			Operation: "prepare_payment",
 			ErrorType: "unknown",
@@ -323,18 +321,10 @@ func TestPaymentEventsObserveAllReadOperations(t *testing.T) {
 	}
 
 	want := []payment.OperationEvent{
-		{
-			Operation: "get_checkout",
-		},
-		{
-			Operation: "get_payment",
-		},
-		{
-			Operation: "get_refund",
-		},
-		{
-			Operation: "get_subscription",
-		},
+		{Operation: "get_checkout"},
+		{Operation: "get_payment"},
+		{Operation: "get_refund"},
+		{Operation: "get_subscription"},
 	}
 
 	if !slices.Equal(*observed, want) {
@@ -389,18 +379,10 @@ func TestPaymentEventsObserveHostedAndSubscriptionCalls(t *testing.T) {
 	}
 
 	want := []payment.OperationEvent{
-		{
-			Operation: "create_checkout",
-		},
-		{
-			Operation: "create_subscription_checkout",
-		},
-		{
-			Operation: "complete_checkout",
-		},
-		{
-			Operation: "cancel_subscription",
-		},
+		{Operation: "create_checkout"},
+		{Operation: "create_subscription_checkout"},
+		{Operation: "complete_checkout"},
+		{Operation: "cancel_subscription"},
 	}
 
 	if !slices.Equal(*observed, want) {

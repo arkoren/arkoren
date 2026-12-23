@@ -366,9 +366,7 @@ func TestCryptoMetricsAllKeysFailPreservesPrimary(t *testing.T) {
 
 	encrypter, err := crypto.New(failedCrypto{err: primary}, {
 		Telemetry: metrics,
-		Previous: {
-			failedCrypto{err: crypto.ErrEncrypterClosed},
-		},
+		Previous:  {failedCrypto{err: crypto.ErrEncrypterClosed}},
 	})
 
 	if err != nil {
@@ -398,9 +396,7 @@ func TestCryptoMetricsIncludeCodecFailures(t *testing.T) {
 
 	encrypter, err := crypto.New(keyedDriver{key: "primary"}, {
 		Telemetry: metrics,
-		Previous: {
-			successfulDriver{plaintext: []byte("not-json")},
-		},
+		Previous:  {successfulDriver{plaintext: []byte("not-json")}},
 	})
 
 	if err != nil {

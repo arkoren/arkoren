@@ -30,9 +30,7 @@ const (
 	// Example:
 	//
 	//	_, err := natsbroadcast.New({
-	//		URLs: {
-	//			natsbroadcast.DefaultNATSURL,
-	//		},
+	//		URLs: {natsbroadcast.DefaultNATSURL},
 	//	})
 	//	if err != nil {
 	//		return err

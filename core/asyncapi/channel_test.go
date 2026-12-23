@@ -13,11 +13,7 @@ func TestDocumentUnsafeID(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Channels: {
-			"events/unsafe": {
-				Address: "events",
-			},
-		},
+		Channels: {"events/unsafe": {Address: "events"}},
 	})
 
 	if _, err := document.JSON(); err == nil {
@@ -31,17 +27,8 @@ func TestChannelRequiresExplicitServers(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Servers: {
-			"main": {
-				Host:     "broker.example:9092",
-				Protocol: "kafka",
-			},
-		},
-		Channels: {
-			"events": {
-				Address: "events",
-			},
-		},
+		Servers:  {"main": {Host: "broker.example:9092", Protocol: "kafka"}},
+		Channels: {"events": {Address: "events"}},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "server selection") {
@@ -54,9 +41,7 @@ func TestChannelUnknownAddress(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Channels: {
-			"events": {},
-		},
+		Channels: {"events": {}},
 	})
 
 	data, err := document.JSON()
@@ -75,11 +60,7 @@ func TestChannelTemplateAddressRejected(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Channels: {
-			"events": {
-				Address: "events.{tenant}",
-			},
-		},
+		Channels: {"events": {Address: "events.{tenant}"}},
 	})
 
 	if _, err := document.JSON(); err == nil {
@@ -92,12 +73,7 @@ func TestChannelDuplicateServerSelection(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Servers: {
-			"main": {
-				Host:     "broker.example:9092",
-				Protocol: "kafka",
-			},
-		},
+		Servers: {"main": {Host: "broker.example:9092", Protocol: "kafka"}},
 		Channels: {
 			"events": {
 				Address: "events",
@@ -121,18 +97,11 @@ func TestAnnotationLikeChannelIDsRejectMissingServers(t *testing.T) {
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
 		document := asyncapi.New("Events", "1", {
-			Servers: {
-				"main": {
-					Host:     "broker.example:9092",
-					Protocol: "kafka",
-				},
-			},
+			Servers: {"main": {Host: "broker.example:9092", Protocol: "kafka"}},
 			Channels: {
 				id: {
 					Address: "events",
-					Servers: {
-						id,
-					},
+					Servers: {id},
 				},
 			},
 		})

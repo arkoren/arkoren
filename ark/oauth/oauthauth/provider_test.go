@@ -282,9 +282,7 @@ func newClientAt(t *testing.T, ctx context.Context, provider Provider, layers ..
 			"openid",
 			"read",
 		},
-		Audiences: {
-			"cid",
-		},
+		Audiences: {"cid"},
 	}
 
 	return startClient(t, ctx, provider, append([]Options{base}, layers...)...)
@@ -356,12 +354,8 @@ func login(t *testing.T, client *Client, jar cookieJar) url.Values {
 // doubles as the nonce the test provider embeds in the ID token.
 func callbackRequest(method string, jar cookieJar, sess *session.Session, state, code string) *http.Request {
 	values := url.Values{
-		"state": {
-			state,
-		},
-		"code": {
-			code,
-		},
+		"state": {state},
+		"code":  {code},
 	}
 
 	var request *http.Request
@@ -438,9 +432,7 @@ func testCredential(method auth.Method, kind auth.Kind, enrolled bool) auth.Cred
 
 // withSecondFactor requires a second factor for every login.
 var withSecondFactor = auth.GuardOptions{
-	SecondFactor: {
-		testCredential(auth.MethodOTP, auth.KindPossession, true),
-	},
+	SecondFactor: {testCredential(auth.MethodOTP, auth.KindPossession, true)},
 }
 
 // withStepUp registers a password and a TOTP step-up method that every user

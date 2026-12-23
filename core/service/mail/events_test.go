@@ -16,14 +16,10 @@ import (
 
 // eventMessage supplies a valid message with two recipients for event counts.
 var eventMessage = mail.Message{
-	To: []mail.Address{{
-		Email: "person@example.com",
-	}},
-	CC: []mail.Address{{
-		Email: "copy@example.com",
-	}},
+	To:   []mail.Address{{Email: "person@example.com"}},
+	CC:   []mail.Address{{Email: "copy@example.com"}},
 	Text: "Hello.",
-	From: mail.Address{Email: "noreply@example.com"},
+	From: {Email: "noreply@example.com"},
 }
 
 // TestSendPublishesSent verifies an accepted message publishes Sent.
@@ -139,11 +135,9 @@ func TestSendFailureEventRedactsProviderDiagnostics(t *testing.T) {
 	})
 
 	message := mail.Message{
-		BCC: []mail.Address{{
-			Email: "hidden-private@example.com",
-		}},
+		BCC:  []mail.Address{{Email: "hidden-private@example.com"}},
 		Text: "private-body",
-		From: mail.Address{Email: "sender@example.com"},
+		From: {Email: "sender@example.com"},
 	}
 
 	_, err = mailer.Send(t.Context(), message)
@@ -336,9 +330,7 @@ func TestSendPanicDoesNotPublishOutcome(t *testing.T) {
 	})
 
 	message := mail.Message{
-		To: []mail.Address{{
-			Email: "recipient@example.com",
-		}},
+		To:   []mail.Address{{Email: "recipient@example.com"}},
 		Text: "Hello.",
 	}
 
@@ -494,9 +486,7 @@ func ExampleFailedEvent() {
 	})
 
 	message := mail.Message{
-		BCC: []mail.Address{{
-			Email: "hidden@example.com",
-		}},
+		BCC:  []mail.Address{{Email: "hidden@example.com"}},
 		Text: "Hello.",
 	}
 

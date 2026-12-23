@@ -105,9 +105,7 @@ func Run(fn Func) Step {
 // Example:
 //
 //	var indexEmails = migrate.NewMigration("index-emails", {
-//		Steps: {
-//			query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
-//		},
+//		Steps:              {query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)")},
 //		DisableTransaction: true,
 //	})
 type MigrationOptions struct {
@@ -154,9 +152,7 @@ type MigrationOptions struct {
 // Example:
 //
 //	definition := migrate.NewMigration("create-users", {
-//		Steps: {
-//			query.Raw("CREATE TABLE users (id INTEGER)"),
-//		},
+//		Steps: {query.Raw("CREATE TABLE users (id INTEGER)")},
 //	})
 //	if err := definition.Err(); err != nil {
 //		return err
@@ -210,13 +206,9 @@ type Definition struct {
 //	})
 //
 //	var indexEmails = migrate.NewMigration("index-emails", {
-//		Steps: {
-//			query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
-//		},
+//		Steps:              {query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)")},
 //		DisableTransaction: true,
-//		Only: {
-//			query.Postgres,
-//		},
+//		Only:               {query.Postgres},
 //	})
 func NewMigration(id string, layers ...MigrationOptions) Definition {
 	settings := options.Merge(layers)
@@ -305,12 +297,8 @@ func (definition Definition) DescriptionValue() string {
 // Example:
 //
 //	definition := migrate.NewMigration("create-cache", {
-//		Steps: {
-//			query.Raw("CREATE TABLE cache (id INTEGER)"),
-//		},
-//		Only: {
-//			query.Postgres,
-//		},
+//		Steps: {query.Raw("CREATE TABLE cache (id INTEGER)")},
+//		Only:  {query.Postgres},
 //	})
 //	dialects := definition.Dialects() // An independent, one-element slice.
 func (definition Definition) Dialects() []query.Dialect {
@@ -356,9 +344,7 @@ type MigrationGroup struct {
 //	func Migrations() []migrate.Definition {
 //		return migrate.NewGroup("acme.users").Migrations(
 //			migrate.NewMigration("create-users", {
-//				Steps: {
-//					query.Raw("CREATE TABLE users (id INTEGER)"),
-//				},
+//				Steps: {query.Raw("CREATE TABLE users (id INTEGER)")},
 //			}),
 //		)
 //	}

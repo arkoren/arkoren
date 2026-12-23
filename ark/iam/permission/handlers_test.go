@@ -21,9 +21,7 @@ import (
 // owner holds no permission at all and carries authority only by name.
 var (
 	manager = gate.NewRole("manager", {
-		Grants: {
-			usersManage,
-		},
+		Grants: {usersManage},
 	})
 	owner = gate.NewRole("owner")
 )

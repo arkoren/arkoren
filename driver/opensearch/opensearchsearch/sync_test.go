@@ -48,9 +48,7 @@ func TestSyncFailsWhenKeywordBecomesSearchable(t *testing.T) {
 	})
 
 	err := search.New(driver, {
-		Indexes: {
-			changed,
-		},
+		Indexes: {changed},
 	}).Sync(t.Context())
 
 	if err == nil || !strings.Contains(err.Error(), "drop the index") {
@@ -79,9 +77,7 @@ func TestSyncReindexesExistingDocuments(t *testing.T) {
 	})
 
 	engine := search.New(driver, {
-		Indexes: {
-			before,
-		},
+		Indexes: {before},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -101,9 +97,7 @@ func TestSyncReindexesExistingDocuments(t *testing.T) {
 	}
 
 	after := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := after.Sync(t.Context()); err != nil {
@@ -327,9 +321,7 @@ func TestScalarReindexFailureKeepsCheckpointAndRetryableKinds(t *testing.T) {
 	}
 
 	native := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := native.Sync(t.Context()); err == nil {
@@ -368,9 +360,7 @@ func checkReindexedScalars(t *testing.T, native *search.Engine, index search.Ind
 	t.Helper()
 
 	memory := search.New(memorysearch.New(), {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := memory.Sync(t.Context()); err != nil {

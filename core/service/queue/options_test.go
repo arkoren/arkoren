@@ -69,9 +69,7 @@ func TestConsumerQueuesReturnsCopy(t *testing.T) {
 	t.Parallel()
 
 	consumer := queue.NewConsumer(&recordingDriver{}, {
-		Queues: {
-			"emails",
-		},
+		Queues: {"emails"},
 	})
 	consumer.Queues()[0] = "changed"
 
@@ -86,14 +84,10 @@ func TestConsumersReusePolicyIndependently(t *testing.T) {
 	t.Parallel()
 
 	policy := queue.ConsumerOptions{
-		Queues: {
-			"emails",
-		},
+		Queues: {"emails"},
 	}
 	queue.NewConsumer(&recordingDriver{}, policy, {
-		Queues: {
-			"changed",
-		},
+		Queues: {"changed"},
 	})
 
 	driver := &recordingDriver{
@@ -113,9 +107,7 @@ func TestConsumerEmptyQueuesKeepsRestriction(t *testing.T) {
 		failQueue: "emails",
 	}
 	consumer := queue.NewConsumer(driver, {
-		Queues: {
-			"emails",
-		},
+		Queues: {"emails"},
 	}, {
 		Queues: []string{},
 	})

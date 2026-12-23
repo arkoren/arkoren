@@ -15,9 +15,7 @@ func TestQueryTextPutsPrefixWordLast(t *testing.T) {
 	t.Parallel()
 
 	terms := []search.Term{
-		{
-			Value: "red",
-		},
+		{Value: "red"},
 		{
 			Value:   "boots",
 			Exclude: true,
@@ -56,12 +54,8 @@ func TestQueryTextSplitsWordsLikeTheContract(t *testing.T) {
 	t.Parallel()
 
 	terms := []search.Term{
-		{
-			Value: "red-shoes",
-		},
-		{
-			Value: `it's`,
-		},
+		{Value: "red-shoes"},
+		{Value: `it's`},
 		{
 			Value:  "x-ra",
 			Prefix: true,
@@ -254,9 +248,7 @@ func TestSortRulesPutDirectionAfterField(t *testing.T) {
 	t.Parallel()
 
 	got := strings.Join(sortRules([]search.Order{
-		{
-			Field: "price",
-		},
+		{Field: "price"},
 		{
 			Field: "title",
 			Desc:  true,

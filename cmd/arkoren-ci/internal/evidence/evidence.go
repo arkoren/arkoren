@@ -252,15 +252,9 @@ func Collect(ctx context.Context, target Target, read Reader, wait Wait) (Result
 		workflows := map[string]Workflow{}
 		for _, workflow := range []string{"ci.yml", "website.yml"} {
 			query := url.Values{
-				"head_sha": {
-					target.SHA,
-				},
-				"branch": {
-					target.Branch,
-				},
-				"per_page": {
-					"100",
-				},
+				"head_sha": {target.SHA},
+				"branch":   {target.Branch},
+				"per_page": {"100"},
 			}
 			data, err := read(ctx, "repos/"+target.Repository+"/actions/workflows/"+workflow+"/runs?"+query.Encode())
 

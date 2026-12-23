@@ -18,9 +18,7 @@ import (
 // Example:
 //
 //	server, err := mcpserver.New("catalog", "1.0", {
-//		Tools: {
-//			status,
-//		},
+//		Tools:  {status},
 //		Logger: slog.Default(),
 //	})
 //	if err != nil {

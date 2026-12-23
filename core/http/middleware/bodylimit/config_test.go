@@ -31,21 +31,9 @@ func TestOmittedZeroAndNegativeLimitsUseTheDefault(t *testing.T) {
 
 	for _, layers := range [][]bodylimit.Options{
 		nil,
-		{
-			{
-				Limit: 0,
-			},
-		},
-		{
-			{
-				Limit: -1,
-			},
-		},
-		{
-			{
-				Limit: -1 << 40,
-			},
-		},
+		{{Limit: 0}},
+		{{Limit: -1}},
+		{{Limit: -1 << 40}},
 	} {
 		if rejectsDeclared(layers, request.DefaultMaxBodySize) {
 			t.Errorf("%v rejected a body at the default limit", layers)
@@ -62,11 +50,7 @@ func TestOmittedZeroAndNegativeLimitsUseTheDefault(t *testing.T) {
 func TestLaterLayerReplacesLimit(t *testing.T) {
 	t.Parallel()
 
-	layers := []bodylimit.Options{{
-		Limit: 10,
-	}, {
-		Limit: 20,
-	}, {}}
+	layers := []bodylimit.Options{{Limit: 10}, {Limit: 20}, {}}
 
 	if rejectsDeclared(layers, 20) || !rejectsDeclared(layers, 21) {
 		t.Fatal("later limit did not replace the earlier one")

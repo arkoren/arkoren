@@ -104,9 +104,7 @@ func newSystem(t *testing.T, db *database.Database, instance string, cipher *cry
 			sys.factors.Credential(),
 			sys.factors.RecoveryCredential(),
 		},
-		StepUp: {
-			sys.factors.Credential(),
-		},
+		StepUp: {sys.factors.Credential()},
 	})
 	if err != nil {
 		t.Fatalf("NewGuard: %v", err)

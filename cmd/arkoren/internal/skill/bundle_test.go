@@ -21,21 +21,11 @@ func TestSkillSourceIncludesHiddenFiles(t *testing.T) {
 	t.Parallel()
 
 	source := fstest.MapFS{
-		"SKILL.md": {
-			Data: []byte("skill"),
-		},
-		".hidden/page.md": {
-			Data: []byte("dot directory"),
-		},
-		"_private/page.md": {
-			Data: []byte("underscore directory"),
-		},
-		".metadata": {
-			Data: []byte("dot file"),
-		},
-		"_index.md": {
-			Data: []byte("underscore file"),
-		},
+		"SKILL.md":         {Data: []byte("skill")},
+		".hidden/page.md":  {Data: []byte("dot directory")},
+		"_private/page.md": {Data: []byte("underscore directory")},
+		".metadata":        {Data: []byte("dot file")},
+		"_index.md":        {Data: []byte("underscore file")},
 	}
 
 	bundle, err := LoadSource(t.Context(), source)
@@ -62,12 +52,8 @@ func TestSkillSourceDeterministicManifest(t *testing.T) {
 	t.Parallel()
 
 	source := fstest.MapFS{
-		"z/page.md": {
-			Data: []byte("guide"),
-		},
-		"SKILL.md": {
-			Data: []byte("skill"),
-		},
+		"z/page.md": {Data: []byte("guide")},
+		"SKILL.md":  {Data: []byte("skill")},
 	}
 
 	first, err := LoadSource(t.Context(), source)
@@ -104,9 +90,7 @@ func TestSkillSourceDeterministicManifest(t *testing.T) {
 func TestSkillSourceRequiresSkill(t *testing.T) {
 	t.Parallel()
 
-	source := fstest.MapFS{"references/page.md": {
-		Data: []byte("guide"),
-	}}
+	source := fstest.MapFS{"references/page.md": {Data: []byte("guide")}}
 
 	_, err := LoadSource(t.Context(), source)
 
@@ -121,12 +105,8 @@ func TestSkillSourceRejectsManifest(t *testing.T) {
 	t.Parallel()
 
 	source := fstest.MapFS{
-		"SKILL.md": {
-			Data: []byte("skill"),
-		},
-		".arkoren-skill.json": {
-			Data: []byte("{}"),
-		},
+		"SKILL.md":            {Data: []byte("skill")},
+		".arkoren-skill.json": {Data: []byte("{}")},
 	}
 
 	_, err := LoadSource(t.Context(), source)
@@ -142,12 +122,8 @@ func TestSkillSourceRejectsUnsafePaths(t *testing.T) {
 	t.Parallel()
 
 	source := fstest.MapFS{
-		"SKILL.md": {
-			Data: []byte("skill"),
-		},
-		"C:page": {
-			Data: []byte("unsafe"),
-		},
+		"SKILL.md": {Data: []byte("skill")},
+		"C:page":   {Data: []byte("unsafe")},
 	}
 
 	_, err := LoadSource(t.Context(), source)
@@ -163,9 +139,7 @@ func TestSkillSourceRejectsSymlinks(t *testing.T) {
 	t.Parallel()
 
 	source := fstest.MapFS{
-		"SKILL.md": {
-			Data: []byte("skill"),
-		},
+		"SKILL.md": {Data: []byte("skill")},
 		"linked": {
 			Data: []byte("SKILL.md"),
 			Mode: fs.ModeSymlink,
@@ -189,12 +163,8 @@ func TestSkillSourceCanceledDuringWalk(t *testing.T) {
 
 	source := cancelSkillSource{
 		FS: fstest.MapFS{
-			"SKILL.md": {
-				Data: []byte("skill"),
-			},
-			"page.md": {
-				Data: []byte("guide"),
-			},
+			"SKILL.md": {Data: []byte("skill")},
+			"page.md":  {Data: []byte("guide")},
 		},
 		cancel: cancel,
 	}
@@ -234,9 +204,7 @@ func TestSkillSourceCanceledDuringFinalRead(t *testing.T) {
 
 	source := cancelSkillSource{
 		FS: fstest.MapFS{
-			"SKILL.md": {
-				Data: []byte("skill"),
-			},
+			"SKILL.md": {Data: []byte("skill")},
 		},
 		cancel: cancel,
 	}

@@ -75,9 +75,7 @@ func Verified(ctx context.Context, verified func(context.Context, string) (bool,
 // It is only a guard against cross-site forms. It does not authenticate a
 // request and is no replacement for CSRF protection.
 var RequireJSON = contenttype.Middleware({
-	Allowed: {
-		"application/json",
-	},
+	Allowed: {"application/json"},
 })
 
 // MaxBody is the largest JSON body a handler of this module reads, in bytes.

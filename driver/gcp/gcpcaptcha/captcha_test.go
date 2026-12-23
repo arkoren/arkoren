@@ -775,21 +775,11 @@ func TestNewRequiresTrustedHostnames(t *testing.T) {
 
 	for _, hostnames := range [][]string{
 		nil,
-		{
-			"",
-		},
-		{
-			"*.example",
-		},
-		{
-			"https://shop.example",
-		},
-		{
-			"shop.example:443",
-		},
-		{
-			"shop.example.",
-		},
+		{""},
+		{"*.example"},
+		{"https://shop.example"},
+		{"shop.example:443"},
+		{"shop.example."},
 	} {
 		_, err := gcpcaptcha.New(t.Context(), "shop-prod", "key", {
 			Hostnames: hostnames,

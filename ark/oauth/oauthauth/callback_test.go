@@ -468,9 +468,7 @@ func TestCallbackUsesClientIDAudienceWithAPIAudiences(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 	jar := cookieJar{}
 
@@ -502,9 +500,7 @@ func TestCallbackRejectsAPIAudienceWithAPIAudiences(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 
 	raw := provider.sign(map[string]any{"aud": "api", "nonce": "saved-nonce"})
@@ -522,9 +518,7 @@ func TestCallbackChecksNonceWithAPIAudiences(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 
 	raw := provider.sign(map[string]any{"nonce": "different-nonce"})
@@ -542,9 +536,7 @@ func TestCallbackChecksIssuerWithAPIAudiences(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 
 	raw := provider.sign(map[string]any{"iss": "https://other.example", "nonce": "saved-nonce"})
@@ -562,9 +554,7 @@ func TestCallbackChecksExpiryWithAPIAudiences(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 
 	raw := provider.sign(map[string]any{"exp": time.Now().Add(-time.Hour).Unix(), "nonce": "saved-nonce"})
@@ -583,9 +573,7 @@ func TestCallbackChecksSignatureWithAPIAudiences(t *testing.T) {
 	provider := newTestProvider(t)
 	untrusted := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 
 	raw := untrusted.sign(map[string]any{"iss": provider.server.URL, "nonce": "saved-nonce"})

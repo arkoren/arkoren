@@ -37,12 +37,8 @@ func newDirectory(t *testing.T) (*auth.UserProvider, *memoryauth.Driver) {
 			Version: "v1",
 			Value:   user{"u"},
 		},
-		{
-			Subject: "8",
-		},
-		{
-			Subject: "9",
-		},
+		{Subject: "8"},
+		{Subject: "9"},
 	} {
 		if err := driver.Put(record); err != nil {
 			t.Fatal(err)
@@ -1003,12 +999,8 @@ func TestAuthenticatorIgnoresLegacyAndForeignRecords(t *testing.T) {
 	guard, _ := newGuard(t)
 
 	for name, storage := range map[string]map[string]any{
-		"legacy key": {
-			"arkoren:auth:user": 7,
-		},
-		"wrong shape": {
-			"arkoren:auth:session": "7",
-		},
+		"legacy key":  {"arkoren:auth:user": 7},
+		"wrong shape": {"arkoren:auth:session": "7"},
 	} {
 		current := session.New(time.Now().Add(time.Hour), storage)
 
@@ -1066,31 +1058,12 @@ func TestNewGuardRejectsInvalidSettings(t *testing.T) {
 	store := cache.New(memorycache.New())
 
 	for _, layer := range []auth.GuardOptions{
-		{
-			ChallengeTTL: -1,
-		},
-		{
-			MaxAttempts: -1,
-		},
-		{
-			SecondFactor: {
-				auth.Credential{Method: auth.MethodOTP},
-			},
-		},
-		{
-			SecondFactor: {
-				secondFactor(true, nil),
-				secondFactor(true, nil),
-			},
-		},
-		{
-			StepUp: {
-				auth.Credential{Enrolled: secondFactor(true, nil).Enrolled},
-			},
-		},
-		{
-			FreshFor: -1,
-		},
+		{ChallengeTTL: -1},
+		{MaxAttempts: -1},
+		{SecondFactor: {auth.Credential{Method: auth.MethodOTP}}},
+		{SecondFactor: {secondFactor(true, nil), secondFactor(true, nil)}},
+		{StepUp: {auth.Credential{Enrolled: secondFactor(true, nil).Enrolled}}},
+		{FreshFor: -1},
 	} {
 		if guard, err := auth.NewGuard(provider, store, layer); err == nil || guard != nil {
 			t.Errorf("guard = %v, err = %v", guard, err)
@@ -1105,13 +1078,9 @@ func TestNewGuardLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
 	guard, _ := newGuard(t, auth.GuardOptions{
-		SecondFactor: {
-			credential(hardwareMethod, auth.KindPossession, yes),
-		},
+		SecondFactor: {credential(hardwareMethod, auth.KindPossession, yes)},
 	}, auth.GuardOptions{
-		SecondFactor: {
-			credential(auth.MethodOTP, auth.KindPossession, yes),
-		},
+		SecondFactor: {credential(auth.MethodOTP, auth.KindPossession, yes)},
 	}, auth.GuardOptions{})
 
 	outcome, err := guard.Begin(sessionRequest(newSession()), "7", password)

@@ -12,16 +12,8 @@ func TestOperationRequiresMessages(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Channels: {
-			"events": {
-				Address: "events",
-			},
-		},
-		Send: {
-			"publish": {
-				Channel: "events",
-			},
-		},
+		Channels: {"events": {Address: "events"}},
+		Send:     {"publish": {Channel: "events"}},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "messages") {
@@ -34,17 +26,11 @@ func TestOperationMissingMessage(t *testing.T) {
 	t.Parallel()
 
 	document := asyncapi.New("Events", "1", {
-		Channels: {
-			"events": {
-				Address: "events",
-			},
-		},
+		Channels: {"events": {Address: "events"}},
 		Send: {
 			"publish": {
-				Channel: "events",
-				Messages: {
-					"missing",
-				},
+				Channel:  "events",
+				Messages: {"missing"},
 			},
 		},
 	})
@@ -81,28 +67,18 @@ func TestOperationIDSharedBetweenSendAndReceive(t *testing.T) {
 	t.Parallel()
 
 	operation := asyncapi.Operation{
-		Channel: "events",
-		Messages: {
-			"event",
-		},
+		Channel:  "events",
+		Messages: {"event"},
 	}
 	document := asyncapi.New("Events", "1", {
 		Channels: {
 			"events": {
-				Address: "events",
-				Messages: {
-					"event": {
-						Payload: asyncapi.RawSchema(`true`),
-					},
-				},
+				Address:  "events",
+				Messages: {"event": {Payload: asyncapi.RawSchema(`true`)}},
 			},
 		},
-		Send: {
-			"both": operation,
-		},
-		Receive: {
-			"both": operation,
-		},
+		Send:    {"both": operation},
+		Receive: {"both": operation},
 	})
 
 	if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "duplicate operations id") {
@@ -119,40 +95,26 @@ func TestAnnotationLikeGraphIDsAllowForwardReferences(t *testing.T) {
 		document := asyncapi.New("Events", "1", {
 			Send: {
 				id: {
-					Channel: id,
-					Messages: {
-						id,
-					},
-					Security: {
-						id,
-					},
+					Channel:  id,
+					Messages: {id},
+					Security: {id},
 				},
 			},
 			Channels: {
 				id: {
-					Address: "events",
-					Servers: {
-						id,
-					},
-					Messages: {
-						id: {
-							Payload: asyncapi.RawSchema(`true`),
-						},
-					},
+					Address:  "events",
+					Servers:  {id},
+					Messages: {id: {Payload: asyncapi.RawSchema(`true`)}},
 				},
 			},
 			Servers: {
 				id: {
 					Host:     "broker.example:9092",
 					Protocol: "kafka",
-					Security: {
-						id,
-					},
+					Security: {id},
 				},
 			},
-			SecuritySchemes: {
-				id: asyncapi.RawObject(`{"type":"userPassword"}`),
-			},
+			SecuritySchemes: {id: asyncapi.RawObject(`{"type":"userPassword"}`)},
 		})
 
 		if _, err := document.JSON(); err != nil {
@@ -170,10 +132,8 @@ func TestAnnotationLikeOperationIDsRejectMissingChannels(t *testing.T) {
 		document := asyncapi.New("Events", "1", {
 			Send: {
 				id: {
-					Channel: "missing",
-					Messages: {
-						"missing",
-					},
+					Channel:  "missing",
+					Messages: {"missing"},
 				},
 			},
 		})
@@ -191,17 +151,11 @@ func TestAnnotationLikeOperationIDsRejectMissingMessages(t *testing.T) {
 
 	for _, id := range []string{"example", "default", "schema", "x-send"} {
 		document := asyncapi.New("Events", "1", {
-			Channels: {
-				"events": {
-					Address: "events",
-				},
-			},
+			Channels: {"events": {Address: "events"}},
 			Send: {
 				id: {
-					Channel: "events",
-					Messages: {
-						id,
-					},
+					Channel:  "events",
+					Messages: {id},
 				},
 			},
 		})
@@ -221,23 +175,15 @@ func TestAnnotationLikeOperationIDsRejectMissingSecurity(t *testing.T) {
 		document := asyncapi.New("Events", "1", {
 			Channels: {
 				"events": {
-					Address: "events",
-					Messages: {
-						"event": {
-							Payload: asyncapi.RawSchema(`true`),
-						},
-					},
+					Address:  "events",
+					Messages: {"event": {Payload: asyncapi.RawSchema(`true`)}},
 				},
 			},
 			Send: {
 				id: {
-					Channel: "events",
-					Messages: {
-						"event",
-					},
-					Security: {
-						id,
-					},
+					Channel:  "events",
+					Messages: {"event"},
+					Security: {id},
 				},
 			},
 		})

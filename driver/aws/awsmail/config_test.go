@@ -13,12 +13,8 @@ func TestMailOptionsMergeLayers(t *testing.T) {
 	t.Parallel()
 
 	settings := options.Merge([]Options{
-		{
-			Region: "old",
-		},
-		{
-			Region: "new",
-		},
+		{Region: "old"},
+		{Region: "new"},
 		{},
 	})
 

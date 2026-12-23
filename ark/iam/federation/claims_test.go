@@ -241,9 +241,7 @@ func TestKeepClaimsTakeOverSignUpStoresClaims(t *testing.T) {
 		}
 		migrateUp(t, db, links.Migrations()...)
 		resolve, err := links.Resolver({
-			KeepClaims: {
-				"name",
-			},
+			KeepClaims: {"name"},
 		})
 		if err != nil {
 			t.Fatalf("Resolver: %v", err)

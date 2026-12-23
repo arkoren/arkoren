@@ -245,9 +245,7 @@ func TestNormalizeDefaultPresence(t *testing.T) {
 
 	err = validate.String().Required().TrimSuffix("!").Validate(ctx, "!")
 
-	requireCodes(t, err, map[string][]string{"": {
-		"required",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"required"}})
 }
 
 // TestNormalizeConditions checks that sibling comparisons and presence
@@ -493,12 +491,8 @@ func TestValidateAndParseAgree(t *testing.T) {
 	schema := settingsSchema()
 	inputs := []settings{
 		{},
-		{
-			Name: "alice",
-		},
-		{
-			Name: "al",
-		},
+		{Name: "alice"},
+		{Name: "al"},
 		{
 			Name:    "alice",
 			Retries: 11,
@@ -687,9 +681,7 @@ func TestConditionalRulesCompanyNeedsVAT(t *testing.T) {
 		Kind:    "company",
 		Email:   "a@b.co",
 		Country: "ES",
-	}, map[string][]string{"/VAT": {
-		"required_if",
-	}})
+	}, map[string][]string{"/VAT": {"required_if"}})
 }
 
 // TestConditionalRulesPersonRejectsVAT verifies the PersonRejectsVAT required and prohibited condition case.
@@ -700,9 +692,7 @@ func TestConditionalRulesPersonRejectsVAT(t *testing.T) {
 		Kind:  "person",
 		Email: "a@b.co",
 		VAT:   "x",
-	}, map[string][]string{"/VAT": {
-		"prohibited_if",
-	}})
+	}, map[string][]string{"/VAT": {"prohibited_if"}})
 }
 
 // TestConditionalRulesMissingBothContacts verifies the MissingBothContacts required and prohibited condition case.
@@ -711,11 +701,7 @@ func TestConditionalRulesMissingBothContacts(t *testing.T) {
 
 	requireConditional(t, order{
 		Kind: "person",
-	}, map[string][]string{"/Email": {
-		"required_without",
-	}, "/Phone": {
-		"required_without",
-	}})
+	}, map[string][]string{"/Email": {"required_without"}, "/Phone": {"required_without"}})
 }
 
 // TestConditionalRulesOneContactEnough verifies the OneContactEnough required and prohibited condition case.
@@ -736,9 +722,7 @@ func TestConditionalRulesCountryRequiredUnlessPerson(t *testing.T) {
 		Kind:  "company",
 		VAT:   "v",
 		Phone: "1",
-	}, map[string][]string{"/Country": {
-		"required_unless",
-	}})
+	}, map[string][]string{"/Country": {"required_unless"}})
 }
 
 // TestConditionalRulesProhibitedUnlessNot verifies the ProhibitedUnlessNot required and prohibited condition case.
@@ -749,9 +733,7 @@ func TestConditionalRulesProhibitedUnlessNot(t *testing.T) {
 		Kind:  "person",
 		Phone: "1",
 		Count: 3,
-	}, map[string][]string{"/Count": {
-		"prohibited_unless",
-	}})
+	}, map[string][]string{"/Count": {"prohibited_unless"}})
 }
 
 // TestExcludeIfSkipsAndClears verifies ExcludeIf treats a field as absent
@@ -799,15 +781,11 @@ func TestWhenAppliesExtraSchema(t *testing.T) {
 
 	requireCodes(t, schema.Validate(ctx, payment{
 		Method: "card",
-	}), map[string][]string{"/Card": {
-		"required",
-	}})
+	}), map[string][]string{"/Card": {"required"}})
 	requireCodes(t, schema.Validate(ctx, payment{
 		Method: "card",
 		Card:   "123",
-	}), map[string][]string{"/Card": {
-		"string.len",
-	}})
+	}), map[string][]string{"/Card": {"string.len"}})
 	requireCodes(t, schema.Validate(ctx, payment{
 		Method: "cash",
 	}), nil)
@@ -871,9 +849,7 @@ func requireCondition(t *testing.T, cond validate.Condition, in condForm, want b
 	err := schema.Validate(context.Background(), in)
 
 	if want {
-		requireCodes(t, err, map[string][]string{"/X": {
-			"required_if",
-		}})
+		requireCodes(t, err, map[string][]string{"/X": {"required_if"}})
 	} else {
 		requireCodes(t, err, nil)
 	}
@@ -903,17 +879,13 @@ func TestRequiredWithVariants(t *testing.T) {
 
 	requireCodes(t, with.Validate(ctx, form{
 		A: "a",
-	}), map[string][]string{"/C": {
-		"required_with",
-	}})
+	}), map[string][]string{"/C": {"required_with"}})
 	requireCodes(t, all.Validate(ctx, form{
 		A: "a",
 	}), nil)
 	requireCodes(t, all.Validate(ctx, form{
 		A: "a",
 		B: "b",
-	}), map[string][]string{"/C": {
-		"required_with_all",
-	}})
+	}), map[string][]string{"/C": {"required_with_all"}})
 	requireCodes(t, with.Validate(ctx, form{}), nil)
 }

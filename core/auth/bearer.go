@@ -25,11 +25,7 @@ import (
 //	})))
 func Bearer(verify func(ctx context.Context, token string) (Identity, error)) Authenticator {
 	invalid := ErrUnauthenticated.Derive({
-		Headers: {
-			"WWW-Authenticate": {
-				`Bearer error="invalid_token"`,
-			},
-		},
+		Headers: {"WWW-Authenticate": {`Bearer error="invalid_token"`}},
 	})
 
 	return func(r *http.Request) (identity Identity, err error) {

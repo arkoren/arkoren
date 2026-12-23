@@ -75,12 +75,8 @@ func TestOptionsFormattingDoesNotInvokeCredentialOwner(t *testing.T) {
 	provider := &diagnosticProvider{}
 
 	for _, record := range []any{
-		awssecret.Options{
-			Credentials: provider,
-		},
-		awsstorage.Options{
-			Credentials: provider,
-		},
+		awssecret.Options{Credentials: provider},
+		awsstorage.Options{Credentials: provider},
 	} {
 		var output bytes.Buffer
 		slog.New(slog.NewJSONHandler(&output, nil)).InfoContext(t.Context(), "config", "record", record)

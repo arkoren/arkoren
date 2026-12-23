@@ -60,11 +60,7 @@ func TestOutputFeedbackStopsOnWrappedViolationCheckError(t *testing.T) {
 	t.Parallel()
 
 	cause := fmt.Errorf("private catalog lookup: %w", validate.Errors{
-		"": {
-			{
-				Code: "required",
-			},
-		},
+		"": {{Code: "required"}},
 	})
 	schema := validate.String().Check(func(context.Context, string) error {
 		return cause

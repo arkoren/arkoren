@@ -33,9 +33,12 @@ func TestMessageValidateOrder(t *testing.T) {
 		want    string
 	}{
 		{
-			name:    "missing recipients before body and options",
-			message: {Subject: "bad\r\nsubject", From: {Email: "invalid"}},
-			want:    "at least one recipient",
+			name: "missing recipients before body and options",
+			message: {
+				Subject: "bad\r\nsubject",
+				From:    {Email: "invalid"},
+			},
+			want: "at least one recipient",
 		},
 		{
 			name:    "recipient address before body",
@@ -43,9 +46,12 @@ func TestMessageValidateOrder(t *testing.T) {
 			want:    "recipient",
 		},
 		{
-			name:    "body before optional settings",
-			message: {To: {{Email: "person@example.com"}}, From: {Email: "invalid"}},
-			want:    "body",
+			name: "body before optional settings",
+			message: {
+				To:   {{Email: "person@example.com"}},
+				From: {Email: "invalid"},
+			},
+			want: "body",
 		},
 		{
 			name: "from before subject",
@@ -87,9 +93,12 @@ func TestMessageValidateOrder(t *testing.T) {
 			want: "attachment",
 		},
 		{
-			name:    "missing sender last",
-			message: {To: {{Email: "person@example.com"}}, Text: "Hello."},
-			want:    "from address",
+			name: "missing sender last",
+			message: {
+				To:   {{Email: "person@example.com"}},
+				Text: "Hello.",
+			},
+			want: "from address",
 		},
 	}
 
@@ -169,15 +178,13 @@ func TestMessageCloneDetaches(t *testing.T) {
 	t.Parallel()
 
 	message := mail.Message{
-		From:    {Email: "sender@example.com"},
-		To:      {{Email: "to@example.com"}},
-		CC:      {{Email: "cc@example.com"}},
-		BCC:     {{Email: "bcc@example.com"}},
-		ReplyTo: {{Email: "reply@example.com"}},
-		Text:    "Hello.",
-		Attachments: {
-			{Filename: "report", ContentType: "text/plain", Data: []byte("data")},
-		},
+		From:        {Email: "sender@example.com"},
+		To:          {{Email: "to@example.com"}},
+		CC:          {{Email: "cc@example.com"}},
+		BCC:         {{Email: "bcc@example.com"}},
+		ReplyTo:     {{Email: "reply@example.com"}},
+		Text:        "Hello.",
+		Attachments: {{Filename: "report", ContentType: "text/plain", Data: []byte("data")}},
 	}
 	clone := message.Clone()
 
@@ -216,7 +223,11 @@ func TestMailerSendDetachesFromCaller(t *testing.T) {
 	driver := mailtest.New()
 	mailer := mail.New(driver)
 	message := valid()
-	message.Attachments = []mail.Attachment{{Filename: "report", ContentType: "text/plain", Data: []byte("data")}}
+	message.Attachments = []mail.Attachment{{
+		Filename:    "report",
+		ContentType: "text/plain",
+		Data:        []byte("data"),
+	}}
 
 	if _, err := mailer.Send(t.Context(), message); err != nil {
 		t.Fatal(err)
@@ -360,9 +371,18 @@ func TestMessageRejectsRecipientHeaderInjection(t *testing.T) {
 	address := mail.Address{Name: "Person\r\nBcc: attacker@example.com", Email: "person@example.com"}
 
 	for _, message := range []mail.Message{
-		{To: {address}, Text: "Hello."},
-		{CC: {address}, Text: "Hello."},
-		{BCC: {address}, Text: "Hello."},
+		{
+			To:   {address},
+			Text: "Hello.",
+		},
+		{
+			CC:   {address},
+			Text: "Hello.",
+		},
+		{
+			BCC:  {address},
+			Text: "Hello.",
+		},
 	} {
 		message.From = mail.Address{Email: "sender@example.com"}
 

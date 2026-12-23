@@ -45,9 +45,7 @@ func TestNewEmptyLayersKeepDefaults(t *testing.T) {
 		nil,
 		omitted,
 		{},
-		{
-			{},
-		},
+		{{}},
 	} {
 		fake := telemetrytest.New(layers...)
 		_, span := fake.Telemetry(t).Tracer("test").Start(t.Context(), "work")
@@ -157,14 +155,10 @@ func ExampleFake() {
 	}()
 
 	ctx, span := facade.Tracer("example").Start(context.Background(), "payment charge", {
-		Attrs: {
-			telemetry.String("currency", "EUR"),
-		},
+		Attrs: {telemetry.String("currency", "EUR")},
 	})
 	facade.Meter("example").Counter("charges", {
-		Keys: {
-			"currency",
-		},
+		Keys: {"currency"},
 	}).Add(ctx, 1, telemetry.String("currency", "EUR"))
 	span.End()
 

@@ -170,13 +170,7 @@ type ConditionSpec struct {
 	// Example:
 	//
 	//	filter := search.ConditionSpec{
-	//		Group: {
-	//			{
-	//				Field:    "category",
-	//				Operator: search.OpEqual,
-	//				Value:    "shoes",
-	//			},
-	//		},
+	//		Group: {{Field: "category", Operator: search.OpEqual, Value: "shoes"}},
 	//	}
 	Group []ConditionSpec
 }
@@ -187,12 +181,7 @@ type ConditionSpec struct {
 // Example:
 //
 //	spec := search.Spec{
-//		Orders: {
-//			{
-//				Field: "price",
-//				Desc:  true,
-//			},
-//		},
+//		Orders: {{Field: "price", Desc: true}},
 //	}
 type Order struct {
 	// Field is the sortable field.
@@ -230,13 +219,7 @@ type Spec struct {
 	// Example:
 	//
 	//	spec := search.Spec{
-	//		Where: {
-	//			{
-	//				Field:    "category",
-	//				Operator: search.OpEqual,
-	//				Value:    "shoes",
-	//			},
-	//		},
+	//		Where: {{Field: "category", Operator: search.OpEqual, Value: "shoes"}},
 	//	}
 	Where []ConditionSpec
 
@@ -246,11 +229,7 @@ type Spec struct {
 	// Example:
 	//
 	//	spec := search.Spec{
-	//		Orders: {
-	//			{
-	//				Field: "price",
-	//			},
-	//		},
+	//		Orders: {{Field: "price"}},
 	//	}
 	Orders []Order
 }

@@ -277,9 +277,7 @@ func TestNoopDoesNotAllocate(t *testing.T) {
 	facade := telemetry.Default()
 	tracer := facade.Tracer("test")
 	counter := facade.Meter("test").Counter("requests", {
-		Keys: {
-			"route",
-		},
+		Keys: {"route"},
 	})
 	histogram := facade.Meter("test").Histogram("duration")
 	ctx := t.Context()
@@ -287,10 +285,8 @@ func TestNoopDoesNotAllocate(t *testing.T) {
 
 	allocs := testing.AllocsPerRun(100, func() {
 		ctx, span := tracer.Start(ctx, "operation", {
-			Kind: telemetry.Server,
-			Attrs: {
-				attr,
-			},
+			Kind:  telemetry.Server,
+			Attrs: {attr},
 		})
 		span.SetAttributes(attr)
 		span.AddEvent("event", attr)
@@ -412,14 +408,10 @@ func Example() {
 	}
 
 	charges := service.Meter("example.com/billing").Counter("billing.charges", {
-		Keys: {
-			"currency",
-		},
+		Keys: {"currency"},
 	})
 	ctx, span := service.Tracer("example.com/billing").Start(ctx, "charge", {
-		Attrs: {
-			telemetry.String("currency", "EUR"),
-		},
+		Attrs: {telemetry.String("currency", "EUR")},
 	})
 	charges.Add(ctx, 1, telemetry.String("currency", "EUR"))
 	span.End()

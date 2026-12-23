@@ -31,9 +31,7 @@ const (
 //
 //	catalog := validate.Catalog{
 //		Default: "en",
-//		Locales: map[string]validate.Messages{"en": {
-//			"required": "please enter a value",
-//		}},
+//		Locales: map[string]validate.Messages{"en": {"required": "please enter a value"}},
 //	}
 //	ctx := validate.NewCatalogContext(context.Background(), catalog)
 //	schema := validate.String().Required()

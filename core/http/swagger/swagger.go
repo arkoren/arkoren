@@ -177,9 +177,7 @@ var pageOperation = router.Operation{
 	Description: "Serves the Swagger UI page for this application's OpenAPI document. The page links its assets " +
 		"relative to its own URL, so it is served with a trailing slash; a request without one is redirected to the " +
 		"relative Location. HEAD answers headers only.",
-	Tags: {
-		"documentation",
-	},
+	Tags: {"documentation"},
 	Responses: {
 		http.StatusOK: {
 			Media:  "text/html; charset=utf-8",
@@ -196,9 +194,7 @@ var pageOperation = router.Operation{
 			},
 		},
 	},
-	Problems: {
-		problem.NotFound(),
-	},
+	Problems: {problem.NotFound()},
 }
 
 // assetOperation describes one pinned static resource of [Viewer.Register]:
@@ -208,9 +204,7 @@ func assetOperation(summary, media, cacheControl string) router.Operation {
 	return router.Operation{
 		Summary:     summary,
 		Description: "Serves a resource of the documentation page. HEAD answers headers only.",
-		Tags: {
-			"documentation",
-		},
+		Tags:        {"documentation"},
 		Responses: {
 			http.StatusOK: {
 				Media:  media,

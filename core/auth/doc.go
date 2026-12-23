@@ -53,9 +53,7 @@
 //		return err
 //	}
 //	guard, err := auth.NewGuard(users, store, {
-//		SecondFactor: {
-//			totp.Credential(),
-//		},
+//		SecondFactor: {totp.Credential()},
 //		StepUp: {
 //			passwords.Credential(),
 //			totp.Credential(),

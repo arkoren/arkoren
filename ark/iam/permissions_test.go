@@ -22,25 +22,15 @@ var (
 	usersManage = gate.NewPermission("users:manage")
 
 	viewer = gate.NewRole("viewer", {
-		Grants: {
-			postsRead,
-		},
+		Grants: {postsRead},
 	})
 	editor = gate.NewRole("editor", {
-		Includes: {
-			viewer,
-		},
-		Grants: {
-			postsWrite,
-		},
+		Includes: {viewer},
+		Grants:   {postsWrite},
 	})
 	admin = gate.NewRole("admin", {
-		Includes: {
-			editor,
-		},
-		Grants: {
-			usersManage,
-		},
+		Includes: {editor},
+		Grants:   {usersManage},
 	})
 )
 
@@ -52,12 +42,8 @@ func withPermissions(configure ...layer) []layer {
 		with({
 			Tokens: iam.NewTokens(),
 			Permissions: iam.NewPermissions({
-				Roles: {
-					admin,
-				},
-				KeepOne: {
-					admin,
-				},
+				Roles:       {admin},
+				KeepOne:     {admin},
 				SelfService: true,
 				Management:  usersManage,
 			}),
@@ -208,9 +194,7 @@ func TestPermissionsRoutesRegisterOnlyWhenEnabled(t *testing.T) {
 
 	sys := newApp(t, memoryDatabase(t), "", with({
 		Permissions: iam.NewPermissions({
-			Roles: {
-				admin,
-			},
+			Roles: {admin},
 		}),
 	}), registering())
 	device, _ := signedUp(t, sys, admin)
@@ -274,9 +258,7 @@ func TestPermissionsManagementRefusesEscalation(t *testing.T) {
 	t.Parallel()
 
 	manager := gate.NewRole("manager", {
-		Grants: {
-			usersManage,
-		},
+		Grants: {usersManage},
 	})
 	sys := newApp(t, memoryDatabase(t), "", withPermissions(with({
 		Permissions: iam.NewPermissions({

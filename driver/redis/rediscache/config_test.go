@@ -63,9 +63,7 @@ func TestEmptyOptionsSelectDefaults(t *testing.T) {
 
 	for _, layers := range [][]Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver := New(layers...)
 		options := driver.Client().Options()

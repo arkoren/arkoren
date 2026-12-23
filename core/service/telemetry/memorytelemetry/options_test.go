@@ -25,9 +25,7 @@ func TestLaterLiteralReplacesCapacities(t *testing.T) {
 
 	logger := slog.New(facade.Handler(slog.DiscardHandler))
 	counter := facade.Meter("test").Counter("count", {
-		Keys: {
-			"key",
-		},
+		Keys: {"key"},
 	})
 
 	for _, value := range []string{"a", "b", "c"} {
@@ -54,14 +52,8 @@ func TestZeroCapacitiesSelectDefaults(t *testing.T) {
 	for _, layers := range [][]memorytelemetry.Options{
 		nil,
 		{},
-		{
-			{},
-		},
-		{
-			{
-				MaxLogs: 1,
-			},
-		},
+		{{}},
+		{{MaxLogs: 1}},
 	} {
 		driver, facade := start(t, layers...)
 		_, span := facade.Tracer("test").Start(t.Context(), "work")

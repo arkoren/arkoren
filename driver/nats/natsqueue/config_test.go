@@ -51,12 +51,7 @@ func TestNewLaterLayerReplacesEarlierSettings(t *testing.T) {
 	t.Parallel()
 
 	driver, err := New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
+		Queues:        {"work": {Subject: "jobs.work", Durable: "work"}},
 		Batch:         2,
 		MaxAckPending: 4,
 	}, {
@@ -77,12 +72,7 @@ func TestNewAppliesDocumentedDefaults(t *testing.T) {
 	t.Parallel()
 
 	driver, err := New("JOBS", {
-		Queues: {
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
-			},
-		},
+		Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
 	})
 
 	if err != nil {
@@ -110,18 +100,10 @@ func TestNewRejectsNegativeDeliveryPolicy(t *testing.T) {
 	}
 
 	for _, settings := range []Options{
-		{
-			Batch: -1,
-		},
-		{
-			MaxAckPending: -1,
-		},
-		{
-			MaxDeliver: -1,
-		},
-		{
-			AckWait: -1,
-		},
+		{Batch: -1},
+		{MaxAckPending: -1},
+		{MaxDeliver: -1},
+		{AckWait: -1},
 	} {
 		if _, err := New("JOBS", settings, {
 			Queues: queues,

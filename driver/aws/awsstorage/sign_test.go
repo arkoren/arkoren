@@ -63,9 +63,7 @@ func (client *fakePresigningClient) PresignPutObject(
 
 	if input.ContentType != nil {
 		signed.SignedHeader = http.Header{
-			"Content-Type": {
-				*input.ContentType,
-			},
+			"Content-Type": {*input.ContentType},
 		}
 	}
 

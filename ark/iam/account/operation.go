@@ -35,17 +35,9 @@ var VerifyOperation = web.Problems(router.Operation{
 	Description: "Marks the logged-in user's email as verified from the signed link of a verification email. " +
 		"Needs a browser session of the user the link belongs to, so someone else's click cannot verify an account they " +
 		"do not hold. A link is single use: a second click is invalid.",
-	Tags: {
-		"email",
-	},
-	Body: {
-		Schema: tokenSchema,
-	},
-	Responses: {
-		http.StatusNoContent: {
-			Description: "Email verified",
-		},
-	},
+	Tags:      {"email"},
+	Body:      {Schema: tokenSchema},
+	Responses: {http.StatusNoContent: {Description: "Email verified"}},
 }, web.BodyProblems, web.SessionProblems, []problem.Details{ErrWrongAccount, ErrInvalidToken})
 
 // ResendOperation describes [Directory.ResendHandler]. It needs a browser
@@ -61,17 +53,9 @@ var ResendOperation = web.Problems(router.Operation{
 	Description: "Asks for a new verification email for the logged-in user. Answers 202 whether or not " +
 		"anything will be sent, because the user may already be verified and the worker decides. " +
 		"Needs a browser session. Requests are throttled per user and per client address.",
-	Tags: {
-		"email",
-	},
+	Tags: {"email"},
 	Responses: {
-		http.StatusAccepted: {
-			Description: "Request accepted",
-		},
-		http.StatusTooManyRequests: {
-			Headers: {
-				"Retry-After": web.RetryAfter,
-			},
-		},
+		http.StatusAccepted:        {Description: "Request accepted"},
+		http.StatusTooManyRequests: {Headers: {"Retry-After": web.RetryAfter}},
 	},
 }, web.ContentProblems, web.SessionProblems, []problem.Details{ErrThrottled, problem.InternalServerError()})

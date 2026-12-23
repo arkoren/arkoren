@@ -5,13 +5,15 @@
 // Example:
 //
 //	source, err := stripewebhook.New("whsec_example")
-//	if err != nil { return err }
+//	if err != nil {
+//		return err
+//	}
 //	handler, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Handle(stripewebhook.PaymentIntentSucceeded, accept),
-//		},
+//		Bindings: {webhook.Handle(stripewebhook.PaymentIntentSucceeded, accept)},
 //	})
-//	if err != nil { return err }
+//	if err != nil {
+//		return err
+//	}
 //	_ = handler
 //
 // Signatures are checked before JSON parsing. Bound event decoders require the

@@ -11,10 +11,8 @@ package asyncapi
 //	document := asyncapi.New("Events", "1", {
 //		Channels: {
 //			"invoices": {
-//				Address: "billing.invoices",
-//				Bindings: {
-//					"kafka": asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`),
-//				},
+//				Address:  "billing.invoices",
+//				Bindings: {"kafka": asyncapi.RawObject(`{"bindingVersion":"0.5.0"}`)},
 //			},
 //		},
 //	})

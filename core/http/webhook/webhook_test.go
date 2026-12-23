@@ -86,9 +86,7 @@ func newHandler(t *testing.T, source webhook.Source[string], configure ...webhoo
 // bindEcho returns the options binding echo to accepted.
 func bindEcho(accepted *recorder) webhook.Options {
 	return webhook.Options{
-		Bindings: {
-			webhook.Handle(echo, accepted.accept),
-		},
+		Bindings: {webhook.Handle(echo, accepted.accept)},
 	}
 }
 
@@ -211,15 +209,11 @@ func TestHandlerRejectMapsStatusesWithoutCause(t *testing.T) {
 		Reject: {
 			{
 				Status: http.StatusUnauthorized,
-				Errors: {
-					errBadSignature,
-				},
+				Errors: {errBadSignature},
 			},
 			{
 				Status: http.StatusUnprocessableEntity,
-				Errors: {
-					errBadPayload,
-				},
+				Errors: {errBadPayload},
 			},
 		},
 	}
@@ -244,15 +238,11 @@ func TestHandlerRejectFirstMatchWins(t *testing.T) {
 		Reject: {
 			{
 				Status: http.StatusUnauthorized,
-				Errors: {
-					errBadSignature,
-				},
+				Errors: {errBadSignature},
 			},
 			{
 				Status: http.StatusBadRequest,
-				Errors: {
-					errBadSignature,
-				},
+				Errors: {errBadSignature},
 			},
 		},
 	})
@@ -337,9 +327,7 @@ func TestHandlerDecodeErrorAnswers503(t *testing.T) {
 
 	accepted := &recorder{}
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Handle(failing, accepted.accept),
-		},
+		Bindings: {webhook.Handle(failing, accepted.accept)},
 	})
 
 	response := post(handler, "x", "")
@@ -363,9 +351,7 @@ func TestHandlerDecodeSkipAnswers200(t *testing.T) {
 
 	accepted := &recorder{}
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Handle(skipping, accepted.accept),
-		},
+		Bindings: {webhook.Handle(skipping, accepted.accept)},
 	})
 
 	if status := post(handler, "x", "").StatusCode; status != http.StatusOK || accepted.count() != 0 {
@@ -958,9 +944,7 @@ func TestHandlerPublishesRejectedEventsWithoutSensitiveData(t *testing.T) {
 		Reject: {
 			{
 				Status: http.StatusUnauthorized,
-				Errors: {
-					errBadSignature,
-				},
+				Errors: {errBadSignature},
 			},
 		},
 		Events:      bus,
@@ -1112,9 +1096,7 @@ func TestHandlerSharedEventWorksWithTwoSources(t *testing.T) {
 func ExampleHandler() {
 	accepted := &recorder{}
 	handler, err := webhook.Handler(headerSource(), {
-		Bindings: {
-			webhook.Handle(echo, accepted.accept),
-		},
+		Bindings: {webhook.Handle(echo, accepted.accept)},
 	})
 
 	if err != nil {

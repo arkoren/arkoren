@@ -88,9 +88,7 @@ func TestInstrumentMetadataIsOwnedByBackend(t *testing.T) {
 	}
 
 	histogram := service.Meter("test").Histogram("duration", {
-		Keys: {
-			"region",
-		},
+		Keys: {"region"},
 		Buckets: {
 			1,
 			2,
@@ -111,9 +109,7 @@ func TestInstrumentMetadataIsOwnedByBackend(t *testing.T) {
 	}
 
 	service.Meter("test").Histogram("duration", {
-		Keys: {
-			"region",
-		},
+		Keys: {"region"},
 		Buckets: {
 			1,
 			2,
@@ -334,9 +330,7 @@ func TestBuckets(t *testing.T) {
 		},
 	}).Record(t.Context(), 1)
 	meter.Counter("c", {
-		Buckets: {
-			1,
-		},
+		Buckets: {1},
 	}).Add(t.Context(), 1)
 
 	if got := driver.specs[0].Buckets; !slices.Equal(got, []float64{0.5, 1, 5}) {
@@ -390,19 +384,13 @@ func TestSharedInstrumentName(t *testing.T) {
 	meter := facade.Meter("scope")
 
 	first := meter.Counter("c", {
-		Keys: {
-			"a",
-		},
+		Keys: {"a"},
 	})
 	second := meter.Counter("c", {
-		Keys: {
-			"a",
-		},
+		Keys: {"a"},
 	})
 	conflicting := meter.Counter("c", {
-		Keys: {
-			"b",
-		},
+		Keys: {"b"},
 	})
 
 	first.Add(t.Context(), 1)

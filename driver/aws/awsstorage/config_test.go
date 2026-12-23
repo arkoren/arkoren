@@ -44,9 +44,7 @@ func TestOmittedOptionsPreserveDefaults(t *testing.T) {
 
 	for _, layers := range [][]Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver, err := NewFrom(s3.NewFromConfig(aws.Config{}), "bucket", layers...)
 

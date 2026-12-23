@@ -21,9 +21,7 @@ const defaultMaxAge = 5 * time.Minute
 //
 //	r := router.New()
 //	r.Use(cors.Middleware({
-//		AllowedOrigins: {
-//			"https://app.example.com",
-//		},
+//		AllowedOrigins:   {"https://app.example.com"},
 //		AllowCredentials: true,
 //	}))
 type Options struct {

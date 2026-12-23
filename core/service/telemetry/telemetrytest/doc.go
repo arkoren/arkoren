@@ -8,14 +8,10 @@
 //	fake := telemetrytest.New()
 //	service := fake.Telemetry(tb) // Started; shut down when the test ends.
 //	ctx, span := service.Tracer("example.com/billing").Start(tb.Context(), "charge", {
-//		Attrs: {
-//			telemetry.String("currency", "EUR"),
-//		},
+//		Attrs: {telemetry.String("currency", "EUR")},
 //	})
 //	charges := service.Meter("example.com/billing").Counter("billing.charges", {
-//		Keys: {
-//			"currency",
-//		},
+//		Keys: {"currency"},
 //	})
 //	charges.Add(ctx, 1, telemetry.String("currency", "EUR"))
 //	span.End()

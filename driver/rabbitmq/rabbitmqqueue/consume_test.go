@@ -114,12 +114,7 @@ func TestRetryReturnDoesNotAcknowledgeSource(t *testing.T) {
 		peer.Read()
 	})
 	driver, err := rabbitmqqueue.New(url, {
-		Queues: {
-			"work": {
-				Name:       "jobs",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -210,12 +205,7 @@ func TestStartCancellationInterruptsTopology(t *testing.T) {
 		<-release
 	})
 	driver, err := rabbitmqqueue.New(url, {
-		Queues: {
-			"work": {
-				Name:       "jobs",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -296,12 +286,7 @@ func TestPingCancellationInterruptsChannelOpen(t *testing.T) {
 		<-release
 	})
 	driver, err := rabbitmqqueue.New(url, {
-		Queues: {
-			"work": {
-				Name:       "jobs",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -354,12 +339,7 @@ func TestExpiredStopReleasesUnconfirmedPublish(t *testing.T) {
 		<-release
 	})
 	driver, err := rabbitmqqueue.New(url, {
-		Queues: {
-			"work": {
-				Name:       "jobs",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -413,12 +393,7 @@ func TestDeliveryMessageDetachesMetadata(t *testing.T) {
 		peer.Read()
 	})
 	driver, err := rabbitmqqueue.New(url, {
-		Queues: {
-			"work": {
-				Name:       "jobs",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -464,12 +439,7 @@ func TestConsumeReturnsHandlerError(t *testing.T) {
 		peer.Read()
 	})
 	driver, err := rabbitmqqueue.New(url, {
-		Queues: {
-			"work": {
-				Name:       "jobs",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -507,12 +477,7 @@ func TestDispatchRejectsReturnedPublish(t *testing.T) {
 		peer.Read() // Keep the socket alive until the test closes the driver.
 	})
 	driver, err := rabbitmqqueue.New(url, {
-		Queues: {
-			"work": {
-				Name:       "jobs",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -549,12 +514,7 @@ func TestStartCancellationInterruptsHandshake(t *testing.T) {
 		<-release
 	})
 	driver, err := rabbitmqqueue.New(url, {
-		Queues: {
-			"work": {
-				Name:       "jobs",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs", RoutingKey: "work"}},
 	})
 
 	if err != nil {

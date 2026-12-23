@@ -258,9 +258,7 @@ func TestMySQLLedgerCreatesByteExactQualifiedStorage(t *testing.T) {
 	migrator := migrate.New(database.New(driver))
 
 	if err := migrator.Add(migrate.NewMigration("créate", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -383,9 +381,7 @@ func TestMySQLLedgerFreezesDefaultSchemaAndBinaryID(t *testing.T) {
 	driver := newMySQLLedgerDriver()
 	migrator := migrate.New(database.New(driver))
 	definitions := migrate.NewGroup("acme.users").Migrations(migrate.NewMigration("créate", {
-		Steps: {
-			query.Raw("USE `other`"),
-		},
+		Steps: {query.Raw("USE `other`")},
 	}))
 
 	if err := migrator.Add(definitions...); err != nil {

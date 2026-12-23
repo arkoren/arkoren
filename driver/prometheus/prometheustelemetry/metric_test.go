@@ -168,14 +168,10 @@ func TestSeriesLimitPreservesValuesAndExemplars(t *testing.T) {
 
 	meter := facade.Meter("test")
 	counter := meter.Counter("events", {
-		Keys: {
-			"destination",
-		},
+		Keys: {"destination"},
 	})
 	histogram := meter.Histogram("duration", {
-		Keys: {
-			"destination",
-		},
+		Keys: {"destination"},
 		Buckets: {
 			1,
 			2,

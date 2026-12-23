@@ -198,9 +198,7 @@ func TestMiddlewareFallsBackAcrossAuthenticators(t *testing.T) {
 	}
 	key := func(*http.Request) (auth.Identity, error) {
 		return auth.NewIdentity("key-1", {
-			Scopes: {
-				"read",
-			},
+			Scopes: {"read"},
 		}), nil
 	}
 
@@ -544,10 +542,8 @@ func TestErrUnauthenticatedMatchesDerivedProblems(t *testing.T) {
 	t.Parallel()
 
 	err := auth.ErrUnauthenticated.Derive({
-		Cause: errors.New("boom"),
-		Extensions: {
-			"k": "v",
-		},
+		Cause:      errors.New("boom"),
+		Extensions: {"k": "v"},
 	})
 
 	if !errors.Is(err, auth.ErrUnauthenticated) {

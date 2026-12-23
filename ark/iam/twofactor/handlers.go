@@ -37,9 +37,7 @@ func (factors *Factors) requireSecondFactor(ctx context.Context, identity auth.I
 	}
 
 	return auth.ErrStepUpRequired.Derive({
-		Extensions: {
-			"methods": methods,
-		},
+		Extensions: {"methods": methods},
 	})
 }
 

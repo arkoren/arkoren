@@ -11,15 +11,8 @@ import (
 // driver refuses to dispatch.
 func TestDispatchBeforeStartReturnsErrNotStarted(t *testing.T) {
 	driver, err := New("s", {
-		Queues: {
-			"work": {
-				Subject: "s.work",
-				Durable: "work",
-			},
-		},
-		URLs: {
-			"nats://localhost:1",
-		},
+		Queues: {"work": {Subject: "s.work", Durable: "work"}},
+		URLs:   {"nats://localhost:1"},
 	})
 
 	if err != nil {

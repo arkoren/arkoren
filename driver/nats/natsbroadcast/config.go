@@ -56,9 +56,7 @@ type Options struct {
 	// Example:
 	//
 	//	record := natsbroadcast.Options{
-	//		URLs: {
-	//			natsbroadcast.DefaultNATSURL,
-	//		},
+	//		URLs: {natsbroadcast.DefaultNATSURL},
 	//	}
 	//	slog.Info("connection settings", "settings", record)
 	URLs []string
@@ -192,9 +190,7 @@ type Options struct {
 	// Example:
 	//
 	//	record := natsbroadcast.Options{
-	//		RootCAs: {
-	//			"/run/secrets/root.pem",
-	//		},
+	//		RootCAs: {"/run/secrets/root.pem"},
 	//	}
 	//	slog.Info("TLS settings", "settings", record)
 	RootCAs []string

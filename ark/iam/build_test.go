@@ -110,9 +110,7 @@ func TestDefaultClientAddressIgnoresForwarding(t *testing.T) {
 	store := cache.New(memorycache.New())
 	identity, err := iam.New(db, store, {
 		Password: iam.NewPassword(hasher()),
-		Session: {
-			AllowInsecure: true,
-		},
+		Session:  {AllowInsecure: true},
 	})
 	if err != nil {
 		t.Fatalf("New without ClientIP: %v", err)
@@ -196,9 +194,7 @@ func TestRegistrationWithResetOnlyIsValid(t *testing.T) {
 func TestRegistrationWithoutResetIsIgnored(t *testing.T) {
 	warnings := apptest.CaptureWarnings(t)
 
-	for _, w := range []wire{{}, {
-		verify: true,
-	}} {
+	for _, w := range []wire{{}, {verify: true}} {
 		sys := newAppWith(t, memoryDatabase(t), newInstance(t), w, registering())
 		absent(t, sys, "POST /register")
 	}

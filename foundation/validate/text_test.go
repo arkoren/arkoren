@@ -87,9 +87,7 @@ func TestTextSchemaInStruct(t *testing.T) {
 
 	requireCodes(t, schema.Validate(context.Background(), timedJob{
 		Name: "x",
-	}), map[string][]string{"/elapsed": {
-		"required",
-	}})
+	}), map[string][]string{"/elapsed": {"required"}})
 	wantSchema(t, schema, `{"properties":{"elapsed":{"format":"go-duration","type":"string"},"name":{"type":"string"}},"required":["name","elapsed"],"type":"object"}`)
 }
 

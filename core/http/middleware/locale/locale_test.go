@@ -20,13 +20,9 @@ func testCatalog() validate.Catalog {
 	return validate.Catalog{
 		Default: "en",
 		Locales: map[string]validate.Messages{
-			"en": validate.English(),
-			"es": {
-				"required": "es obligatorio",
-			},
-			"pt-BR": {
-				"required": "obrigatório",
-			},
+			"en":    validate.English(),
+			"es":    {"required": "es obligatorio"},
+			"pt-BR": {"required": "obrigatório"},
 		},
 	}
 }

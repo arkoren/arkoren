@@ -185,9 +185,7 @@ func TestStateCacheCodecDetachesBorrowedValues(t *testing.T) {
 
 	store := cache.New(memorycache.New())
 	key := cache.NewKey[map[string][]int]("profile")
-	input := map[string][]int{"counts": {
-		1,
-	}}
+	input := map[string][]int{"counts": {1}}
 
 	if err := store.Put(t.Context(), key, input); err != nil {
 		t.Fatal(err)

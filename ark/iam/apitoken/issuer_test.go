@@ -37,9 +37,7 @@ func TestIssueValidation(t *testing.T) {
 			MaxTTL: time.Hour,
 		})
 		for name, request := range map[string]apitoken.Request{
-			"empty name": {
-				Name: " ",
-			},
+			"empty name": {Name: " "},
 			"unknown scope": {
 				Name:   "a",
 				Scopes: []string{"admin"},

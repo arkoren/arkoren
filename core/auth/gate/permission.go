@@ -34,14 +34,10 @@ var ErrInvalidName = errors.New("gate: invalid name")
 // Example:
 //
 //	viewer := gate.NewRole("viewer", {
-//		Grants: {
-//			PostsRead,
-//		},
+//		Grants: {PostsRead},
 //	})
 //	other := gate.NewRole("viewer", {
-//		Grants: {
-//			PostsWrite,
-//		},
+//		Grants: {PostsWrite},
 //	})
 //	admin := gate.NewRole("admin", {
 //		Includes: {

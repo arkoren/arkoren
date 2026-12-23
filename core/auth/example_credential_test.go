@@ -58,9 +58,7 @@ func ExampleSecondFactorChallenge() {
 
 func ExampleOutcome() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 
 	outcome, err := guard.Begin(exampleRequest(), "1", examplePassword)
@@ -78,9 +76,7 @@ func ExampleOutcome_Complete() {
 
 func ExampleOutcome_Methods() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 	outcome, _ := guard.Begin(exampleRequest(), "1", examplePassword)
 
@@ -90,9 +86,7 @@ func ExampleOutcome_Methods() {
 
 func ExampleOutcome_Challenge() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 	outcome, _ := guard.Begin(exampleRequest(), "1", examplePassword)
 
@@ -102,9 +96,7 @@ func ExampleOutcome_Challenge() {
 
 func ExampleOutcome_Response() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 	outcome, _ := guard.Begin(exampleRequest(), "1", examplePassword)
 	recorder := httptest.NewRecorder()
@@ -117,9 +109,7 @@ func ExampleOutcome_Response() {
 
 func ExamplePendingLogin() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -132,9 +122,7 @@ func ExamplePendingLogin() {
 
 func ExampleGuard_Pending() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -148,9 +136,7 @@ func ExampleGuard_Pending() {
 
 func ExampleGuard_PendingHandler() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -164,9 +150,7 @@ func ExampleGuard_PendingHandler() {
 
 func ExampleGuard_ChallengeHandler() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -181,9 +165,7 @@ func ExampleGuard_ChallengeHandler() {
 
 func ExampleGuard_ConfirmHandler() {
 	guard := exampleGuard({
-		StepUp: {
-			exampleOTP,
-		},
+		StepUp: {exampleOTP},
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", examplePassword)
@@ -198,9 +180,7 @@ func ExampleGuard_ConfirmHandler() {
 
 func ExampleGuard_MustAccept() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 
 	guard.MustAccept(auth.MethodOTP)
@@ -235,9 +215,7 @@ func ExampleGuard_RecentLogin() {
 
 func ExampleGuardOptions_StepUp() {
 	guard := exampleGuard({
-		StepUp: {
-			exampleOTP,
-		},
+		StepUp: {exampleOTP},
 	})
 
 	guard.MustAccept(auth.MethodOTP)

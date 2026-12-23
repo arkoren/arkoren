@@ -41,9 +41,7 @@ func ExampleNewCatalogContext() {
 	catalog := validate.Catalog{
 		Default: "en",
 		Locales: map[string]validate.Messages{
-			"es": {
-				"string.min": "debe tener al menos {min} caracteres",
-			},
+			"es": {"string.min": "debe tener al menos {min} caracteres"},
 		},
 	}
 
@@ -90,9 +88,7 @@ func TestWithClockPinsFuture(t *testing.T) {
 	})
 
 	requireCodes(t, validate.Time().Future().Validate(ctx, moment.Add(-time.Second)),
-		map[string][]string{"": {
-			"time.future",
-		}})
+		map[string][]string{"": {"time.future"}})
 
 	if err := validate.Time().Future().Validate(ctx, moment.Add(time.Second)); err != nil {
 		t.Fatal(err)

@@ -16,9 +16,7 @@ import (
 //
 //	driver, err := awsqueue.New(ctx, {
 //		Queues: {
-//			Queues: {
-//				"emails": "queue-url",
-//			},
+//			Queues:            {"emails": "queue-url"},
 //			MaxMessages:       5,
 //			VisibilityTimeout: time.Minute,
 //		},

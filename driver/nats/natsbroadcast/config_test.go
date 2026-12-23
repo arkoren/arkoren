@@ -57,10 +57,8 @@ func TestNewFromAppliesOnlyBorrowedConnectionSettings(t *testing.T) {
 
 	connection := &nats.Conn{}
 	driver, err := NewFrom(connection, {
-		NKeySeed: "invalid-seed-that-must-not-be-read",
-		RootCAs: {
-			"missing-file-that-must-not-be-read",
-		},
+		NKeySeed:   "invalid-seed-that-must-not-be-read",
+		RootCAs:    {"missing-file-that-must-not-be-read"},
 		Prefix:     "billing",
 		QueueGroup: "workers",
 	})
@@ -118,12 +116,8 @@ func TestNewRejectsNegativeWaits(t *testing.T) {
 	t.Parallel()
 
 	for _, settings := range []Options{
-		{
-			Timeout: -1,
-		},
-		{
-			ReconnectWait: -1,
-		},
+		{Timeout: -1},
+		{ReconnectWait: -1},
 	} {
 		if _, err := New(settings); err == nil {
 			t.Fatalf("New(%v) accepted a negative duration", settings)

@@ -43,12 +43,8 @@ func newLimiterAt(t *testing.T, driver cache.Driver, limit int, start time.Time)
 		now:   start,
 	}
 	config := complete([]Options{
-		{
-			Limit: limit,
-		},
-		{
-			Window: testWindow,
-		},
+		{Limit: limit},
+		{Window: testWindow},
 		{
 			Namespace: cache.NewNamespace[int64]("rl", {
 				Separator: ":",

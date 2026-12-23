@@ -140,15 +140,9 @@ func toolType(advertised string) string {
 // UnreachableSteps are the remedies for an inspector that did not answer.
 func UnreachableSteps() []console.Step {
 	return []console.Step{
-		{
-			Text: "Start the admin server",
-		},
-		{
-			Text: "Check --url or " + EnvURL,
-		},
-		{
-			Text: "Forward the admin port when the app runs on another machine",
-		},
+		{Text: "Start the admin server"},
+		{Text: "Check --url or " + EnvURL},
+		{Text: "Forward the admin port when the app runs on another machine"},
 	}
 }
 
@@ -156,12 +150,8 @@ func UnreachableSteps() []console.Step {
 // has none: the flag, or the environment variable in the shell or ./.env.
 func NoURLSteps() []console.Step {
 	return []console.Step{
-		{
-			Text: "Pass the endpoint with --url",
-		},
-		{
-			Text: "Or set " + EnvURL + " in your shell or ./.env",
-		},
+		{Text: "Pass the endpoint with --url"},
+		{Text: "Or set " + EnvURL + " in your shell or ./.env"},
 	}
 }
 

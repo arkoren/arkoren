@@ -36,9 +36,7 @@ func TestNormalizeConfigRejectsMissingDurable(t *testing.T) {
 	_, err := normalizeConfig(settings{
 		Stream: "JOBS",
 		Queues: map[string]Queue{
-			"work": {
-				Subject: "jobs.work",
-			},
+			"work": {Subject: "jobs.work"},
 		},
 	})
 

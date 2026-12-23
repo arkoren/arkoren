@@ -144,9 +144,7 @@ func TestGeneratedRingResolvesThroughSecretBinding(t *testing.T) {
 	}
 
 	sources, err := secretmux.New({
-		Sources: {
-			"file": filesecret.New(),
-		},
+		Sources: {"file": filesecret.New()},
 	})
 
 	if err != nil {

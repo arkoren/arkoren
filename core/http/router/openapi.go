@@ -22,10 +22,8 @@ import (
 // Example:
 //
 //	data, err := routes.OpenAPI("Users", "1", {
-//		Description: "Public API",
-//		SecuritySchemes: {
-//			"bearer": router.RawSchema(`{"type":"http","scheme":"bearer"}`),
-//		},
+//		Description:     "Public API",
+//		SecuritySchemes: {"bearer": router.RawSchema(`{"type":"http","scheme":"bearer"}`)},
 //	})
 //	if err != nil {
 //		return err
@@ -142,9 +140,7 @@ var OpenAPIOperation = Operation{
 			Schema: RawSchema(`{"type":"object","readOnly":true,"required":["openapi","info","paths"]}`),
 		},
 	},
-	Problems: {
-		problem.InternalServerError(),
-	},
+	Problems: {problem.InternalServerError()},
 }
 
 // openAPI renders a completed configuration against the current route tree.

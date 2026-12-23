@@ -20,9 +20,7 @@ func (server *Server) invoke(ctx context.Context, entry registration, input json
 	}
 
 	ctx, span := service.Tracer("arkoren.dev/driver/mcp").Start(ctx, "mcp call_tool", {
-		Attrs: {
-			telemetry.String("arkoren.mcp.tool", entry.tool.Name()),
-		},
+		Attrs: {telemetry.String("arkoren.mcp.tool", entry.tool.Name())},
 	})
 	defer span.End()
 

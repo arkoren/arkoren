@@ -45,9 +45,7 @@ func TestConformance(t *testing.T) {
 					Durable: "other_" + name,
 				},
 			},
-			URLs: {
-				natsTestURL,
-			},
+			URLs:      {natsTestURL},
 			Provision: true,
 		})
 
@@ -168,12 +166,7 @@ func integrationDriver(t *testing.T, ackWait time.Duration) *natsqueue.Driver {
 	}
 
 	driver, err := natsqueue.NewFrom(conn, stream, {
-		Queues: {
-			"work": {
-				Subject: "jobs." + stream,
-				Durable: "work",
-			},
-		},
+		Queues:    {"work": {Subject: "jobs." + stream, Durable: "work"}},
 		Provision: true,
 		AckWait:   ackWait,
 	})

@@ -91,10 +91,8 @@ func TestObserveCopiesSpansWithDriverIDs(t *testing.T) {
 
 	tracer := tel.Tracer("test")
 	ctx, parent := tracer.Start(context.Background(), "parent", {
-		Kind: telemetry.Server,
-		Attrs: {
-			telemetry.String("a", "1"),
-		},
+		Kind:  telemetry.Server,
+		Attrs: {telemetry.String("a", "1")},
 	})
 	_, child := tracer.Start(ctx, "child")
 	child.SetAttributes(telemetry.String("b", "2"), telemetry.String("a", "replaced"))
@@ -158,9 +156,7 @@ func TestObserveDeliversLogsAndMeasurements(t *testing.T) {
 	tel.Observe(copied)
 
 	counter := tel.Meter("test").Counter("things", {
-		Keys: {
-			"k",
-		},
+		Keys: {"k"},
 	})
 	counter.Add(context.Background(), 2, telemetry.String("k", "v"))
 
@@ -305,9 +301,7 @@ func TestObserveNoObserverAddsNoAllocationsToSpanStart(t *testing.T) {
 
 	run := func() {
 		_, span := tracer.Start(ctx, "op", {
-			Attrs: {
-				telemetry.String("a", "b"),
-			},
+			Attrs: {telemetry.String("a", "b")},
 		})
 		span.End()
 	}
@@ -386,9 +380,7 @@ func TestObserveFillsInMetricDriver(t *testing.T) {
 	tel := startTelemetry(t, nil)
 	memory := startMemory(t)
 	counter := tel.Meter("test").Counter("things", {
-		Keys: {
-			"k",
-		},
+		Keys: {"k"},
 	})
 
 	counter.Add(context.Background(), 5, telemetry.String("k", "ignored"))

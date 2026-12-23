@@ -86,9 +86,7 @@ func TestConstructionStoresHooksWithoutInvokingThem(t *testing.T) {
 
 // ExampleTransport_directRoundTrip uses an in-memory protocol without networking.
 func ExampleTransport_directRoundTrip() {
-	files := fstest.MapFS{"health": {
-		Data: []byte("ready"),
-	}}
+	files := fstest.MapFS{"health": {Data: []byte("ready")}}
 	base := &http.Transport{}
 	base.RegisterProtocol("file", http.NewFileTransportFS(files))
 
@@ -341,9 +339,7 @@ func TestRetryNegativeAttemptsDisablesRetries(t *testing.T) {
 // configured cap returns the current response without a resend.
 func TestRetryAfterBeyondCapStopsRetries(t *testing.T) {
 	server, calls := sequence(t, http.Header{
-		"Retry-After": {
-			"3600",
-		},
+		"Retry-After": {"3600"},
 	}, 429, 200)
 
 	req, err := http.NewRequest("GET", server.URL, nil)
@@ -369,9 +365,7 @@ func TestRetryAfterBeyondCapStopsRetries(t *testing.T) {
 // permits an immediate resend of an eligible request.
 func TestRetryAfterZeroRetriesImmediately(t *testing.T) {
 	server, calls := sequence(t, http.Header{
-		"Retry-After": {
-			"0",
-		},
+		"Retry-After": {"0"},
 	}, 503, 200)
 
 	req, err := http.NewRequest("GET", server.URL, nil)
@@ -596,9 +590,7 @@ func TestCancelDuringBackoff(t *testing.T) {
 // request deadline returns the last response without another attempt.
 func TestRetryAfterBeyondDeadline(t *testing.T) {
 	server, calls := sequence(t, http.Header{
-		"Retry-After": {
-			"5",
-		},
+		"Retry-After": {"5"},
 	}, 503, 200)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	t.Cleanup(cancel)

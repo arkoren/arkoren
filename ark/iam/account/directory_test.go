@@ -52,9 +52,7 @@ func newOutbox() *outbox {
 		dispatcher: queue.NewDispatcher(fake),
 		mail:       sent,
 		mailer: mail.New(sent, {
-			From: {
-				Email: "noreply@example.com",
-			},
+			From: {Email: "noreply@example.com"},
 		}),
 	}
 }
@@ -78,11 +76,7 @@ func (box *outbox) email(message account.VerifyMessage, href string) mail.Messag
 	box.delivered = append(box.delivered, message)
 
 	return mail.Message{
-		To: {
-			{
-				Email: message.Address,
-			},
-		},
+		To:   {{Email: message.Address}},
 		Text: href,
 	}
 }

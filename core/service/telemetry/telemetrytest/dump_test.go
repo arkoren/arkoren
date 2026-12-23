@@ -56,9 +56,7 @@ func record(t *testing.T, fake *telemetrytest.Fake) {
 	tracer := facade.Tracer("test")
 
 	ctx, parent := tracer.Start(t.Context(), "http GET /users", {
-		Attrs: {
-			telemetry.String("http.route", "/users"),
-		},
+		Attrs: {telemetry.String("http.route", "/users")},
 	})
 	childCtx, child := tracer.Start(ctx, "db SELECT users")
 	child.RecordError(errors.New("boom"))

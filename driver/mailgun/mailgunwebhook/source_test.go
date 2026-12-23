@@ -68,9 +68,7 @@ func handlerFor[T any](t *testing.T, definition webhook.Event[mailgunwebhook.Env
 	}
 
 	handler, err := webhook.Handler(source, {
-		Bindings: {
-			webhook.Handle(definition, accept),
-		},
+		Bindings: {webhook.Handle(definition, accept)},
 	})
 
 	if err != nil {

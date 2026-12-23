@@ -146,9 +146,7 @@ func TestDefaultDeniedMarkerPreservesExactIdentity(t *testing.T) {
 func TestMiddlewareZeroNamespaceKeepsDefault(t *testing.T) {
 	t.Parallel()
 
-	config := complete([]Options{{
-		Namespace: cache.Namespace[int64]{},
-	}})
+	config := complete([]Options{{Namespace: cache.Namespace[int64]{}}})
 
 	if config.Namespace.Name() != "arkoren:ratelimit" {
 		t.Fatalf("namespace = %q", config.Namespace.Name())

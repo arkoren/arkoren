@@ -52,9 +52,7 @@ func TestCompletedSettingsDefaults(t *testing.T) {
 	}
 
 	types := []string{"Text/Plain"}
-	config = complete(options.Merge([]Options{{
-		Allowed: types,
-	}}))
+	config = complete(options.Merge([]Options{{Allowed: types}}))
 
 	types[0] = "changed"
 

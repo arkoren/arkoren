@@ -16,9 +16,7 @@
 //	err = migrator.Add(driver.Migrations()...) // with the application's own
 //	// run migrator.Up in the release command, then:
 //	engine := search.New(driver, {
-//		Indexes: {
-//			Products,
-//		},
+//		Indexes: {Products},
 //	})
 //	err = engine.Sync(ctx) // DML only: it records index definitions
 //

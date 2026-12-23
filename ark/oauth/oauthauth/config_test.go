@@ -55,9 +55,7 @@ func TestClientLaterLayerReplacesWholeList(t *testing.T) {
 		},
 		Name: "first",
 	}, {
-		Scopes: {
-			"openid",
-		},
+		Scopes: {"openid"},
 	})
 
 	if err != nil {
@@ -76,12 +74,8 @@ func TestClientEmptyAudienceListClearsEarlierList(t *testing.T) {
 	t.Parallel()
 
 	client, err := New(OIDC("https://issuer.example"), testCipher(t), "client", {
-		Audiences: {
-			"api",
-		},
-		NativeAudiences: {
-			"app",
-		},
+		Audiences:       {"api"},
+		NativeAudiences: {"app"},
 	}, {
 		Audiences:       []string{},
 		NativeAudiences: []string{},
@@ -96,9 +90,7 @@ func TestClientEmptyAudienceListClearsEarlierList(t *testing.T) {
 	}
 
 	client, err = New(OIDC("https://issuer.example"), testCipher(t), "client", {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	}, {
 		Name: "later",
 	})
@@ -164,14 +156,10 @@ func TestClientOptionsKeepSettings(t *testing.T) {
 	t.Parallel()
 
 	config := mergeOptions([]Options{{
-		ClientSecret: "secret",
-		RedirectURL:  "https://app.example/callback",
-		Scopes: {
-			"openid",
-		},
-		Audiences: {
-			"api",
-		},
+		ClientSecret:  "secret",
+		RedirectURL:   "https://app.example/callback",
+		Scopes:        {"openid"},
+		Audiences:     {"api"},
 		Name:          "n",
 		AllowInsecure: true,
 	}})

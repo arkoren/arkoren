@@ -524,13 +524,7 @@ func TestNewNamedDestinationDefaultsModule(t *testing.T) {
 func TestNewRejectsMissingDestinations(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{
-		"",
-	}, {
-		"--dry-run",
-	}, {
-		"--yes",
-	}} {
+	for _, args := range [][]string{{""}, {"--dry-run"}, {"--yes"}} {
 		env := scaffoldEnvironment(t)
 
 		requireNewUsage(t, runNew(t.Context(), args, env))
@@ -1108,13 +1102,7 @@ func TestNewGeneratedProjectWithEveryAdd(t *testing.T) {
 				strings.Join(layout.IAMFeatures, ","),
 			},
 		},
-		"iam without features": {
-			{
-				"add",
-				"ark",
-				"iam",
-			},
-		},
+		"iam without features": {{"add", "ark", "iam"}},
 	}
 
 	for _, feature := range layout.IAMFeatures {

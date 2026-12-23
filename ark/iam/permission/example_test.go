@@ -30,23 +30,15 @@ func ExampleNewStore() {
 	read := gate.NewPermission("posts:read")
 	write := gate.NewPermission("posts:write")
 	viewer := gate.NewRole("viewer", {
-		Grants: {
-			read,
-		},
+		Grants: {read},
 	})
 	editor := gate.NewRole("editor", {
-		Includes: {
-			viewer,
-		},
-		Grants: {
-			write,
-		},
+		Includes: {viewer},
+		Grants:   {write},
 	})
 
 	permissions, err := permission.NewStore(provider, db, cache.New(memorycache.New()), {
-		Roles: {
-			editor,
-		},
+		Roles: {editor},
 	})
 	if err != nil {
 		fmt.Println(err)

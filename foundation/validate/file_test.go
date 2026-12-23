@@ -280,15 +280,11 @@ func TestFileOnStruct(t *testing.T) {
 		Avatar: uploadHeader(t, "a.png", "toolong"),
 	})
 
-	requireCodes(t, err, map[string][]string{"/avatar": {
-		"file.max",
-	}})
+	requireCodes(t, err, map[string][]string{"/avatar": {"file.max"}})
 
 	err = schema.Validate(context.Background(), upload{
 		Title: "t",
 	})
 
-	requireCodes(t, err, map[string][]string{"/avatar": {
-		"required",
-	}})
+	requireCodes(t, err, map[string][]string{"/avatar": {"required"}})
 }

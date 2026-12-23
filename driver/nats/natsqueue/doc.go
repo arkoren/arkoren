@@ -23,12 +23,7 @@
 //
 //	err := app.Run(ctx, func(compose *application.Composer) {
 //		driver := compose.Must(natsqueue.New("JOBS", {
-//			Queues: {
-//				"work": {
-//					Subject: "jobs.work",
-//					Durable: "work",
-//				},
-//			},
+//			Queues: {"work": {Subject: "jobs.work", Durable: "work"}},
 //		}))
 //		compose.Cleanup(driver.Stop)
 //		compose.Startup(driver.Start)

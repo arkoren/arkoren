@@ -112,12 +112,8 @@ func TestSliceElementPaths(t *testing.T) {
 	err := schema.Validate(context.Background(), []string{"ok", "", "x"})
 
 	requireCodes(t, err, map[string][]string{
-		"/1": {
-			"string.min",
-		},
-		"/2": {
-			"string.min",
-		},
+		"/1": {"string.min"},
+		"/2": {"string.min"},
 	})
 }
 
@@ -212,9 +208,7 @@ func TestNormalizeSlice(t *testing.T) {
 	}
 
 	structs, _ := validate.Slice(validate.Struct[normForm](nil)).RejectZero().
-		Parse(ctx, []normForm{{}, {
-			Name: "a",
-		}})
+		Parse(ctx, []normForm{{}, {Name: "a"}})
 
 	if len(structs) != 1 {
 		t.Fatalf("RejectZero structs = %v", structs)
@@ -247,15 +241,11 @@ func TestNormalizeSliceOrderAndRules(t *testing.T) {
 
 	err := validate.Slice(validate.String()).RejectZero().Min(1).Validate(ctx, []string{"", ""})
 
-	requireCodes(t, err, map[string][]string{"": {
-		"slice.min",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"slice.min"}})
 
 	err = validate.Slice(validate.String()).Min(1).RejectZero().Validate(ctx, []string{"", ""})
 
-	requireCodes(t, err, map[string][]string{"": {
-		"slice.min",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"slice.min"}})
 
 	if err := validate.Slice(validate.String()).Unique().Dedupe().Validate(ctx, []string{"a", "a"}); err != nil {
 		t.Fatalf("Dedupe before Unique: %v", err)
@@ -263,9 +253,7 @@ func TestNormalizeSliceOrderAndRules(t *testing.T) {
 
 	err = validate.Slice(validate.String().Min(2)).Dedupe().Validate(ctx, []string{"a", "a", "bb"})
 
-	requireCodes(t, err, map[string][]string{"/0": {
-		"string.min",
-	}})
+	requireCodes(t, err, map[string][]string{"/0": {"string.min"}})
 
 	// Normalizers run in written order.
 	got, _ := validate.Slice(validate.Int()).Filter(func(_ int, e int) bool {

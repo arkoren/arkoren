@@ -20,35 +20,23 @@ func TestTransportAttemptsDefaults(t *testing.T) {
 			defaultAttempts,
 		},
 		"zero": {
-			[]Options{{
-				Attempts: 0,
-			}},
+			[]Options{{Attempts: 0}},
 			defaultAttempts,
 		},
 		"minus 1": {
-			[]Options{{
-				Attempts: -1,
-			}},
+			[]Options{{Attempts: -1}},
 			-1,
 		},
 		"minus 2": {
-			[]Options{{
-				Attempts: -2,
-			}},
+			[]Options{{Attempts: -2}},
 			defaultAttempts,
 		},
 		"set": {
-			[]Options{{
-				Attempts: 5,
-			}},
+			[]Options{{Attempts: 5}},
 			5,
 		},
 		"later": {
-			[]Options{{
-				Attempts: 5,
-			}, {
-				Attempts: 2,
-			}},
+			[]Options{{Attempts: 5}, {Attempts: 2}},
 			2,
 		},
 	}

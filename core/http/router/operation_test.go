@@ -20,9 +20,7 @@ func TestMetadataFailureDoesNotChangeRuntime(t *testing.T) {
 	cause := errors.New("schema unavailable")
 	routes := router.New()
 	routes.Get("/users", metadataHandler, router.Operation{
-		Body: {
-			Schema: failedSchema{err: cause},
-		},
+		Body: {Schema: failedSchema{err: cause}},
 	})
 
 	response := routes.Record(httptest.NewRequest(http.MethodGet, "/users/", nil))
@@ -50,9 +48,7 @@ func TestOpenAPIProblemMatchesNegotiatedRepresentations(t *testing.T) {
 	routes.Get("/missing", func(http.ResponseWriter, *http.Request) error {
 		return problem.NotFound()
 	}, router.Operation{
-		Problems: {
-			problem.NotFound(),
-		},
+		Problems: {problem.NotFound()},
 	})
 
 	operation := exportedOperation(t, routes, "/missing", "get")
@@ -143,12 +139,8 @@ func TestOperationLaterListsReplaceEarlierLists(t *testing.T) {
 			http.StatusAccepted: {},
 		},
 	}, router.Operation{
-		Tags: {
-			"third",
-		},
-		Responses: {
-			http.StatusNoContent: {},
-		},
+		Tags:      {"third"},
+		Responses: {http.StatusNoContent: {}},
 	})
 
 	operation := exportedOperation(t, routes, "/x", "get")
@@ -204,21 +196,11 @@ func TestOperationPublicationDetachesSchemasExamplesAndLists(t *testing.T) {
 	operation := router.Operation{
 		Tags: tags,
 		Body: {
-			Schema: schema,
-			Examples: {
-				"user": example,
-			},
+			Schema:   schema,
+			Examples: {"user": example},
 		},
-		Responses: {
-			http.StatusOK: {},
-		},
-		Parameters: {
-			{
-				Name:   "q",
-				In:     "query",
-				Schema: schema,
-			},
-		},
+		Responses:  {http.StatusOK: {}},
+		Parameters: {{Name: "q", In: "query", Schema: schema}},
 	}
 	routes.Post("/users", metadataHandler, operation)
 
@@ -256,25 +238,15 @@ func TestOperationMediaResponsesAndBodylessResponse(t *testing.T) {
 	routes := router.New()
 	routes.Post("/users", metadataHandler, router.Operation{
 		Body: {
-			Schema: router.RawSchema(`true`),
-			Alternatives: {
-				"text/plain": {
-					Schema: router.RawSchema(`{"type":"string"}`),
-				},
-			},
+			Schema:       router.RawSchema(`true`),
+			Alternatives: {"text/plain": {Schema: router.RawSchema(`{"type":"string"}`)}},
 		},
 		Responses: {
 			http.StatusOK: {
-				Description: "A user",
-				Schema:      router.RawSchema(`{"type":"object"}`),
-				Alternatives: {
-					"text/plain": {
-						Schema: router.RawSchema(`{"type":"string"}`),
-					},
-				},
-				Headers: {
-					"X-Request-ID": router.RawSchema(`{"type":"string"}`),
-				},
+				Description:  "A user",
+				Schema:       router.RawSchema(`{"type":"object"}`),
+				Alternatives: {"text/plain": {Schema: router.RawSchema(`{"type":"string"}`)}},
+				Headers:      {"X-Request-ID": router.RawSchema(`{"type":"string"}`)},
 			},
 			http.StatusNoContent: {},
 		},
@@ -309,9 +281,7 @@ func TestOperationBodyIsRequiredUnlessOptional(t *testing.T) {
 
 	routes := router.New()
 	routes.Post("/required", metadataHandler, router.Operation{
-		Body: {
-			Schema: router.RawSchema(`true`),
-		},
+		Body: {Schema: router.RawSchema(`true`)},
 	})
 	routes.Post("/optional", metadataHandler, router.Operation{
 		Body: {
@@ -336,9 +306,7 @@ func TestOperationMediaDefaultsToJSON(t *testing.T) {
 	routes := router.New()
 	routes.Get("/x", metadataHandler, router.Operation{
 		Responses: {
-			http.StatusOK: {
-				Schema: router.RawSchema(`true`),
-			},
+			http.StatusOK: {Schema: router.RawSchema(`true`)},
 			http.StatusCreated: {
 				Media:  "text/plain",
 				Schema: router.RawSchema(`true`),
@@ -364,12 +332,8 @@ func TestOperationRepeatedMediaTypeRejected(t *testing.T) {
 	routes.Get("/x", metadataHandler, router.Operation{
 		Responses: {
 			http.StatusOK: {
-				Schema: router.RawSchema(`true`),
-				Alternatives: {
-					"application/json": {
-						Schema: router.RawSchema(`true`),
-					},
-				},
+				Schema:       router.RawSchema(`true`),
+				Alternatives: {"application/json": {Schema: router.RawSchema(`true`)}},
 			},
 		},
 	})
@@ -389,10 +353,8 @@ func TestOperationResponseExamplesAreCaptured(t *testing.T) {
 	routes.Get("/x", metadataHandler, router.Operation{
 		Responses: {
 			http.StatusOK: {
-				Schema: router.RawSchema(`true`),
-				Examples: {
-					"sample": map[string]int{"n": 1},
-				},
+				Schema:   router.RawSchema(`true`),
+				Examples: {"sample": map[string]int{"n": 1}},
 			},
 		},
 	})
@@ -501,10 +463,8 @@ func TestOperationExamplesAreCapturedWithoutEvaluation(t *testing.T) {
 	routes := router.New()
 	routes.Post("/users", metadataHandler, router.Operation{
 		Body: {
-			Schema: router.RawSchema(`false`),
-			Examples: {
-				"sample": "not validated",
-			},
+			Schema:   router.RawSchema(`false`),
+			Examples: {"sample": "not validated"},
 		},
 	})
 
@@ -525,10 +485,8 @@ func TestOperationInvalidExampleEncodingFails(t *testing.T) {
 	routes := router.New()
 	routes.Post("/users", metadataHandler, router.Operation{
 		Body: {
-			Schema: router.RawSchema(`true`),
-			Examples: {
-				"sample": make(chan int),
-			},
+			Schema:   router.RawSchema(`true`),
+			Examples: {"sample": make(chan int)},
 		},
 	})
 
@@ -564,9 +522,7 @@ func TestOperationBodyWithoutSchemaRejected(t *testing.T) {
 
 	routes := router.New()
 	routes.Post("/users", metadataHandler, router.Operation{
-		Body: {
-			Optional: true,
-		},
+		Body: {Optional: true},
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
@@ -584,12 +540,8 @@ func TestOperationInvalidStatusRejected(t *testing.T) {
 	routes := router.New()
 	routes.Get("/users", metadataHandler, router.Operation{
 		Responses: {
-			0: {
-				Description: "bad",
-			},
-			http.StatusOK: {
-				Description: "good",
-			},
+			0:             {Description: "bad"},
+			http.StatusOK: {Description: "good"},
 		},
 	})
 
@@ -607,13 +559,7 @@ func TestOperationMissingFinalPathParameterRejected(t *testing.T) {
 
 	routes := router.New()
 	routes.Get("/users/{id}", metadataHandler, router.Operation{
-		Parameters: {
-			{
-				Name:   "other",
-				In:     "path",
-				Schema: router.RawSchema(`true`),
-			},
-		},
+		Parameters: {{Name: "other", In: "path", Schema: router.RawSchema(`true`)}},
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
@@ -656,11 +602,7 @@ func TestOpenAPISecurityRequiresExplicitSchemes(t *testing.T) {
 
 	routes := router.New()
 	routes.Get("/users", metadataHandler, router.Operation{
-		Security: {
-			{
-				Name: "bearer",
-			},
-		},
+		Security: {{Name: "bearer"}},
 	})
 
 	_, err := routes.OpenAPI("Test", "1")
@@ -678,12 +620,8 @@ func TestOpenAPISecurityListsAlternatives(t *testing.T) {
 	routes := router.New()
 	routes.Get("/users", metadataHandler, router.Operation{
 		Security: {
-			{
-				Name: "bearer",
-			},
-			{
-				Name: "key",
-			},
+			{Name: "bearer"},
+			{Name: "key"},
 		},
 	})
 
@@ -715,10 +653,8 @@ func TestOpenAPIExampleSortsMapKeys(t *testing.T) {
 		routes := router.New()
 		routes.Post("/users", metadataHandler, router.Operation{
 			Body: {
-				Schema: router.RawSchema(`true`),
-				Examples: {
-					"user": example,
-				},
+				Schema:   router.RawSchema(`true`),
+				Examples: {"user": example},
 			},
 		})
 

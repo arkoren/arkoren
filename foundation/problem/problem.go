@@ -171,12 +171,10 @@ func (problem Details) Unwrap() error {
 //	})
 //
 //	err := ErrUserNotFound.Derive({
-//		Detail: "no user 42",
-//		Extensions: {
-//			"id": 42,
-//		},
+//		Detail:     "no user 42",
+//		Extensions: {"id": 42},
 //	})
-//	errors.Is(err, ErrUserNotFound) // true
+//	errors.Is(err, ErrUserNotFound)    // true
 //	errors.Is(err, problem.NotFound()) // false: the title differs
 func (problem Details) Is(target error) bool {
 	other, ok := target.(Details)

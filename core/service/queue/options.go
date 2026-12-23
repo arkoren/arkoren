@@ -16,9 +16,7 @@ import (
 // Example:
 //
 //	consumer := queue.NewConsumer(driver, {
-//		Queues: {
-//			"emails",
-//		},
+//		Queues:              {"emails"},
 //		UnknownNameAttempts: 20,
 //	})
 type ConsumerOptions struct {

@@ -26,16 +26,12 @@ const defaultMaxBodySize int64 = 1 << 20
 // Example:
 //
 //	handler, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Handle(InvoicePaid, acceptInvoice),
-//		},
+//		Bindings:    {webhook.Handle(InvoicePaid, acceptInvoice)},
 //		MaxBodySize: 256 << 10,
 //		Reject: {
 //			{
 //				Status: http.StatusUnauthorized,
-//				Errors: {
-//					acmewebhook.ErrInvalidSignature,
-//				},
+//				Errors: {acmewebhook.ErrInvalidSignature},
 //			},
 //		},
 //	})
@@ -95,9 +91,7 @@ type Options struct {
 //
 //	rejection := webhook.Rejection{
 //		Status: http.StatusUnauthorized,
-//		Errors: {
-//			acmewebhook.ErrInvalidSignature,
-//		},
+//		Errors: {acmewebhook.ErrInvalidSignature},
 //	}
 type Rejection struct {
 	// Status is the 4xx status answered when the verifier's error matches.

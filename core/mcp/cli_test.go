@@ -138,9 +138,7 @@ func TestCLIRejectsEmptyGroup(t *testing.T) {
 
 		return mcp.NoInput{}, nil
 	}, {
-		CLI: {
-			Operation: "show",
-		},
+		CLI: {Operation: "show"},
 	})
 
 	if !errors.Is(tool.Err(), mcp.ErrInvalidTool) {

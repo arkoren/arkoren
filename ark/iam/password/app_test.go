@@ -101,9 +101,7 @@ const resetPage = "https://app.example.com/reset-password"
 // newMailer returns a mailer over fake with a default sender.
 func newMailer(fake *mailtest.Fake) *mail.Mailer {
 	return mail.New(fake, {
-		From: {
-			Email: "noreply@example.com",
-		},
+		From: {Email: "noreply@example.com"},
 	})
 }
 
@@ -253,11 +251,7 @@ func newSignedSystem(t *testing.T, db *database.Database, instance string, signe
 				*sent = append(*sent, message)
 
 				return mail.Message{
-					To: {
-						{
-							Email: message.Address,
-						},
-					},
+					To:   {{Email: message.Address}},
 					Text: href,
 				}
 			},
@@ -269,9 +263,7 @@ func newSignedSystem(t *testing.T, db *database.Database, instance string, signe
 	worker.handle = verifier.SendReset
 	migrateUp(t, db, verifier.Migrations()...)
 	guard, err := auth.NewGuard(provider, store, {
-		StepUp: {
-			verifier.Credential(),
-		},
+		StepUp:       {verifier.Credential()},
 		SecondFactor: second,
 	})
 	if err != nil {

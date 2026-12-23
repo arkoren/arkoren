@@ -49,20 +49,14 @@ type Document struct {
 //		Description: "Billing event contracts",
 //		Channels: {
 //			"invoices": {
-//				Address: "billing.invoices",
-//				Messages: {
-//					"issued": {
-//						Payload: asyncapi.RawSchema(`{"type":"object"}`),
-//					},
-//				},
+//				Address:  "billing.invoices",
+//				Messages: {"issued": {Payload: asyncapi.RawSchema(`{"type":"object"}`)}},
 //			},
 //		},
 //		Send: {
 //			"publish-invoice": {
-//				Channel: "invoices",
-//				Messages: {
-//					"issued",
-//				},
+//				Channel:  "invoices",
+//				Messages: {"issued"},
 //			},
 //		},
 //	})

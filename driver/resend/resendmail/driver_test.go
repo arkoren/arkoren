@@ -88,7 +88,7 @@ func sendResendMessage(t *testing.T, sdk *resend.Client, ctx context.Context, me
 // resendJSONMessage creates the message used by the Resend request contract test.
 func resendJSONMessage() mail.Message {
 	return mail.Message{
-		To: []mail.Address{
+		To: {
 			{
 				Name:  "Doe, Jane",
 				Email: "first@example.com",
@@ -98,14 +98,8 @@ func resendJSONMessage() mail.Message {
 				Email: "second@example.com",
 			},
 		},
-		CC: []mail.Address{{
-			Name:  "Copy, Carol",
-			Email: "copy@example.com",
-		}},
-		BCC: []mail.Address{{
-			Name:  `Hidden "Bob"`,
-			Email: "blind@example.com",
-		}},
+		CC:   {{Name: "Copy, Carol", Email: "copy@example.com"}},
+		BCC:  {{Name: `Hidden "Bob"`, Email: "blind@example.com"}},
 		Text: "Plain text.", HTML: "<p>HTML</p>",
 		From: {
 			Name:  `Sender, "Primary"`,
@@ -275,13 +269,9 @@ func matchesResendAttachment(attachment resendAttachmentPayload, content, filena
 // resendAttachmentMessage creates the attachment message used by the contract test.
 func resendAttachmentMessage() mail.Message {
 	return mail.Message{
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:   []mail.Address{{Email: "person@example.com"}},
 		Text: "Body",
-		From: {
-			Email: "sender@example.com",
-		},
+		From: {Email: "sender@example.com"},
 		Attachments: {
 			{
 				Filename:    "report.txt",
@@ -322,13 +312,9 @@ func TestClientSendParsesResendReceipt(t *testing.T) {
 	t.Cleanup(cancel)
 
 	receipt, err := resendmail.NewFrom(sdk).Send(ctx, {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:   []mail.Address{{Email: "person@example.com"}},
 		Text: "Body",
-		From: {
-			Email: "sender@example.com",
-		},
+		From: {Email: "sender@example.com"},
 	})
 
 	if err != nil {
@@ -364,13 +350,9 @@ func TestClientSendReturnsResendError(t *testing.T) {
 	t.Cleanup(cancel)
 
 	_, err = resendmail.NewFrom(sdk).Send(ctx, {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:   []mail.Address{{Email: "person@example.com"}},
 		Text: "Body",
-		From: {
-			Email: "sender@example.com",
-		},
+		From: {Email: "sender@example.com"},
 	})
 
 	if err == nil {

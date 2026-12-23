@@ -55,9 +55,7 @@ func TestQueueOmittedOptionsUseDefaults(t *testing.T) {
 
 	for _, layers := range [][]Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver, err := NewFrom(client, append(layers, Options{
 			Queues: {"work": "https://sqs.example/work"},
@@ -189,18 +187,10 @@ func TestQueueConstructorsRejectIncompleteRoutes(t *testing.T) {
 	for _, routes := range []map[string]string{
 		nil,
 		{},
-		{
-			"": "https://sqs.example/work",
-		},
-		{
-			" ": "https://sqs.example/work",
-		},
-		{
-			"work": "",
-		},
-		{
-			"work": " \t",
-		},
+		{"": "https://sqs.example/work"},
+		{" ": "https://sqs.example/work"},
+		{"work": ""},
+		{"work": " \t"},
 	} {
 		driver, err := NewFrom(client, {
 			Queues: routes,

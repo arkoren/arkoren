@@ -25,13 +25,9 @@ func TestLaterTrustedOriginsReplaceEarlier(t *testing.T) {
 	t.Parallel()
 
 	handler := csrf.Middleware({
-		TrustedOrigins: {
-			"https://a.example",
-		},
+		TrustedOrigins: {"https://a.example"},
 	}, {
-		TrustedOrigins: {
-			"https://b.example",
-		},
+		TrustedOrigins: {"https://b.example"},
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -52,14 +48,8 @@ func TestEmptyTrustedOriginsTrustNothing(t *testing.T) {
 
 	for _, layers := range [][]csrf.Options{
 		nil,
-		{
-			{},
-		},
-		{
-			{
-				TrustedOrigins: []string{},
-			},
-		},
+		{{}},
+		{{TrustedOrigins: []string{}}},
 	} {
 		handler := csrf.Middleware(layers...)(func(http.ResponseWriter, *http.Request) error {
 			return nil

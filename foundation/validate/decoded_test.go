@@ -225,11 +225,7 @@ func TestFromJSONSchemaTypeMismatch(t *testing.T) {
 
 	err := schema.Validate(context.Background(), decoded(t, `{"name":5,"tags":[true,"x"]}`))
 
-	requireCodes(t, err, map[string][]string{"/name": {
-		"type",
-	}, "/tags/1": {
-		"type",
-	}})
+	requireCodes(t, err, map[string][]string{"/name": {"type"}, "/tags/1": {"type"}})
 }
 
 // TestFromJSONSchemaIntegerRejectsFractions checks that integer schemas reject
@@ -305,11 +301,7 @@ func TestFromJSONSchemaZeroValuesAreChecked(t *testing.T) {
 	schema := fromDoc(t, `{"type":"object","required":["name"],"properties":{"name":{"type":"string","minLength":1},"n":{"type":"integer","minimum":1}}}`)
 
 	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"name":"","n":0}`)),
-		map[string][]string{"/name": {
-			"string.min",
-		}, "/n": {
-			"number.min",
-		}})
+		map[string][]string{"/name": {"string.min"}, "/n": {"number.min"}})
 }
 
 // TestFromJSONSchemaRulesAndCodes checks keyword validation and stable
@@ -361,9 +353,7 @@ func TestJSONSchemaOversizedUniqueArrayStopsBeforeUniqueness(t *testing.T) {
 		t.Fatalf("oversized result = %v, want nil", parsed)
 	}
 
-	requireCodes(t, err, map[string][]string{"": {
-		"slice.max",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"slice.max"}})
 }
 
 // TestJSONSchemaUniqueItemsHonorsCancellation requires cancellation to take
@@ -476,13 +466,7 @@ func TestJSONSchemaUniqueItemsRetainsChildFailuresBelowLimit(t *testing.T) {
 	schema := fromDoc(t, `{"maxItems":2,"uniqueItems":true,"items":{"type":"string"}}`)
 
 	requireCodes(t, schema.Validate(context.Background(), []any{1.0, 1.0}),
-		map[string][]string{"": {
-			"slice.unique",
-		}, "/0": {
-			"type",
-		}, "/1": {
-			"type",
-		}})
+		map[string][]string{"": {"slice.unique"}, "/0": {"type"}, "/1": {"type"}})
 }
 
 // TestJSONSchemaOversizedArrayStillChecksSiblings makes the short-circuit's
@@ -493,11 +477,7 @@ func TestJSONSchemaOversizedArrayStillChecksSiblings(t *testing.T) {
 	schema := fromDoc(t, `{"properties":{"a":{"maxItems":0,"const":[]},"b":{"type":"string"}}}`)
 
 	requireCodes(t, schema.Validate(context.Background(), decoded(t, `{"a":[1],"b":2}`)),
-		map[string][]string{"/a": {
-			"slice.max",
-		}, "/b": {
-			"type",
-		}})
+		map[string][]string{"/a": {"slice.max"}, "/b": {"type"}})
 }
 
 // TestJSONSchemaUniqueItemsDefaultsAndInputRemainIndependent verifies that
@@ -544,9 +524,7 @@ func TestJSONSchemaUniqueItemsRejectsNonJSONValues(t *testing.T) {
 
 	for _, value := range []any{math.NaN(), math.Inf(1), uint(1), []int{1}, map[string]any{"n": math.NaN()}} {
 		requireCodes(t, schema.Validate(context.Background(), []any{value}),
-			map[string][]string{"/0": {
-				"type",
-			}})
+			map[string][]string{"/0": {"type"}})
 	}
 }
 
@@ -683,9 +661,7 @@ func TestFromJSONSchemaMessageIsTranslated(t *testing.T) {
 	t.Parallel()
 
 	catalog := validate.Catalog{
-		Locales: map[string]validate.Messages{"es": {
-			"string.min": "mínimo {min}",
-		}},
+		Locales: map[string]validate.Messages{"es": {"string.min": "mínimo {min}"}},
 	}
 	ctx := validate.NewLocaleContext(validate.NewCatalogContext(context.Background(), catalog), "es")
 
@@ -888,9 +864,7 @@ func TestImportedRequiredEmptyNameUsesChildPointer(t *testing.T) {
 
 	_, err := schema.Parse(context.Background(), map[string]any{})
 
-	requireCodes(t, err, map[string][]string{"/": {
-		"required",
-	}})
+	requireCodes(t, err, map[string][]string{"/": {"required"}})
 }
 
 // TestImportedRequiredRejectsDuplicateNames checks the supported keyword's
@@ -1497,21 +1471,15 @@ func TestRoundTripSlice(t *testing.T) {
 	requireRoundTrip(t, validate.Slice(validate.String()).Min(2), [][]string{{
 		"a",
 		"b",
-	}}, [][]string{{
-		"a",
-	}})
-	requireRoundTrip(t, validate.Slice(validate.String()).Max(1), [][]string{{
-		"a",
-	}}, [][]string{{
+	}}, [][]string{{"a"}})
+	requireRoundTrip(t, validate.Slice(validate.String()).Max(1), [][]string{{"a"}}, [][]string{{
 		"a",
 		"b",
 	}})
 	requireRoundTrip(t, validate.Slice(validate.String()).Len(2), [][]string{{
 		"a",
 		"b",
-	}}, [][]string{{
-		"a",
-	}})
+	}}, [][]string{{"a"}})
 	requireRoundTrip(t, validate.Slice(validate.String()).Unique(), [][]string{{
 		"a",
 		"b",
@@ -1520,19 +1488,11 @@ func TestRoundTripSlice(t *testing.T) {
 		"a",
 	}})
 	requireRoundTrip(t, validate.Slice(validate.Slice(validate.Int().Min(2))), [][][]int{{
-		{
-			2,
-		},
-		{
-			3,
-		},
+		{2},
+		{3},
 	}}, [][][]int{{
-		{
-			2,
-		},
-		{
-			1,
-		},
+		{2},
+		{1},
 	}})
 }
 
@@ -1676,10 +1636,8 @@ func TestRoundTripInferredStruct(t *testing.T) {
 	}, nil}, nil)
 	requireRoundTrip(t, validate.Infer[map[string]inferTreeNode](), []map[string]inferTreeNode{{
 		"a": {
-			Name: "root",
-			Children: []inferTreeNode{{
-				Name: "leaf",
-			}},
+			Name:     "root",
+			Children: []inferTreeNode{{Name: "leaf"}},
 		},
 	}}, nil)
 }
@@ -1739,15 +1697,7 @@ func TestRoundTripOversizedArrayCollectsOnlySize(t *testing.T) {
 	}
 
 	requireCodes(t, schema.Validate(context.Background(), []string{"a", "b"}),
-		map[string][]string{"": {
-			"slice.max",
-		}, "/0": {
-			"string.min",
-		}, "/1": {
-			"string.min",
-		}})
+		map[string][]string{"": {"slice.max"}, "/0": {"string.min"}, "/1": {"string.min"}})
 	requireCodes(t, check.Validate(context.Background(), []any{"a", "b"}),
-		map[string][]string{"": {
-			"slice.max",
-		}})
+		map[string][]string{"": {"slice.max"}})
 }

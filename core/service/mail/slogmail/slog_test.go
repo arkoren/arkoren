@@ -34,19 +34,11 @@ func TestSendLogsMessageWithoutAttachmentData(t *testing.T) {
 	})
 
 	message := mail.Message{
-		To: []mail.Address{{
-			Email: "b@example.com",
-		}},
-		Text:    "body-text",
-		From:    mail.Address{Email: "a@example.com"},
-		Subject: "Welcome",
-		Attachments: {
-			mail.Attachment{
-				Filename:    "f.txt",
-				ContentType: "text/plain",
-				Data:        []byte("secret-bytes"),
-			},
-		},
+		To:          []mail.Address{{Email: "b@example.com"}},
+		Text:        "body-text",
+		From:        mail.Address{Email: "a@example.com"},
+		Subject:     "Welcome",
+		Attachments: {{Filename: "f.txt", ContentType: "text/plain", Data: []byte("secret-bytes")}},
 	}
 
 	receipt, err := driver.Send(t.Context(), message)
@@ -76,11 +68,9 @@ func TestSendOmitsBodyByDefault(t *testing.T) {
 	})
 
 	_, err := driver.Send(t.Context(), {
-		To: []mail.Address{{
-			Email: "b@example.com",
-		}},
+		To:   []mail.Address{{Email: "b@example.com"}},
 		Text: "body-text",
-		From: mail.Address{Email: "a@example.com"},
+		From: {Email: "a@example.com"},
 	})
 
 	if err != nil {
@@ -109,9 +99,7 @@ func Example() {
 	})
 
 	_, err := driver.Send(context.Background(), {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:      []mail.Address{{Email: "person@example.com"}},
 		Text:    "Hello.",
 		From:    mail.Address{Email: "noreply@example.com"},
 		Subject: "Welcome",

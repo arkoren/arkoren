@@ -41,12 +41,7 @@ var reservedFeatureNames = []string{
 // surfaceExtras are the files a surface child gets beside <surface>.go, as
 // template suffix and file name: web declares its problems in problems.go.
 var surfaceExtras = map[string][][2]string{
-	"web": {
-		{
-			"web_problems",
-			"problems",
-		},
-	},
+	"web": {{"web_problems", "problems"}},
 }
 
 // Plan is the set of changes one `arkoren add` operation would make: new files

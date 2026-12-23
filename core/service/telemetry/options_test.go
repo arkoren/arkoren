@@ -202,14 +202,8 @@ func TestTransportZeroOptionsPropagateInternalOnly(t *testing.T) {
 
 	for _, layers := range [][]telemetry.TransportOptions{
 		nil,
-		{
-			{},
-		},
-		{
-			{
-				PropagationHosts: []string{},
-			},
-		},
+		{{}},
+		{{PropagationHosts: []string{}}},
 	} {
 		if !propagates(t, "http://users/x", layers...) || propagates(t, "https://api.example.com/x", layers...) {
 			t.Errorf("layers %v changed the internal-only default", layers)

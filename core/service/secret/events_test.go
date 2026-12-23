@@ -54,13 +54,7 @@ func TestMutationNotificationsCoverFacadeOutcomes(t *testing.T) {
 
 	store.Driver().Put(t.Context(), "raw-bypass", nil)
 
-	want := []secret.MutationEvent{{
-		Operation: "put",
-	}, {
-		Operation: "update",
-	}, {
-		Operation: "delete",
-	},
+	want := []secret.MutationEvent{{Operation: "put"}, {Operation: "update"}, {Operation: "delete"},
 		{
 			Operation: "update",
 			ErrorType: "secret.ErrNotFound",

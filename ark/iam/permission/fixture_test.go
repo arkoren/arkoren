@@ -25,34 +25,22 @@ var (
 	billingExport = gate.NewPermission("billing:export")
 
 	viewer = gate.NewRole("viewer", {
-		Grants: {
-			postsRead,
-		},
+		Grants: {postsRead},
 	})
 	editor = gate.NewRole("editor", {
-		Includes: {
-			viewer,
-		},
-		Grants: {
-			postsWrite,
-		},
+		Includes: {viewer},
+		Grants:   {postsWrite},
 	})
 	admin = gate.NewRole("admin", {
-		Includes: {
-			editor,
-		},
-		Grants: {
-			usersManage,
-		},
+		Includes: {editor},
+		Grants:   {usersManage},
 	})
 
 	// unknownThing and impostor are valid definitions the stores never define;
 	// impostor shares the name of editor.
 	unknownThing = gate.NewPermission("unknown:thing")
 	impostor     = gate.NewRole("editor", {
-		Grants: {
-			usersManage,
-		},
+		Grants: {usersManage},
 	})
 )
 
@@ -124,15 +112,9 @@ func newFixtureOn(t *testing.T, db *database.Database, instance string, store *c
 	permissions, err := permission.NewStore(provider, db, store, append([]permission.Options{{
 		Instance: instance,
 		Events:   bus,
-		Define: {
-			billingExport,
-		},
-		Roles: {
-			admin,
-		},
-		KeepOne: {
-			admin,
-		},
+		Define:   {billingExport},
+		Roles:    {admin},
+		KeepOne:  {admin},
 	}}, configure...)...)
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)

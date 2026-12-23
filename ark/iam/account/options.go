@@ -189,11 +189,7 @@ func (verification *Verification) validate(dispatcher *queue.Dispatcher) error {
 //
 //	var verifyEmail account.VerifyEmailFunc = func(message account.VerifyMessage, href string) mail.Message {
 //		return mail.Message{
-//			To: {
-//				{
-//					Email: message.Address,
-//				},
-//			},
+//			To:      {{Email: message.Address}},
 //			Text:    href,
 //			Subject: "Confirm your email address",
 //		}

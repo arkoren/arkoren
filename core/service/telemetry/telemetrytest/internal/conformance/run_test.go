@@ -60,9 +60,7 @@ func TestRequireEventAcceptsNameWithoutAttributes(t *testing.T) {
 	recorder := &eventTB{}
 	span := memorytelemetry.Span{
 		Events: []memorytelemetry.Event{
-			{
-				Name: "progress",
-			},
+			{Name: "progress"},
 		},
 	}
 
@@ -143,9 +141,7 @@ func TestRequireEventRejectsDifferentName(t *testing.T) {
 	recorder := &eventTB{}
 	span := memorytelemetry.Span{
 		Events: []memorytelemetry.Event{
-			{
-				Name: "other",
-			},
+			{Name: "other"},
 		},
 	}
 

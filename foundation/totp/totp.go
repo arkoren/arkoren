@@ -327,21 +327,11 @@ func (scheme Scheme) URI(account string, secret []byte) (string, error) {
 		return "", fmt.Errorf("%w: account must be non-empty and contain no colon", ErrInvalidSecret)
 	}
 	query := url.Values{
-		"secret": {
-			EncodeSecret(secret),
-		},
-		"issuer": {
-			scheme.issuer,
-		},
-		"algorithm": {
-			string(scheme.algorithm),
-		},
-		"digits": {
-			strconv.Itoa(scheme.digits),
-		},
-		"period": {
-			strconv.FormatInt(int64(scheme.period/time.Second), 10),
-		},
+		"secret":    {EncodeSecret(secret)},
+		"issuer":    {scheme.issuer},
+		"algorithm": {string(scheme.algorithm)},
+		"digits":    {strconv.Itoa(scheme.digits)},
+		"period":    {strconv.FormatInt(int64(scheme.period/time.Second), 10)},
 	}
 	uri := url.URL{
 		Scheme:   "otpauth",

@@ -858,9 +858,7 @@ func TestTrimEmail(t *testing.T) {
 
 	_, err = validate.String().Email().Parse(ctx, " foo@bar.baz")
 
-	requireCodes(t, err, map[string][]string{"": {
-		"string.email",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"string.email"}})
 }
 
 // TestTrimPresence checks that whitespace-only input becomes absent before
@@ -876,9 +874,7 @@ func TestTrimPresence(t *testing.T) {
 
 	err := validate.String().Trim().Required().Min(3).Validate(ctx, "   ")
 
-	requireCodes(t, err, map[string][]string{"": {
-		"required",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"required"}})
 
 	got, err := validate.String().Default("x").Trim().Parse(ctx, " \t ")
 
@@ -992,9 +988,7 @@ func TestTrimNested(t *testing.T) {
 		Name: "  ",
 	})
 
-	requireCodes(t, err, map[string][]string{"/Name": {
-		"required",
-	}})
+	requireCodes(t, err, map[string][]string{"/Name": {"required"}})
 }
 
 // TestTrimCondition checks that sibling presence and equality rules observe
@@ -1023,9 +1017,7 @@ func TestTrimCondition(t *testing.T) {
 		Name: " x ",
 	})
 
-	requireCodes(t, err, map[string][]string{"/Other": {
-		"required_if",
-	}})
+	requireCodes(t, err, map[string][]string{"/Other": {"required_if"}})
 
 	eq := validate.Struct[trimForm]({
 		"Name":  validate.String().Trim(),

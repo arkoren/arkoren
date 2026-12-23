@@ -100,9 +100,7 @@ func TestPublishedIndexHasNoDeclarationSettings(t *testing.T) {
 
 // testIndex is a valid index for query tests.
 var testIndex = search.NewIndex("docs", docID, {
-	Searchable: {
-		"title",
-	},
+	Searchable: {"title"},
 	Filterable: {
 		"group",
 		"price",
@@ -151,9 +149,7 @@ func TestQueryBuildsSpec(t *testing.T) {
 				Values:   []any{float64(1), float64(2)},
 			},
 		},
-		Orders: []search.Order{{
-			Field: "price",
-		}, {
+		Orders: []search.Order{{Field: "price"}, {
 			Field: "title",
 			Desc:  true,
 		}},
@@ -441,9 +437,7 @@ func TestQueryRejectsInvalidIndex(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidQuery(t, "invalid index", search.NewQuery(search.NewIndex("Bad", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	}), ""))
 }
 
@@ -452,9 +446,7 @@ func TestQueryOnAnInvalidIndexCarriesTheIndexError(t *testing.T) {
 	t.Parallel()
 
 	err := search.NewQuery(search.NewIndex("Bad", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	}), "").Err()
 
 	if !errors.Is(err, search.ErrInvalidQuery) || !errors.Is(err, search.ErrInvalidName) {

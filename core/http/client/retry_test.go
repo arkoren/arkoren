@@ -52,10 +52,8 @@ func TestRetryAfterUnboundedDecimalStopsRetries(t *testing.T) {
 
 		return &http.Response{
 			StatusCode: http.StatusServiceUnavailable,
-			Header: http.Header{"Retry-After": {
-				"999999999999999999999999999999999999999999",
-			}},
-			Body: http.NoBody,
+			Header:     http.Header{"Retry-After": {"999999999999999999999999999999999999999999"}},
+			Body:       http.NoBody,
 		}, nil
 	})
 
@@ -92,9 +90,7 @@ func TestRetryAfterSignedDecimalUsesBackoff(t *testing.T) {
 
 			return &http.Response{
 				StatusCode: http.StatusServiceUnavailable,
-				Header: http.Header{"Retry-After": {
-					"+10",
-				}}, Body: http.NoBody,
+				Header:     http.Header{"Retry-After": {"+10"}}, Body: http.NoBody,
 			}, nil
 		})
 
@@ -391,9 +387,7 @@ func characterizeStoppedRetryAfter(t *testing.T, header string, budget time.Dura
 		closes := 0
 		native := &http.Response{
 			StatusCode: http.StatusServiceUnavailable,
-			Header: http.Header{"Retry-After": {
-				header,
-			}},
+			Header:     http.Header{"Retry-After": {header}},
 			Body: &upgradeReadCloser{Reader: reader, close: func() error {
 				closes++
 
@@ -686,9 +680,7 @@ func characterizeRetryAfterWait(t *testing.T, status int, expected time.Duration
 			if calls == 1 {
 				return &http.Response{
 					StatusCode: status, Body: http.NoBody,
-					Header: http.Header{"Retry-After": {
-						"2",
-					}},
+					Header: http.Header{"Retry-After": {"2"}},
 				}, nil
 			}
 

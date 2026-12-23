@@ -26,9 +26,7 @@ func TestRegisterExportsAnOperationForEveryRoute(t *testing.T) {
 			iam.NewProvider(nativeProvider{fakeProvider{name: "native"}}),
 		},
 		Permissions: iam.NewPermissions({
-			Roles: {
-				admin,
-			},
+			Roles:       {admin},
 			SelfService: true,
 			Management:  usersManage,
 		}),

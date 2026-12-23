@@ -102,9 +102,7 @@ func TestSchemaIgnoresSetterOrder(t *testing.T) {
 	}
 
 	if firstSchema.Equal(search.NewIndex("docs", docID, {
-		Searchable: {
-			"a",
-		},
+		Searchable: {"a"},
 	}).Schema()) {
 		t.Fatal("schemas with different searchable fields are equal")
 	}
@@ -115,9 +113,7 @@ func TestIndexInvalidNames(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "empty index name", search.NewIndex("", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	}))
 }
 
@@ -136,9 +132,7 @@ func TestIndexRejectsUppercaseName(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "uppercase index name", search.NewIndex("Docs", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	}))
 }
 
@@ -147,9 +141,7 @@ func TestIndexRejectsHyphenatedName(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "hyphen in index name", search.NewIndex("my-docs", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	}))
 }
 
@@ -158,9 +150,7 @@ func TestIndexRejectsLongName(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "long index name", search.NewIndex(strings.Repeat("a", 65), docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	}))
 }
 
@@ -169,9 +159,7 @@ func TestIndexRejectsInvalidSearchableField(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "bad searchable", search.NewIndex("docs", docID, {
-		Searchable: {
-			"Title",
-		},
+		Searchable: {"Title"},
 	}))
 }
 
@@ -180,12 +168,8 @@ func TestIndexRejectsInvalidFilterableField(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "bad filterable", search.NewIndex("docs", docID, {
-		Searchable: {
-			"title",
-		},
-		Filterable: {
-			"a.b",
-		},
+		Searchable: {"title"},
+		Filterable: {"a.b"},
 	}))
 }
 
@@ -194,12 +178,8 @@ func TestIndexRejectsEmptySortableField(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "bad sortable", search.NewIndex("docs", docID, {
-		Searchable: {
-			"title",
-		},
-		Sortable: {
-			"",
-		},
+		Searchable: {"title"},
+		Sortable:   {""},
 	}))
 }
 
@@ -208,9 +188,7 @@ func TestIndexRequiresSearchableField(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "no searchable field", search.NewIndex("docs", docID, {
-		Filterable: {
-			"price",
-		},
+		Filterable: {"price"},
 	}))
 }
 
@@ -219,9 +197,7 @@ func TestIndexRequiresKeyFunction(t *testing.T) {
 	t.Parallel()
 
 	wantInvalidIndex(t, "nil key function", search.NewIndex[doc]("docs", nil, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	}))
 }
 

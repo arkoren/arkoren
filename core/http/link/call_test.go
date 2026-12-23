@@ -115,9 +115,7 @@ func TestNewBindingDistinguishesEmptyFromNone(t *testing.T) {
 	}
 
 	for _, value := range [][]byte{nil, {}} {
-		call := newCall([]CallOptions{{
-			Binding: NewBinding(value),
-		}})
+		call := newCall([]CallOptions{{Binding: NewBinding(value)}})
 
 		if !call.bound || len(call.binding) != 0 {
 			t.Fatalf("NewBinding(%#v) = %+v", value, call)

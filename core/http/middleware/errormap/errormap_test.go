@@ -318,15 +318,9 @@ func TestUnchangedProblemReachesLaterMapping(t *testing.T) {
 	t.Parallel()
 
 	original := problem.Forbidden().Derive({
-		Detail: "Access denied.",
-		Headers: {
-			"X-Reason": {
-				"policy",
-			},
-		},
-		Extensions: {
-			"roles": []string{"reader"},
-		},
+		Detail:     "Access denied.",
+		Headers:    {"X-Reason": {"policy"}},
+		Extensions: {"roles": []string{"reader"}},
 	})
 
 	checkStatus(t, original, http.StatusConflict, errormap.Func(request.ValidationProblem), always)
@@ -370,11 +364,7 @@ func TestDerivedProblemHeaderWins(t *testing.T) {
 
 	response, _ := serve(t, original, errormap.Func(func(error) error {
 		return original.Derive({
-			Headers: {
-				"Retry-After": {
-					"30",
-				},
-			},
+			Headers: {"Retry-After": {"30"}},
 		})
 	}), always)
 
@@ -483,9 +473,7 @@ func TestUnchangedArrayContainingSliceReachesLaterMapping(t *testing.T) {
 
 	original := interfaceError{
 		data: [1][]string{
-			{
-				"orders",
-			},
+			{"orders"},
 		},
 	}
 	identity := errormap.Func(func(err error) error {

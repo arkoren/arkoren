@@ -18,9 +18,7 @@ func TestCompletedSettingsReturnsIndependentErrorResponses(t *testing.T) {
 	first := complete([]Options{})
 
 	first.ErrorResponse = first.ErrorResponse.Derive({
-		Extensions: {
-			"retry_after": "later",
-		},
+		Extensions: {"retry_after": "later"},
 	})
 
 	second := complete([]Options{})
@@ -35,9 +33,7 @@ func TestCompletedSettingsReturnsIndependentErrorResponses(t *testing.T) {
 func TestCompletedSettingsAppliesLayers(t *testing.T) {
 	t.Parallel()
 
-	config := complete([]Options{{
-		Limit: 1,
-	}, {
+	config := complete([]Options{{Limit: 1}, {
 		Limit:  5,
 		Window: time.Second,
 		KeyFunc: func(*http.Request) string {

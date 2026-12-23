@@ -893,9 +893,7 @@ func TestSQLiteCursorTies(t *testing.T) {
 			2,
 			5,
 		},
-		{
-			8,
-		},
+		{8},
 	}
 
 	if !reflect.DeepEqual(windows, want) {

@@ -72,9 +72,7 @@ const (
 //	guard, err := auth.NewGuard(users, store, {
 //		ChallengeTTL: 10 * time.Minute,
 //		MaxAttempts:  3,
-//		SecondFactor: {
-//			totp.Credential(),
-//		},
+//		SecondFactor: {totp.Credential()},
 //	})
 type GuardOptions struct {
 	// Handle selects the request session bridge shared with

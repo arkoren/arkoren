@@ -51,16 +51,10 @@ func TestSQSOmittedOptionsPreserveDefaults(t *testing.T) {
 	t.Parallel()
 
 	for _, layers := range [][]SQSOptions{
-		{
-			{
-				QueueURL: "queue",
-			},
-		},
+		{{QueueURL: "queue"}},
 		{
 			{},
-			{
-				QueueURL: "queue",
-			},
+			{QueueURL: "queue"},
 		},
 	} {
 		driver, err := newSQSFrom(new(fakeSQSClient), options.Merge(layers))

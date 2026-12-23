@@ -47,9 +47,7 @@ func TestStoreUpdatesTimestampOnRecovery(t *testing.T) {
 		},
 	}, startedAt)
 	state.store([]Result{
-		{
-			Name: "database",
-		},
+		{Name: "database"},
 	}, recoveredAt)
 
 	if snapshot := state.snapshot(); snapshot.Results[0].ChangedAt != recoveredAt {

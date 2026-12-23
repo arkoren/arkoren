@@ -61,9 +61,7 @@ const (
 // Example:
 //
 //	guard, err := auth.NewGuard(users, store, {
-//		SecondFactor: {
-//			totp.Credential(),
-//		},
+//		SecondFactor: {totp.Credential()},
 //		StepUp: {
 //			passwords.Credential(),
 //			totp.Credential(),
@@ -116,9 +114,7 @@ type Guard struct {
 //
 //	guard, err := auth.NewGuard(users, store, {
 //		ChallengeTTL: 10 * time.Minute,
-//		SecondFactor: {
-//			totp.Credential(),
-//		},
+//		SecondFactor: {totp.Credential()},
 //	})
 func NewGuard(provider *UserProvider, store *cache.Cache, layers ...GuardOptions) (*Guard, error) {
 	if provider == nil {

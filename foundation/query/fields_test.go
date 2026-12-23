@@ -90,9 +90,7 @@ func TestValuesEmptyOnlyKeepsEveryColumn(t *testing.T) {
 		}
 
 		got := query.Values(value, {
-			Only: {
-				"id",
-			},
+			Only: {"id"},
 		}, {
 			Only: columns,
 		})
@@ -111,13 +109,9 @@ func TestValuesLaterListReplaces(t *testing.T) {
 		ID:   1,
 		Name: "n",
 	}, {
-		Only: {
-			"id",
-		},
+		Only: {"id"},
 	}, {
-		Only: {
-			"name",
-		},
+		Only: {"name"},
 	})
 
 	if want := map[string]any{"name": "n"}; !reflect.DeepEqual(got, want) {
@@ -374,9 +368,7 @@ func TestValuesOnlyAndExcept(t *testing.T) {
 			"name",
 			"missing",
 		},
-		Except: {
-			"name",
-		},
+		Except: {"name"},
 	})
 
 	if want := map[string]any{"id": 1}; !reflect.DeepEqual(got, want) {

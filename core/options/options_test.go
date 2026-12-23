@@ -62,11 +62,7 @@ func TestMergeLaterNonZeroFieldWins(t *testing.T) {
 	got := options.Merge([]sample{{
 		Name:  "base",
 		Count: 1,
-	}, {
-		Count: 2,
-	}, {
-		Name: "last",
-	}})
+	}, {Count: 2}, {Name: "last"}})
 
 	if got.Name != "last" || got.Count != 2 {
 		t.Fatalf("Merge = %+v, want Name last and Count 2", got)
@@ -108,11 +104,7 @@ func TestMergeNegativeNumberIsSet(t *testing.T) {
 func TestMergeDurationField(t *testing.T) {
 	t.Parallel()
 
-	got := options.Merge([]sample{{
-		Timeout: time.Minute,
-	}, {
-		Timeout: 2 * time.Second,
-	}})
+	got := options.Merge([]sample{{Timeout: time.Minute}, {Timeout: 2 * time.Second}})
 
 	if got.Timeout != 2*time.Second {
 		t.Fatalf("Timeout = %s, want 2s", got.Timeout)
@@ -122,11 +114,7 @@ func TestMergeDurationField(t *testing.T) {
 func TestMergeReplacesListsWhole(t *testing.T) {
 	t.Parallel()
 
-	got := options.Merge([]sample{{
-		Tags: []string{"a", "b"},
-	}, {
-		Tags: []string{"c"},
-	}})
+	got := options.Merge([]sample{{Tags: []string{"a", "b"}}, {Tags: []string{"c"}}})
 
 	if len(got.Tags) != 1 || got.Tags[0] != "c" {
 		t.Fatalf("Tags = %v, want [c]", got.Tags)
@@ -137,12 +125,8 @@ func TestMergeReplacesMapsWhole(t *testing.T) {
 	t.Parallel()
 
 	got := options.Merge([]sample{
-		{
-			Labels: map[string]string{"a": "1", "b": "2"},
-		},
-		{
-			Labels: map[string]string{"c": "3"},
-		},
+		{Labels: map[string]string{"a": "1", "b": "2"}},
+		{Labels: map[string]string{"c": "3"}},
 	})
 
 	if len(got.Labels) != 1 || got.Labels["c"] != "3" {
@@ -183,9 +167,7 @@ func TestMergeCopiesTopLevelSlice(t *testing.T) {
 	t.Parallel()
 
 	tags := []string{"a", "b"}
-	got := options.Merge([]sample{{
-		Tags: tags,
-	}})
+	got := options.Merge([]sample{{Tags: tags}})
 	tags[0] = "changed"
 
 	if got.Tags[0] != "a" {
@@ -197,9 +179,7 @@ func TestMergeCopiesTopLevelMap(t *testing.T) {
 	t.Parallel()
 
 	labels := map[string]string{"a": "1"}
-	got := options.Merge([]sample{{
-		Labels: labels,
-	}})
+	got := options.Merge([]sample{{Labels: labels}})
 	labels["a"] = "changed"
 	labels["b"] = "2"
 
@@ -214,9 +194,7 @@ func TestMergeCopyIsShallow(t *testing.T) {
 	type shared struct{ Refs []*int }
 
 	value := 1
-	got := options.Merge([]shared{{
-		Refs: []*int{&value},
-	}})
+	got := options.Merge([]shared{{Refs: []*int{&value}}})
 
 	if got.Refs[0] != &value {
 		t.Fatal("slice elements must be shared, not deep-copied")
@@ -227,12 +205,8 @@ func TestMergeNestedGroupReplacedWhole(t *testing.T) {
 	t.Parallel()
 
 	got := options.Merge([]sample{
-		{
-			Backoff: group{Initial: time.Second, Max: time.Minute},
-		},
-		{
-			Backoff: group{Initial: time.Millisecond},
-		},
+		{Backoff: group{Initial: time.Second, Max: time.Minute}},
+		{Backoff: group{Initial: time.Millisecond}},
 	})
 
 	if got.Backoff.Initial != time.Millisecond || got.Backoff.Max != 0 {
@@ -243,11 +217,7 @@ func TestMergeNestedGroupReplacedWhole(t *testing.T) {
 func TestMergeZeroNestedGroupIsUnset(t *testing.T) {
 	t.Parallel()
 
-	got := options.Merge([]sample{{
-		Backoff: group{Initial: time.Second},
-	}, {
-		Backoff: group{},
-	}})
+	got := options.Merge([]sample{{Backoff: group{Initial: time.Second}}, {Backoff: group{}}})
 
 	if got.Backoff.Initial != time.Second {
 		t.Fatalf("Backoff = %+v, want earlier group kept", got.Backoff)
@@ -260,19 +230,13 @@ func TestMergeFunctionField(t *testing.T) {
 	first := func() string { return "first" }
 	second := func() string { return "second" }
 
-	got := options.Merge([]sample{{
-		Hook: first,
-	}, {}, {
-		Hook: second,
-	}})
+	got := options.Merge([]sample{{Hook: first}, {}, {Hook: second}})
 
 	if got.Hook() != "second" {
 		t.Fatalf("Hook() = %q, want second", got.Hook())
 	}
 
-	got = options.Merge([]sample{{
-		Hook: first,
-	}, {}})
+	got = options.Merge([]sample{{Hook: first}, {}})
 
 	if got.Hook() != "first" {
 		t.Fatalf("Hook() = %q, want first kept", got.Hook())
@@ -284,11 +248,7 @@ func TestMergeInterfaceField(t *testing.T) {
 
 	var first, second strings.Builder
 
-	got := options.Merge([]sample{{
-		Writer: &first,
-	}, {
-		Writer: &second,
-	}, {}})
+	got := options.Merge([]sample{{Writer: &first}, {Writer: &second}, {}})
 
 	if got.Writer != io.Writer(&second) {
 		t.Fatalf("Writer = %v, want the second writer", got.Writer)
@@ -298,11 +258,7 @@ func TestMergeInterfaceField(t *testing.T) {
 func TestMergeAnyField(t *testing.T) {
 	t.Parallel()
 
-	got := options.Merge([]sample{{
-		Anything: 1,
-	}, {
-		Anything: "two",
-	}, {}})
+	got := options.Merge([]sample{{Anything: 1}, {Anything: "two"}, {}})
 
 	if got.Anything != "two" {
 		t.Fatalf("Anything = %v, want two", got.Anything)
@@ -314,11 +270,7 @@ func TestMergePointerFieldIsSharedNotCopied(t *testing.T) {
 
 	one, two := 1, 2
 
-	got := options.Merge([]sample{{
-		Pointer: &one,
-	}, {
-		Pointer: &two,
-	}, {}})
+	got := options.Merge([]sample{{Pointer: &one}, {Pointer: &two}, {}})
 
 	if got.Pointer != &two {
 		t.Fatalf("Pointer = %v, want the pointer of the last layer", got.Pointer)
@@ -330,11 +282,7 @@ func TestMergePointerToZeroValueIsSet(t *testing.T) {
 
 	one, zero := 1, 0
 
-	got := options.Merge([]sample{{
-		Pointer: &one,
-	}, {
-		Pointer: &zero,
-	}})
+	got := options.Merge([]sample{{Pointer: &one}, {Pointer: &zero}})
 
 	if got.Pointer != &zero {
 		t.Fatal("a non-nil pointer to a zero value must replace the earlier pointer")
@@ -344,11 +292,7 @@ func TestMergePointerToZeroValueIsSet(t *testing.T) {
 func TestMergeArrayField(t *testing.T) {
 	t.Parallel()
 
-	got := options.Merge([]sample{{
-		Matrix: [2]int{1, 2},
-	}, {
-		Matrix: [2]int{0, 3},
-	}, {}})
+	got := options.Merge([]sample{{Matrix: [2]int{1, 2}}, {Matrix: [2]int{0, 3}}, {}})
 
 	if got.Matrix != [2]int{0, 3} {
 		t.Fatalf("Matrix = %v, want [0 3]", got.Matrix)
@@ -361,9 +305,7 @@ func TestMergeDoesNotModifyLayers(t *testing.T) {
 	layers := []sample{{
 		Name: "a",
 		Tags: []string{"x"},
-	}, {
-		Name: "b",
-	}}
+	}, {Name: "b"}}
 
 	_ = options.Merge(layers)
 
@@ -381,9 +323,7 @@ func TestMergeUnexportedFieldPanics(t *testing.T) {
 	}
 
 	message := recoverMessage(t, func() {
-		options.Merge([]hidden{{
-			Name: "x",
-		}})
+		options.Merge([]hidden{{Name: "x"}})
 	})
 
 	if !strings.Contains(message, "unexported field inner") {
@@ -445,9 +385,7 @@ func Example() {
 		Table:   "entries",
 		Timeout: time.Minute,
 	}
-	settings := options.Merge([]Options{base, {
-		Timeout: time.Second,
-	}})
+	settings := options.Merge([]Options{base, {Timeout: time.Second}})
 
 	fmt.Println(settings.Table, settings.Timeout)
 	// Output: entries 1s

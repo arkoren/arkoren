@@ -39,9 +39,7 @@ type policy struct {
 // Example:
 //
 //	routes.Use(cors.Middleware({
-//		AllowedOrigins: {
-//			"https://app.example.com",
-//		},
+//		AllowedOrigins:   {"https://app.example.com"},
 //		AllowCredentials: true,
 //	}))
 func Middleware(layers ...Options) router.Middleware {

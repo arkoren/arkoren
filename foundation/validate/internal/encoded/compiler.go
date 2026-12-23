@@ -146,9 +146,7 @@ func Compile(document []byte) (*Node, error) {
 
 	resource := &encodedResource{base: base, anchors: make(map[string]*Node)}
 
-	root, err := compiler.node(raw, []encodedLocation{{
-		resource: resource,
-	}})
+	root, err := compiler.node(raw, []encodedLocation{{resource: resource}})
 
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", faults.ErrInvalidSchema, err)

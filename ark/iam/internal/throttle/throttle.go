@@ -52,10 +52,6 @@ func Reject(base problem.Details, wait time.Duration) error {
 	seconds := int((wait + time.Second - 1) / time.Second)
 
 	return base.Derive({
-		Headers: {
-			"Retry-After": {
-				strconv.Itoa(seconds),
-			},
-		},
+		Headers: {"Retry-After": {strconv.Itoa(seconds)}},
 	})
 }

@@ -18,11 +18,7 @@ import (
 func TestErrorStringUnknownCode(t *testing.T) {
 	t.Parallel()
 
-	errs := validate.Errors{"/a": {
-		{
-			Code: "app.custom",
-		},
-	}}
+	errs := validate.Errors{"/a": {{Code: "app.custom"}}}
 
 	if got := errs.Error(); got != "validation failed: /a: app.custom" {
 		t.Fatalf("Error() = %q", got)
@@ -257,9 +253,7 @@ func TestDiagnosticOwnershipPreservesNamedContainers(t *testing.T) {
 	// exact exceeds the integer precision of a float64 JSON round trip.
 	const exact = int64(1<<53 + 1)
 
-	input := groups{"primary": {
-		numbers{exact},
-	}}
+	input := groups{"primary": {numbers{exact}}}
 	failure := validate.Fail("app.groups", map[string]any{"groups": input})
 	input["primary"][0][0] = 99
 
@@ -270,9 +264,7 @@ func TestDiagnosticOwnershipPreservesNamedContainers(t *testing.T) {
 	_, err := schema.Parse(context.Background(), "value")
 
 	got := diagnosticViolation(t, err, "").Params["groups"]
-	want := groups{"primary": {
-		numbers{exact},
-	}}
+	want := groups{"primary": {numbers{exact}}}
 
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("named containers = %#v (%T), want %#v", got, got, want)
@@ -302,13 +294,7 @@ func TestDiagnosticOwnershipPreservesNilContainers(t *testing.T) {
 
 	violation := diagnosticViolation(t, err, "")
 
-	source := validate.Errors{"": {
-		violation,
-	}, "/nil": {
-		{
-			Code: "required",
-		},
-	}}
+	source := validate.Errors{"": {violation}, "/nil": {{Code: "required"}}}
 
 	localized := source.Localize(context.Background())
 
@@ -354,9 +340,7 @@ func TestDiagnosticOwnershipRetainsOpaqueValues(t *testing.T) {
 
 	violation := diagnosticViolation(t, err, "")
 
-	localized := (validate.Errors{"": {
-		violation,
-	}}).Localize(context.Background())
+	localized := (validate.Errors{"": {violation}}).Localize(context.Background())
 
 	want := map[string]any{
 		"struct":  object,
@@ -423,15 +407,7 @@ func TestErrorsAllOrder(t *testing.T) {
 func TestErrorsAllStopsEarly(t *testing.T) {
 	t.Parallel()
 
-	errs := validate.Errors{"/a": {
-		{
-			Code: "x",
-		},
-	}, "/b": {
-		{
-			Code: "x",
-		},
-	}}
+	errs := validate.Errors{"/a": {{Code: "x"}}, "/b": {{Code: "x"}}}
 
 	count := 0
 
@@ -696,9 +672,7 @@ func requireCode(t *testing.T, err error, code string) {
 		return
 	}
 
-	requireCodes(t, err, map[string][]string{"": {
-		code,
-	}})
+	requireCodes(t, err, map[string][]string{"": {code}})
 }
 
 // TestLocalizeRerendersMessages verifies Errors.Localize.
@@ -729,12 +703,7 @@ func TestLocalizeRerendersMessages(t *testing.T) {
 func TestLocalizeKeepsUnknownCodeMessage(t *testing.T) {
 	t.Parallel()
 
-	errs := validate.Errors{"": {
-		{
-			Code:    "app.custom",
-			Message: "custom text",
-		},
-	}}
+	errs := validate.Errors{"": {{Code: "app.custom", Message: "custom text"}}}
 
 	if got := errs.Localize(context.Background())[""][0].Message; got != "custom text" {
 		t.Fatalf("message = %q", got)

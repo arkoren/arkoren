@@ -41,9 +41,7 @@ func TestInspectSelect(t *testing.T) {
 	want := query.Spec{
 		Kind:  query.KindSelect,
 		Table: "public.users",
-		Orders: []query.Order{{
-			Column: "name",
-		}, {
+		Orders: []query.Order{{Column: "name"}, {
 			Column: "users.id",
 			Desc:   true,
 		}},

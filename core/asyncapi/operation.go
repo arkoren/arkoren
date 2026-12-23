@@ -9,11 +9,9 @@ package asyncapi
 //	document := asyncapi.New("Events", "1", {
 //		Send: {
 //			"publish-invoice": {
-//				Summary: "Publish invoices",
-//				Channel: "invoices",
-//				Messages: {
-//					"issued",
-//				},
+//				Summary:  "Publish invoices",
+//				Channel:  "invoices",
+//				Messages: {"issued"},
 //			},
 //		},
 //	})

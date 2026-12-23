@@ -289,9 +289,7 @@ type Permissions struct {
 //			Editor,
 //			Admin,
 //		},
-//		KeepOne: {
-//			Admin,
-//		},
+//		KeepOne: {Admin},
 //	})
 func NewPermissions(layers ...permission.Options) *Permissions {
 	return &Permissions{options: options.Merge(layers), built: true}

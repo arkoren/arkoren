@@ -280,9 +280,7 @@ func TestSilentReloginNotFreshForTOTPUser(t *testing.T) {
 	t.Parallel()
 
 	sys := newSystem(t, {
-		Guard: {
-			FreshFor: time.Second,
-		},
+		Guard: {FreshFor: time.Second},
 	})
 	register(t, sys, sys.browser)
 	secret, _ := enableTOTP(t, sys.browser)

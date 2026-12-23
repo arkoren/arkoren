@@ -62,9 +62,7 @@ var LogoutOperation = withProblems(router.Operation{
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Logged out",
-			Headers: {
-				"Set-Cookie": router.RawSchema(sessionCookieSchema),
-			},
+			Headers:     {"Set-Cookie": router.RawSchema(sessionCookieSchema)},
 		},
 		http.StatusSeeOther: {
 			Description: "Logged out; redirected to the configured target",
@@ -115,15 +113,11 @@ var ChallengeOperation = withProblems(router.Operation{
 		"selects a method registered with GuardOptions.SecondFactor and the other members are that method's input. " +
 		"Every attempt counts against a limit shared across methods and sessions; a wrong code rotates the session ID " +
 		"and the last attempt discards the pending login. Success logs the user in and answers 204.",
-	Body: {
-		Schema: router.RawSchema(credentialBodySchema),
-	},
+	Body: {Schema: router.RawSchema(credentialBodySchema)},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Logged in",
-			Headers: {
-				"Set-Cookie": router.RawSchema(sessionCookieSchema),
-			},
+			Headers:     {"Set-Cookie": router.RawSchema(sessionCookieSchema)},
 		},
 	},
 }, problem.BadRequest(), ErrUnauthenticated, ErrInvalidCredential, ErrUnknownMethod)
@@ -143,15 +137,11 @@ var ConfirmOperation = withProblems(router.Operation{
 		"which makes the session fresh. It needs a browser session identity; a bearer token never confirms. " +
 		"The body's \"method\" selects the credential and the other members are its input. " +
 		"A locked-out user is answered like a wrong code.",
-	Body: {
-		Schema: router.RawSchema(credentialBodySchema),
-	},
+	Body: {Schema: router.RawSchema(credentialBodySchema)},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Confirmed",
-			Headers: {
-				"Set-Cookie": router.RawSchema(sessionCookieSchema),
-			},
+			Headers:     {"Set-Cookie": router.RawSchema(sessionCookieSchema)},
 		},
 	},
 }, problem.BadRequest(), ErrUnauthenticated, ErrInvalidCredential, ErrUnknownMethod)

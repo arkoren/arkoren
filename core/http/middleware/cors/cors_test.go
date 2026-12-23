@@ -24,9 +24,7 @@ func TestMiddlewareHandlesPreflight(t *testing.T) {
 	t.Parallel()
 
 	handler := cors.Middleware({
-		AllowedOrigins: {
-			"https://example.com",
-		},
+		AllowedOrigins: {"https://example.com"},
 		AllowedMethods: {
 			"GET",
 			"POST",
@@ -77,19 +75,11 @@ func TestCORSPreservesConfiguredValues(t *testing.T) {
 	t.Parallel()
 
 	handler := cors.Middleware({
-		AllowedOrigins: {
-			"https://example.com",
-		},
-		AllowedMethods: {
-			http.MethodPut,
-		},
-		AllowedHeaders: {
-			"X-Request-ID",
-		},
-		ExposedHeaders: {
-			"X-Response-ID",
-		},
-		MaxAge: time.Minute,
+		AllowedOrigins: {"https://example.com"},
+		AllowedMethods: {http.MethodPut},
+		AllowedHeaders: {"X-Request-ID"},
+		ExposedHeaders: {"X-Response-ID"},
+		MaxAge:         time.Minute,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -143,10 +133,8 @@ func TestCORSVariesOnOriginWithoutOrigin(t *testing.T) {
 	t.Parallel()
 
 	handler := cors.Middleware({
-		AllowedOrigins: {
-			"https://example.com",
-		},
-		MaxAge: -1,
+		AllowedOrigins: {"https://example.com"},
+		MaxAge:         -1,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -162,10 +150,8 @@ func TestCORSNormalizesConfiguredOrigin(t *testing.T) {
 	t.Parallel()
 
 	handler := cors.Middleware({
-		AllowedOrigins: {
-			"https://Example.com",
-		},
-		MaxAge: -1,
+		AllowedOrigins: {"https://Example.com"},
+		MaxAge:         -1,
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})
@@ -189,9 +175,7 @@ func TestCORSRejectsInvalidOrigin(t *testing.T) {
 		}
 	}()
 	cors.Middleware({
-		AllowedOrigins: {
-			"https://example.com/",
-		},
-		MaxAge: -1,
+		AllowedOrigins: {"https://example.com/"},
+		MaxAge:         -1,
 	})
 }

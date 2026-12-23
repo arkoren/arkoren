@@ -29,9 +29,7 @@ func TestMultiwordTermMatchesAcrossSearchableFields(t *testing.T) {
 	})
 
 	engine := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -55,9 +53,7 @@ func TestMixedNotInIgnoresOperandOrder(t *testing.T) {
 
 	engine, index, _ := integrationEngine(t)
 	inMemory := search.New(memorysearch.New(), {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	for _, engine := range []*search.Engine{inMemory, engine} {
@@ -176,9 +172,7 @@ func integrationEngine(t *testing.T) (*search.Engine, search.Index[item], *opens
 
 	index := itemIndex("it_" + strings.ToLower(rand.Text())[:16])
 	engine := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 	t.Cleanup(func() {
 		if err := engine.Drop(context.WithoutCancel(t.Context()), index); err != nil {
@@ -413,9 +407,7 @@ func scalarEngines(t *testing.T, docs ...map[string]any) ([]*search.Engine, sear
 	})
 
 	register := search.Options{
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	}
 	engines := []*search.Engine{
 		search.New(memorysearch.New(), register),

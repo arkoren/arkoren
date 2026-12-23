@@ -92,9 +92,7 @@ func TestPtrCapturesPublishedSchemaPointer(t *testing.T) {
 
 	_, err := schema.Parse(context.Background(), &input)
 
-	requireCodes(t, err, map[string][]string{"": {
-		"string.min",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"string.min"}})
 
 	encoded, err := schema.JSONSchema()
 

@@ -87,9 +87,7 @@ func TestMessageDefaultsAndOverridesContentType(t *testing.T) {
 			"events": {
 				Address: "events",
 				Messages: {
-					"plain": {
-						Payload: asyncapi.RawSchema(`true`),
-					},
+					"plain": {Payload: asyncapi.RawSchema(`true`)},
 					"cloud": {
 						Payload:     asyncapi.RawSchema(`true`),
 						ContentType: "application/cloudevents+json",

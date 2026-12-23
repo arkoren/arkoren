@@ -20,9 +20,7 @@ import (
 //
 //	driver, err := natsqueue.New("JOBS", {
 //		Queues: {
-//			Queues: {
-//				"emails": {Subject: "jobs.emails", Durable: "emails"},
-//			},
+//			Queues:  {"emails": {Subject: "jobs.emails", Durable: "emails"}},
 //			Batch:   4,
 //			AckWait: time.Minute,
 //		},
@@ -45,9 +43,7 @@ type Options struct {
 	// Example:
 	//
 	//	record := natsqueue.Options{
-	//		URLs: {
-	//			"nats://localhost:4222",
-	//		},
+	//		URLs: {"nats://localhost:4222"},
 	//	}
 	//	_ = record.URLs
 	URLs []string
@@ -141,9 +137,7 @@ type Options struct {
 	// Example:
 	//
 	//	record := natsqueue.Options{
-	//		ConnectOptions: {
-	//			nats.Name("billing"),
-	//		},
+	//		ConnectOptions: {nats.Name("billing")},
 	//	}
 	//	_ = record.ConnectOptions
 	ConnectOptions []nats.Option

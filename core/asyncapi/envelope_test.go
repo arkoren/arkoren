@@ -84,12 +84,7 @@ func TestJSONTopicWireEnvelope(t *testing.T) {
 				Messages: {
 					"issued": {
 						Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`{"type":"string"}`)),
-						Examples: {
-							{
-								Name:    "issued",
-								Payload: fixture,
-							},
-						},
+						Examples: {{Name: "issued", Payload: fixture}},
 					},
 				},
 			},
@@ -156,16 +151,9 @@ func TestJSONJobsSharePhysicalChannel(t *testing.T) {
 				Messages: {
 					"send": {
 						Envelope: asyncapi.JSONJob(first, asyncapi.RawSchema(`true`)),
-						Examples: {
-							{
-								Name:    "send",
-								Payload: fixture,
-							},
-						},
+						Examples: {{Name: "send", Payload: fixture}},
 					},
-					"cancel": {
-						Envelope: asyncapi.JSONJob(second, asyncapi.RawSchema(`false`)),
-					},
+					"cancel": {Envelope: asyncapi.JSONJob(second, asyncapi.RawSchema(`false`))},
 				},
 			},
 		},
@@ -223,13 +211,8 @@ func TestJSONEnvelopeCapturesLogicalPayloadOnce(t *testing.T) {
 	document := asyncapi.New("Events", "1", {
 		Channels: {
 			"events": {
-				Address: "events",
-				Messages: {
-					"event": {
-						Envelope:    envelope,
-						ContentType: "application/octet-stream",
-					},
-				},
+				Address:  "events",
+				Messages: {"event": {Envelope: envelope, ContentType: "application/octet-stream"}},
 			},
 		},
 	})
@@ -263,12 +246,8 @@ func TestJSONEnvelopeIsReusableAcrossDocuments(t *testing.T) {
 		document := asyncapi.New("Events", "1", {
 			Channels: {
 				"events": {
-					Address: "events",
-					Messages: {
-						"event": {
-							Envelope: envelope,
-						},
-					},
+					Address:  "events",
+					Messages: {"event": {Envelope: envelope}},
 				},
 			},
 		})
@@ -298,9 +277,7 @@ func TestJSONJobCapturesLogicalSchemaOnce(t *testing.T) {
 			"jobs": {
 				Address: "default",
 				Messages: {
-					"send": {
-						Envelope: asyncapi.JSONJob(queue.NewJob[string]("send"), provider),
-					},
+					"send": {Envelope: asyncapi.JSONJob(queue.NewJob[string]("send"), provider)},
 				},
 			},
 		},
@@ -371,12 +348,8 @@ func TestJSONJobInvalidDefinitionIsReportedAtExport(t *testing.T) {
 	document := asyncapi.New("Jobs", "1", {
 		Channels: {
 			"jobs": {
-				Address: "default",
-				Messages: {
-					"job": {
-						Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`)),
-					},
-				},
+				Address:  "default",
+				Messages: {"job": {Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`))}},
 			},
 		},
 	})
@@ -401,9 +374,7 @@ func TestJSONJobTypedNilSchemaIsReportedAtExport(t *testing.T) {
 			"jobs": {
 				Address: "default",
 				Messages: {
-					"job": {
-						Envelope: asyncapi.JSONJob(queue.NewJob[int]("send"), provider),
-					},
+					"job": {Envelope: asyncapi.JSONJob(queue.NewJob[int]("send"), provider)},
 				},
 			},
 		},
@@ -428,12 +399,7 @@ func TestJSONEnvelopePreservesFirstSchemaError(t *testing.T) {
 				Messages: {
 					"event": {
 						Envelope: asyncapi.JSONTopic(broadcast.NewTopic[int]("event.created"), provider),
-						Examples: {
-							{
-								Name:    "invalid",
-								Payload: make(chan int),
-							},
-						},
+						Examples: {{Name: "invalid", Payload: make(chan int)}},
 					},
 				},
 			},
@@ -484,12 +450,8 @@ func TestJSONTopicRejectsDuplicateWireIdentity(t *testing.T) {
 			"events": {
 				Address: "events",
 				Messages: {
-					"first": {
-						Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`true`)),
-					},
-					"second": {
-						Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`true`)),
-					},
+					"first":  {Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`true`))},
+					"second": {Envelope: asyncapi.JSONTopic(topic, asyncapi.RawSchema(`true`))},
 				},
 			},
 		},
@@ -511,12 +473,8 @@ func TestJSONJobRejectsDuplicateWireIdentity(t *testing.T) {
 			"jobs": {
 				Address: "default",
 				Messages: {
-					"first": {
-						Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`)),
-					},
-					"second": {
-						Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`)),
-					},
+					"first":  {Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`))},
+					"second": {Envelope: asyncapi.JSONJob(job, asyncapi.RawSchema(`true`))},
 				},
 			},
 		},
@@ -538,31 +496,18 @@ func TestJSONTopicAndJobRejectSharedName(t *testing.T) {
 	job := asyncapi.JSONJob(queue.NewJob[int]("created"), asyncapi.RawSchema(`true`))
 	orders := []map[string]asyncapi.Message{
 		{
-			"a-topic": {
-				Envelope: topic,
-			},
-			"b-job": {
-				Envelope: job,
-			},
+			"a-topic": {Envelope: topic},
+			"b-job":   {Envelope: job},
 		},
 		{
-			"a-job": {
-				Envelope: job,
-			},
-			"b-topic": {
-				Envelope: topic,
-			},
+			"a-job":   {Envelope: job},
+			"b-topic": {Envelope: topic},
 		},
 	}
 
 	for _, messages := range orders {
 		document := asyncapi.New("Events", "1", {
-			Channels: {
-				"events": {
-					Address:  "events",
-					Messages: messages,
-				},
-			},
+			Channels: {"events": {Address: "events", Messages: messages}},
 		})
 
 		if _, err := document.JSON(); err == nil || !strings.Contains(err.Error(), "overlapping wire discriminator") {
@@ -614,12 +559,8 @@ func TestJSONJobsAllowSharedNameOnDifferentQueues(t *testing.T) {
 		Channels: {
 			"jobs": {
 				Messages: {
-					"first": {
-						Envelope: asyncapi.JSONJob(first, asyncapi.RawSchema(`true`)),
-					},
-					"second": {
-						Envelope: asyncapi.JSONJob(second, asyncapi.RawSchema(`true`)),
-					},
+					"first":  {Envelope: asyncapi.JSONJob(first, asyncapi.RawSchema(`true`))},
+					"second": {Envelope: asyncapi.JSONJob(second, asyncapi.RawSchema(`true`))},
 				},
 			},
 		},

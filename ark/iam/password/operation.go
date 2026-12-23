@@ -83,31 +83,19 @@ var LoginOperation = web.Problems({
 		"or 202 with the second-factor methods the client can use when the user has to answer a challenge. " +
 		"Every failure answers the same 422 problem, so the response never says whether the identifier exists. " +
 		"Failed attempts count against limits per identifier and client address, per identifier, and per client address.",
-	Tags: {
-		"authentication",
-	},
-	Body: {
-		Schema: credentialsSchema,
-	},
+	Tags: {"authentication"},
+	Body: {Schema: credentialsSchema},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Logged in",
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 		http.StatusAccepted: {
 			Description: "A second factor is required",
 			Schema:      validate.Infer[auth.SecondFactorChallenge](),
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
-		http.StatusTooManyRequests: {
-			Headers: {
-				"Retry-After": web.RetryAfter,
-			},
-		},
+		http.StatusTooManyRequests: {Headers: {"Retry-After": web.RetryAfter}},
 	},
 }, web.BodyProblems, []problem.Details{ErrInvalidCredentials, ErrThrottled})
 
@@ -124,21 +112,11 @@ var RegisterOperation = web.Problems({
 	Description: "Creates a user with a password. Always answers 202 with no body and never logs the user in, " +
 		"so the answer does not reveal whether the identifier was free: the owner of a taken identifier is notified instead. " +
 		"A new user is unverified until the email is verified. Registrations are throttled per identifier and per client address.",
-	Tags: {
-		"authentication",
-	},
-	Body: {
-		Schema: credentialsSchema,
-	},
+	Tags: {"authentication"},
+	Body: {Schema: credentialsSchema},
 	Responses: {
-		http.StatusAccepted: {
-			Description: "Registration accepted",
-		},
-		http.StatusTooManyRequests: {
-			Headers: {
-				"Retry-After": web.RetryAfter,
-			},
-		},
+		http.StatusAccepted:        {Description: "Registration accepted"},
+		http.StatusTooManyRequests: {Headers: {"Retry-After": web.RetryAfter}},
 	},
 }, web.BodyProblems, []problem.Details{ErrInvalidPassword, ErrThrottled})
 
@@ -156,24 +134,14 @@ var ChangeOperation = web.Problems({
 	Description: "Sets a new password for the logged-in user. Needs a browser session and a fresh login; " +
 		"current_password is required unless the user has no password yet. Ends the user's other logins and keeps this one. " +
 		"Reset links sent before stop working. A failing change hook answers 500 after the password has changed; repeat the request.",
-	Tags: {
-		"authentication",
-	},
-	Body: {
-		Schema: changeSchema,
-	},
+	Tags: {"authentication"},
+	Body: {Schema: changeSchema},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Password changed",
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
-		http.StatusTooManyRequests: {
-			Headers: {
-				"Retry-After": web.RetryAfter,
-			},
-		},
+		http.StatusTooManyRequests: {Headers: {"Retry-After": web.RetryAfter}},
 	},
 }, web.BodyProblems, web.FreshProblems, []problem.Details{ErrInvalidPassword, ErrInvalidCredentials, ErrThrottled, problem.InternalServerError()})
 
@@ -190,21 +158,11 @@ var ForgotOperation = web.Problems({
 	Description: "Stores a request to email a reset link and answers an empty 202 whether or not the user exists. " +
 		"The lookup, the signing and the email happen in the worker, and the email goes to the address stored with the user. " +
 		"A dispatch failure answers 500 because the work was not stored; the client should try again.",
-	Tags: {
-		"authentication",
-	},
-	Body: {
-		Schema: forgotSchema,
-	},
+	Tags: {"authentication"},
+	Body: {Schema: forgotSchema},
 	Responses: {
-		http.StatusAccepted: {
-			Description: "Request accepted",
-		},
-		http.StatusTooManyRequests: {
-			Headers: {
-				"Retry-After": web.RetryAfter,
-			},
-		},
+		http.StatusAccepted:        {Description: "Request accepted"},
+		http.StatusTooManyRequests: {Headers: {"Retry-After": web.RetryAfter}},
 	},
 }, web.BodyProblems, []problem.Details{ErrThrottled, problem.InternalServerError()})
 
@@ -221,15 +179,7 @@ var ResetOperation = web.Problems({
 	Description: "Sets a new password from the signed link of a reset email. The link is single use and dies " +
 		"with any change of the password. The user's sessions, pending logins and API tokens end, and the user is not " +
 		"logged in: they log in again afterwards, with their second factor if they have one.",
-	Tags: {
-		"authentication",
-	},
-	Body: {
-		Schema: resetSchema,
-	},
-	Responses: {
-		http.StatusNoContent: {
-			Description: "Password reset",
-		},
-	},
+	Tags:      {"authentication"},
+	Body:      {Schema: resetSchema},
+	Responses: {http.StatusNoContent: {Description: "Password reset"}},
 }, web.BodyProblems, []problem.Details{ErrInvalidToken, ErrInvalidPassword})

@@ -145,9 +145,7 @@ func TestInvalidQueryIsTracedWithItsSentinel(t *testing.T) {
 // TestDefaultTelemetryResolvedLazily checks operations observe telemetry installed after construction.
 func TestDefaultTelemetryResolvedLazily(t *testing.T) {
 	engine := search.New(memorysearch.New(), {
-		Indexes: {
-			testIndex,
-		},
+		Indexes: {testIndex},
 	})
 
 	fake := telemetrytest.New()

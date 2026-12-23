@@ -144,11 +144,7 @@ func TestLayoutCommandsRefuseOtherDirectory(t *testing.T) {
 
 	env := scaffoldEnvironment(t)
 
-	for _, args := range [][]string{{
-		"check",
-	}, {
-		"map",
-	}, {
+	for _, args := range [][]string{{"check"}, {"map"}, {
 		"add",
 		"provider",
 		"cache",

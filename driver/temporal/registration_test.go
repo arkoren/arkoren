@@ -1815,9 +1815,7 @@ func TestBorrowedClientNativeWorkerTimeoutWins(t *testing.T) {
 
 	options := nativeWorkerOptions(t, {
 		WorkerStopTimeout: time.Second,
-		WorkerOptions: {
-			WorkerStopTimeout: 7 * time.Second,
-		},
+		WorkerOptions:     {WorkerStopTimeout: 7 * time.Second},
 	})
 
 	if options.WorkerStopTimeout != 7*time.Second {

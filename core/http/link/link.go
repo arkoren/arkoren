@@ -67,9 +67,7 @@ var ErrInvalidOrigin = errors.New("link signing origin is invalid")
 // Example:
 //
 //	_, err := link.New(ring, {
-//		IgnoreQuery: {
-//			"signature",
-//		},
+//		IgnoreQuery: {"signature"},
 //	})
 //	if errors.Is(err, link.ErrInvalidIgnoreQuery) {
 //		return err

@@ -123,9 +123,7 @@ func trustNetworks(prefixes []netip.Prefix) func(*http.Request) bool {
 //
 //	client := &http.Client{
 //		Transport: telemetry.Transport(nil, {
-//			PropagationHosts: {
-//				"*.example.com",
-//			},
+//			PropagationHosts: {"*.example.com"},
 //		}),
 //	}
 type TransportOptions struct {

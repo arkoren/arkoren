@@ -47,16 +47,12 @@ func TestSnapshotsAreImmutable(t *testing.T) {
 	driver, facade := start(t)
 
 	_, span := facade.Tracer("t").Start(t.Context(), "s", {
-		Attrs: {
-			telemetry.String("k", "v"),
-		},
+		Attrs: {telemetry.String("k", "v")},
 	})
 	span.AddEvent("event", telemetry.String("e", "v"))
 	span.End()
 	facade.Meter("t").Counter("c", {
-		Keys: {
-			"a",
-		},
+		Keys: {"a"},
 	}).Add(t.Context(), 1, telemetry.String("a", "x"))
 
 	spans := driver.Spans()
@@ -128,9 +124,7 @@ func TestConcurrentUse(t *testing.T) {
 
 	tracer := facade.Tracer("t")
 	counter := facade.Meter("t").Counter("c", {
-		Keys: {
-			"k",
-		},
+		Keys: {"k"},
 	})
 
 	var group sync.WaitGroup

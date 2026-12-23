@@ -109,9 +109,7 @@ func (event Event[E, P]) Err() error {
 //	})
 //	job := queue.NewJob[webhook.Delivery[InvoiceDTO]]("invoice-paid")
 //	handler, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Dispatch(invoicePaid, dispatcher, job),
-//		},
+//		Bindings: {webhook.Dispatch(invoicePaid, dispatcher, job)},
 //	})
 //	if err != nil {
 //		return err

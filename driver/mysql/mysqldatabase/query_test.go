@@ -168,9 +168,7 @@ func sendMySQLRows(conn net.Conn, statement string) error {
 	column = append(column, 12, 45, 0, 64, 0, 0, 0, columnType, 0, 0, 0, 0, 0)
 	eof := []byte{0xfe, 0, 0, 2, 0}
 	packets := [][]byte{
-		{
-			1,
-		},
+		{1},
 		column,
 		eof,
 	}
@@ -805,9 +803,7 @@ func TestMySQLLedgerNativeFreezesDiscoveredTarget(t *testing.T) {
 	original, other := createLedgerSchema(t, db), createLedgerSchema(t, db)
 	createLegacyLedger(t, db, other, "utf8mb4_0900_ai_ci")
 	migration := migrate.NewMigration("frozen-é", {
-		Steps: {
-			query.Raw("USE " + query.MySQL.Quote(other)),
-		},
+		Steps: {query.Raw("USE " + query.MySQL.Quote(other))},
 	})
 	migrator := newMigrator(t, db, "history", uniqueName(t, "lock"), migration)
 

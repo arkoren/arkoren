@@ -35,12 +35,7 @@ func TestSchedulerDefaults(t *testing.T) {
 
 	for _, layers := range [][]Options{
 		nil,
-		{
-			{
-				MaxRunTime:    -time.Second,
-				CatchupWindow: -time.Second,
-			},
-		},
+		{{MaxRunTime: -time.Second, CatchupWindow: -time.Second}},
 	} {
 		component, err := New(host.New(), layers...)
 

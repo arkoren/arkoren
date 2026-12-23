@@ -16,9 +16,7 @@ import "arkoren.dev/foundation/problem"
 //		ID:          "showUser",
 //		Summary:     "Show a user",
 //		Description: "Returns one user by ID.",
-//		Tags: {
-//			"users",
-//		},
+//		Tags:        {"users"},
 //		Parameters: {
 //			{
 //				Name:   "id",
@@ -28,20 +26,12 @@ import "arkoren.dev/foundation/problem"
 //		},
 //		Responses: {
 //			http.StatusOK: {
-//				Schema: validate.Infer[User](),
-//				Headers: {
-//					"X-Request-ID": router.RawSchema(`{"type":"string"}`),
-//				},
+//				Schema:  validate.Infer[User](),
+//				Headers: {"X-Request-ID": router.RawSchema(`{"type":"string"}`)},
 //			},
 //		},
-//		Problems: {
-//			ErrUserNotFound,
-//		},
-//		Security: {
-//			{
-//				Name: "bearer",
-//			},
-//		},
+//		Problems: {ErrUserNotFound},
+//		Security: {{Name: "bearer"}},
 //	}
 //
 // # Several operations
@@ -177,10 +167,8 @@ type Parameter struct {
 //
 //	var create = router.Operation{
 //		Body: {
-//			Schema: validate.Infer[NewUser](),
-//			Examples: {
-//				"ada": NewUser{Name: "Ada"},
-//			},
+//			Schema:   validate.Infer[NewUser](),
+//			Examples: {"ada": NewUser{Name: "Ada"}},
 //		},
 //	}
 type Body struct {
@@ -218,9 +206,7 @@ type Body struct {
 //				Description: "The file.",
 //				Media:       "application/octet-stream",
 //				Schema:      router.RawSchema(`{"type":"string","format":"binary"}`),
-//				Headers: {
-//					"Content-Disposition": router.RawSchema(`{"type":"string"}`),
-//				},
+//				Headers:     {"Content-Disposition": router.RawSchema(`{"type":"string"}`)},
 //			},
 //			http.StatusNoContent: {},
 //		},
@@ -261,12 +247,8 @@ type Response struct {
 //	var export = router.Operation{
 //		Responses: {
 //			http.StatusOK: {
-//				Schema: validate.Infer[Report](),
-//				Alternatives: {
-//					"text/csv": {
-//						Schema: router.RawSchema(`{"type":"string"}`),
-//					},
-//				},
+//				Schema:       validate.Infer[Report](),
+//				Alternatives: {"text/csv": {Schema: router.RawSchema(`{"type":"string"}`)}},
 //			},
 //		},
 //	}
@@ -285,12 +267,8 @@ type Representation struct {
 //
 //	var upload = router.Operation{
 //		Security: {
-//			{
-//				Name: "bearer",
-//			},
-//			{
-//				Name: "apiKey",
-//			},
+//			{Name: "bearer"},
+//			{Name: "apiKey"},
 //		},
 //	}
 type Requirement struct {

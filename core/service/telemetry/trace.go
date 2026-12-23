@@ -91,10 +91,8 @@ const (
 // Example:
 //
 //	_, span := tracer.Start(ctx, "charge", {
-//		Kind: telemetry.Client,
-//		Attrs: {
-//			telemetry.String("currency", "EUR"),
-//		},
+//		Kind:  telemetry.Client,
+//		Attrs: {telemetry.String("currency", "EUR")},
 //	})
 //	span.End()
 type StartOptions struct {

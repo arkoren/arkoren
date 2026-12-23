@@ -190,9 +190,7 @@ func TestAccountEmptyListsWhenNothingIsGranted(t *testing.T) {
 	_, device, subject := directoryApp(t, true, with({
 		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
 		Permissions: iam.NewPermissions({
-			Roles: {
-				admin,
-			},
+			Roles: {admin},
 		}),
 		Account: iam.NewAccount({
 			Permissions: true,
@@ -214,9 +212,7 @@ func TestAccountListsAbsentWhenPermissionsAreOff(t *testing.T) {
 
 	_, device, _ := directoryApp(t, true, with({
 		Permissions: iam.NewPermissions({
-			Roles: {
-				admin,
-			},
+			Roles: {admin},
 		}),
 		Account: iam.NewAccount(),
 	}))
@@ -237,9 +233,7 @@ func TestAccountShowsRolesPermissionsAndTwoFactor(t *testing.T) {
 	sys, device, subject := directoryApp(t, true, with({
 		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
 		Permissions: iam.NewPermissions({
-			Roles: {
-				editor,
-			},
+			Roles: {editor},
 		}),
 		Account: iam.NewAccount({
 			Permissions: true,
@@ -300,9 +294,7 @@ func TestAccountOwnUsersEverythingOn(t *testing.T) {
 
 	_, device := ownApp(t, ownRecord(nil, ownAccount), with({
 		Permissions: iam.NewPermissions({
-			Roles: {
-				admin,
-			},
+			Roles: {admin},
 		}),
 		TwoFactor: iam.NewTwoFactor(totp.New("Example"), cipher(t)),
 		Account: iam.NewAccount({

@@ -172,9 +172,7 @@ func (driver *Driver) Client() *sqs.Client {
 //
 //	driver, err := awsqueue.New(ctx, {
 //		Queues: {
-//			Queues: {
-//				"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
-//			},
+//			Queues:      {"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails"},
 //			MaxMessages: 5,
 //		},
 //	})
@@ -213,11 +211,7 @@ func New(ctx context.Context, layers ...Options) (*Driver, error) {
 // Example:
 //
 //	driver, err := awsqueue.NewFrom(sqs.NewFromConfig(cfg), {
-//		Queues: {
-//			Queues: {
-//				"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
-//			},
-//		},
+//		Queues: {Queues: {"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails"}},
 //	})
 //	if err != nil {
 //		return err

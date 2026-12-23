@@ -413,9 +413,7 @@ func TestSkillsHelpSkipsPathValidation(t *testing.T) {
 func TestSkillsInvalidArgumentsAreUsageErrors(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{
-		"remove",
-	}, {
+	for _, args := range [][]string{{"remove"}, {
 		"install",
 		"extra",
 	}, {

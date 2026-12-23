@@ -59,9 +59,7 @@ func ExampleNew() {
 		return Status{Ready: true}, nil
 	})
 	server, err := mcpserver.New("catalog", "1.0", {
-		Tools: {
-			tool,
-		},
+		Tools: {tool},
 	})
 
 	if err != nil {
@@ -564,9 +562,7 @@ func TestZeroToolRejected(t *testing.T) {
 	t.Parallel()
 
 	server, err := mcpserver.New("test", "1", {
-		Tools: {
-			{},
-		},
+		Tools: {{}},
 	})
 
 	if !errors.Is(err, mcp.ErrInvalidTool) || server != nil {
@@ -628,14 +624,10 @@ func TestLaterToolsReplaceEarlierLayer(t *testing.T) {
 	})
 
 	server, err := mcpserver.New("test", "1", mcpserver.Options{
-		Tools: {
-			first,
-		},
+		Tools:  {first},
 		Logger: slog.New(slog.DiscardHandler),
 	}, {
-		Tools: {
-			second,
-		},
+		Tools: {second},
 	})
 
 	if err != nil {

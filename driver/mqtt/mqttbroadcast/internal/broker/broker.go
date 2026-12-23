@@ -250,17 +250,10 @@ func New(urls []string, config Config) (*Driver, error) {
 //
 //	driver := mqttbroadcast.NewFrom(nil)
 //	config := autopaho.ClientConfig{
-//		ServerUrls: {
-//			{
-//				Scheme: "mqtt",
-//				Host:   "localhost:1883",
-//			},
-//		},
+//		ServerUrls:     {{Scheme: "mqtt", Host: "localhost:1883"}},
 //		OnConnectionUp: driver.HandleConnectionUp,
 //		ClientConfig: paho.ClientConfig{
-//			OnPublishReceived: {
-//				driver.HandlePublish,
-//			},
+//			OnPublishReceived: {driver.HandlePublish},
 //		},
 //	}
 //	manager, err := autopaho.NewConnection(ctx, config)
@@ -288,17 +281,10 @@ func NewFrom(client *autopaho.ConnectionManager, config Config) *Driver {
 //
 //	driver := mqttbroadcast.NewFrom(nil)
 //	config := autopaho.ClientConfig{
-//		ServerUrls: {
-//			{
-//				Scheme: "mqtt",
-//				Host:   "localhost:1883",
-//			},
-//		},
+//		ServerUrls:     {{Scheme: "mqtt", Host: "localhost:1883"}},
 //		OnConnectionUp: driver.HandleConnectionUp,
 //		ClientConfig: paho.ClientConfig{
-//			OnPublishReceived: {
-//				driver.HandlePublish,
-//			},
+//			OnPublishReceived: {driver.HandlePublish},
 //		},
 //	}
 //	manager, err := autopaho.NewConnection(ctx, config)

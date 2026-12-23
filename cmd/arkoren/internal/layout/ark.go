@@ -259,9 +259,7 @@ func (project *Project) iamProcesses(selection iamSelection, process string) (ro
 
 	if routes == "" || (selection.jobs() && worker == "") {
 		return "", "", console.Fail(console.TypeUsage,
-			[]console.Step{{
-				Text: "Create the process with arkoren add process NAME",
-			}},
+			[]console.Step{{Text: "Create the process with arkoren add process NAME"}},
 			"no Compose to edit in internal/bootstrap/server or internal/bootstrap/%s", process)
 	}
 

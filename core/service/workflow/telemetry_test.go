@@ -101,9 +101,7 @@ func observedPanicClient(t *testing.T, driver workflow.Driver, configure ...work
 	recording := telemetrytest.New()
 	service := recording.Telemetry(t)
 	policies := append([]workflow.ClientOptions{
-		{
-			Telemetry: service,
-		},
+		{Telemetry: service},
 	}, configure...)
 
 	return workflow.NewClient(driver, policies...), recording

@@ -24,9 +24,7 @@ func deliverTraced(t *testing.T, listenerErr error, layers ...broadcast.Consumer
 	t.Helper()
 
 	fake := telemetrytest.New()
-	layers = append([]broadcast.ConsumerOptions{{
-		Telemetry: fake.Telemetry(t),
-	}}, layers...)
+	layers = append([]broadcast.ConsumerOptions{{Telemetry: fake.Telemetry(t)}}, layers...)
 
 	driver := broadcasttest.New()
 	consumer := broadcast.NewConsumer(driver, layers...)

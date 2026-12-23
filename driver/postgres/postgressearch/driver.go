@@ -77,9 +77,7 @@ var _ search.Driver = (*Driver)(nil)
 //		return err
 //	}
 //	engine := search.New(driver, {
-//		Indexes: {
-//			Products,
-//		},
+//		Indexes: {Products},
 //	})
 func NewFrom(db *database.Database, layers ...Options) (*Driver, error) {
 	settings := options.Merge(layers)

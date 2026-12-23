@@ -43,9 +43,7 @@ func (driver *Driver) Migrations() []migrate.Definition {
 				query.Raw(fmt.Sprintf("CREATE INDEX %s ON %s USING GIN (tsv)",
 					query.Postgres.Quote(driver.documents+"_tsv"), query.Postgres.Quote(driver.documents))),
 			},
-			Only: {
-				query.Postgres,
-			},
+			Only: {query.Postgres},
 		}),
 		migrate.NewMigration("indexes-create-table", {
 			Steps: {
@@ -54,9 +52,7 @@ func (driver *Driver) Migrations() []migrate.Definition {
 	definition jsonb NOT NULL
 )`, query.Postgres.Quote(driver.indexes))),
 			},
-			Only: {
-				query.Postgres,
-			},
+			Only: {query.Postgres},
 		}),
 	)
 }

@@ -16,9 +16,7 @@ func TestTSQueryBindsEveryWord(t *testing.T) {
 	s := &statement{}
 
 	writeTSQuery(s, []search.Term{
-		{
-			Value: "red-shoes",
-		},
+		{Value: "red-shoes"},
 		{
 			Value:  "it's a trap",
 			Phrase: true,

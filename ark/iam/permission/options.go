@@ -26,9 +26,7 @@ import (
 //			Editor,
 //			Admin,
 //		},
-//		KeepOne: {
-//			Admin,
-//		},
+//		KeepOne:  {Admin},
 //		CacheTTL: time.Minute,
 //	})
 type Options struct {

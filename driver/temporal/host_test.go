@@ -263,10 +263,8 @@ func TestNativeClientLoggerWins(t *testing.T) {
 	hostLogger := slog.Default().With("owner", "host")
 
 	host := New({
-		Logger: hostLogger,
-		ClientOptions: {
-			Logger: nativeLogger,
-		},
+		Logger:        hostLogger,
+		ClientOptions: {Logger: nativeLogger},
 	})
 
 	if host.clientOptions().Logger != nativeLogger {

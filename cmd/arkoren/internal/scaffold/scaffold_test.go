@@ -20,11 +20,7 @@ func TestScaffoldPlanExecutionRejectsDuplicateFiles(t *testing.T) {
 	t.Parallel()
 
 	env := scaffoldEnvironment(t)
-	inventory := []files.File{{
-		Path: "go.mod",
-	}, {
-		Path: "go.mod",
-	}}
+	inventory := []files.File{{Path: "go.mod"}, {Path: "go.mod"}}
 	options := Options{
 		Folder: filepath.Join(env.Dir, "hello"),
 		Module: "hello",
@@ -83,12 +79,8 @@ func TestScaffoldPlanDryRunRejectsCaseFoldedDuplicateFiles(t *testing.T) {
 	env := scaffoldEnvironment(t)
 	env.Presentation.Verbose = true
 	inventory := []files.File{
-		{
-			Path: filepath.FromSlash("cmd/server/main.go"),
-		},
-		{
-			Path: filepath.FromSlash("CMD/SERVER/MAIN.GO"),
-		},
+		{Path: filepath.FromSlash("cmd/server/main.go")},
+		{Path: filepath.FromSlash("CMD/SERVER/MAIN.GO")},
 	}
 	options := Options{
 		Folder: filepath.Join(env.Dir, "hello"),

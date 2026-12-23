@@ -33,9 +33,7 @@ func (fake *Fake) Span(name string) (memorytelemetry.Span, bool) {
 //
 //	fake := telemetrytest.New()
 //	_, span := fake.Telemetry(t).Tracer("example.com/cache").Start(t.Context(), "cache get", {
-//		Attrs: {
-//			telemetry.Bool("cached", true),
-//		},
+//		Attrs: {telemetry.Bool("cached", true)},
 //	})
 //	span.End()
 //	fake.AssertSpan(t, "cache get", telemetry.Bool("cached", true))
@@ -83,9 +81,7 @@ func (fake *Fake) AssertSpanCount(t testing.TB, count int) {
 //
 //	fake := telemetrytest.New()
 //	requests := fake.Telemetry(t).Meter("example.com/cache").Counter("requests", {
-//		Keys: {
-//			"result",
-//		},
+//		Keys: {"result"},
 //	})
 //	requests.Add(t.Context(), 2, telemetry.String("result", "hit"))
 //	fake.AssertCounter(t, "requests", 2, telemetry.String("result", "hit"))
@@ -106,9 +102,7 @@ func (fake *Fake) AssertCounter(t testing.TB, name string, want float64, labels 
 //
 //	fake := telemetrytest.New()
 //	duration := fake.Telemetry(t).Meter("example.com/cache").Histogram("duration", {
-//		Keys: {
-//			"result",
-//		},
+//		Keys: {"result"},
 //	})
 //	duration.Record(t.Context(), 0.25, telemetry.String("result", "hit"))
 //	fake.AssertHistogram(t, "duration", 1, telemetry.String("result", "hit"))
@@ -130,9 +124,7 @@ func (fake *Fake) AssertHistogram(t testing.TB, name string, count uint64, label
 //
 //	fake := telemetrytest.New()
 //	depth := fake.Telemetry(t).Meter("example.com/queue").Gauge("depth", {
-//		Keys: {
-//			"queue",
-//		},
+//		Keys: {"queue"},
 //	})
 //	depth.Set(t.Context(), 12, telemetry.String("queue", "default"))
 //	fake.AssertGauge(t, "depth", 12, telemetry.String("queue", "default"))

@@ -280,24 +280,41 @@ func TestMessageValidateOrder(t *testing.T) {
 			want:    "recipient",
 		},
 		{
-			name:    "title before body and data",
-			message: {To: push.Token("native"), Body: "\xff", Data: {"key": "\xff"}},
-			want:    "title",
+			name: "title before body and data",
+			message: {
+				To:   push.Token("native"),
+				Body: "\xff",
+				Data: {"key": "\xff"},
+			},
+			want: "title",
 		},
 		{
-			name:    "body before data",
-			message: {To: push.Token("native"), Title: "Ready", Body: "\xff", Data: {"\xff": "also invalid"}},
-			want:    "body",
+			name: "body before data",
+			message: {
+				To:    push.Token("native"),
+				Title: "Ready",
+				Body:  "\xff",
+				Data:  {"\xff": "also invalid"},
+			},
+			want: "body",
 		},
 		{
-			name:    "metadata key",
-			message: {To: push.Token("native"), Title: "Ready", Data: {"\xff": "valid"}},
-			want:    "metadata",
+			name: "metadata key",
+			message: {
+				To:    push.Token("native"),
+				Title: "Ready",
+				Data:  {"\xff": "valid"},
+			},
+			want: "metadata",
 		},
 		{
-			name:    "metadata value",
-			message: {To: push.Token("native"), Title: "Ready", Data: {"key": "\xff"}},
-			want:    "metadata",
+			name: "metadata value",
+			message: {
+				To:    push.Token("native"),
+				Title: "Ready",
+				Data:  {"key": "\xff"},
+			},
+			want: "metadata",
 		},
 	}
 

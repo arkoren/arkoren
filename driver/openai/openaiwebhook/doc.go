@@ -10,9 +10,7 @@
 //		return err
 //	}
 //	endpoint, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Handle(openaiwebhook.ResponseCompleted, accept),
-//		},
+//		Bindings: {webhook.Handle(openaiwebhook.ResponseCompleted, accept)},
 //	})
 //	if err != nil {
 //		return err

@@ -9,9 +9,7 @@ import "arkoren.dev/core/service/telemetry"
 // Example:
 //
 //	encrypter, err := crypto.New(current, {
-//		Previous: {
-//			previous,
-//		},
+//		Previous: {previous},
 //	})
 //	if err != nil {
 //		return err

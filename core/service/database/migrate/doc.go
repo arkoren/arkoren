@@ -102,12 +102,8 @@
 // PostgreSQL-only cache table:
 //
 //	migrate.NewMigration("create-cache", {
-//		Steps: {
-//			query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)"),
-//		},
-//		Only: {
-//			query.Postgres,
-//		},
+//		Steps: {query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)")},
+//		Only:  {query.Postgres},
 //	})
 //
 // [Migrator.Add] rejects such a migration with [ErrInvalidMigration] when the
@@ -244,13 +240,10 @@
 //	func Migrations() []migrate.Definition {
 //		return migrate.NewGroup("acme.users").Migrations(
 //			migrate.NewMigration("create-users", {
-//				Steps: {
-//					query.Raw("CREATE TABLE users (id INTEGER)"),
-//				},
+//				Steps: {query.Raw("CREATE TABLE users (id INTEGER)")},
 //			}),
 //		)
 //	}
-//
 //	err := migrator.Add(users.Migrations()...)
 //
 // A package wraps its definitions in a [NewGroup] and gives them short ids.

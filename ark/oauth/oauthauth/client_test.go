@@ -65,9 +65,7 @@ func TestClientRejectsUseBeforeStart(t *testing.T) {
 
 	client, err := New(OIDC("https://issuer.example"), testCipher(t), "id", {
 		RedirectURL: "https://app/cb",
-		Audiences: {
-			"api",
-		},
+		Audiences:   {"api"},
 	})
 
 	if err != nil {
@@ -106,9 +104,7 @@ func protocolResponse(status int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
 		Header: http.Header{
-			"Content-Type": {
-				"application/json",
-			},
+			"Content-Type": {"application/json"},
 		},
 		Body: io.NopCloser(strings.NewReader(body)),
 	}

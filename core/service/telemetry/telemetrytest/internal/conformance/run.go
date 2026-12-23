@@ -799,12 +799,8 @@ func (suite suite) propagationIgnoresGarbage(t *testing.T) {
 
 	garbage := []telemetry.MapCarrier{
 		{},
-		{
-			"traceparent": "garbage",
-		},
-		{
-			"traceparent": "00-00000000000000000000000000000000-0000000000000000-01",
-		},
+		{"traceparent": "garbage"},
+		{"traceparent": "00-00000000000000000000000000000000-0000000000000000-01"},
 		{
 			"traceparent": "zz-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
 			"tracestate":  "a=b",

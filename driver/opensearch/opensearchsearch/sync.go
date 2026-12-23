@@ -107,15 +107,9 @@ func (driver *Driver) update(ctx context.Context, name string, schema search.Sch
 	}
 
 	params := url.Values{
-		"conflicts": {
-			"proceed",
-		},
-		"refresh": {
-			"true",
-		},
-		"wait_for_completion": {
-			"true",
-		},
+		"conflicts":           {"proceed"},
+		"refresh":             {"true"},
+		"wait_for_completion": {"true"},
 	}
 	reply, err = driver.do(ctx, http.MethodPost, "/"+name+"/_update_by_query", params, "", nil)
 

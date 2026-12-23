@@ -32,9 +32,7 @@ func TestClientRejectsRedirect(t *testing.T) {
 			StatusCode: http.StatusTemporaryRedirect,
 			Request:    request,
 			Header: http.Header{
-				"Location": {
-					"https://127.0.0.1/secret",
-				},
+				"Location": {"https://127.0.0.1/secret"},
 			},
 			Body: io.NopCloser(strings.NewReader("untrusted")),
 		}, nil

@@ -210,11 +210,7 @@ func NewReset(signer *link.Signer, mailer *mail.Mailer, page string, layers ...R
 //
 //	var resetEmail password.ResetEmailFunc = func(message password.ResetMessage, href string) mail.Message {
 //		return mail.Message{
-//			To: {
-//				{
-//					Email: message.Address,
-//				},
-//			},
+//			To:      {{Email: message.Address}},
 //			Text:    href,
 //			Subject: "Reset your password",
 //		}

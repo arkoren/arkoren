@@ -287,21 +287,11 @@ func sendMailpitMessage(t *testing.T, client *Driver, ctx context.Context, subje
 	t.Helper()
 
 	receipt, err := client.Send(ctx, {
-		To: []mail.Address{{
-			Email: fmt.Sprintf("recipient-%s@example.test", name),
-		}},
-		Text: text,
-		From: {
-			Email: fmt.Sprintf("sender-%s@example.test", name),
-		},
-		Subject: subject,
-		Attachments: {
-			{
-				Filename:    "report.txt",
-				ContentType: "text/plain",
-				Data:        attachment,
-			},
-		},
+		To:          []mail.Address{{Email: fmt.Sprintf("recipient-%s@example.test", name)}},
+		Text:        text,
+		From:        {Email: fmt.Sprintf("sender-%s@example.test", name)},
+		Subject:     subject,
+		Attachments: {{Filename: "report.txt", ContentType: "text/plain", Data: attachment}},
 	})
 
 	if err != nil {
@@ -617,13 +607,9 @@ func serveGreeting(listener net.Listener) {
 // testMessage returns a minimal valid message.
 func testMessage() mail.Message {
 	return mail.Message{
-		To: []mail.Address{{
-			Email: "to@example.test",
-		}},
-		Text: "body",
-		From: {
-			Email: "sender@example.test",
-		},
+		To:      []mail.Address{{Email: "to@example.test"}},
+		Text:    "body",
+		From:    {Email: "sender@example.test"},
 		Subject: "subject",
 	}
 }

@@ -14,9 +14,7 @@ import (
 func TestMailReplyToCopiesInput(t *testing.T) {
 	t.Parallel()
 
-	addresses := []mail.Address{{
-		Email: "support@example.com",
-	}}
+	addresses := []mail.Address{{Email: "support@example.com"}}
 	mailer := mail.New(mailtest.New(), {
 		ReplyTo: addresses,
 	})
@@ -42,19 +40,11 @@ func TestMailReplyToLaterListReplacesEarlier(t *testing.T) {
 
 	mailer := mail.New(nil, {
 		ReplyTo: {
-			{
-				Email: "first@example.com",
-			},
-			{
-				Email: "second@example.com",
-			},
+			{Email: "first@example.com"},
+			{Email: "second@example.com"},
 		},
 	}, {
-		ReplyTo: {
-			{
-				Email: "support@example.com",
-			},
-		},
+		ReplyTo: {{Email: "support@example.com"}},
 	}, {
 		ReplyTo: {},
 	})
@@ -85,19 +75,15 @@ func TestMailerSendAppliesDefaults(t *testing.T) {
 	driver := mailtest.New()
 	mailer := mail.New(driver,
 		{
-			From: mail.Address{Email: "noreply@example.com"},
+			From: {Email: "noreply@example.com"},
 		},
 		{
-			ReplyTo: {
-				mail.Address{Email: "help@example.com"},
-			},
+			ReplyTo: {{Email: "help@example.com"}},
 		},
 	)
 
 	message := mail.Message{
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:   []mail.Address{{Email: "person@example.com"}},
 		Text: "Hello.",
 	}
 
@@ -132,9 +118,7 @@ func TestMailerConfigReturnsCopy(t *testing.T) {
 
 	replyTo := mail.Address{Email: "help@example.com"}
 	mailer := mail.New(mailtest.New(), {
-		ReplyTo: {
-			replyTo,
-		},
+		ReplyTo: {replyTo},
 	})
 
 	config := mailer.Config()
@@ -153,9 +137,7 @@ func TestMailerSendRejectsInvalidMessageBeforeDriver(t *testing.T) {
 	mailer := mail.New(driver)
 
 	_, err := mailer.Send(context.Background(), {
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:      []mail.Address{{Email: "person@example.com"}},
 		Text:    "Hello.",
 		From:    mail.Address{Email: "sender@example.com"},
 		Subject: "bad\r\nBcc: attacker@example.com",
@@ -173,13 +155,11 @@ func TestMessageValidateAcceptsInlineAttachment(t *testing.T) {
 	t.Parallel()
 
 	err := mail.Message{
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:   []mail.Address{{Email: "person@example.com"}},
 		HTML: `<img src="cid:logo">`,
-		From: mail.Address{Email: "sender@example.com"},
+		From: {Email: "sender@example.com"},
 		Attachments: {
-			mail.Attachment{
+			{
 				Filename:    "logo.png",
 				ContentType: "image/png",
 				Data:        []byte("image"),
@@ -199,13 +179,11 @@ func TestMessageValidateRejectsRegularAttachmentContentID(t *testing.T) {
 	t.Parallel()
 
 	err := mail.Message{
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
+		To:   []mail.Address{{Email: "person@example.com"}},
 		Text: "Hello.",
-		From: mail.Address{Email: "sender@example.com"},
+		From: {Email: "sender@example.com"},
 		Attachments: {
-			mail.Attachment{
+			{
 				Filename:    "report.pdf",
 				ContentType: "application/pdf",
 				Data:        []byte("report"),

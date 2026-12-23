@@ -121,9 +121,7 @@ func newSigner(t *testing.T, origin string) *link.Signer {
 // newMailer returns a mailer over a recording fake with a default sender.
 func newMailer(fake *mailtest.Fake) *mail.Mailer {
 	return mail.New(fake, {
-		From: {
-			Email: "noreply@example.com",
-		},
+		From: {Email: "noreply@example.com"},
 	})
 }
 
@@ -201,11 +199,7 @@ func (box *outbox) verifyEmail(message account.VerifyMessage, href string) mail.
 // emailTo returns a minimal email to address whose body is text.
 func emailTo(address, text string) mail.Message {
 	return mail.Message{
-		To: {
-			{
-				Email: address,
-			},
-		},
+		To:   {{Email: address}},
 		Text: text,
 	}
 }
@@ -445,9 +439,7 @@ func newAppOn(t *testing.T, db *database.Database, instance string, store *cache
 	base := []layer{
 		with({
 			Instance: instance,
-			Session: {
-				AllowInsecure: true,
-			},
+			Session:  {AllowInsecure: true},
 		}),
 	}
 	if w.verify {

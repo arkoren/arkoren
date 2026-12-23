@@ -41,16 +41,12 @@ func TestUnsignedSchemaDefaults(t *testing.T) {
 	})
 
 	requireCodes(t, err, map[string][]string{
-		"/Low": {
-			"not_one_of",
-		},
+		"/Low": {"not_one_of"},
 		"/High": {
 			"gt_field",
 			"lt_field",
 		},
-		"/Cap": {
-			"lte_field",
-		},
+		"/Cap": {"lte_field"},
 	})
 }
 
@@ -422,9 +418,7 @@ func TestNormalizeClampBeforeMax(t *testing.T) {
 
 	err := validate.Int().Required().Clamp(0, 5).Validate(ctx, -3)
 
-	requireCodes(t, err, map[string][]string{"": {
-		"required",
-	}})
+	requireCodes(t, err, map[string][]string{"": {"required"}})
 
 	got, err := validate.Int().Default(7).Clamp(0, 5).Parse(ctx, -3)
 
@@ -626,9 +620,7 @@ func TestIntNamedType(t *testing.T) {
 	}
 
 	requireCodes(t, schema.Validate(context.Background(), time.Millisecond),
-		map[string][]string{"": {
-			"number.min",
-		}})
+		map[string][]string{"": {"number.min"}})
 }
 
 // TestIntSmallWidths verifies narrow integer types keep their own limits.

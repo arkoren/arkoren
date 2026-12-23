@@ -45,9 +45,7 @@ func TestNewStoreRejectsInvalidDefinitions(t *testing.T) {
 	t.Parallel()
 
 	if _, err := newStore(t, permission.Options{
-		Define: {
-			gate.NewPermission("Posts"),
-		},
+		Define: {gate.NewPermission("Posts")},
 	}); !errors.Is(err, permission.ErrInvalidConfig) || !errors.Is(err, gate.ErrInvalidName) {
 		t.Fatalf("invalid permission: %v", err)
 	}
@@ -55,16 +53,12 @@ func TestNewStoreRejectsInvalidDefinitions(t *testing.T) {
 		Includes: {
 			viewer,
 			gate.NewRole("viewer", {
-				Grants: {
-					postsWrite,
-				},
+				Grants: {postsWrite},
 			}),
 		},
 	})
 	if _, err := newStore(t, permission.Options{
-		Roles: {
-			broken,
-		},
+		Roles: {broken},
 	}); !errors.Is(err, permission.ErrInvalidConfig) || !errors.Is(err, gate.ErrDuplicateName) {
 		t.Fatalf("invalid role: %v", err)
 	}
@@ -77,9 +71,7 @@ func TestNewStoreRejectsDifferentRolesWithOneName(t *testing.T) {
 	t.Parallel()
 
 	other := gate.NewRole("viewer", {
-		Grants: {
-			billingExport,
-		},
+		Grants: {billingExport},
 	})
 	if _, err := newStore(t, permission.Options{
 		Roles: {
@@ -113,12 +105,8 @@ func TestNewStoreRejectsUndefinedKeepOne(t *testing.T) {
 	t.Parallel()
 
 	if _, err := newStore(t, permission.Options{
-		Roles: {
-			editor,
-		},
-		KeepOne: {
-			admin,
-		},
+		Roles:   {editor},
+		KeepOne: {admin},
 	}); !errors.Is(err, permission.ErrInvalidConfig) {
 		t.Fatalf("err = %v", err)
 	}
@@ -130,9 +118,7 @@ func TestNewStoreRejectsUndefinedManagement(t *testing.T) {
 	t.Parallel()
 
 	if _, err := newStore(t, permission.Options{
-		Roles: {
-			editor,
-		},
+		Roles:      {editor},
 		Management: usersManage,
 	}); !errors.Is(err, permission.ErrInvalidConfig) {
 		t.Fatalf("err = %v", err)
@@ -166,9 +152,7 @@ func TestCatalogListsDefinedAndRolePermissions(t *testing.T) {
 			billingExport,
 			postsRead,
 		},
-		Roles: {
-			admin,
-		},
+		Roles: {admin},
 	})
 	if err != nil {
 		t.Fatal(err)

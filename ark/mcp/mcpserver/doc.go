@@ -14,9 +14,7 @@
 //		return struct{}{}, nil
 //	})
 //	server, err := mcpserver.New("catalog", "1.0", {
-//		Tools: {
-//			status,
-//		},
+//		Tools: {status},
 //	})
 //	if err != nil {
 //		return err

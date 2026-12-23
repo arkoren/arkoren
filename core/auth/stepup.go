@@ -186,9 +186,7 @@ func (guard *Guard) fresh(r *http.Request, maxAge time.Duration) error {
 		return ErrNoStepUpMethod
 	default:
 		return ErrStepUpRequired.Derive({
-			Extensions: {
-				"methods": methods,
-			},
+			Extensions: {"methods": methods},
 		})
 	}
 }

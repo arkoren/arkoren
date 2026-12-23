@@ -25,23 +25,13 @@ func TestCompletedSettingsMergeLayers(t *testing.T) {
 	t.Parallel()
 
 	config := complete([]Options{{
-		AllowedOrigins: {
-			"https://a.example",
-		},
-		AllowedMethods: {
-			http.MethodPut,
-		},
-		AllowedHeaders: {
-			"X-A",
-		},
-		ExposedHeaders: {
-			"X-B",
-		},
+		AllowedOrigins:   {"https://a.example"},
+		AllowedMethods:   {http.MethodPut},
+		AllowedHeaders:   {"X-A"},
+		ExposedHeaders:   {"X-B"},
 		AllowCredentials: true,
 		MaxAge:           time.Minute,
-	}, {
-		MaxAge: 90 * time.Second,
-	}})
+	}, {MaxAge: 90 * time.Second}})
 
 	want := Options{
 		AllowedOrigins:   []string{"https://a.example"},
@@ -64,12 +54,8 @@ func TestEmptyListsStayEmptyAndLastListWins(t *testing.T) {
 	t.Parallel()
 
 	config := complete([]Options{{
-		AllowedOrigins: {
-			"https://a.example",
-		},
-		AllowedMethods: {
-			http.MethodPut,
-		},
+		AllowedOrigins: {"https://a.example"},
+		AllowedMethods: {http.MethodPut},
 	}, {
 		AllowedOrigins: {},
 		AllowedHeaders: {},

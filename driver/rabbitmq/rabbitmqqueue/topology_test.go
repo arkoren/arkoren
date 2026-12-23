@@ -31,9 +31,7 @@ func TestNormalizeConfigRejectsMissingQueueRoutingKey(t *testing.T) {
 
 	_, err := normalizeConfig(Options{
 		Queues: map[string]Queue{
-			"work": {
-				Name: "jobs.work",
-			},
+			"work": {Name: "jobs.work"},
 		},
 	})
 

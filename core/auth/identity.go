@@ -125,18 +125,9 @@ const (
 // Example:
 //
 //	identity := auth.NewIdentity("42", {
-//		Factors: {
-//			{
-//				Method: auth.MethodPassword,
-//				Kind:   auth.KindKnowledge,
-//			},
-//		},
-//		Scopes: {
-//			"posts:write",
-//		},
-//		Roles: {
-//			"editor",
-//		},
+//		Factors: {{Method: auth.MethodPassword, Kind: auth.KindKnowledge}},
+//		Scopes:  {"posts:write"},
+//		Roles:   {"editor"},
 //	})
 //	fmt.Println(identity.Subject(), identity.Level() == auth.LevelSingle)
 type Identity struct {
@@ -171,10 +162,8 @@ type Identity struct {
 // Example:
 //
 //	identity := auth.NewIdentity("42", {
-//		Scopes: {
-//			"read",
-//		},
-//		Actor: "support-7",
+//		Scopes: {"read"},
+//		Actor:  "support-7",
 //	})
 type IdentityOptions struct {
 	// Factors are the verified proofs, in order. The default, empty, is none,
@@ -213,12 +202,7 @@ type IdentityOptions struct {
 // Example:
 //
 //	identity := auth.NewIdentity("42", {
-//		Factors: {
-//			{
-//				Method: auth.MethodPassword,
-//				Kind:   auth.KindKnowledge,
-//			},
-//		},
+//		Factors: {{Method: auth.MethodPassword, Kind: auth.KindKnowledge}},
 //	})
 //	ctx := auth.NewContext(ctx, identity)
 func NewIdentity(subject string, layers ...IdentityOptions) Identity {
@@ -250,12 +234,7 @@ func (identity Identity) Subject() string {
 // Example:
 //
 //	identity := auth.NewIdentity("42", {
-//		Factors: {
-//			{
-//				Method: auth.MethodPassword,
-//				Kind:   auth.KindKnowledge,
-//			},
-//		},
+//		Factors: {{Method: auth.MethodPassword, Kind: auth.KindKnowledge}},
 //	})
 //	fmt.Println(len(identity.Factors()))
 func (identity Identity) Factors() []Factor {
@@ -271,12 +250,7 @@ func (identity Identity) Factors() []Factor {
 // Example:
 //
 //	identity := auth.NewIdentity("42", {
-//		Factors: {
-//			{
-//				Method: "federated",
-//				Kind:   auth.KindFederated,
-//			},
-//		},
+//		Factors: {{Method: "federated", Kind: auth.KindFederated}},
 //	})
 //	fmt.Println(identity.Level() == auth.LevelSingle)
 func (identity Identity) Level() Level {
@@ -321,9 +295,7 @@ func (identity Identity) Session() bool {
 // Example:
 //
 //	identity := auth.NewIdentity("42", {
-//		Scopes: {
-//			"read",
-//		},
+//		Scopes: {"read"},
 //	})
 //	fmt.Println(identity.Scopes())
 func (identity Identity) Scopes() []string {
@@ -336,9 +308,7 @@ func (identity Identity) Scopes() []string {
 // Example:
 //
 //	identity := auth.NewIdentity("42", {
-//		Roles: {
-//			"editor",
-//		},
+//		Roles: {"editor"},
 //	})
 //	fmt.Println(identity.Roles())
 func (identity Identity) Roles() []string {

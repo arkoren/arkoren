@@ -27,10 +27,8 @@ import (
 //	})
 //
 //	failure := ErrMissing.Derive({
-//		Detail: "No order 42.",
-//		Extensions: {
-//			"order_id": 42,
-//		},
+//		Detail:     "No order 42.",
+//		Extensions: {"order_id": 42},
 //	})
 //	_ = failure.Detail()
 type Options struct {

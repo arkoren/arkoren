@@ -142,15 +142,9 @@ func TestSendKeepsReceiptAfterAcknowledgedData(t *testing.T) {
 	}
 
 	message := mail.Message{
-		To: []mail.Address{
-			{
-				Email: "person@example.com",
-			},
-		},
+		To:   {{Email: "person@example.com"}},
 		Text: "synthetic message",
-		From: {
-			Email: "sender@example.com",
-		},
+		From: {Email: "sender@example.com"},
 	}
 
 	receipt, err := driver.Send(ctx, message)
@@ -214,15 +208,9 @@ func assertSMTPCancellation(t *testing.T, mode smtpmail.TLSMode, dialog func(*te
 	}
 
 	message := mail.Message{
-		To: []mail.Address{
-			{
-				Email: "person@example.com",
-			},
-		},
+		To:   {{Email: "person@example.com"}},
 		Text: "synthetic message",
-		From: {
-			Email: "sender@example.com",
-		},
+		From: {Email: "sender@example.com"},
 	}
 
 	workers.Go(func() {

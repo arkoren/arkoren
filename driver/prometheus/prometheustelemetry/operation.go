@@ -35,9 +35,7 @@ var Operation = router.Operation{
 					Schema: router.RawSchema(`{"type":"string"}`),
 				},
 			},
-			Headers: {
-				"Content-Encoding": router.RawSchema(`{"type":"string","enum":["gzip"]}`),
-			},
+			Headers: {"Content-Encoding": router.RawSchema(`{"type":"string","enum":["gzip"]}`)},
 		},
 		http.StatusInternalServerError: {
 			Description: "No metrics could be served",

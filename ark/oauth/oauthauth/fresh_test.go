@@ -129,9 +129,7 @@ func TestFederatedOnlyUserIsFreshAfterCallback(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		guard := newGuard(t, {
-			StepUp: {
-				testCredential(auth.MethodPassword, auth.KindKnowledge, false),
-			},
+			StepUp: {testCredential(auth.MethodPassword, auth.KindKnowledge, false)},
 		})
 		recent := float64(time.Now().Add(-time.Minute).Unix())
 		httpRequest := federatedCallback(t, guard, newSession(), map[string]any{"auth_time": recent})
@@ -149,9 +147,7 @@ func TestFederatedOnlyUserIsStaleAfterOldAuthTime(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		guard := newGuard(t, {
-			StepUp: {
-				testCredential(auth.MethodPassword, auth.KindKnowledge, false),
-			},
+			StepUp: {testCredential(auth.MethodPassword, auth.KindKnowledge, false)},
 		})
 		old := float64(time.Now().Add(-3 * time.Hour).Unix())
 		httpRequest := federatedCallback(t, guard, newSession(), map[string]any{"auth_time": old})

@@ -85,9 +85,7 @@ var LoginOperation = withProblems(router.Operation{
 	Description: "Redirects the browser to the identity provider to start an Authorization Code login. " +
 		"The login state (state, nonce and PKCE verifier) travels in a sealed cookie that lives a few minutes. " +
 		"It needs no session.",
-	Tags: {
-		"oauth",
-	},
+	Tags: {"oauth"},
 	Parameters: {
 		{
 			Name:   "return_to",
@@ -136,9 +134,7 @@ var CallbackOperation = withProblems(router.Operation{
 		"A complete login redirects to the return target saved at the start; a login that needs a second factor redirects to " +
 		"the configured challenge URL. The login cookie is consumed and a replayed callback fails. " +
 		"It needs the session cookie of the browser that started the login.",
-	Tags: {
-		"oauth",
-	},
+	Tags: {"oauth"},
 	Parameters: {
 		{
 			Name:   "code",
@@ -185,9 +181,7 @@ var NonceOperation = withProblems(router.Operation{
 	Description: "Issues a random nonce and stores it in the session. The mobile app puts it in its ID token " +
 		"request to the provider's SDK, and the native login route checks the token carries it. The nonce is single use and " +
 		"lives a few minutes. Needs a session; the answer is not cacheable.",
-	Tags: {
-		"oauth",
-	},
+	Tags: {"oauth"},
 	Responses: {
 		http.StatusOK: {
 			Description: "The nonce",
@@ -219,25 +213,17 @@ var NativeOperation = withProblems(router.Operation{
 		"carry the nonce issued by the nonce route for this session and an accepted native audience. " +
 		"Answers 204 when the login is complete, or 202 with the second-factor methods when the user has to answer a challenge. " +
 		"Needs the session cookie of the nonce request.",
-	Tags: {
-		"oauth",
-	},
-	Body: {
-		Schema: nativeLoginSchema,
-	},
+	Tags: {"oauth"},
+	Body: {Schema: nativeLoginSchema},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Logged in",
-			Headers: {
-				"Set-Cookie": router.RawSchema(sessionCookieSchema),
-			},
+			Headers:     {"Set-Cookie": router.RawSchema(sessionCookieSchema)},
 		},
 		http.StatusAccepted: {
 			Description: "A second factor is required",
 			Schema:      validate.Infer[auth.SecondFactorChallenge](),
-			Headers: {
-				"Set-Cookie": router.RawSchema(sessionCookieSchema),
-			},
+			Headers:     {"Set-Cookie": router.RawSchema(sessionCookieSchema)},
 		},
 	},
 }, []problem.Details{

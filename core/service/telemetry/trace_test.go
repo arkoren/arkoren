@@ -69,14 +69,10 @@ func TestStartOptionsLaterLiteralReplacesEarlier(t *testing.T) {
 	fake := telemetrytest.New()
 	service := fake.Telemetry(t)
 	_, span := service.Tracer("test").Start(t.Context(), "layered", {
-		Kind: telemetry.Client,
-		Attrs: {
-			telemetry.String("first", "1"),
-		},
+		Kind:  telemetry.Client,
+		Attrs: {telemetry.String("first", "1")},
 	}, {
-		Attrs: {
-			telemetry.String("second", "2"),
-		},
+		Attrs: {telemetry.String("second", "2")},
 	})
 	span.End()
 
@@ -295,10 +291,8 @@ func benchStart(b *testing.B, on bool) {
 
 	for b.Loop() {
 		_, span := tracer.Start(ctx, "op", {
-			Kind: telemetry.Client,
-			Attrs: {
-				telemetry.String("a", "b"),
-			},
+			Kind:  telemetry.Client,
+			Attrs: {telemetry.String("a", "b")},
 		})
 		span.End()
 	}

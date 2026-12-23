@@ -23,48 +23,20 @@ func TestCreateCheckoutSendsInlineMinorUnitsAndNativeID(t *testing.T) {
 		}
 
 		want := url.Values{
-			"mode": {
-				"payment",
-			},
-			"ui_mode": {
-				"hosted_page",
-			},
-			"success_url": {
-				"https://shop.example/paid",
-			},
-			"cancel_url": {
-				"https://shop.example/cart",
-			},
-			"client_reference_id": {
-				"order-123",
-			},
-			"metadata[reference]": {
-				"order-123",
-			},
-			"payment_intent_data[description]": {
-				"Book",
-			},
-			"payment_intent_data[metadata][reference]": {
-				"order-123",
-			},
-			"line_items[0][quantity]": {
-				"1",
-			},
-			"line_items[0][price_data][currency]": {
-				"usd",
-			},
-			"line_items[0][price_data][unit_amount]": {
-				"2500",
-			},
-			"line_items[0][price_data][product_data][name]": {
-				"Book",
-			},
-			"expand[0]": {
-				"payment_intent",
-			},
-			"expand[1]": {
-				"subscription",
-			},
+			"mode":                             {"payment"},
+			"ui_mode":                          {"hosted_page"},
+			"success_url":                      {"https://shop.example/paid"},
+			"cancel_url":                       {"https://shop.example/cart"},
+			"client_reference_id":              {"order-123"},
+			"metadata[reference]":              {"order-123"},
+			"payment_intent_data[description]": {"Book"},
+			"payment_intent_data[metadata][reference]":      {"order-123"},
+			"line_items[0][quantity]":                       {"1"},
+			"line_items[0][price_data][currency]":           {"usd"},
+			"line_items[0][price_data][unit_amount]":        {"2500"},
+			"line_items[0][price_data][product_data][name]": {"Book"},
+			"expand[0]": {"payment_intent"},
+			"expand[1]": {"subscription"},
 		}
 
 		if got := form(t, request); !reflect.DeepEqual(got, want) {

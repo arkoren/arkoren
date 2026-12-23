@@ -36,11 +36,7 @@ func TestMapKeysAreOrderedAndFormatted(t *testing.T) {
 
 	err := schema.Validate(context.Background(), map[int]string{2: "a", 10: "b"})
 
-	requireCodes(t, err, map[string][]string{"/2": {
-		"string.min",
-	}, "/10": {
-		"string.min",
-	}})
+	requireCodes(t, err, map[string][]string{"/2": {"string.min"}, "/10": {"string.min"}})
 
 	got, perr := schema.Parse(context.Background(), nil)
 
@@ -68,15 +64,9 @@ func TestMapRules(t *testing.T) {
 	err := schema.Validate(ctx, map[string]int{"ok": 5, "a": 2, "bb": -1, "/": 3})
 
 	requireCodes(t, err, map[string][]string{
-		"/a": {
-			"string.min",
-		},
-		"/bb": {
-			"number.min",
-		},
-		"/~1": {
-			"string.min",
-		},
+		"/a":  {"string.min"},
+		"/bb": {"number.min"},
+		"/~1": {"string.min"},
 	})
 }
 
@@ -146,9 +136,7 @@ func TestMapNaNKeyKeepsAssociatedValue(t *testing.T) {
 
 	_, err := schema.Parse(context.Background(), map[float64]int{math.NaN(): 3})
 
-	requireCodes(t, err, map[string][]string{"/NaN": {
-		"number.min",
-	}})
+	requireCodes(t, err, map[string][]string{"/NaN": {"number.min"}})
 }
 
 // TestMapTextKeyUsesEncodedDiagnosticName checks diagnostics against an actual
@@ -202,9 +190,7 @@ func TestMapJSONKeyUsesEncodedDiagnosticName(t *testing.T) {
 
 	_, err = schema.Parse(context.Background(), input)
 
-	requireCodes(t, err, map[string][]string{"/wire~1a": {
-		"number.min",
-	}})
+	requireCodes(t, err, map[string][]string{"/wire~1a": {"number.min"}})
 }
 
 // TestMapEncodedNameCollisionKeepsBothEntries checks that different Go keys

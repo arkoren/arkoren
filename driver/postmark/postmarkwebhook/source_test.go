@@ -48,9 +48,7 @@ func outbound[P any](t *testing.T, event webhook.Event[postmarkwebhook.Envelope,
 	}
 
 	handler, err := webhook.Handler(source, {
-		Bindings: {
-			webhook.Handle(event, accept),
-		},
+		Bindings: {webhook.Handle(event, accept)},
 	})
 
 	if err != nil {

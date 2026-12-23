@@ -35,10 +35,8 @@ func ValidationProblem(err error) error {
 	}
 
 	return ErrValidationFailed.Derive({
-		Extensions: {
-			"errors": errs,
-		},
-		Cause: err,
+		Extensions: {"errors": errs},
+		Cause:      err,
 	})
 }
 

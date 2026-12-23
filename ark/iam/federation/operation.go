@@ -22,9 +22,7 @@ var ListOperation = web.Problems({
 	Description: "Lists the logged-in user's connections to external identity providers. " +
 		"A connection shows the claims its provider's resolver kept, which are unverified suggestions for prefilling a form. " +
 		"Needs a browser session.",
-	Tags: {
-		"connections",
-	},
+	Tags: {"connections"},
 	Responses: {
 		http.StatusOK: {
 			Description: "The user's connections",
@@ -48,9 +46,7 @@ var ConnectOperation = web.Problems({
 		"route. The callback then links the identity to this account. It is a POST so that a cross-site GET to the login " +
 		"route alone can never link an identity to a victim. The path segment is the provider's name, as in its login path. " +
 		"Needs a browser session and a fresh login.",
-	Tags: {
-		"connections",
-	},
+	Tags: {"connections"},
 	Responses: {
 		http.StatusSeeOther: {
 			Description: "Redirected to the provider's login route",
@@ -74,9 +70,7 @@ var DeleteOperation = web.Problems({
 	Summary: "Remove a connected account",
 	Description: "Removes one of the logged-in user's connections. The user's last way to log in cannot be removed. " +
 		"Needs a browser session and a fresh login.",
-	Tags: {
-		"connections",
-	},
+	Tags: {"connections"},
 	Parameters: {
 		{
 			Name:   "id",
@@ -84,9 +78,5 @@ var DeleteOperation = web.Problems({
 			Schema: router.RawSchema(`{"type":"string","description":"The connection's ID, as listed by the connections route."}`),
 		},
 	},
-	Responses: {
-		http.StatusNoContent: {
-			Description: "Connection removed",
-		},
-	},
+	Responses: {http.StatusNoContent: {Description: "Connection removed"}},
 }, web.FreshProblems, []problem.Details{ErrNotFound, ErrLastLink})

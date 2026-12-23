@@ -36,12 +36,8 @@ func noteIndex() search.Index[note] {
 			"title",
 			"body",
 		},
-		Filterable: {
-			"tag",
-		},
-		Sortable: {
-			"tag",
-		},
+		Filterable: {"tag"},
+		Sortable:   {"tag"},
 	})
 }
 
@@ -51,9 +47,7 @@ func notesEngine(t *testing.T) (*search.Engine, search.Index[note]) {
 
 	index := noteIndex()
 	engine := search.New(migratedDriver(t, integration(t)), {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -285,9 +279,7 @@ func TestSyncIsSafeInParallel(t *testing.T) {
 	engine, index := notesEngine(t)
 	driver := engine.Driver().(*postgressearch.Driver)
 	other := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	errs := make(chan error, 8)

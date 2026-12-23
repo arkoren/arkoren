@@ -65,9 +65,7 @@ func (delivery *Delivery) Message() queue.Message {
 func (delivery *Delivery) Acknowledge(ctx context.Context) error {
 	return delivery.settle(ctx, queues.MessageAckParams{
 		Acks: cloudflare.F([]queues.MessageAckParamsAck{
-			{
-				LeaseID: cloudflare.F(delivery.leaseID),
-			},
+			{LeaseID: cloudflare.F(delivery.leaseID)},
 		}),
 	})
 }

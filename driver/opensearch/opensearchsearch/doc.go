@@ -23,9 +23,7 @@
 //		}))
 //		compose.Cleanup(driver.Stop)
 //		engine := search.New(driver, {
-//			Indexes: {
-//				Products,
-//			},
+//			Indexes: {Products},
 //		})
 //		compose.Startup(driver.Start)
 //		compose.Startup(engine.Sync)

@@ -15,17 +15,11 @@
 //		PostsWrite = gate.NewPermission("posts:write")
 //
 //		Viewer = gate.NewRole("viewer", {
-//			Grants: {
-//				PostsRead,
-//			},
+//			Grants: {PostsRead},
 //		})
 //		Editor = gate.NewRole("editor", {
-//			Includes: {
-//				Viewer,
-//			},
-//			Grants: {
-//				PostsWrite,
-//			},
+//			Includes: {Viewer},
+//			Grants:   {PostsWrite},
 //		})
 //	)
 //

@@ -124,9 +124,7 @@ type Options struct {
 	// Example:
 	//
 	//	record := Options{
-	//		IdentityKeys: {
-	//			"publickeyv1_example",
-	//		},
+	//		IdentityKeys: {"publickeyv1_example"},
 	//	}
 	//	fmt.Println(len(record.IdentityKeys))
 	IdentityKeys []string

@@ -333,9 +333,7 @@ func TestAdditionalFound(t *testing.T) {
 	})
 
 	p = p.Derive({
-		Extensions: {
-			"key": "value",
-		},
+		Extensions: {"key": "value"},
 	})
 
 	val, ok := p.Extensions()["key"]
@@ -396,9 +394,7 @@ func TestDeriveNilMap(t *testing.T) {
 	})
 
 	p = p.Derive({
-		Extensions: {
-			"foo": "bar",
-		},
+		Extensions: {"foo": "bar"},
 	})
 
 	val, ok := p.Extensions()["foo"]
@@ -436,15 +432,11 @@ func TestDeriveDoesNotMutateOriginal(t *testing.T) {
 		Status: http.StatusBadRequest,
 	})
 	original = original.Derive({
-		Extensions: {
-			"key": "original",
-		},
+		Extensions: {"key": "original"},
 	})
 
 	modified := original.Derive({
-		Extensions: {
-			"key": "modified",
-		},
+		Extensions: {"key": "modified"},
 	})
 
 	val, _ := original.Extensions()["key"]
@@ -574,9 +566,7 @@ func TestMarshalJSONWithAdditional(t *testing.T) {
 	})
 
 	p = p.Derive({
-		Extensions: {
-			"custom_field": "custom_value",
-		},
+		Extensions: {"custom_field": "custom_value"},
 	})
 
 	data, err := json.Marshal(p)
@@ -981,14 +971,12 @@ func TestMarshalUnmarshalRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	original := (problem.Details{}).Derive({
-		Type:     "https://example.com/errors/test",
-		Title:    "Test Error",
-		Status:   http.StatusConflict,
-		Detail:   "A detailed description",
-		Instance: "/resources/42",
-		Extensions: {
-			"trace_id": "abc123",
-		},
+		Type:       "https://example.com/errors/test",
+		Title:      "Test Error",
+		Status:     http.StatusConflict,
+		Detail:     "A detailed description",
+		Instance:   "/resources/42",
+		Extensions: {"trace_id": "abc123"},
 	})
 
 	restored := unmarshalDetails(t, marshalDetails(t, original))
@@ -1040,29 +1028,19 @@ func TestMarshalJSONStandardFieldsCannotBeOverwritten(t *testing.T) {
 	})
 
 	p = p.Derive({
-		Extensions: {
-			"status": 999,
-		},
+		Extensions: {"status": 999},
 	})
 	p = p.Derive({
-		Extensions: {
-			"type": "https://evil.com/hijack",
-		},
+		Extensions: {"type": "https://evil.com/hijack"},
 	})
 	p = p.Derive({
-		Extensions: {
-			"title": "Hijacked Title",
-		},
+		Extensions: {"title": "Hijacked Title"},
 	})
 	p = p.Derive({
-		Extensions: {
-			"detail": "Hijacked detail",
-		},
+		Extensions: {"detail": "Hijacked detail"},
 	})
 	p = p.Derive({
-		Extensions: {
-			"instance": "/hijacked/instance",
-		},
+		Extensions: {"instance": "/hijacked/instance"},
 	})
 
 	_, err := json.Marshal(p)
@@ -1095,12 +1073,10 @@ func TestServeHTTPUnserializableAdditionalUsesPlainFallback(t *testing.T) {
 	t.Parallel()
 
 	p := (problem.Details{}).Derive({
-		Title:  "Bad Request",
-		Status: http.StatusBadRequest,
-		Detail: "JSON failed",
-		Extensions: {
-			"invalid": make(chan int),
-		},
+		Title:      "Bad Request",
+		Status:     http.StatusBadRequest,
+		Detail:     "JSON failed",
+		Extensions: {"invalid": make(chan int)},
 	})
 
 	recorder := serveDetails(p, "/test", "application/problem+json, text/plain")
@@ -1123,12 +1099,10 @@ func TestServeHTTPUnserializableAdditionalWithoutPlainReturnsNotAcceptable(t *te
 	t.Parallel()
 
 	p := (problem.Details{}).Derive({
-		Title:  "Bad Request",
-		Status: http.StatusBadRequest,
-		Detail: "JSON failed",
-		Extensions: {
-			"invalid": make(chan int),
-		},
+		Title:      "Bad Request",
+		Status:     http.StatusBadRequest,
+		Detail:     "JSON failed",
+		Extensions: {"invalid": make(chan int)},
 	})
 
 	recorder := serveDetails(p, "/test", "application/problem+json")
@@ -1172,16 +1146,10 @@ func TestIsMatchesDerivedProblems(t *testing.T) {
 	})
 
 	derived := template.Derive({
-		Detail: "d",
-		Cause:  errors.New("boom"),
-		Extensions: {
-			"k": "v",
-		},
-		Headers: {
-			"X-A": {
-				"problem",
-			},
-		},
+		Detail:     "d",
+		Cause:      errors.New("boom"),
+		Extensions: {"k": "v"},
+		Headers:    {"X-A": {"problem"}},
 	})
 
 	if !errors.Is(derived, template) {
@@ -1227,17 +1195,11 @@ func TestStatusHelperOccurrenceMatchesNewAndCause(t *testing.T) {
 	})
 	cause := errors.New("storage lookup failed")
 	occurrence := problem.NotFound().Derive({
-		Detail:   "Order 42 was not found.",
-		Instance: "/orders/42",
-		Cause:    cause,
-		Extensions: {
-			"order_id": 42,
-		},
-		Headers: {
-			"X-Request-ID": {
-				"request-42",
-			},
-		},
+		Detail:     "Order 42 was not found.",
+		Instance:   "/orders/42",
+		Cause:      cause,
+		Extensions: {"order_id": 42},
+		Headers:    {"X-Request-ID": {"request-42"}},
 	})
 
 	if !errors.Is(occurrence, template) {
@@ -1336,9 +1298,7 @@ func TestUnspecifiedStatusRejectsExtensionCollision(t *testing.T) {
 	t.Parallel()
 
 	p := (problem.Details{}).Derive({
-		Extensions: {
-			"status": 999,
-		},
+		Extensions: {"status": 999},
 	})
 
 	if _, err := json.Marshal(p); err == nil {
@@ -1362,12 +1322,8 @@ func TestDecodeClearsOldCauseAndHeaders(t *testing.T) {
 	t.Parallel()
 
 	p := problem.New({
-		Cause: errors.New("old"),
-		Headers: {
-			"X-Old": {
-				"old",
-			},
-		},
+		Cause:   errors.New("old"),
+		Headers: {"X-Old": {"old"}},
 	})
 
 	if err := json.Unmarshal([]byte(`{"title":"Received"}`), &p); err != nil {
@@ -1388,14 +1344,8 @@ func TestDecodeFailureLeavesDestinationUnchanged(t *testing.T) {
 	t.Parallel()
 
 	p := problem.New({
-		Extensions: {
-			"old": 1,
-		},
-		Headers: {
-			"X-Old": {
-				"old",
-			},
-		},
+		Extensions: {"old": 1},
+		Headers:    {"X-Old": {"old"}},
 	})
 	before := p
 
@@ -1411,9 +1361,7 @@ func TestDecodeDoesNotMutateExistingCopy(t *testing.T) {
 	t.Parallel()
 
 	p := problem.New({
-		Extensions: {
-			"old": 1,
-		},
+		Extensions: {"old": 1},
 	})
 	copy := p
 
@@ -1456,9 +1404,7 @@ func TestExtensionDistinguishesStoredNil(t *testing.T) {
 	t.Parallel()
 
 	p := problem.New({
-		Extensions: {
-			"nil": nil,
-		},
+		Extensions: {"nil": nil},
 	})
 
 	if value, found := p.Extension("nil"); !found || value != nil {
@@ -1481,11 +1427,9 @@ func TestDerivedOccurrenceMatchesSentinelAndCause(t *testing.T) {
 	cause := errors.New("storage")
 
 	occurrence := sentinel.Derive({
-		Detail: "No order",
-		Cause:  cause,
-		Extensions: {
-			"id": 42,
-		},
+		Detail:     "No order",
+		Cause:      cause,
+		Extensions: {"id": 42},
 	})
 
 	if !errors.Is(occurrence, sentinel) || !errors.Is(occurrence, cause) {
@@ -1575,23 +1519,11 @@ func TestDeriveLayersReplaceCollectionsWhole(t *testing.T) {
 	t.Parallel()
 
 	p := problem.BadRequest().Derive({
-		Extensions: {
-			"old": 1,
-		},
-		Headers: {
-			"X-Old": {
-				"1",
-			},
-		},
+		Extensions: {"old": 1},
+		Headers:    {"X-Old": {"1"}},
 	}, {
-		Extensions: {
-			"new": 2,
-		},
-		Headers: {
-			"X-New": {
-				"2",
-			},
-		},
+		Extensions: {"new": 2},
+		Headers:    {"X-New": {"2"}},
 	})
 
 	assertAdditional(t, p, "new", 2)
@@ -1617,9 +1549,7 @@ func TestEmptyLayersChangeNothing(t *testing.T) {
 	assertProblemDetails(t, problem.New(layers...), problem.New())
 
 	base := problem.NotFound().Derive({
-		Extensions: {
-			"kept": 1,
-		},
+		Extensions: {"kept": 1},
 	})
 
 	assertProblemDetails(t, base.Derive(layers...), base)
@@ -1639,9 +1569,7 @@ func TestLayerCollectionsAreCopiedOnInput(t *testing.T) {
 		"x": 1,
 	}
 	headers := http.Header{
-		"X": {
-			"1",
-		},
+		"X": {"1"},
 	}
 	p := problem.New({
 		Extensions: extensions,

@@ -8,11 +8,7 @@ import "net/http"
 // Example:
 //
 //	routes.Any("/health", health, router.Operation{
-//		Responses: {
-//			http.StatusOK: {
-//				Description: "Healthy",
-//			},
-//		},
+//		Responses: {http.StatusOK: {Description: "Healthy"}},
 //	})
 func (router *Router) Any(pattern string, handler Handler, operations ...Operation) {
 	router.Methods(allMethods, pattern, handler, operations...)

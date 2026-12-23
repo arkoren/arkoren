@@ -242,22 +242,14 @@ func validateScheme(scheme map[string]jsontext.Value, schemes map[string]jsontex
 // Unknown members are preserved as caller-owned protocol documentation.
 func validateSchemeFields(kind string, scheme map[string]jsontext.Value) error {
 	required := map[string][]string{
-		"http": {
-			"scheme",
-		},
+		"http": {"scheme"},
 		"httpApiKey": {
 			"name",
 			"in",
 		},
-		"apiKey": {
-			"in",
-		},
-		"openIdConnect": {
-			"openIdConnectUrl",
-		},
-		"oauth2": {
-			"flows",
-		},
+		"apiKey":        {"in"},
+		"openIdConnect": {"openIdConnectUrl"},
+		"oauth2":        {"flows"},
 	}
 
 	for _, member := range required[kind] {

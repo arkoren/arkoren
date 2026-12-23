@@ -302,9 +302,7 @@ func (telemetry *Telemetry) Tracer(scope string) Tracer {
 //
 //	meter := service.Meter("example.com/billing")
 //	charges := meter.Counter("charges", {
-//		Keys: {
-//			"currency",
-//		},
+//		Keys: {"currency"},
 //	})
 //	charges.Add(ctx, 1, telemetry.String("currency", "EUR"))
 func (telemetry *Telemetry) Meter(scope string) Meter {

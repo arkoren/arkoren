@@ -374,9 +374,7 @@ var ReadyOperation = router.Operation{
 		},
 	},
 	Responses: probeResponses({
-		"application/json": {
-			Schema: router.RawSchema(readyReportSchema),
-		},
+		"application/json": {Schema: router.RawSchema(readyReportSchema)},
 	}),
 }
 
@@ -391,12 +389,7 @@ var InfoOperation = router.Operation{
 	Summary: "Application information",
 	Description: "Returns application and binary information. Expose only to operators; " +
 		"authentication and authorization must be configured separately.",
-	Responses: {
-		http.StatusOK: {
-			Schema:  router.RawSchema(infoSchema),
-			Headers: probeHeaders,
-		},
-	},
+	Responses: {http.StatusOK: {Schema: router.RawSchema(infoSchema), Headers: probeHeaders}},
 }
 
 // probeHeaders describes the non-cacheable, non-sniffable response contract

@@ -490,9 +490,7 @@ func TestStartWithIdentityKeys(t *testing.T) {
 			Addr: "127.0.0.1:0",
 		},
 		{
-			IdentityKeys: {
-				"publickeyv1_w7YHemBctH5Ck2nQRQ47iBBqhNHy4FV7t2Usbye2A6f",
-			},
+			IdentityKeys: {"publickeyv1_w7YHemBctH5Ck2nQRQ47iBBqhNHy4FV7t2Usbye2A6f"},
 		},
 	)
 	bindPing(t, host)

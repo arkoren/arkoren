@@ -250,9 +250,7 @@ func ExampleNew_ignoreQuery() {
 	signer, err := link.New(
 		ringOf(secret),
 		{
-			IgnoreQuery: {
-				"utm_source",
-			},
+			IgnoreQuery: {"utm_source"},
 		},
 	)
 
@@ -374,9 +372,7 @@ const testOrigin = "https://app.example.com"
 func mustNewSigner(t *testing.T, layers ...link.Options) *link.Signer {
 	t.Helper()
 
-	base := []link.Options{{
-		Origin: testOrigin,
-	}}
+	base := []link.Options{{Origin: testOrigin}}
 
 	signer, err := link.New(ringOf(testSecret), append(base, layers...)...)
 
@@ -586,9 +582,7 @@ func TestNewRejectsReservedSignature(t *testing.T) {
 	t.Parallel()
 
 	checkNewError(t, ringOf(testSecret), []link.Options{{
-		IgnoreQuery: {
-			"signature",
-		},
+		IgnoreQuery: {"signature"},
 	}}, link.ErrInvalidIgnoreQuery)
 }
 
@@ -597,9 +591,7 @@ func TestNewRejectsReservedExpires(t *testing.T) {
 	t.Parallel()
 
 	checkNewError(t, ringOf(testSecret), []link.Options{{
-		IgnoreQuery: {
-			"expires",
-		},
+		IgnoreQuery: {"expires"},
 	}}, link.ErrInvalidIgnoreQuery)
 }
 
@@ -613,9 +605,7 @@ func TestConstructionLayersReplaceSettings(t *testing.T) {
 	}, {
 		Origin: testOrigin,
 	}, {
-		IgnoreQuery: {
-			"utm",
-		},
+		IgnoreQuery: {"utm"},
 	})
 
 	if err != nil {

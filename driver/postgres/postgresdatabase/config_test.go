@@ -59,9 +59,7 @@ func TestEmptyOptionsKeepDefaults(t *testing.T) {
 
 	for _, layers := range [][]postgres.Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver, err := postgres.New("postgres://localhost/db", layers...)
 
@@ -129,18 +127,10 @@ func TestNewRejectsNegativePoolLimits(t *testing.T) {
 	t.Parallel()
 
 	for _, layer := range []postgres.Options{
-		{
-			MaxOpenConns: -1,
-		},
-		{
-			MaxIdleConns: -1,
-		},
-		{
-			ConnMaxLifetime: -time.Nanosecond,
-		},
-		{
-			ConnMaxIdleTime: -time.Nanosecond,
-		},
+		{MaxOpenConns: -1},
+		{MaxIdleConns: -1},
+		{ConnMaxLifetime: -time.Nanosecond},
+		{ConnMaxIdleTime: -time.Nanosecond},
 	} {
 		if _, err := postgres.New("postgres://localhost/db", layer); !errors.Is(err, postgres.ErrInvalidConfig) {
 			t.Errorf("New() error = %v, want ErrInvalidConfig", err)

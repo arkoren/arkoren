@@ -28,9 +28,7 @@ type SQSOptions struct {
 	// Example:
 	//
 	//	record := awsbroadcast.SQSOptions{
-	//		Queues: {
-	//			"users.created": "https://sqs.eu-west-1.amazonaws.com/123456789012/users",
-	//		},
+	//		Queues: {"users.created": "https://sqs.eu-west-1.amazonaws.com/123456789012/users"},
 	//	}
 	//	_ = record.Queues
 	Queues map[string]string

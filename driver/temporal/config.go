@@ -76,9 +76,7 @@ type Options struct {
 	// Example:
 	//
 	//	record := temporal.Options{
-	//		ClientOptions: client.Options{
-	//			Identity: "orders-api",
-	//		},
+	//		ClientOptions: client.Options{Identity: "orders-api"},
 	//	}
 	//	_ = record.ClientOptions
 	ClientOptions client.Options
@@ -88,9 +86,7 @@ type Options struct {
 	// Example:
 	//
 	//	record := temporal.Options{
-	//		WorkerOptions: worker.Options{
-	//			MaxConcurrentActivityExecutionSize: 10,
-	//		},
+	//		WorkerOptions: worker.Options{MaxConcurrentActivityExecutionSize: 10},
 	//	}
 	//	_ = record.WorkerOptions
 	WorkerOptions worker.Options

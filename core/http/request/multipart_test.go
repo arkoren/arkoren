@@ -179,9 +179,7 @@ func TestMultipartIsCached(t *testing.T) {
 	t.Parallel()
 
 	r := multipartRequest(t, map[string][]string{
-		"a": {
-			"1",
-		},
+		"a": {"1"},
 	}, nil)
 
 	first, err := Multipart(r, 1<<20)
@@ -295,12 +293,8 @@ func TestMultipartPartLimitRetainsBodyTooLargeIdentity(t *testing.T) {
 	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",multipartmaxparts=1")
 
 	r := multipartRequest(t, map[string][]string{
-		"first": {
-			"a",
-		},
-		"second": {
-			"b",
-		},
+		"first":  {"a"},
+		"second": {"b"},
 	}, nil)
 
 	_, err := Multipart(r, 1<<20)

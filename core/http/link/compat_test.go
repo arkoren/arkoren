@@ -59,10 +59,8 @@ func TestSignedBytesMatchEarlierRelease(t *testing.T) {
 	}
 
 	absolute, err := link.New(fixtureRing(t, compatCurrent), {
-		Origin: "https://app.example.com",
-		IgnoreQuery: {
-			"utm",
-		},
+		Origin:      "https://app.example.com",
+		IgnoreQuery: {"utm"},
 	})
 
 	if err != nil {
@@ -93,18 +91,14 @@ func TestSignedBytesMatchEarlierRelease(t *testing.T) {
 			"bound",
 			relative,
 			"/reset?user=42",
-			link.CallOptions{
-				Binding: link.NewBinding([]byte("hash-1")),
-			},
+			link.CallOptions{Binding: link.NewBinding([]byte("hash-1"))},
 			"/reset?signature=cs9cxTJ768O8yvFZej-hboNgectUdN3_lS09rBly94o&user=42",
 		},
 		{
 			"bound empty",
 			relative,
 			"/reset",
-			link.CallOptions{
-				Binding: link.NewBinding(nil),
-			},
+			link.CallOptions{Binding: link.NewBinding(nil)},
 			"/reset?signature=SUm8mjwzGTahD05kdC4ScQA9Fvt328O_udgSsAy8_yc",
 		},
 		{
@@ -143,10 +137,8 @@ func TestEarlierReleaseTemporaryLinksVerify(t *testing.T) {
 	t.Parallel()
 
 	absolute, err := link.New(fixtureRing(t, compatCurrent), {
-		Origin: "https://app.example.com",
-		IgnoreQuery: {
-			"utm",
-		},
+		Origin:      "https://app.example.com",
+		IgnoreQuery: {"utm"},
 	})
 
 	if err != nil {

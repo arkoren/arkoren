@@ -11,9 +11,7 @@
 //		return err
 //	}
 //	endpoint, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Handle(paypalwebhook.PaymentCaptureCompleted, accept),
-//		},
+//		Bindings: {webhook.Handle(paypalwebhook.PaymentCaptureCompleted, accept)},
 //	})
 //	if err != nil {
 //		return err

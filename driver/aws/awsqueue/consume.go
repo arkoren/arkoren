@@ -26,9 +26,7 @@ import (
 // Example:
 //
 //	driver, err := awsqueue.NewFrom(sqs.NewFromConfig(cfg), {
-//		Queues: {
-//			"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
-//		},
+//		Queues: {"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails"},
 //	})
 //	if err != nil {
 //		return err

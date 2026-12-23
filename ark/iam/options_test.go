@@ -492,9 +492,7 @@ func TestSecurityDefaultsAreOff(t *testing.T) {
 
 	managed := newApp(t, memoryDatabase(t), newInstance(t), registering(), with({
 		Permissions: iam.NewPermissions({
-			Roles: {
-				admin,
-			},
+			Roles: {admin},
 		}),
 	}))
 	absent(t, managed, "GET /me/permissions", "GET /users/abc/permissions", "PUT /users/abc/roles/editor")

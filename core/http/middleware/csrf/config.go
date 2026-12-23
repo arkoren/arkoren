@@ -16,9 +16,7 @@ import (
 //
 //	r := router.New()
 //	r.Use(csrf.Middleware({
-//		TrustedOrigins: {
-//			"https://app.example.com",
-//		},
+//		TrustedOrigins: {"https://app.example.com"},
 //	}))
 type Options struct {
 	// TrustedOrigins is the list of trusted origins allowed to make

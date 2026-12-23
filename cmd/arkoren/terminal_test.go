@@ -568,21 +568,13 @@ func TestSkillsStatusOKTextOutput(t *testing.T) {
 func TestBareGroupsPrintHelp(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{
-		"add",
-	}, {
+	for _, args := range [][]string{{"add"}, {
 		"add",
 		"ark",
-	}, {
-		"key",
-	}, {
-		"certificate",
-	}, {
+	}, {"key"}, {"certificate"}, {
 		"certificate",
 		"root",
-	}, {
-		"skills",
-	}} {
+	}, {"skills"}} {
 		env := scaffoldEnvironment(t)
 		code := run(t.Context(), args, env)
 		stdout := env.Stdout.(*bytes.Buffer).String()

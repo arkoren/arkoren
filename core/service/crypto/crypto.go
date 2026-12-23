@@ -158,9 +158,7 @@ type Encrypter struct {
 // Example:
 //
 //	encrypter, err := crypto.New(current, {
-//		Previous: {
-//			previous,
-//		},
+//		Previous: {previous},
 //	})
 //	if err != nil {
 //		return err

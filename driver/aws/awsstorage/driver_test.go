@@ -133,9 +133,7 @@ func TestListOmitsCursorWhenOnlyNonportableKeysRemain(t *testing.T) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header: http.Header{
-				"Content-Type": {
-					"application/xml",
-				},
+				"Content-Type": {"application/xml"},
 			},
 			Body: io.NopCloser(strings.NewReader(body)),
 		}, nil
@@ -178,9 +176,7 @@ func TestListPreservesNativeCursorBeforeNextLogicalPage(t *testing.T) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header: http.Header{
-				"Content-Type": {
-					"application/xml",
-				},
+				"Content-Type": {"application/xml"},
 			},
 			Body: io.NopCloser(strings.NewReader(body)),
 		}, nil

@@ -34,12 +34,8 @@
 //		writer.WriteHeader(http.StatusNoContent)
 //		return nil
 //	}, router.Operation{
-//		ID: "health",
-//		Responses: {
-//			http.StatusNoContent: {
-//				Description: "Healthy",
-//			},
-//		},
+//		ID:        "health",
+//		Responses: {http.StatusNoContent: {Description: "Healthy"}},
 //	})
 //	routes.Get("/openapi.json", routes.OpenAPIHandler("Example", "1"), router.OpenAPIOperation)
 //

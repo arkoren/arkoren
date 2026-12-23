@@ -50,27 +50,13 @@ func TestPreparePaymentSendsOnlyNativeInitializationRequest(t *testing.T) {
 		}
 
 		want := url.Values{
-			"amount": {
-				"2500",
-			},
-			"currency": {
-				"usd",
-			},
-			"capture_method": {
-				"automatic",
-			},
-			"confirmation_method": {
-				"automatic",
-			},
-			"allowed_payment_method_types[0]": {
-				"card",
-			},
-			"metadata[reference]": {
-				"order-123",
-			},
-			"description": {
-				"Order 123",
-			},
+			"amount":                          {"2500"},
+			"currency":                        {"usd"},
+			"capture_method":                  {"automatic"},
+			"confirmation_method":             {"automatic"},
+			"allowed_payment_method_types[0]": {"card"},
+			"metadata[reference]":             {"order-123"},
+			"description":                     {"Order 123"},
 		}
 
 		if got := form(t, request); !reflect.DeepEqual(got, want) {
@@ -114,21 +100,11 @@ func TestPreparePaymentZeroDecimalAndEmptyOptionalText(t *testing.T) {
 
 	backend := newBackend(t, func(request *http.Request) (*http.Response, error) {
 		want := url.Values{
-			"amount": {
-				"1000",
-			},
-			"currency": {
-				"jpy",
-			},
-			"capture_method": {
-				"automatic",
-			},
-			"confirmation_method": {
-				"automatic",
-			},
-			"allowed_payment_method_types[0]": {
-				"card",
-			},
+			"amount":                          {"1000"},
+			"currency":                        {"jpy"},
+			"capture_method":                  {"automatic"},
+			"confirmation_method":             {"automatic"},
+			"allowed_payment_method_types[0]": {"card"},
 		}
 
 		if got := form(t, request); !reflect.DeepEqual(got, want) {
@@ -774,21 +750,11 @@ func TestPreparationSupportedChannelsKeepGuestIntentProtocol(t *testing.T) {
 			attempts++
 			expectRequest(t, request, http.MethodPost, "/v1/payment_intents")
 			want := url.Values{
-				"amount": {
-					"2500",
-				},
-				"currency": {
-					"usd",
-				},
-				"capture_method": {
-					"automatic",
-				},
-				"confirmation_method": {
-					"automatic",
-				},
-				"allowed_payment_method_types[0]": {
-					"card",
-				},
+				"amount":                          {"2500"},
+				"currency":                        {"usd"},
+				"capture_method":                  {"automatic"},
+				"confirmation_method":             {"automatic"},
+				"allowed_payment_method_types[0]": {"card"},
 			}
 
 			if got := form(t, request); !reflect.DeepEqual(got, want) {

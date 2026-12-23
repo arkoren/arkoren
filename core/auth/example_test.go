@@ -397,9 +397,7 @@ func ExampleGuardOptions() {
 	guard := exampleGuard({
 		ChallengeTTL: time.Minute,
 		MaxAttempts:  3,
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 	})
 
 	outcome, err := guard.Begin(exampleRequest(), "1", auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
@@ -441,9 +439,7 @@ func ExampleGuardOptions_Handle() {
 
 func ExampleGuardOptions_ChallengeTTL() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
+		SecondFactor: {exampleOTP},
 		ChallengeTTL: 10 * time.Minute,
 	})
 	r := exampleRequest()
@@ -456,10 +452,8 @@ func ExampleGuardOptions_ChallengeTTL() {
 
 func ExampleGuardOptions_MaxAttempts() {
 	guard := exampleGuard({
-		SecondFactor: {
-			exampleOTP,
-		},
-		MaxAttempts: 2,
+		SecondFactor: {exampleOTP},
+		MaxAttempts:  2,
 	})
 	r := exampleRequest()
 	_, _ = guard.Begin(r, "1", auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge})
@@ -503,9 +497,7 @@ func ExampleRequireLevel() {
 	}))
 
 	identity := auth.NewIdentity("1", {
-		Factors: {
-			auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge},
-		},
+		Factors: {auth.Factor{Method: auth.MethodPassword, Kind: auth.KindKnowledge}},
 	})
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	err := handler(httptest.NewRecorder(), r.WithContext(auth.NewContext(r.Context(), identity)))

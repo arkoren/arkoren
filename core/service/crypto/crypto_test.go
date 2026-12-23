@@ -41,13 +41,9 @@ func TestLaterPreviousReplacesEarlierList(t *testing.T) {
 	t.Parallel()
 
 	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
-		Previous: {
-			successfulDriver{plaintext: []byte("first")},
-		},
+		Previous: {successfulDriver{plaintext: []byte("first")}},
 	}, {
-		Previous: {
-			successfulDriver{plaintext: []byte("second")},
-		},
+		Previous: {successfulDriver{plaintext: []byte("second")}},
 	})
 
 	if err != nil {
@@ -356,9 +352,7 @@ func TestEncrypterCurrentKeyEncryptionWithRotation(t *testing.T) {
 	previous := keyedDriver{key: "previous"}
 
 	encrypter, err := crypto.New(current, {
-		Previous: {
-			previous,
-		},
+		Previous: {previous},
 	})
 
 	if err != nil {
@@ -393,9 +387,7 @@ func TestEncrypterDecryptsAndMigratesPreviousKey(t *testing.T) {
 	previousDriver, legacyCiphertext := legacyEncryptedString(t)
 
 	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
-		Previous: {
-			previousDriver,
-		},
+		Previous: {previousDriver},
 	})
 
 	if err != nil {
@@ -460,9 +452,7 @@ func TestEncrypterRotationReturnsCurrentErrorForMalformedCiphertext(t *testing.T
 	t.Parallel()
 
 	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
-		Previous: {
-			keyedDriver{key: "previous"},
-		},
+		Previous: {keyedDriver{key: "previous"}},
 	})
 
 	if err != nil {
@@ -496,9 +486,7 @@ func TestNewRejectsNilPreviousDriver(t *testing.T) {
 	t.Parallel()
 
 	_, err := crypto.New(keyedDriver{key: "current"}, {
-		Previous: {
-			nil,
-		},
+		Previous: {nil},
 	})
 
 	if !errors.Is(err, crypto.ErrInvalidDriver) {
@@ -524,9 +512,7 @@ func TestEncrypterDecryptsPreviousKey(t *testing.T) {
 	}
 
 	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
-		Previous: {
-			previousDriver,
-		},
+		Previous: {previousDriver},
 	})
 
 	if err != nil {
@@ -551,9 +537,7 @@ func TestEncrypterConcurrentRotationDecryption(t *testing.T) {
 	previousDriver, legacyCiphertext := legacyEncryptedBytes(t)
 
 	encrypter, err := crypto.New(keyedDriver{key: "current"}, {
-		Previous: {
-			previousDriver,
-		},
+		Previous: {previousDriver},
 	})
 
 	if err != nil {

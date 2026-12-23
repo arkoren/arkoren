@@ -164,16 +164,12 @@ func TestConditionsAreImmutable(t *testing.T) {
 	requireCodes(t, schema(required).Validate(ctx, derivedObject{
 		Gate: "on",
 	}),
-		map[string][]string{"/Val": {
-			"required_if",
-		}})
+		map[string][]string{"/Val": {"required_if"}})
 	requireCodes(t, schema(prohibited).Validate(ctx, derivedObject{
 		Gate: "on",
 		Val:  "x",
 	}),
-		map[string][]string{"/Val": {
-			"prohibited_if",
-		}})
+		map[string][]string{"/Val": {"prohibited_if"}})
 	requireCodes(t, schema(prohibited).Validate(ctx, derivedObject{
 		Gate: "on",
 	}), nil)

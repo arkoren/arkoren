@@ -61,9 +61,7 @@ func TestStepDeriveLayersOverStoredPolicy(t *testing.T) {
 	derived := base.Derive({
 		Attempts: 2,
 	}, {
-		Backoff: {
-			Max: -1,
-		},
+		Backoff: {Max: -1},
 	})
 
 	registry, err := workflow.Handlers(derived)

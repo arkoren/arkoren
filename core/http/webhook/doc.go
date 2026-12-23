@@ -38,9 +38,7 @@
 //		return err
 //	}
 //	handler, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Handle(acmewebhook.OrderPaid, acceptOrder),
-//		},
+//		Bindings: {webhook.Handle(acmewebhook.OrderPaid, acceptOrder)},
 //	})
 //	if err != nil {
 //		return err
@@ -171,9 +169,7 @@
 //	})
 //	job := queue.NewJob[webhook.Delivery[OrderDTO]]("order-paid")
 //	handler, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Dispatch(orderPaid, dispatcher, job),
-//		},
+//		Bindings: {webhook.Dispatch(orderPaid, dispatcher, job)},
 //	})
 //	if err != nil {
 //		return err

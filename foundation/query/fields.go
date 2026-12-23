@@ -77,9 +77,7 @@ type fieldSet struct {
 // only read during the call.
 //
 //	values := query.Values(user, {
-//		Except: {
-//			"id",
-//		},
+//		Except: {"id"},
 //	})
 type ValuesOptions struct {
 	// Only lists the columns to keep. Names that are not columns of the struct
@@ -152,9 +150,7 @@ func (settings ValuesOptions) keeps(column string) bool {
 //		Name string
 //	}{ID: 7, Name: "Ada"}
 //	values := query.Values(user, {
-//		Except: {
-//			"id",
-//		},
+//		Except: {"id"},
 //	})
 //	statement, err := query.Table("users").Where("id", user.ID).Update(values).Build()
 //	if err != nil {

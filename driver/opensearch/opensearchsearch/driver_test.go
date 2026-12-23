@@ -142,9 +142,7 @@ func TestNewWithMultipleNodesMakesNoNativeRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		transport := &constructionTransport{}
 		driver, err := opensearchsearch.New("http://constructor.invalid:9200", {
-			Nodes: {
-				"http://second-constructor.invalid:9200",
-			},
+			Nodes: {"http://second-constructor.invalid:9200"},
 			Client: func(config *opensearchapi.Config) {
 				config.Client.Transport = transport
 			},
@@ -419,9 +417,7 @@ func TestEmptyOptionsKeepDefaults(t *testing.T) {
 
 	for _, layers := range [][]opensearchsearch.Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver, err := opensearchsearch.New("http://localhost:9200", layers...)
 

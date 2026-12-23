@@ -120,12 +120,7 @@ func TestServeHTTPPreservesExistingAcceptVary(t *testing.T) {
 	t.Parallel()
 
 	failure := problem.NotFound().Derive({
-		Headers: {
-			"Vary": {
-				"Accept-Language, accept",
-				"Origin",
-			},
-		},
+		Headers: {"Vary": {"Accept-Language, accept", "Origin"}},
 	})
 
 	recorder := serveDetails(failure, "/orders", "application/json")
@@ -142,12 +137,7 @@ func TestServeHTTPPreservesWildcardVary(t *testing.T) {
 	t.Parallel()
 
 	failure := problem.NotFound().Derive({
-		Headers: {
-			"Vary": {
-				"Origin",
-				"*",
-			},
-		},
+		Headers: {"Vary": {"Origin", "*"}},
 	})
 
 	recorder := serveDetails(failure, "/orders", "image/png")
@@ -236,10 +226,8 @@ func TestServeHTTPEncodingFailureDoesNotUseExcludedCharset(t *testing.T) {
 	t.Parallel()
 
 	failure := problem.BadRequest().Derive({
-		Detail: "client-safe occurrence",
-		Extensions: {
-			"unsupported": make(chan int),
-		},
+		Detail:     "client-safe occurrence",
+		Extensions: {"unsupported": make(chan int)},
 	})
 
 	recorder := serveDetails(failure, "/orders",

@@ -78,9 +78,7 @@ func TestConditionValueCoercion(t *testing.T) {
 		On:    true,
 		When:  moment,
 	}),
-		map[string][]string{"/Tgt": {
-			"required_if",
-		}})
+		map[string][]string{"/Tgt": {"required_if"}})
 	requireCodes(t, schema.Validate(ctx, form{
 		Role:  "user",
 		Count: 3,

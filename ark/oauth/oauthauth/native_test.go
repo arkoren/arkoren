@@ -65,10 +65,8 @@ func nativeGoogle(t *testing.T, provider *testProvider, layers ...Options) (*Cli
 
 	bus, seen := recordEvents(t)
 	base := Options{
-		NativeAudiences: {
-			nativeAudience,
-		},
-		Events: bus,
+		NativeAudiences: {nativeAudience},
+		Events:          bus,
 	}
 
 	return newClient(t, google(provider.server.URL), append([]Options{base}, layers...)...), seen
@@ -93,9 +91,7 @@ func TestNativeGoogleThenExchange(t *testing.T) {
 	provider := newTestProvider(t)
 	client, seen := nativeGoogle(t, provider)
 	guard := newGuard(t, {
-		StepUp: {
-			testCredential(auth.MethodPassword, auth.KindKnowledge, true),
-		},
+		StepUp: {testCredential(auth.MethodPassword, auth.KindKnowledge, true)},
 	})
 	current := newSession()
 	nonce := nativeNonceFor(t, client, current)
@@ -249,9 +245,7 @@ func TestNativeAppleRequiresHashedNonce(t *testing.T) {
 	apple.issuer = provider.server.URL
 	apple.clientSecret = nil
 	client := newClient(t, apple, {
-		NativeAudiences: {
-			nativeAudience,
-		},
+		NativeAudiences: {nativeAudience},
 	})
 	guard := newGuard(t)
 
@@ -336,9 +330,7 @@ func TestNativeConfiguration(t *testing.T) {
 
 	noAudiences := newClient(t, google(provider.server.URL))
 	generic := newClient(t, OIDC(provider.server.URL), {
-		NativeAudiences: {
-			nativeAudience,
-		},
+		NativeAudiences: {nativeAudience},
 	})
 	ready, _ := nativeGoogle(t, provider)
 

@@ -19,9 +19,7 @@
 //		return err
 //	}
 //	handler, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Handle(mailgunwebhook.Delivered, acceptDelivered),
-//		},
+//		Bindings: {webhook.Handle(mailgunwebhook.Delivered, acceptDelivered)},
 //	})
 //	if err != nil {
 //		return err

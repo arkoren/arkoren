@@ -27,9 +27,7 @@ func TestVerifyUsesAPIAudiencesAlongsideBrowserLogin(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 
 	identity, err := client.Verify(t.Context(), provider.sign(map[string]any{"aud": "api"}))
@@ -178,9 +176,7 @@ func TestVerifyRejectsClientIDAudienceWhenAudiencesSet(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 
 	if _, err := client.Verify(t.Context(), provider.sign(nil)); err == nil {
@@ -315,9 +311,7 @@ func TestVerifyAcceptsUnmarkedJWTForExplicitAudience(t *testing.T) {
 
 	provider := newTestProvider(t)
 	client := newClient(t, OIDC(provider.server.URL), {
-		Audiences: {
-			"api",
-		},
+		Audiences: {"api"},
 	})
 
 	identity, err := client.Verify(t.Context(), provider.sign(map[string]any{"aud": "api"}))
@@ -382,9 +376,7 @@ func staticVerifierClient(t *testing.T, provider Provider, key crypto.PublicKey)
 	t.Helper()
 
 	client, err := New(provider, testCipher(t), "cid", {
-		Audiences: {
-			"cid",
-		},
+		Audiences: {"cid"},
 	})
 
 	if err != nil {

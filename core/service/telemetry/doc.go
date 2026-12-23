@@ -21,15 +21,11 @@
 //
 //	charges := meter.Counter("billing.charges", {
 //		Unit: "{charge}",
-//		Keys: {
-//			"currency",
-//		},
+//		Keys: {"currency"},
 //	})
 //
 //	ctx, span := tracer.Start(ctx, "charge", {
-//		Attrs: {
-//			telemetry.String("currency", "EUR"),
-//		},
+//		Attrs: {telemetry.String("currency", "EUR")},
 //	})
 //	charges.Add(ctx, 1, telemetry.String("currency", "EUR"))
 //	span.End()

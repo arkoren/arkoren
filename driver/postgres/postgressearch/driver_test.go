@@ -65,9 +65,7 @@ func TestEmptyOptionsKeepDefaultGroup(t *testing.T) {
 
 	for _, layers := range [][]postgressearch.Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver, err := postgressearch.NewFrom(db, layers...)
 

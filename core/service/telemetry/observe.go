@@ -163,11 +163,7 @@ type FinishedSpan struct {
 	// exception.message.
 	//
 	//	span := telemetry.FinishedSpan{
-	//		Events: {
-	//			{
-	//				Name: "retry",
-	//			},
-	//		},
+	//		Events: {{Name: "retry"}},
 	//	}
 	//	for _, event := range span.Events {
 	//		fmt.Println(event.Name)

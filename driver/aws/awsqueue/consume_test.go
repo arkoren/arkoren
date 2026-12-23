@@ -284,9 +284,7 @@ func sqsResponse(body string) *http.Response {
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header: http.Header{
-			"Content-Type": {
-				"application/x-amz-json-1.0",
-			},
+			"Content-Type": {"application/x-amz-json-1.0"},
 		},
 		Body: io.NopCloser(strings.NewReader(body)),
 	}
@@ -305,9 +303,7 @@ func newProtocolDriver(t *testing.T, protocol *sqsProtocol, layers ...awsqueue.O
 		RetryMaxAttempts: 1,
 	})
 
-	layers = append([]awsqueue.Options{{
-		Queues: {"work": "https://sqs.example/work"},
-	}}, layers...)
+	layers = append([]awsqueue.Options{{Queues: {"work": "https://sqs.example/work"}}}, layers...)
 
 	driver, err := awsqueue.NewFrom(client, layers...)
 

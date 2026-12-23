@@ -71,10 +71,8 @@ func TestDropEventsObserveSuccessEvenWhenAlreadyAbsent(t *testing.T) {
 	}
 
 	engine := search.New(memorysearch.New(), {
-		Indexes: {
-			testIndex,
-		},
-		Events: events,
+		Indexes: {testIndex},
+		Events:  events,
 	})
 
 	for range 2 {
@@ -131,9 +129,7 @@ func TestSyncFailureRedactsAndPreservesPartialEffect(t *testing.T) {
 	cause := errors.New("private-query private-document private-id")
 	driver := partialSyncDriver{Driver: memorysearch.New(), cause: cause}
 	other := search.NewIndex("zdocs", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	engine := search.New(driver, {
@@ -188,10 +184,8 @@ func TestDropFailurePreservesContextClass(t *testing.T) {
 	}
 
 	engine := search.New(memorysearch.New(), {
-		Indexes: {
-			testIndex,
-		},
-		Events: events,
+		Indexes: {testIndex},
+		Events:  events,
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -235,10 +229,8 @@ func TestSearchDocumentOperationsEmitNothing(t *testing.T) {
 	}
 
 	engine := search.New(driver, {
-		Indexes: {
-			testIndex,
-		},
-		Events: events,
+		Indexes: {testIndex},
+		Events:  events,
 	})
 
 	if err := engine.Put(t.Context(), testIndex, doc{ID: "id", Title: "private-document"}); err != nil {
@@ -346,10 +338,8 @@ func TestSyncDriverPanicEmitsNothing(t *testing.T) {
 	}
 
 	engine := search.New(panickingAdministration{Driver: memorysearch.New()}, {
-		Indexes: {
-			testIndex,
-		},
-		Events: events,
+		Indexes: {testIndex},
+		Events:  events,
 	})
 	defer func() {
 		if recovered := recover(); recovered != "sync driver panic" {
@@ -382,10 +372,8 @@ func TestDropDriverPanicEmitsNothing(t *testing.T) {
 	}
 
 	engine := search.New(panickingAdministration{Driver: memorysearch.New()}, {
-		Indexes: {
-			testIndex,
-		},
-		Events: events,
+		Indexes: {testIndex},
+		Events:  events,
 	})
 	defer func() {
 		if recovered := recover(); recovered != "drop driver panic" {

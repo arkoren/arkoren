@@ -390,9 +390,7 @@ func TestVerifyNoRedirectOrRetry(t *testing.T) {
 
 			return &http.Response{StatusCode: http.StatusTemporaryRedirect,
 				Header: http.Header{
-					"Location": {
-						"https://attacker.example/",
-					},
+					"Location": {"https://attacker.example/"},
 				},
 				Body: io.NopCloser(strings.NewReader(""))}, nil
 		}),

@@ -681,12 +681,8 @@ func TestNewGuardRejectsInvalidRecordSettings(t *testing.T) {
 	store := cache.New(memorycache.New())
 
 	for _, layer := range []auth.GuardOptions{
-		{
-			MaxLogins: -1,
-		},
-		{
-			SessionLifetime: -1,
-		},
+		{MaxLogins: -1},
+		{SessionLifetime: -1},
 	} {
 		if guard, err := auth.NewGuard(provider, store, layer); err == nil || guard != nil {
 			t.Errorf("guard = %v, err = %v", guard, err)

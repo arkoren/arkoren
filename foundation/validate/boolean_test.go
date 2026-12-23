@@ -38,7 +38,5 @@ func TestBoolNamedType(t *testing.T) {
 	t.Parallel()
 
 	requireCodes(t, validate.BoolOf[flag]().Declined().Validate(context.Background(), true),
-		map[string][]string{"": {
-			"bool.declined",
-		}})
+		map[string][]string{"": {"bool.declined"}})
 }

@@ -82,9 +82,7 @@ func TestOptionsLaterLiteralReplacesOnlyItsFields(t *testing.T) {
 		Environment:     Staging,
 		Debug:           true,
 		ShutdownTimeout: time.Minute,
-	}, {
-		Environment: Production,
-	}})
+	}, {Environment: Production}})
 
 	if settings.Environment != Production || !settings.Debug || settings.ShutdownTimeout != time.Minute {
 		t.Fatalf("settings = %+v", settings)
@@ -143,9 +141,7 @@ func TestOptionsReadinessTimeoutFollowsInterval(t *testing.T) {
 func TestOptionsExplicitVersionWins(t *testing.T) {
 	t.Parallel()
 
-	if got := complete([]Options{{
-		Version: "2.0.0",
-	}}).Version; got != "2.0.0" {
+	if got := complete([]Options{{Version: "2.0.0"}}).Version; got != "2.0.0" {
 		t.Fatalf("Version = %q, want 2.0.0", got)
 	}
 }

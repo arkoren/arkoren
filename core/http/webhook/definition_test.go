@@ -77,9 +77,7 @@ func TestEventMapLeavesOriginalReusable(t *testing.T) {
 
 	accepted := &recorder{}
 	bindMapped := webhook.Options{
-		Bindings: {
-			webhook.Handle(mapped, accepted.accept),
-		},
+		Bindings: {webhook.Handle(mapped, accepted.accept)},
 	}
 
 	first := newHandler(t, headerSource(), bindMapped)
@@ -131,9 +129,7 @@ func TestEventMapDecoderErrorStopsConversion(t *testing.T) {
 
 	accepted := &recorder{}
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Handle(mapped, accepted.accept),
-		},
+		Bindings: {webhook.Handle(mapped, accepted.accept)},
 	})
 
 	writer := httptest.NewRecorder()
@@ -167,9 +163,7 @@ func TestEventMapDecoderSkipStopsConversion(t *testing.T) {
 
 	accepted := &recorder{}
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Handle(mapped, accepted.accept),
-		},
+		Bindings: {webhook.Handle(mapped, accepted.accept)},
 	})
 
 	if status := post(handler, "x", "").StatusCode; status != http.StatusOK {
@@ -204,10 +198,8 @@ func TestEventMapConversionFailureIsDecodeFailure(t *testing.T) {
 
 	accepted := &recorder{}
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Handle(mapped, accepted.accept),
-		},
-		Events: bus,
+		Bindings: {webhook.Handle(mapped, accepted.accept)},
+		Events:   bus,
 	})
 
 	writer := httptest.NewRecorder()
@@ -241,9 +233,7 @@ func TestEventMapConversionSkipDoesNotRememberID(t *testing.T) {
 
 	accepted := &recorder{}
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Handle(mapped, accepted.accept),
-		},
+		Bindings: {webhook.Handle(mapped, accepted.accept)},
 		Deduplicate: {
 			Cache:     cache.New(memorycache.New()),
 			Namespace: cache.NewNamespace[bool]("billing"),
@@ -361,9 +351,7 @@ func TestEventMapDispatchRoundTripKeepsMetadata(t *testing.T) {
 	job := queue.NewJob[webhook.Delivery[invoiceDTO]]("invoice-paid")
 	fake := queuetest.New()
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Dispatch(mapped, queue.NewDispatcher(fake), job),
-		},
+		Bindings: {webhook.Dispatch(mapped, queue.NewDispatcher(fake), job)},
 	})
 
 	if status := post(handler, "INV-1", "evt-1").StatusCode; status != http.StatusOK {

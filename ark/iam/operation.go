@@ -34,15 +34,11 @@ var LogoutOperation = web.Problems({
 	Description: "Ends the logged-in session and its login record and regenerates the session ID. " +
 		"Logging out a session without a logged-in user also succeeds. The request needs Content-Type application/json " +
 		"although it has no body.",
-	Tags: {
-		"authentication",
-	},
+	Tags: {"authentication"},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Logged out",
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 	},
 }, web.ContentProblems)
@@ -59,9 +55,7 @@ var PendingOperation = web.Problems({
 	Summary: "Pending second-factor login",
 	Description: "Lists the second-factor methods a client with a parked login can use. It needs the session " +
 		"cookie of the parked login, not an identity, and spends no attempt.",
-	Tags: {
-		"authentication",
-	},
+	Tags: {"authentication"},
 	Responses: {
 		http.StatusOK: {
 			Description: "The methods the parked login can use",
@@ -86,18 +80,12 @@ var ChallengeOperation = web.Problems({
 		"registered method and the other members are that method's input. Attempts are limited per user across methods " +
 		"and sessions; a wrong code rotates the session ID and the last attempt discards the pending login. " +
 		"Success logs the user in.",
-	Tags: {
-		"authentication",
-	},
-	Body: {
-		Schema: router.RawSchema(credentialBodySchema),
-	},
+	Tags: {"authentication"},
+	Body: {Schema: router.RawSchema(credentialBodySchema)},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Logged in",
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 	},
 }, web.ContentProblems, []problem.Details{problem.BadRequest(), auth.ErrUnauthenticated, auth.ErrInvalidCredential, auth.ErrUnknownMethod})
@@ -115,18 +103,12 @@ var ConfirmOperation = web.Problems({
 	Description: "Re-proves the logged-in user with a step-up method (\"pwd\" or \"otp\" by default), which makes " +
 		"the session fresh for the credential routes. The body's \"method\" selects the credential and the other members " +
 		"are its input. A locked-out user is answered like a wrong code.",
-	Tags: {
-		"authentication",
-	},
-	Body: {
-		Schema: router.RawSchema(credentialBodySchema),
-	},
+	Tags: {"authentication"},
+	Body: {Schema: router.RawSchema(credentialBodySchema)},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Confirmed",
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 	},
 }, web.ContentProblems, []problem.Details{problem.BadRequest(), auth.ErrUnauthenticated, auth.ErrInvalidCredential, auth.ErrUnknownMethod})
@@ -142,9 +124,7 @@ var ListSessionsOperation = web.Problems({
 	Summary: "List sessions",
 	Description: "Lists the logged-in user's logins with device, client address and times; the request's own " +
 		"login is marked current. Needs a browser session.",
-	Tags: {
-		"sessions",
-	},
+	Tags: {"sessions"},
 	Responses: {
 		http.StatusOK: {
 			Description: "The user's logins",
@@ -164,9 +144,7 @@ var DeleteSessionOperation = web.Problems({
 	Summary: "End a session",
 	Description: "Ends the login with the given ID, which may be another device or this one. An unknown ID " +
 		"changes nothing and also answers 204. Needs a browser session.",
-	Tags: {
-		"sessions",
-	},
+	Tags: {"sessions"},
 	Parameters: {
 		{
 			Name:   "id",
@@ -174,11 +152,7 @@ var DeleteSessionOperation = web.Problems({
 			Schema: router.RawSchema(`{"type":"string","description":"The login's ID, as listed by the sessions route."}`),
 		},
 	},
-	Responses: {
-		http.StatusNoContent: {
-			Description: "The login ended or did not exist",
-		},
-	},
+	Responses: {http.StatusNoContent: {Description: "The login ended or did not exist"}},
 }, web.SessionProblems)
 
 // DeleteOtherSessionsOperation describes [IAM.DeleteOtherSessionsHandler]. It
@@ -191,14 +165,8 @@ var DeleteSessionOperation = web.Problems({
 var DeleteOtherSessionsOperation = web.Problems({
 	Summary:     "End the other sessions",
 	Description: "Ends every login of the user except the one that made the request. Needs a browser session.",
-	Tags: {
-		"sessions",
-	},
-	Responses: {
-		http.StatusNoContent: {
-			Description: "The other logins ended",
-		},
-	},
+	Tags:        {"sessions"},
+	Responses:   {http.StatusNoContent: {Description: "The other logins ended"}},
 }, web.SessionProblems)
 
 // DeleteAccountOperation describes [IAM.DeleteAccountHandler]. It needs a
@@ -214,15 +182,11 @@ var DeleteAccountOperation = web.Problems({
 	Description: "Deletes the logged-in user and everything stored for them (passwords, two-factor, tokens, " +
 		"connections, login records) in one transaction; a failure of any step leaves the user in place. " +
 		"Needs a browser session and a fresh login.",
-	Tags: {
-		"account",
-	},
+	Tags: {"account"},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Account deleted",
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 	},
 }, web.FreshProblems)
@@ -240,9 +204,7 @@ var AccountOperation = web.Problems({
 	Description: "Describes the authenticated user: subject, email state, and, as enabled with Options.Account, " +
 		"two-factor state, how the request authenticated, and the identity's roles and permissions. " +
 		"Never includes application data.",
-	Tags: {
-		"account",
-	},
+	Tags: {"account"},
 	Responses: {
 		http.StatusOK: {
 			Description: "The authenticated user",
@@ -265,9 +227,7 @@ var ProviderLoginOperation = web.Problems({
 		"local path to return to after the login, and fresh=1 asks an OpenID Connect provider to authenticate the user " +
 		"again; providers may ignore it. The login state travels in a sealed cookie. Connecting a provider to a logged-in " +
 		"user starts with POST /connections/{provider}, which then redirects here.",
-	Tags: {
-		"providers",
-	},
+	Tags: {"providers"},
 	Parameters: {
 		{
 			Name:   "return_to",
@@ -283,16 +243,12 @@ var ProviderLoginOperation = web.Problems({
 	Responses: {
 		http.StatusFound: {
 			Description: "Redirected to the provider",
-			Headers: {
-				"Location": router.RawSchema(`{"type":"string"}`),
-			},
+			Headers:     {"Location": router.RawSchema(`{"type":"string"}`)},
 		},
 		http.StatusBadGateway: {
 			Description: "The provider could not be reached or rejected the request",
 		},
-		http.StatusServiceUnavailable: {
-			Description: "The provider is not started",
-		},
+		http.StatusServiceUnavailable: {Description: "The provider is not started"},
 	},
 }, []problem.Details{problem.BadRequest(), auth.ErrUnauthenticated})
 
@@ -313,9 +269,7 @@ var ProviderCallbackOperation = web.Problems({
 		"Redirects to the return target, or to the configured challenge page when the user has to answer a second factor. " +
 		"A provider error, a missing code, an unknown or expired state, and an identity the application does not accept " +
 		"are rejected.",
-	Tags: {
-		"providers",
-	},
+	Tags: {"providers"},
 	Parameters: {
 		{
 			Name:   "code",
@@ -344,9 +298,7 @@ var ProviderCallbackOperation = web.Problems({
 		http.StatusBadGateway: {
 			Description: "The provider could not be reached or rejected the request",
 		},
-		http.StatusServiceUnavailable: {
-			Description: "The provider is not started",
-		},
+		http.StatusServiceUnavailable: {Description: "The provider is not started"},
 	},
 }, []problem.Details{problem.BadRequest(), auth.ErrUnauthenticated}, []problem.Details{problem.Forbidden()})
 
@@ -362,9 +314,7 @@ var ProviderNonceOperation = web.Problems({
 	Summary: "Native login nonce",
 	Description: "Issues the nonce a mobile app includes in its provider ID token request, stored in the session " +
 		"for the next native login. It is single use and short lived.",
-	Tags: {
-		"providers",
-	},
+	Tags: {"providers"},
 	Responses: {
 		http.StatusOK: {
 			Description: "The nonce",
@@ -373,9 +323,7 @@ var ProviderNonceOperation = web.Problems({
 				"Cache-Control": router.RawSchema(`{"type":"string","const":"no-store"}`),
 			},
 		},
-		http.StatusNotImplemented: {
-			Description: "The provider has no native login",
-		},
+		http.StatusNotImplemented: {Description: "The provider has no native login"},
 	},
 }, web.SessionProblems)
 
@@ -392,34 +340,24 @@ var ProviderNativeOperation = web.Problems({
 	Description: "Logs a user in with an ID token issued to a mobile app by the provider's own SDK. The token must " +
 		"carry the nonce issued for this session and an accepted audience. Answers 204 when the login is complete, or 202 " +
 		"with the second-factor methods when the user has to answer a challenge.",
-	Tags: {
-		"providers",
-	},
+	Tags: {"providers"},
 	Body: {
 		Schema: router.RawSchema(`{"type":"object","required":["id_token"],"properties":{"id_token":{"type":"string"}}}`),
 	},
 	Responses: {
 		http.StatusNoContent: {
 			Description: "Logged in",
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 		http.StatusAccepted: {
 			Description: "A second factor is required",
 			Schema:      validate.Infer[auth.SecondFactorChallenge](),
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 		http.StatusBadGateway: {
 			Description: "The provider could not be reached or rejected the request",
 		},
-		http.StatusServiceUnavailable: {
-			Description: "The provider is not started",
-		},
-		http.StatusNotImplemented: {
-			Description: "The provider has no native login",
-		},
+		http.StatusServiceUnavailable: {Description: "The provider is not started"},
+		http.StatusNotImplemented:     {Description: "The provider has no native login"},
 	},
 }, []problem.Details{problem.BadRequest(), auth.ErrUnauthenticated}, []problem.Details{problem.Forbidden()})

@@ -174,11 +174,7 @@ func (schema EncodedSchema) Validate(ctx context.Context, document []byte) error
 	err := encoded.Validate(ctx, schema.root, document)
 
 	if mismatch, ok := errors.AsType[faults.Mismatch](err); ok {
-		return Errors{mismatch.Pointer: {
-			{
-				Code: mismatch.Keyword,
-			},
-		}}
+		return Errors{mismatch.Pointer: {{Code: mismatch.Keyword}}}
 	}
 
 	return err

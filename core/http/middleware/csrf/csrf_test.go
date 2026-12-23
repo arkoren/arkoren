@@ -17,9 +17,7 @@ import (
 func ExampleOptions() {
 	routes := router.New()
 	routes.Use(csrf.Middleware({
-		TrustedOrigins: {
-			"https://partner.example",
-		},
+		TrustedOrigins: {"https://partner.example"},
 	}))
 	routes.Post("/", func(http.ResponseWriter, *http.Request) error {
 		return nil
@@ -65,9 +63,7 @@ func TestMiddlewareRejectsMalformedTrustedOrigin(t *testing.T) {
 		}
 	}()
 	csrf.Middleware({
-		TrustedOrigins: {
-			"example.com/path",
-		},
+		TrustedOrigins: {"example.com/path"},
 	})
 }
 
@@ -108,9 +104,7 @@ func TestMiddlewareAppliesTrustedOriginsToProvidedProtection(t *testing.T) {
 			Protection: engine,
 		},
 		{
-			TrustedOrigins: {
-				"https://ok.example",
-			},
+			TrustedOrigins: {"https://ok.example"},
 		},
 	)(func(http.ResponseWriter, *http.Request) error {
 		return nil

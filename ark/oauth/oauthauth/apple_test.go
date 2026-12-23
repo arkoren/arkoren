@@ -137,9 +137,7 @@ func requireAppleFormPostName(t *testing.T, user, want string) {
 	client := startClient(t, t.Context(), provider, {
 		ClientSecret: "secret",
 		RedirectURL:  "http://app.test/callback",
-		Audiences: {
-			"cid",
-		},
+		Audiences:    {"cid"},
 	})
 
 	jar := cookieJar{}
@@ -157,15 +155,9 @@ func requireAppleFormPostName(t *testing.T, user, want string) {
 	}
 
 	form := url.Values{
-		"state": {
-			query.Get("state"),
-		},
-		"code": {
-			query.Get("nonce"),
-		},
-		"user": {
-			user,
-		},
+		"state": {query.Get("state")},
+		"code":  {query.Get("nonce")},
+		"user":  {user},
 	}
 	request := httptest.NewRequest(http.MethodPost, "/callback", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")

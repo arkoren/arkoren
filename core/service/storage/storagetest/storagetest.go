@@ -563,10 +563,8 @@ func listing(t *testing.T, s suite) {
 				"reports/b",
 				"reportsX",
 			},
-			e.key("other/c"): {
-				"other/c",
-			},
-			e.key("none"): {},
+			e.key("other/c"): {"other/c"},
+			e.key("none"):    {},
 		}
 
 		for prefix, names := range cases {
@@ -601,9 +599,7 @@ func listing(t *testing.T, s suite) {
 		}, {
 			e.key("3"),
 			e.key("4"),
-		}, {
-			e.key("5"),
-		}}
+		}, {e.key("5")}}
 
 		if !slices.EqualFunc(pages, want, slices.Equal) {
 			t.Errorf("pages = %v, want %v", pages, want)

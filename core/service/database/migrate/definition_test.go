@@ -111,9 +111,7 @@ func TestMigrationRejectsEmptyID(t *testing.T) {
 	t.Parallel()
 
 	requireInvalid(t, migrate.NewMigration("", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))
 }
 
@@ -122,9 +120,7 @@ func TestMigrationRejectsLongID(t *testing.T) {
 	t.Parallel()
 
 	requireInvalid(t, migrate.NewMigration(strings.Repeat("a", 192), {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))
 }
 
@@ -133,9 +129,7 @@ func TestMigrationAcceptsMaxLengthID(t *testing.T) {
 	t.Parallel()
 
 	if err := migrate.NewMigration(strings.Repeat("a", 191), {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -146,9 +140,7 @@ func TestMigrationRejectsWhitespaceID(t *testing.T) {
 	t.Parallel()
 
 	requireInvalid(t, migrate.NewMigration("a b", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))
 }
 
@@ -157,9 +149,7 @@ func TestMigrationRejectsControlCharacterID(t *testing.T) {
 	t.Parallel()
 
 	requireInvalid(t, migrate.NewMigration("a\x00b", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))
 }
 
@@ -168,9 +158,7 @@ func TestMigrationKeepsFirstError(t *testing.T) {
 	t.Parallel()
 
 	definition := migrate.NewMigration("", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	})
 
 	if !strings.Contains(definition.Err().Error(), "id") {
@@ -183,9 +171,7 @@ func TestDefinitionAccessors(t *testing.T) {
 	t.Parallel()
 
 	definition := migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps:       {migrate.Run(noop)},
 		Description: "text",
 	})
 
@@ -199,9 +185,7 @@ func TestDefinitionWithoutTransactionClearsTransactional(t *testing.T) {
 	t.Parallel()
 
 	if migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps:              {migrate.Run(noop)},
 		DisableTransaction: true,
 	}).Transactional() {
 		t.Fatal("Transactional() = true")
@@ -215,9 +199,7 @@ func TestAddRejectsInvalidDefinitionAndAddsNone(t *testing.T) {
 	migrator := migrate.New(database.New(&fakeDriver{}))
 
 	err := migrator.Add(migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}), migrate.NewMigration("b", {
 		Steps: nil,
 	}))
@@ -227,9 +209,7 @@ func TestAddRejectsInvalidDefinitionAndAddsNone(t *testing.T) {
 	}
 
 	if err := migrator.Add(migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	})); err != nil {
 		t.Fatalf("a was added despite failure: %v", err)
 	}
@@ -242,13 +222,9 @@ func TestAddRejectsDuplicateInSameCall(t *testing.T) {
 	migrator := migrate.New(database.New(&fakeDriver{}))
 
 	err := migrator.Add(migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}), migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))
 
 	if !errors.Is(err, migrate.ErrDuplicateID) {
@@ -263,17 +239,13 @@ func TestAddRejectsDuplicateOfEarlierCall(t *testing.T) {
 	migrator := migrate.New(database.New(&fakeDriver{}))
 
 	if err := migrator.Add(migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	})); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := migrator.Add(migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	})); !errors.Is(err, migrate.ErrDuplicateID) {
 		t.Fatalf("Add() = %v", err)
 	}
@@ -309,14 +281,10 @@ func TestGroupPrefixesIDs(t *testing.T) {
 
 	definitions := migrate.NewGroup("acme.users").Migrations(
 		migrate.NewMigration("create-users", {
-			Steps: {
-				migrate.Run(noop),
-			},
+			Steps: {migrate.Run(noop)},
 		}),
 		migrate.NewMigration("add-email-index", {
-			Steps: {
-				migrate.Run(noop),
-			},
+			Steps: {migrate.Run(noop)},
 		}),
 	)
 
@@ -338,9 +306,7 @@ func TestGroupRejectsSlashInID(t *testing.T) {
 	t.Parallel()
 
 	requireInvalid(t, migrate.NewGroup("acme.users").Migrations(migrate.NewMigration("acme.users/create-users", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))[0])
 }
 
@@ -352,17 +318,13 @@ func TestGroupRejectsTooLongID(t *testing.T) {
 	fits := strings.Repeat("x", 191-len("acme.users/"))
 
 	if err := group.Migrations(migrate.NewMigration(fits, {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))[0].Err(); err != nil {
 		t.Fatalf("longest id rejected: %v", err)
 	}
 
 	definition := group.Migrations(migrate.NewMigration(fits+"x", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))[0]
 
 	requireInvalid(t, definition)
@@ -377,9 +339,7 @@ func TestUngroupedIDMayContainSlash(t *testing.T) {
 	t.Parallel()
 
 	if err := migrate.NewMigration("acme/create-users", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -392,9 +352,7 @@ func TestGroupedIDAppearsInStatus(t *testing.T) {
 	migrator := migrate.New(database.New(&fakeDriver{dialect: query.SQLite}))
 
 	if err := migrator.Add(migrate.NewGroup("acme.users").Migrations(migrate.NewMigration("create-users", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))...); err != nil {
 		t.Fatal(err)
 	}
@@ -415,9 +373,7 @@ func TestMigrationWithoutGroupHasDefaultGroup(t *testing.T) {
 	t.Parallel()
 
 	if got := migrate.NewMigration("create-users", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}).Group(); got != "" {
 		t.Fatalf("Group() = %q", got)
 	}
@@ -429,9 +385,7 @@ func TestGroupRejectsInvalidName(t *testing.T) {
 
 	for _, name := range []string{"", "has space", strings.Repeat("x", 192)} {
 		requireInvalid(t, migrate.NewGroup(name).Migrations(migrate.NewMigration("x", {
-			Steps: {
-				migrate.Run(noop),
-			},
+			Steps: {migrate.Run(noop)},
 		}))[0])
 	}
 }
@@ -441,9 +395,7 @@ func TestGroupRejectsGroupedDefinition(t *testing.T) {
 	t.Parallel()
 
 	grouped := migrate.NewGroup("a").Migrations(migrate.NewMigration("x", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))
 
 	requireInvalid(t, migrate.NewGroup("b").Migrations(grouped...)[0])
@@ -469,9 +421,7 @@ func TestAddReportsInvalidGroup(t *testing.T) {
 	migrator := migrate.New(database.New(&fakeDriver{}))
 
 	err := migrator.Add(migrate.NewGroup("").Migrations(migrate.NewMigration("x", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}))...)
 
 	if !errors.Is(err, migrate.ErrInvalidMigration) {
@@ -486,9 +436,7 @@ func TestOnlyAcceptedWhenDialectListed(t *testing.T) {
 	migrator := migrate.New(database.New(&fakeDriver{dialect: query.Postgres}))
 
 	err := migrator.Add(migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 		Only: {
 			query.MySQL,
 			query.Postgres,
@@ -508,12 +456,8 @@ func TestOnlyRejectedWhenDialectNotListed(t *testing.T) {
 	migrator := migrate.New(database.New(driver))
 
 	err := migrator.Add(migrate.NewMigration("cache", {
-		Steps: {
-			migrate.Run(noop),
-		},
-		Only: {
-			query.Postgres,
-		},
+		Steps: {migrate.Run(noop)},
+		Only:  {query.Postgres},
 	}))
 
 	if !errors.Is(err, migrate.ErrInvalidMigration) {
@@ -536,9 +480,7 @@ func TestOnlyReplacesAndDeduplicates(t *testing.T) {
 	t.Parallel()
 
 	definition := migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 		Only: {
 			query.Postgres,
 			query.SQLite,
@@ -558,20 +500,14 @@ func TestDialectsNilByDefaultAndCopied(t *testing.T) {
 	t.Parallel()
 
 	if migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}).Dialects() != nil {
 		t.Fatal("Dialects() not nil by default")
 	}
 
 	definition := migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
-		Only: {
-			query.Postgres,
-		},
+		Steps: {migrate.Run(noop)},
+		Only:  {query.Postgres},
 	})
 
 	definition.Dialects()[0] = query.MySQL
@@ -588,16 +524,10 @@ func TestAddWithDialectMismatchAddsNone(t *testing.T) {
 	migrator := migrate.New(database.New(&fakeDriver{dialect: query.SQLite}))
 
 	err := migrator.Add(migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	}), migrate.NewMigration("b", {
-		Steps: {
-			migrate.Run(noop),
-		},
-		Only: {
-			query.Postgres,
-		},
+		Steps: {migrate.Run(noop)},
+		Only:  {query.Postgres},
 	}))
 
 	if !errors.Is(err, migrate.ErrInvalidMigration) {
@@ -605,9 +535,7 @@ func TestAddWithDialectMismatchAddsNone(t *testing.T) {
 	}
 
 	if err := migrator.Add(migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps: {migrate.Run(noop)},
 	})); err != nil {
 		t.Fatalf("a was added despite failure: %v", err)
 	}
@@ -716,9 +644,7 @@ func TestMigrationOptionsLaterLiteralWins(t *testing.T) {
 	t.Parallel()
 
 	definition := migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
+		Steps:              {migrate.Run(noop)},
 		Description:        "first",
 		DisableTransaction: true,
 		Only: {
@@ -727,9 +653,7 @@ func TestMigrationOptionsLaterLiteralWins(t *testing.T) {
 		},
 	}, {
 		Description: "second",
-		Only: {
-			query.MySQL,
-		},
+		Only:        {query.MySQL},
 	})
 
 	if definition.DescriptionValue() != "second" || definition.Transactional() {
@@ -747,12 +671,8 @@ func TestMigrationRejectsEmptyOnly(t *testing.T) {
 	t.Parallel()
 
 	definition := migrate.NewMigration("a", {
-		Steps: {
-			migrate.Run(noop),
-		},
-		Only: {
-			query.Postgres,
-		},
+		Steps: {migrate.Run(noop)},
+		Only:  {query.Postgres},
 	}, {
 		Only: {},
 	})
@@ -930,9 +850,7 @@ func TestUpRunsForeignStepStatements(t *testing.T) {
 	driver := &fakeDriver{}
 
 	if err := upWith(t, driver, migrate.NewMigration("a", {
-		Steps: {
-			sqlStep{},
-		},
+		Steps: {sqlStep{}},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -950,9 +868,7 @@ func TestUpStepWithoutStatementsFails(t *testing.T) {
 	t.Parallel()
 
 	err := upWith(t, &fakeDriver{}, migrate.NewMigration("a", {
-		Steps: {
-			emptyStep{},
-		},
+		Steps: {emptyStep{}},
 	}))
 
 	if !errors.Is(err, migrate.ErrInvalidMigration) || !strings.Contains(err.Error(), "step 1: ") {
@@ -967,9 +883,7 @@ func TestUpNilStatementFailsBeforeRunningItsStep(t *testing.T) {
 
 	driver := &fakeDriver{}
 	err := upWith(t, driver, migrate.NewMigration("a", {
-		Steps: {
-			nilStatementStep{},
-		},
+		Steps: {nilStatementStep{}},
 	}))
 
 	if !errors.Is(err, migrate.ErrInvalidMigration) || position(driver.executed, "never-runs") >= 0 {

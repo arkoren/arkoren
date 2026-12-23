@@ -15,9 +15,7 @@
 //		return emails.RecordDelivery(ctx, delivery.Payload.EmailID)
 //	}
 //	handler, err := webhook.Handler(source, {
-//		Bindings: {
-//			webhook.Handle(resendwebhook.EmailDelivered, accept),
-//		},
+//		Bindings: {webhook.Handle(resendwebhook.EmailDelivered, accept)},
 //	})
 //	if err != nil {
 //		return err

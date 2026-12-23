@@ -154,9 +154,7 @@ func TestMetricPointOwnsReturnedValues(t *testing.T) {
 	})
 
 	service.Meter("test").Counter("requests", {
-		Keys: {
-			"region",
-		},
+		Keys: {"region"},
 	}).Add(t.Context(), 2,
 		telemetry.String("region", "eu"))
 
@@ -187,9 +185,7 @@ func TestMetricSnapshotOperations(t *testing.T) {
 	driver, facade := start(t)
 	meter := facade.Meter("snapshot")
 	first := meter.Counter("zeta", {
-		Keys: {
-			"region",
-		},
+		Keys: {"region"},
 	})
 	first.Add(t.Context(), 2, telemetry.String("region", "west"))
 	meter.Counter("alpha").Add(t.Context(), 1)
@@ -227,9 +223,7 @@ func TestSeriesLimit(t *testing.T) {
 	})
 
 	counter := facade.Meter("t").Counter("c", {
-		Keys: {
-			"k",
-		},
+		Keys: {"k"},
 	})
 
 	for _, value := range []string{"a", "b", "c", "a"} {

@@ -40,19 +40,13 @@ func TestMiddlewareAcceptsNoLiterals(t *testing.T) {
 func TestTombstoneTTLWithoutMaxLifetime(t *testing.T) {
 	t.Parallel()
 
-	config := complete([]Options{{
-		MaxLifetime: -1,
-	}, {
-		TTL: time.Hour,
-	}})
+	config := complete([]Options{{MaxLifetime: -1}, {TTL: time.Hour}})
 
 	if got := tombstoneTTL(config); got != time.Hour {
 		t.Fatalf("tombstoneTTL = %s, want 1h", got)
 	}
 
-	config = complete([]Options{{
-		MaxLifetime: 3 * time.Hour,
-	}})
+	config = complete([]Options{{MaxLifetime: 3 * time.Hour}})
 
 	if got := tombstoneTTL(config); got != 3*time.Hour {
 		t.Fatalf("tombstoneTTL = %s, want 3h", got)
@@ -92,15 +86,9 @@ func TestCompleteDefaultNameFollowsCookieAttributes(t *testing.T) {
 	t.Parallel()
 
 	for _, layer := range []Options{
-		{
-			AllowInsecure: true,
-		},
-		{
-			Domain: "example.com",
-		},
-		{
-			Path: "/app",
-		},
+		{AllowInsecure: true},
+		{Domain: "example.com"},
+		{Path: "/app"},
 	} {
 		if got := complete([]Options{layer}).Name; got != DefaultCookie {
 			t.Fatalf("name for %#v = %q", layer, got)
@@ -237,9 +225,7 @@ func TestMiddlewareLaterLiteralRepairsEarlierInvalidOptions(t *testing.T) {
 func TestMiddlewareZeroNamespaceKeepsDefault(t *testing.T) {
 	t.Parallel()
 
-	config := complete([]Options{{
-		Namespace: cache.Namespace[jsontext.Value]{},
-	}})
+	config := complete([]Options{{Namespace: cache.Namespace[jsontext.Value]{}}})
 
 	if config.Namespace.Name() != "arkoren:session" {
 		t.Fatalf("namespace = %q", config.Namespace.Name())

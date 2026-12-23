@@ -20,12 +20,7 @@ func TestNewRequiresURL(t *testing.T) {
 	t.Parallel()
 
 	_, err := New(" ", {
-		Queues: {
-			"work": {
-				Name:       "jobs.work",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs.work", RoutingKey: "work"}},
 	})
 
 	if !errors.Is(err, ErrInvalidConfig) {
@@ -50,12 +45,7 @@ func TestNewFromRejectsConfiguredAutomaticRecovery(t *testing.T) {
 	}
 
 	driver, err := NewFrom(connection, {
-		Queues: {
-			"work": {
-				Name:       "jobs.work",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs.work", RoutingKey: "work"}},
 	})
 
 	if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), "automatic recovery") {
@@ -73,12 +63,7 @@ func TestNewFromRejectsNilConnection(t *testing.T) {
 	t.Parallel()
 
 	_, err := NewFrom(nil, {
-		Queues: {
-			"work": {
-				Name:       "jobs.work",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs.work", RoutingKey: "work"}},
 	})
 
 	if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), "nil connection") {
@@ -122,12 +107,7 @@ func TestNewFromAcceptsDisabledRecovery(t *testing.T) {
 	}
 
 	driver, err := NewFrom(connection, {
-		Queues: {
-			"work": {
-				Name:       "jobs.work",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs.work", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -180,12 +160,7 @@ func TestNewFromRejectsUnsafeAutomaticRecovery(t *testing.T) {
 	reconnection := *recovery.ReconnectionConfig
 
 	driver, err := NewFrom(connection, {
-		Queues: {
-			"work": {
-				Name:       testRabbitMQResourceName(t),
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: testRabbitMQResourceName(t), RoutingKey: "work"}},
 	})
 
 	if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), "automatic recovery") {
@@ -725,12 +700,7 @@ func assertAMQPConsumerMessageContent(t *testing.T, got, want queue.Message) {
 // driver refuses to publish.
 func TestDispatchBeforeStartReturnsErrNotStarted(t *testing.T) {
 	driver, err := New("amqp://guest:guest@localhost:1/", {
-		Queues: {
-			"work": {
-				Name:       "jobs.work",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs.work", RoutingKey: "work"}},
 	})
 
 	if err != nil {
@@ -751,12 +721,7 @@ func TestDispatchBeforeStartReturnsErrNotStarted(t *testing.T) {
 // TestPingBeforeStartReturnsErrNotStarted verifies Ping before Start.
 func TestPingBeforeStartReturnsErrNotStarted(t *testing.T) {
 	driver, err := New("amqp://guest:guest@localhost:1/", {
-		Queues: {
-			"work": {
-				Name:       "jobs.work",
-				RoutingKey: "work",
-			},
-		},
+		Queues: {"work": {Name: "jobs.work", RoutingKey: "work"}},
 	})
 
 	if err != nil {

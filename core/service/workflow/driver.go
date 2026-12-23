@@ -156,12 +156,8 @@ type Runtime interface {
 // alternatives with On and After rather than decoding signal bytes themselves.
 //
 //	cases := []workflow.RawCase{
-//		{
-//			Signal: "approved",
-//		},
-//		{
-//			After: time.Minute,
-//		},
+//		{Signal: "approved"},
+//		{After: time.Minute},
 //	}
 //	index, value, err := runtime.Select(cases)
 //	if err != nil {

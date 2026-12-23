@@ -388,9 +388,7 @@ func TestFailedStartWorkersRemainOwnedUntilStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		transport := &constructionTransport{}
 		driver, err := opensearchsearch.New("http://first.invalid", {
-			Nodes: {
-				"http://second.invalid",
-			},
+			Nodes: {"http://second.invalid"},
 			Client: func(config *opensearchapi.Config) {
 				config.Client.Transport = transport
 				config.Client.DisableRetry = true
@@ -447,9 +445,7 @@ func TestStartSnapshotsNativeAddressesAndHeaders(t *testing.T) {
 		Client: func(config *opensearchapi.Config) {
 			retained = config
 			config.Client.Header = http.Header{
-				"X-Snapshot": {
-					"original",
-				},
+				"X-Snapshot": {"original"},
 			}
 			config.Client.DisableRetry = true
 		},

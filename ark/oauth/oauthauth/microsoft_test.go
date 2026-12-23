@@ -253,9 +253,7 @@ func newMicrosoftPolicyClient(t *testing.T, tenant string, claims map[string]any
 	client, err := New(Microsoft(tenant), testCipher(t), "cid", {
 		ClientSecret: "secret",
 		RedirectURL:  "http://app.test/callback",
-		Audiences: {
-			"api",
-		},
+		Audiences:    {"api"},
 	})
 
 	if err != nil {

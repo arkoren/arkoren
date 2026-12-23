@@ -21,9 +21,7 @@ func requireOriginPanic(t *testing.T, origin string) {
 		}
 	}()
 	cors.Middleware({
-		AllowedOrigins: {
-			origin,
-		},
+		AllowedOrigins: {origin},
 	})
 }
 
@@ -56,9 +54,7 @@ func TestCORSCredentialsFollowMergedOrigins(t *testing.T) {
 	handler := cors.Middleware({
 		AllowCredentials: true,
 	}, {
-		AllowedOrigins: {
-			"https://app.example",
-		},
+		AllowedOrigins: {"https://app.example"},
 	})(func(http.ResponseWriter, *http.Request) error {
 		return nil
 	})

@@ -20,11 +20,7 @@ func TestOpenAPISecuritySchemeCapturedAndDeclared(t *testing.T) {
 
 	routes := router.New()
 	routes.Get("/users", metadataHandler, router.Operation{
-		Security: {
-			{
-				Name: "bearer",
-			},
-		},
+		Security: {{Name: "bearer"}},
 	})
 
 	scheme := router.RawSchema(`{"type":"http","scheme":"bearer"}`)
@@ -53,9 +49,7 @@ func TestOpenAPIInvalidSecuritySchemeFailsEvenUnused(t *testing.T) {
 	t.Parallel()
 
 	_, err := router.New().OpenAPI("Test", "1", {
-		SecuritySchemes: {
-			"key": router.RawSchema(`{"type":"apiKey","name":"X-Key","in":"body"}`),
-		},
+		SecuritySchemes: {"key": router.RawSchema(`{"type":"apiKey","name":"X-Key","in":"body"}`)},
 	})
 
 	if err == nil || !strings.Contains(err.Error(), "security scheme") {
@@ -107,18 +101,14 @@ func TestOpenAPIOmitsUnannotatedAndHidden(t *testing.T) {
 	routes.Get("/plain", metadataHandler)
 	routes.Get("/hidden", metadataHandler, router.Operation{
 		Hidden: true,
-		Body: {
-			Schema: router.RawSchema(`invalid`),
-		},
+		Body:   {Schema: router.RawSchema(`invalid`)},
 	})
 	routes.Get("/shown", metadataHandler, router.Operation{
 		ID:          "shown",
 		Summary:     "Shown",
 		Description: "Long description",
-		Tags: {
-			"public",
-		},
-		Deprecated: true,
+		Tags:        {"public"},
+		Deprecated:  true,
 	})
 
 	document := exportedDocument(t, routes)
@@ -151,13 +141,7 @@ func TestOpenAPIFinalGroupParameters(t *testing.T) {
 	routes := router.New()
 	routes.Group("/teams/{team}", func(group *router.Router) {
 		group.Clone().With().Get("/users/{id}", metadataHandler, router.Operation{
-			Parameters: {
-				{
-					Name:   "id",
-					In:     "path",
-					Schema: router.RawSchema(`{"type":"integer"}`),
-				},
-			},
+			Parameters: {{Name: "id", In: "path", Schema: router.RawSchema(`{"type":"integer"}`)}},
 		})
 	})
 
@@ -312,9 +296,7 @@ func TestOpenAPIHandlerConcurrentFailureIsCached(t *testing.T) {
 
 	routes := router.New()
 	routes.Get("/invalid", metadataHandler, router.Operation{
-		Body: {
-			Schema: router.RawSchema(`null`),
-		},
+		Body: {Schema: router.RawSchema(`null`)},
 	})
 	handler := routes.OpenAPIHandler("Test", "1")
 

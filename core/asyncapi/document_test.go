@@ -20,20 +20,14 @@ func TestDocumentGraph(t *testing.T) {
 	document := asyncapi.New("Billing", "1", {
 		Send: {
 			"publish": {
-				Channel: "invoices",
-				Messages: {
-					"issued",
-				},
+				Channel:  "invoices",
+				Messages: {"issued"},
 			},
 		},
 		Channels: {
 			"invoices": {
-				Address: "billing.invoices",
-				Messages: {
-					"issued": {
-						Payload: asyncapi.RawSchema(`{"type":"object"}`),
-					},
-				},
+				Address:  "billing.invoices",
+				Messages: {"issued": {Payload: asyncapi.RawSchema(`{"type":"object"}`)}},
 			},
 		},
 	})
@@ -161,35 +155,18 @@ func TestDocumentDetachesLiterals(t *testing.T) {
 			Servers: servers,
 			Messages: {
 				"event": {
-					Payload: schema,
-					Examples: {
-						{
-							Name:    "original",
-							Payload: example,
-						},
-					},
+					Payload:  schema,
+					Examples: {{Name: "original", Payload: example}},
 				},
 			},
-			Bindings: {
-				"kafka": binding,
-			},
+			Bindings: {"kafka": binding},
 		},
 	}
 	options := asyncapi.Options{
 		Description: "original",
-		Servers: {
-			"main": {
-				Host:     "broker.example:9092",
-				Protocol: "kafka",
-			},
-		},
-		Channels: channels,
-		Receive: {
-			"consume": {
-				Channel:  "events",
-				Messages: messages,
-			},
-		},
+		Servers:     {"main": {Host: "broker.example:9092", Protocol: "kafka"}},
+		Channels:    channels,
+		Receive:     {"consume": {Channel: "events", Messages: messages}},
 	}
 	document := asyncapi.New("Events", "1", options)
 
@@ -221,19 +198,9 @@ func TestDocumentLaterLiteralReplacesFields(t *testing.T) {
 
 	document := asyncapi.New("Events", "1", {
 		Description: "base",
-		Servers: {
-			"base": {
-				Host:     "base.example:9092",
-				Protocol: "kafka",
-			},
-		},
+		Servers:     {"base": {Host: "base.example:9092", Protocol: "kafka"}},
 	}, {
-		Servers: {
-			"later": {
-				Host:     "later.example:9092",
-				Protocol: "kafka",
-			},
-		},
+		Servers: {"later": {Host: "later.example:9092", Protocol: "kafka"}},
 	})
 
 	data, err := document.JSON()
@@ -292,9 +259,7 @@ func TestDocumentLargeNumbersRemainExact(t *testing.T) {
 	document := asyncapi.New("Events", "1", {
 		Channels: {
 			"events": {
-				Bindings: {
-					"custom": asyncapi.RawObject(`{"large":900719925474099312345}`),
-				},
+				Bindings: {"custom": asyncapi.RawObject(`{"large":900719925474099312345}`)},
 				Messages: {
 					"event": {
 						Payload: asyncapi.RawSchema(`true`),

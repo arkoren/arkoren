@@ -45,9 +45,7 @@ func TestGrantsRejectInvalidCatalog(t *testing.T) {
 	t.Parallel()
 
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
-		for _, catalog := range [][]string{{
-			"",
-		}, {
+		for _, catalog := range [][]string{{""}, {
 			"a",
 			"a",
 		}} {

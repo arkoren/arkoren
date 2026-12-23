@@ -286,9 +286,7 @@ func TestSendWire(t *testing.T) {
 		return &http.Response{
 			StatusCode: 201,
 			Header: http.Header{
-				"Location": {
-					"https://secret.invalid/receipt",
-				},
+				"Location": {"https://secret.invalid/receipt"},
 			},
 			Body: http.NoBody,
 		}, nil
@@ -298,9 +296,7 @@ func TestSendWire(t *testing.T) {
 		To:    subscription,
 		Title: "Ready",
 		Body:  "Collect now",
-		Data: {
-			"order": "42",
-		},
+		Data:  {"order": "42"},
 	}
 
 	receipt, err := driver.Send(t.Context(), message, push.SendConfig{TTL: 1900 * time.Millisecond})
@@ -859,19 +855,9 @@ func TestNewRejectsMalformedKeys(t *testing.T) {
 	for _, key := range []*ecdsa.PrivateKey{
 		nil,
 		{},
-		{
-			PublicKey: ecdsa.PublicKey{
-				Curve: elliptic.P384(),
-			},
-		},
-		{
-			PublicKey: ecdsa.PublicKey{
-				Curve: elliptic.P256(),
-			},
-		},
-		{
-			PublicKey: other.PublicKey,
-		},
+		{PublicKey: ecdsa.PublicKey{Curve: elliptic.P384()}},
+		{PublicKey: ecdsa.PublicKey{Curve: elliptic.P256()}},
+		{PublicKey: other.PublicKey},
 		key,
 	} {
 		if _, err := newFixtureDriver(key, "mailto:push@example.com"); err == nil {

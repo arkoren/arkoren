@@ -159,13 +159,7 @@ type Match struct {
 // Example:
 //
 //	matches := search.Matches{
-//		Items: {
-//			{
-//				Document: {
-//					ID: "p1",
-//				},
-//			},
-//		},
+//		Items: {{Document: {ID: "p1"}}},
 //		Total: 1,
 //	}
 //	fmt.Println(len(matches.Items), matches.Total)
@@ -176,13 +170,7 @@ type Matches struct {
 	// Example:
 	//
 	//	matches := search.Matches{
-	//		Items: {
-	//			{
-	//				Document: {
-	//					ID: "p1",
-	//				},
-	//			},
-	//		},
+	//		Items: {{Document: {ID: "p1"}}},
 	//	}
 	//	for _, match := range matches.Items {
 	//		fmt.Println(match.ID)

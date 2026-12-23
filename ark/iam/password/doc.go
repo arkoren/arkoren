@@ -86,9 +86,7 @@
 //		return err
 //	}
 //	guard, err := auth.NewGuard(provider, store, {
-//		StepUp: {
-//			verifier.Credential(),
-//		},
+//		StepUp: {verifier.Credential()},
 //	})
 //	web.Post("/register", verifier.RegisterHandler(), password.RegisterOperation)
 //	web.Post("/login", verifier.LoginHandler(guard), password.LoginOperation)

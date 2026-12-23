@@ -20,17 +20,10 @@ func TestListReportsNativeCLIMetadata(t *testing.T) {
 		return input, nil
 	}, {
 		CLI: {
-			Group:     "diagnostics",
-			Operation: "show",
-			Positional: {
-				"text",
-			},
-			Examples: {
-				{
-					Description: "Hello",
-					Input:       jsontext.Value(`{"text":"hello"}`),
-				},
-			},
+			Group:      "diagnostics",
+			Operation:  "show",
+			Positional: {"text"},
+			Examples:   {{Description: "Hello", Input: jsontext.Value(`{"text":"hello"}`)}},
 		},
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")
@@ -105,12 +98,7 @@ func TestInputFailureReportsOnlyPointersAndMessages(t *testing.T) {
 
 	tool := mcp.NewTool("invalid", func(context.Context, mcp.NoInput) (message, error) {
 		return message{}, errors.Join(mcp.ErrInvalidInput, validate.Errors{
-			"/name": {
-				{
-					Code:    "required",
-					Message: "Name is required",
-				},
-			},
+			"/name": {{Code: "required", Message: "Name is required"}},
 		})
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")

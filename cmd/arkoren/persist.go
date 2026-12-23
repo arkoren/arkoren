@@ -244,13 +244,9 @@ func persistCertificate(
 
 	if root {
 		report.Summary = "Generated root certificate"
-		report.Warnings = []console.Warning{{
-			Message: "System trust was not changed",
-		}}
+		report.Warnings = []console.Warning{{Message: "System trust was not changed"}}
 		report.NextSteps = []console.Step{
-			{
-				Text: "Distribute only the certificate and keep the private key private",
-			},
+			{Text: "Distribute only the certificate and keep the private key private"},
 			{
 				Text:    "Trust the root on this machine",
 				Command: "arkoren certificate root trust " + console.Quote(inventory[0].Path),

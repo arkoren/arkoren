@@ -43,9 +43,7 @@ func TestNamedSlicePreservesPreparationAndOwnership(t *testing.T) {
 	}
 
 	requireCodes(t, schema.Validate(context.Background(), namedNames{" "}), map[string][]string{
-		"/0": {
-			"string.min",
-		},
+		"/0": {"string.min"},
 	})
 }
 
@@ -72,9 +70,7 @@ func TestNamedMapStructFieldSupportsExactType(t *testing.T) {
 	}
 
 	requireCodes(t, schema.Validate(context.Background(), Request{Labels: namedLabels{"bad/key": " "}}),
-		map[string][]string{"/labels/bad~1key": {
-			"string.min",
-		}})
+		map[string][]string{"/labels/bad~1key": {"string.min"}})
 }
 
 // TestNamedSliceFieldAndDefaults preserves nil presence, required metadata, and
@@ -122,9 +118,7 @@ func TestNamedRequiredJSONSchema(t *testing.T) {
 	wantSchema(t, schema,
 		`{"properties":{"names":{"minItems":1,"type":"array"}},"required":["names"],"type":"object"}`)
 	requireCodes(t, schema.Validate(context.Background(), Request{}),
-		map[string][]string{"/names": {
-			"required",
-		}})
+		map[string][]string{"/names": {"required"}})
 }
 
 // TestNamedRejectsDifferentElementTypes prevents reflection conversion from
@@ -198,9 +192,7 @@ func TestNamedNestedCollectionPreparation(t *testing.T) {
 
 	schema := validate.Ptr(validate.Slice(validate.Named[namedNames](validate.Slice(validate.String().Trim()))))
 
-	input := []namedNames{{
-		" Ada ",
-	}}
+	input := []namedNames{{" Ada "}}
 
 	got, err := schema.Parse(context.Background(), &input)
 
@@ -279,7 +271,5 @@ func TestNamedUnreachablePromotedField(t *testing.T) {
 	})
 
 	requireCodes(t, schema.Validate(context.Background(), Request{}),
-		map[string][]string{"/names": {
-			"required",
-		}})
+		map[string][]string{"/names": {"required"}})
 }

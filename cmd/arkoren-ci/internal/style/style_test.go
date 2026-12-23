@@ -109,18 +109,14 @@ func TestNestedOneLineLiteralRules(t *testing.T) {
 		source string
 		want   string
 	}{
-		"single element": {
-			source: "f(1, {\n\tGrants: {manage},\n})",
-		},
+		"single element": {source: "f(1, {\n\tGrants: {manage},\n})"},
 		"single record in a list": {
 			source: "f(1, {\n\tTo: {{Name: \"Ana\", Email: \"ana@x.test\"}},\n})",
 		},
 		"flat record": {
 			source: "f(1, {\n\tFrom: {Name: \"Acme\", Email: \"a@x.test\"},\n})",
 		},
-		"short list of values": {
-			source: "f(1, {\n\tHosts: {\"a\", \"b\", \"c\", \"d\"},\n})",
-		},
+		"short list of values": {source: "f(1, {\n\tHosts: {\"a\", \"b\", \"c\", \"d\"},\n})"},
 		"too many elements": {
 			source: "f(1, {\n\tHosts: {\"a\", \"b\", \"c\", \"d\", \"e\"},\n})",
 			want:   "several elements",

@@ -61,13 +61,9 @@ func TestPostmarkHTTPClientSendsThroughClient(t *testing.T) {
 	}
 
 	message := mail.Message{
-		To: []mail.Address{{
-			Email: "person@example.com",
-		}},
-		Text: "Hi",
-		From: {
-			Email: "sender@example.com",
-		},
+		To:      []mail.Address{{Email: "person@example.com"}},
+		Text:    "Hi",
+		From:    {Email: "sender@example.com"},
 		Subject: "Hello",
 	}
 

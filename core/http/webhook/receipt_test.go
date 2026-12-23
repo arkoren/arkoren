@@ -33,9 +33,7 @@ func TestReceiptRejectionMatchesClassAndCause(t *testing.T) {
 		Reject: {
 			{
 				Status: http.StatusUnauthorized,
-				Errors: {
-					errBadSignature,
-				},
+				Errors: {errBadSignature},
 			},
 		},
 	})
@@ -88,9 +86,7 @@ func TestReceiptRejectionSurvivesErrorMapOfClass(t *testing.T) {
 		Reject: {
 			{
 				Status: http.StatusUnauthorized,
-				Errors: {
-					errBadSignature,
-				},
+				Errors: {errBadSignature},
 			},
 		},
 	})
@@ -232,9 +228,7 @@ func TestDispatchKeepsDeliveryMetadataInQueue(t *testing.T) {
 	job := queue.NewJob[webhook.Delivery[invoice]]("invoice-paid")
 	fake := queuetest.New()
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Dispatch(invoiceEvent, queue.NewDispatcher(fake), job),
-		},
+		Bindings: {webhook.Dispatch(invoiceEvent, queue.NewDispatcher(fake), job)},
 	})
 
 	if status := post(handler, "INV-1", "evt-1").StatusCode; status != http.StatusOK {
@@ -271,9 +265,7 @@ func TestDispatchFailureAnswers503(t *testing.T) {
 	fake.FailWith(errors.New("queue down"))
 
 	handler := newHandler(t, headerSource(), webhook.Options{
-		Bindings: {
-			webhook.Dispatch(invoiceEvent, queue.NewDispatcher(fake), job),
-		},
+		Bindings: {webhook.Dispatch(invoiceEvent, queue.NewDispatcher(fake), job)},
 	})
 
 	if status := post(handler, "x", "").StatusCode; status != http.StatusServiceUnavailable {

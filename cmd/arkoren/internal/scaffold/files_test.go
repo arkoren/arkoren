@@ -14,12 +14,8 @@ func TestScaffoldPlanFindsLaterFileAncestor(t *testing.T) {
 
 	env := scaffoldEnvironment(t)
 	inventory := []files.File{
-		{
-			Path: filepath.FromSlash("go.mod/arkoren/SKILL.md"),
-		},
-		{
-			Path: "go.mod",
-		},
+		{Path: filepath.FromSlash("go.mod/arkoren/SKILL.md")},
+		{Path: "go.mod"},
 	}
 
 	conflicts, err := Inspect(t.Context(), filepath.Join(env.Dir, "hello"), inventory)
@@ -41,12 +37,8 @@ func TestScaffoldPlanAllowsDirectoryCaseAliases(t *testing.T) {
 
 	env := scaffoldEnvironment(t)
 	inventory := []files.File{
-		{
-			Path: filepath.FromSlash("cmd/server/main.go"),
-		},
-		{
-			Path: filepath.FromSlash("CMD/arkoren/SKILL.md"),
-		},
+		{Path: filepath.FromSlash("cmd/server/main.go")},
+		{Path: filepath.FromSlash("CMD/arkoren/SKILL.md")},
 	}
 
 	conflicts, err := Inspect(t.Context(), filepath.Join(env.Dir, "hello"), inventory)

@@ -40,17 +40,11 @@ const maxRoleName = 64
 //		PostsWrite = gate.NewPermission("posts:write")
 //
 //		Viewer = gate.NewRole("viewer", {
-//			Grants: {
-//				PostsRead,
-//			},
+//			Grants: {PostsRead},
 //		})
 //		Editor = gate.NewRole("editor", {
-//			Includes: {
-//				Viewer,
-//			},
-//			Grants: {
-//				PostsWrite,
-//			},
+//			Includes: {Viewer},
+//			Grants:   {PostsWrite},
 //		})
 //	)
 type Role struct {
@@ -87,12 +81,8 @@ type Role struct {
 // Example:
 //
 //	editor := gate.NewRole("editor", {
-//		Includes: {
-//			Viewer,
-//		},
-//		Grants: {
-//			PostsWrite,
-//		},
+//		Includes: {Viewer},
+//		Grants:   {PostsWrite},
 //	})
 type RoleOptions struct {
 	// Grants are the permissions the role grants directly. An invalid permission
@@ -118,9 +108,7 @@ type RoleOptions struct {
 // Example:
 //
 //	viewer := gate.NewRole("viewer", {
-//		Grants: {
-//			PostsRead,
-//		},
+//		Grants: {PostsRead},
 //	})
 //	fmt.Println(viewer.Name(), viewer.Err())
 func NewRole(name string, layers ...RoleOptions) Role {
@@ -248,9 +236,7 @@ func (role Role) Name() string {
 // Example:
 //
 //	broken := gate.NewRole("editor", {
-//		Grants: {
-//			gate.NewPermission("Posts Write"),
-//		},
+//		Grants: {gate.NewPermission("Posts Write")},
 //	})
 //	fmt.Println(errors.Is(broken.Err(), gate.ErrInvalidName)) // true
 func (role Role) Err() error {

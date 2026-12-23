@@ -61,9 +61,7 @@
 //			factors.Credential(),
 //			factors.RecoveryCredential(),
 //		},
-//		StepUp: {
-//			factors.Credential(),
-//		},
+//		StepUp: {factors.Credential()},
 //	})
 //	web.Post("/two-factor/setup", factors.SetupHandler(guard), twofactor.SetupOperation)
 package twofactor

@@ -53,9 +53,7 @@ func newHandler(
 	}
 
 	handler, err := webhook.Handler(source, {
-		Bindings: {
-			webhook.Handle(event, accept),
-		},
+		Bindings: {webhook.Handle(event, accept)},
 	})
 
 	if err != nil {

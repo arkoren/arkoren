@@ -229,9 +229,7 @@ func TestConditionReasonMessagesLocalization(t *testing.T) {
 	// English variant.
 	catalog := validate.NewCatalogContext(ctx, validate.Catalog{
 		Default: "es",
-		Locales: map[string]validate.Messages{"es": {
-			"required_if": "es obligatorio",
-		}},
+		Locales: map[string]validate.Messages{"es": {"required_if": "es obligatorio"}},
 	})
 
 	if got := errs.Localize(catalog)["/Val"][0].Message; got != "es obligatorio" {
@@ -289,9 +287,7 @@ func TestLocaleExactMatch(t *testing.T) {
 
 	ctx := validate.NewCatalogContext(context.Background(), validate.Catalog{
 		Default: "en",
-		Locales: map[string]validate.Messages{"es-MX": spanish(), "es": {
-			"string.min": "base",
-		}},
+		Locales: map[string]validate.Messages{"es-MX": spanish(), "es": {"string.min": "base"}},
 	})
 	ctx = validate.NewLocaleContext(ctx, "es-MX")
 
@@ -368,9 +364,7 @@ func TestLocaleCustomCodeTranslated(t *testing.T) {
 	t.Parallel()
 
 	ctx := validate.NewCatalogContext(context.Background(), validate.Catalog{
-		Locales: map[string]validate.Messages{"en": {
-			"custom.taken": "{name} is taken, {missing}",
-		}},
+		Locales: map[string]validate.Messages{"en": {"custom.taken": "{name} is taken, {missing}"}},
 	})
 	ctx = validate.NewLocaleContext(ctx, "en")
 

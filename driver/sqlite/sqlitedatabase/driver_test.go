@@ -552,18 +552,10 @@ func TestNewRejectsNegativePoolLimits(t *testing.T) {
 	t.Parallel()
 
 	for _, layer := range []sqlite.Options{
-		{
-			MaxOpenConns: -1,
-		},
-		{
-			MaxIdleConns: -1,
-		},
-		{
-			ConnMaxLifetime: -time.Nanosecond,
-		},
-		{
-			ConnMaxIdleTime: -time.Nanosecond,
-		},
+		{MaxOpenConns: -1},
+		{MaxIdleConns: -1},
+		{ConnMaxLifetime: -time.Nanosecond},
+		{ConnMaxIdleTime: -time.Nanosecond},
 	} {
 		if _, err := sqlite.New(":memory:", layer); !errors.Is(err, sqlite.ErrInvalidConfig) {
 			t.Errorf("New() error = %v, want ErrInvalidConfig", err)
@@ -728,9 +720,7 @@ func TestEmptyOptionsKeepDefaults(t *testing.T) {
 
 	for _, layers := range [][]sqlite.Options{
 		nil,
-		{
-			{},
-		},
+		{{}},
 	} {
 		driver, err := sqlite.New(":memory:", layers...)
 

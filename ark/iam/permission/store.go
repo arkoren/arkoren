@@ -124,17 +124,13 @@ type stored struct {
 // Example:
 //
 //	permissions, err := permission.NewStore(provider, db, store, {
-//		Define: {
-//			BillingExport,
-//		},
+//		Define: {BillingExport},
 //		Roles: {
 //			Viewer,
 //			Editor,
 //			Admin,
 //		},
-//		KeepOne: {
-//			Admin,
-//		},
+//		KeepOne: {Admin},
 //	})
 func NewStore(provider *auth.UserProvider, db *database.Database, store *cache.Cache, layers ...Options) (*Store, error) {
 	if provider == nil || db == nil || store == nil {

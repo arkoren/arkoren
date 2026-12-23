@@ -303,9 +303,7 @@ func schemaJSON(h *harness) {
 	roundTrip(h, func(table *schema.Table) {
 		table.JSON("v")
 	},
-		[]database.JSON[jsonPayload]{{
-			V: doc,
-		}}, equal)
+		[]database.JSON[jsonPayload]{{V: doc}}, equal)
 }
 
 // slicesEqual reports whether a and b hold the same strings in order.

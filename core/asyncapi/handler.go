@@ -60,7 +60,5 @@ var DocumentOperation = router.Operation{
 			Schema: router.RawSchema(`{"type":"object","readOnly":true,"required":["asyncapi","info"]}`),
 		},
 	},
-	Problems: {
-		problem.InternalServerError(),
-	},
+	Problems: {problem.InternalServerError()},
 }

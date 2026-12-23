@@ -276,9 +276,7 @@ func TestCertificateRejectsUsageBeforeEffects(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{
-			"unknown",
-		}, {
+		{"unknown"}, {
 			"root",
 			"unknown",
 		},
@@ -373,9 +371,7 @@ func TestCertificateRejectsUsageBeforeEffects(t *testing.T) {
 			"--key",
 			"key.pem",
 		},
-		{
-			"check",
-		}, {
+		{"check"}, {
 			"check",
 			"--cert",
 			"missing",
@@ -1042,9 +1038,7 @@ func TestCertificateTrustArgumentsRejectInvalidForms(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		nil, {
-			"--yes",
-		}, {
+		nil, {"--yes"}, {
 			"a.pem",
 			"b.pem",
 		}, {
@@ -1068,11 +1062,7 @@ func TestCertificateTrustArgumentsRejectInvalidForms(t *testing.T) {
 		}, {
 			"a.pem",
 			"--user",
-		}, {
-			"",
-		}, {
-			"--no",
-		},
+		}, {""}, {"--no"},
 	} {
 		err := runCertificate(t.Context(), append([]string{"root", "trust"}, args...), scaffoldEnvironment(t))
 

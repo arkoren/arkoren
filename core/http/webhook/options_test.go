@@ -61,9 +61,7 @@ func TestHandlerCopiesLiteralContents(t *testing.T) {
 		Reject: {
 			{
 				Status: http.StatusUnauthorized,
-				Errors: {
-					errors.New("one"),
-				},
+				Errors: {errors.New("one")},
 			},
 		},
 	}
@@ -98,9 +96,7 @@ func TestHandlerLaterLayerReplacesLists(t *testing.T) {
 	bindOther := Binding(Handle(other, func(context.Context, Delivery[string]) error { return nil }))
 
 	if err := invalid(noopSource(), bindNoop, Options{
-		Bindings: {
-			bindOther,
-		},
+		Bindings: {bindOther},
 	}); err != nil {
 		t.Fatalf("replacing list: %v", err)
 	}
@@ -142,13 +138,7 @@ func TestHandlerRejectsInvalidSource(t *testing.T) {
 func TestHandlerRejectsNoBindings(t *testing.T) {
 	t.Parallel()
 
-	for _, layers := range [][]Options{nil, {
-		{},
-	}, {
-		{
-			Bindings: []Binding{},
-		},
-	}} {
+	for _, layers := range [][]Options{nil, {{}}, {{Bindings: []Binding{}}}} {
 		if err := invalid(noopSource(), layers...); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("error = %v, want ErrInvalid", err)
 		}
@@ -173,9 +163,7 @@ func TestHandlerRejectsZeroBinding(t *testing.T) {
 	t.Parallel()
 
 	err := invalid(noopSource(), Options{
-		Bindings: {
-			{},
-		},
+		Bindings: {{}},
 	})
 
 	if !errors.Is(err, ErrInvalid) {
@@ -250,9 +238,7 @@ func TestHandlerRejectsNilAccept(t *testing.T) {
 	t.Parallel()
 
 	err := invalid(noopSource(), Options{
-		Bindings: {
-			Handle(noopEvent, nil),
-		},
+		Bindings: {Handle(noopEvent, nil)},
 	})
 
 	if !errors.Is(err, ErrInvalid) {
@@ -266,9 +252,7 @@ func TestDeduplicateRejectsNilCache(t *testing.T) {
 	t.Parallel()
 
 	err := invalid(noopSource(), bindNoop, Options{
-		Deduplicate: {
-			Namespace: cache.NewNamespace[bool]("billing"),
-		},
+		Deduplicate: {Namespace: cache.NewNamespace[bool]("billing")},
 	})
 
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "cache must not be nil") {
@@ -282,9 +266,7 @@ func TestDeduplicateRejectsZeroNamespace(t *testing.T) {
 	t.Parallel()
 
 	err := invalid(noopSource(), bindNoop, Options{
-		Deduplicate: {
-			Cache: cache.New(memorycache.New()),
-		},
+		Deduplicate: {Cache: cache.New(memorycache.New())},
 	})
 
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "invalid namespace") {
@@ -318,9 +300,7 @@ func TestHandlerValidatesMergedSettings(t *testing.T) {
 
 	err := invalid(noopSource(), bindNoop, Options{
 		MaxBodySize: -1,
-		Deduplicate: {
-			Namespace: cache.NewNamespace[bool]("billing"),
-		},
+		Deduplicate: {Namespace: cache.NewNamespace[bool]("billing")},
 	}, Options{
 		MaxBodySize: 1024,
 		Deduplicate: {
@@ -357,9 +337,7 @@ func TestHandlerRejectRefusesInvalidStatuses(t *testing.T) {
 			Reject: {
 				{
 					Status: status,
-					Errors: {
-						errors.New("x"),
-					},
+					Errors: {errors.New("x")},
 				},
 			},
 		})
@@ -374,16 +352,9 @@ func TestHandlerRejectRefusesInvalidStatuses(t *testing.T) {
 func TestHandlerRejectRefusesEmptyErrors(t *testing.T) {
 	t.Parallel()
 
-	for _, errs := range [][]error{nil, {
-		nil,
-	}} {
+	for _, errs := range [][]error{nil, {nil}} {
 		err := invalid(noopSource(), bindNoop, Options{
-			Reject: {
-				{
-					Status: http.StatusUnauthorized,
-					Errors: errs,
-				},
-			},
+			Reject: {{Status: http.StatusUnauthorized, Errors: errs}},
 		})
 
 		if !errors.Is(err, ErrInvalid) {
@@ -399,9 +370,7 @@ func TestDispatchChecksLocallyVisibleConfiguration(t *testing.T) {
 	job := queue.NewJob[Delivery[string]]("event-job")
 	dispatcher := queue.NewDispatcher(queuetest.New())
 	nilDispatcher := invalid(noopSource(), Options{
-		Bindings: {
-			Dispatch(noopEvent, nil, job),
-		},
+		Bindings: {Dispatch(noopEvent, nil, job)},
 	})
 
 	zeroJob := invalid(noopSource(), Options{

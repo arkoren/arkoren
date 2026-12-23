@@ -198,10 +198,8 @@ func TestServeHTTPExplicitPropertyOverridesResponseContext(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	(problem.Details{}).Derive({
-		Status: http.StatusBadRequest,
-		Extensions: {
-			"request_id": "explicit",
-		},
+		Status:     http.StatusBadRequest,
+		Extensions: {"request_id": "explicit"},
 	}).
 		ServeHTTP(recorder, request)
 
@@ -302,12 +300,8 @@ func TestServeHTTPDetailsHeadersReplaceResponseContextHeaders(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	(problem.Details{}).Derive({
-		Status: http.StatusBadRequest,
-		Headers: {
-			"Vary": {
-				"Accept",
-			},
-		},
+		Status:  http.StatusBadRequest,
+		Headers: {"Vary": {"Accept"}},
 	}).
 		ServeHTTP(recorder, request)
 
@@ -330,12 +324,8 @@ func TestServeHTTPContextAndDetailsContentTypeDoNotOverrideProblemJSON(t *testin
 	recorder := httptest.NewRecorder()
 
 	(problem.Details{}).Derive({
-		Status: http.StatusBadRequest,
-		Headers: {
-			"Content-Type": {
-				"application/details",
-			},
-		},
+		Status:  http.StatusBadRequest,
+		Headers: {"Content-Type": {"application/details"}},
 	}).
 		ServeHTTP(recorder, request)
 
@@ -358,12 +348,8 @@ func TestServeHTTPContextAndDetailsContentTypeDoNotOverrideJSON(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	(problem.Details{}).Derive({
-		Status: http.StatusBadRequest,
-		Headers: {
-			"Content-Type": {
-				"application/details",
-			},
-		},
+		Status:  http.StatusBadRequest,
+		Headers: {"Content-Type": {"application/details"}},
 	}).
 		ServeHTTP(recorder, request)
 
@@ -386,12 +372,8 @@ func TestServeHTTPContextAndDetailsContentTypeDoNotOverrideTextFallback(t *testi
 	recorder := httptest.NewRecorder()
 
 	(problem.Details{}).Derive({
-		Status: http.StatusBadRequest,
-		Headers: {
-			"Content-Type": {
-				"application/details",
-			},
-		},
+		Status:  http.StatusBadRequest,
+		Headers: {"Content-Type": {"application/details"}},
 	}).
 		ServeHTTP(recorder, request)
 

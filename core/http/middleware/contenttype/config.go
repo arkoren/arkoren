@@ -14,9 +14,7 @@ import (
 //
 //	r := router.New()
 //	r.Use(contenttype.Middleware({
-//		Allowed: {
-//			"application/json",
-//		},
+//		Allowed: {"application/json"},
 //	}))
 type Options struct {
 	// Allowed lists the accepted media types. An entry such as

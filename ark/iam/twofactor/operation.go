@@ -31,9 +31,7 @@ var SetupOperation = web.Problems({
 		"otpauth:// URI for a QR code. Calling it again before enabling replaces the pending secret. Needs a browser " +
 		"session and a fresh login; a user with no step-up method is fresh right after any login. The response " +
 		"contains the secret: show it only to the enrolling user and never log it.",
-	Tags: {
-		"two-factor",
-	},
+	Tags: {"two-factor"},
 	Responses: {
 		http.StatusOK: {
 			Description: "Enrollment started",
@@ -57,19 +55,13 @@ var EnableOperation = web.Problems({
 		"recovery codes, the only time they are shown. Every other login of the user ends, so a session opened before " +
 		"the second factor existed cannot outlive it; this session records the code as a fresh factor. " +
 		"Needs a browser session and a fresh login.",
-	Tags: {
-		"two-factor",
-	},
-	Body: {
-		Schema: codeSchema,
-	},
+	Tags: {"two-factor"},
+	Body: {Schema: codeSchema},
 	Responses: {
 		http.StatusOK: {
 			Description: "Two-factor enabled; the recovery codes are shown once",
 			Schema:      validate.Infer[codesBody](),
-			Headers: {
-				"Set-Cookie": web.SetCookie,
-			},
+			Headers:     {"Set-Cookie": web.SetCookie},
 		},
 	},
 }, web.BodyProblems, web.FreshProblems, web.VerifiedProblems, []problem.Details{ErrInvalidCode, ErrThrottled, ErrNotEnrolling})
@@ -89,14 +81,8 @@ var DisableOperation = web.Problems({
 		"Needs a browser session and a fresh login, and in addition a recent authenticator or recovery code: " +
 		"a password alone, however recent, is answered with a step-up problem listing the methods to confirm with. " +
 		"A recovery code used within the window also counts as the fresh login, so a user who lost the device can disable it.",
-	Tags: {
-		"two-factor",
-	},
-	Responses: {
-		http.StatusNoContent: {
-			Description: "Two-factor disabled",
-		},
-	},
+	Tags:      {"two-factor"},
+	Responses: {http.StatusNoContent: {Description: "Two-factor disabled"}},
 }, web.FreshProblems, []problem.Details{ErrNotEnabled})
 
 // RecoveryCodesOperation describes [Factors.RecoveryCodesHandler]. It replaces
@@ -113,9 +99,7 @@ var RecoveryCodesOperation = web.Problems({
 	Description: "Replaces the user's recovery codes and returns the new ones, the only time they are shown; " +
 		"the old codes stop working. Needs a browser session, a fresh login and a recent authenticator or recovery code, " +
 		"like disabling two-factor.",
-	Tags: {
-		"two-factor",
-	},
+	Tags: {"two-factor"},
 	Responses: {
 		http.StatusOK: {
 			Description: "New recovery codes, shown once",

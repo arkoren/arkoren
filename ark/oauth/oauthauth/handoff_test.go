@@ -164,12 +164,8 @@ func (f *appleConnectFixture) startLogin(t *testing.T, b *browser, signedIn bool
 	query := location.Query()
 
 	return url.Values{
-		"state": {
-			query.Get("state"),
-		},
-		"code": {
-			query.Get("nonce"),
-		},
+		"state": {query.Get("state")},
+		"code":  {query.Get("nonce")},
 	}
 }
 
@@ -510,9 +506,7 @@ func TestAppleHandoffEndsInSecondFactor(t *testing.T) {
 	}
 
 	f := newAppleConnectFixture(t, auth.GuardOptions{
-		SecondFactor: {
-			otp,
-		},
+		SecondFactor: {otp},
 	}, {
 		ChallengeURL: "/2fa",
 	})

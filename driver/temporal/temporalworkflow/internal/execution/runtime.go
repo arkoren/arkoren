@@ -280,9 +280,7 @@ func (execution *runtime) Sleep(d time.Duration) error {
 //	}
 //	_ = value // Encoded signal value.
 func (execution *runtime) Wait(signal string, timeout time.Duration) ([]byte, error) {
-	cases := []workflow.RawCase{{
-		Signal: signal,
-	}}
+	cases := []workflow.RawCase{{Signal: signal}}
 
 	if timeout > 0 {
 		cases = append(cases, workflow.RawCase{
@@ -310,12 +308,8 @@ func (execution *runtime) Wait(signal string, timeout time.Duration) ([]byte, er
 // Example:
 //
 //	index, value, err := execution.Select({
-//		{
-//			Signal: "approved",
-//		},
-//		{
-//			After: time.Minute,
-//		},
+//		{Signal: "approved"},
+//		{After: time.Minute},
 //	})
 //	if err != nil {
 //		return nil, err

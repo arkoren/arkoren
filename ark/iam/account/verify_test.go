@@ -321,9 +321,7 @@ func TestVerificationRejectsIncompleteSettings(t *testing.T) {
 				Queue:        box.dispatcher,
 				Verification: account.NewVerification(signer, nil, verifyPage),
 			},
-			{
-				Verification: account.NewVerification(signer, box.mailer, verifyPage),
-			},
+			{Verification: account.NewVerification(signer, box.mailer, verifyPage)},
 			{
 				Queue:        box.dispatcher,
 				Verification: account.NewVerification(signer, box.mailer, ""),

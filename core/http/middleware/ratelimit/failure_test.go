@@ -88,14 +88,10 @@ func TestRatePolicyStatuslessProblemSurvives(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		failure := (problem.Details{}).Derive({
-			Type:   "urn:example:budget-exhausted",
-			Title:  "Budget exhausted",
-			Detail: "The account's request budget is exhausted.",
-			Headers: {
-				"X-Rate-Policy": {
-					"account-budget",
-				},
-			},
+			Type:    "urn:example:budget-exhausted",
+			Title:   "Budget exhausted",
+			Detail:  "The account's request budget is exhausted.",
+			Headers: {"X-Rate-Policy": {"account-budget"}},
 		})
 
 		response := rateProblemResponse(t, failure)
@@ -122,11 +118,7 @@ func TestRatePolicyHeaderOnlyProblemSurvives(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		failure := (problem.Details{}).Derive({
-			Headers: {
-				"X-Rate-Policy": {
-					"header-only",
-				},
-			},
+			Headers: {"X-Rate-Policy": {"header-only"}},
 		})
 
 		response := rateProblemResponse(t, failure)
@@ -146,9 +138,7 @@ func TestRatePolicyExtensionOnlyProblemSurvives(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		failure := (problem.Details{}).Derive({
-			Extensions: {
-				"budget": "exhausted",
-			},
+			Extensions: {"budget": "exhausted"},
 		})
 
 		response := rateProblemResponse(t, failure)

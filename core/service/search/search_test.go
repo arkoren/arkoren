@@ -28,16 +28,12 @@ func TestEnginePutStopsBetweenKeyCallbacks(t *testing.T) {
 
 		return document.ID
 	}, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	driver := memorysearch.New()
 	engine := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -91,9 +87,7 @@ func TestEngineSearchObservesCancellationAfterDriver(t *testing.T) {
 
 	driver := cancelingSearchDriver{Driver: memorysearch.New(), cancel: cancel}
 	engine := search.New(driver, {
-		Indexes: {
-			testIndex,
-		},
+		Indexes: {testIndex},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -117,9 +111,7 @@ func TestEngineDeleteObservesCancellationBeforeIDs(t *testing.T) {
 	t.Parallel()
 
 	engine := search.New(memorysearch.New(), {
-		Indexes: {
-			testIndex,
-		},
+		Indexes: {testIndex},
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -200,16 +192,12 @@ func TestEngineRegistrationRejectsNilKey(t *testing.T) {
 	t.Parallel()
 
 	index := search.NewIndex[doc]("docs", nil, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	driver := memorysearch.New()
 	engine := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := engine.Sync(t.Context()); !errors.Is(err, search.ErrInvalidName) {
@@ -257,16 +245,12 @@ type exampleProduct struct {
 var exampleProducts = search.NewIndex("products", func(product exampleProduct) string {
 	return product.ID
 }, {
-	Searchable: {
-		"title",
-	},
+	Searchable: {"title"},
 	Filterable: {
 		"category",
 		"price",
 	},
-	Sortable: {
-		"price",
-	},
+	Sortable: {"price"},
 })
 
 // ExampleEngine completes an isolated index, write, and typed search through
@@ -274,9 +258,7 @@ var exampleProducts = search.NewIndex("products", func(product exampleProduct) s
 func ExampleEngine() {
 	ctx := context.Background()
 	engine := search.New(memorysearch.New(), {
-		Indexes: {
-			exampleProducts,
-		},
+		Indexes: {exampleProducts},
 	})
 
 	if err := engine.Sync(ctx); err != nil {
@@ -340,9 +322,7 @@ func TestEngineSyncDetachesDriverSchemaFields(t *testing.T) {
 
 	driver := schemaEditingDriver{Driver: memorysearch.New()}
 	engine := search.New(driver, {
-		Indexes: {
-			testIndex,
-		},
+		Indexes: {testIndex},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -397,9 +377,7 @@ func TestEngineConstructionSnapshotsSchemaFields(t *testing.T) {
 		Filterable: []string{"category"}, Sortable: []string{"price"},
 	}
 	engine := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	index.schema.Searchable[0] = "changed"
@@ -545,9 +523,7 @@ func syncedEngine(t *testing.T, driver search.Driver) *search.Engine {
 	t.Helper()
 
 	engine := search.New(driver, {
-		Indexes: {
-			testIndex,
-		},
+		Indexes: {testIndex},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -563,15 +539,11 @@ func TestEngineReportsInvalidIndexesFromEveryCall(t *testing.T) {
 	t.Parallel()
 
 	good := search.NewIndex("good", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	bad := search.NewIndex("Bad", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	engine := search.New(memorysearch.New(), {
@@ -612,15 +584,11 @@ func TestEngineRejectsDuplicateIndexNames(t *testing.T) {
 	t.Parallel()
 
 	good := search.NewIndex("good", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	duplicate := search.NewIndex("good", docID, {
-		Searchable: {
-			"body",
-		},
+		Searchable: {"body"},
 	})
 
 	engine := search.New(memorysearch.New(), {
@@ -639,9 +607,7 @@ func TestEngineRejectsRepeatedIndex(t *testing.T) {
 	t.Parallel()
 
 	good := search.NewIndex("good", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	engine := search.New(memorysearch.New(), {
@@ -660,9 +626,7 @@ func TestEngineRejectsNilIndex(t *testing.T) {
 	t.Parallel()
 
 	good := search.NewIndex("good", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	engine := search.New(memorysearch.New(), {
@@ -680,18 +644,14 @@ func TestEngineRejectsAnInvalidIndexOnPutAndSearch(t *testing.T) {
 	t.Parallel()
 
 	bad := search.NewIndex[doc]("good", nil, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	driver := newRecorder()
 	engine := search.New(driver, {
 		Indexes: {
 			search.NewIndex("good", docID, {
-				Searchable: {
-					"title",
-				},
+				Searchable: {"title"},
 			}),
 		},
 	})
@@ -715,15 +675,11 @@ func TestSyncSendsEveryRegisteredSchemaByName(t *testing.T) {
 
 	driver := newRecorder()
 	zeta := search.NewIndex("zeta", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	alpha := search.NewIndex("alpha", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	engine := search.New(driver, {
@@ -748,15 +704,11 @@ func TestSyncDoesNotPruneUnregisteredIndexes(t *testing.T) {
 
 	driver := memorysearch.New()
 	old := search.NewIndex("old", docID, {
-		Searchable: {
-			"title",
-		},
+		Searchable: {"title"},
 	})
 
 	if err := search.New(driver, {
-		Indexes: {
-			old,
-		},
+		Indexes: {old},
 	}).Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -768,9 +720,7 @@ func TestSyncDoesNotPruneUnregisteredIndexes(t *testing.T) {
 	}
 
 	if err := search.New(driver, {
-		Indexes: {
-			old,
-		},
+		Indexes: {old},
 	}).Check(t.Context()); err != nil {
 		t.Fatalf("old index was pruned: %v", err)
 	}
@@ -843,16 +793,12 @@ func TestPutEncodesBeforeWriting(t *testing.T) {
 	index := search.NewIndex("bad", func(document unencodable) string {
 		return document.ID
 	}, {
-		Searchable: {
-			"id",
-		},
+		Searchable: {"id"},
 	})
 
 	driver := newRecorder()
 	engine := search.New(driver, {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -875,15 +821,11 @@ func TestPutRejectsDocumentsThatAreNotObjects(t *testing.T) {
 	index := search.NewIndex("strings", func(value string) string {
 		return value
 	}, {
-		Searchable: {
-			"id",
-		},
+		Searchable: {"id"},
 	})
 
 	engine := search.New(memorysearch.New(), {
-		Indexes: {
-			index,
-		},
+		Indexes: {index},
 	})
 
 	if err := engine.Sync(t.Context()); err != nil {
@@ -1059,14 +1001,8 @@ func TestSearchReportsDocumentsThatDoNotDecode(t *testing.T) {
 	driver.matches = &search.Matches{
 		Total: 2,
 		Items: []search.Match{
-			{
-				Document: search.Document{ID: "valid", Source: []byte(`{"price":10}`)},
-			},
-			{
-				Document: search.Document{
-					ID: "invalid", Source: []byte(`{"price":"cheap"}`),
-				},
-			},
+			{Document: search.Document{ID: "valid", Source: []byte(`{"price":10}`)}},
+			{Document: search.Document{ID: "invalid", Source: []byte(`{"price":"cheap"}`)}},
 		},
 	}
 	engine := syncedEngine(t, driver)
@@ -1087,9 +1023,7 @@ func TestDriverErrorsKeepTheirSentinel(t *testing.T) {
 	t.Parallel()
 
 	engine := search.New(memorysearch.New(), {
-		Indexes: {
-			testIndex,
-		},
+		Indexes: {testIndex},
 	})
 
 	if err := engine.Put(t.Context(), testIndex, doc{ID: "a"}); !errors.Is(err, search.ErrNotFound) {
