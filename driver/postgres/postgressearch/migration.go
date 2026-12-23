@@ -32,26 +32,28 @@ func (driver *Driver) Migrations() []migrate.Definition {
 
 	return group.Migrations(
 		migrate.NewMigration("documents-create-table", {
-			query.Raw(fmt.Sprintf(`CREATE TABLE %s (
+			Steps: {
+				query.Raw(fmt.Sprintf(`CREATE TABLE %s (
 	index_name text NOT NULL,
 	id text NOT NULL,
 	source jsonb NOT NULL,
 	tsv tsvector NOT NULL,
 	PRIMARY KEY (index_name, id)
 )`, query.Postgres.Quote(driver.documents))),
-			query.Raw(fmt.Sprintf("CREATE INDEX %s ON %s USING GIN (tsv)",
-				query.Postgres.Quote(driver.documents+"_tsv"), query.Postgres.Quote(driver.documents))),
-		}, {
+				query.Raw(fmt.Sprintf("CREATE INDEX %s ON %s USING GIN (tsv)",
+					query.Postgres.Quote(driver.documents+"_tsv"), query.Postgres.Quote(driver.documents))),
+			},
 			Only: {
 				query.Postgres,
 			},
 		}),
 		migrate.NewMigration("indexes-create-table", {
-			query.Raw(fmt.Sprintf(`CREATE TABLE %s (
+			Steps: {
+				query.Raw(fmt.Sprintf(`CREATE TABLE %s (
 	name text PRIMARY KEY,
 	definition jsonb NOT NULL
 )`, query.Postgres.Quote(driver.indexes))),
-		}, {
+			},
 			Only: {
 				query.Postgres,
 			},

@@ -626,11 +626,13 @@ func ledgerDefinitions(ids []string, runs map[string]int) []migrate.Definition {
 
 	for _, id := range ids {
 		definitions = append(definitions, migrate.NewMigration(id, {
-			migrate.Run(func(context.Context, *database.Database) error {
-				runs[id]++
+			Steps: {
+				migrate.Run(func(context.Context, *database.Database) error {
+					runs[id]++
 
-				return nil
-			}),
+					return nil
+				}),
+			},
 		}))
 	}
 
@@ -670,12 +672,14 @@ func TestMySQLLedgerNativeByteIdentities(t *testing.T) {
 // committed MySQL state. The fixture must remain untouched after rejection.
 func markerMigration(id, marker string, calls *int) migrate.Definition {
 	return migrate.NewMigration(id, {
-		migrate.Run(func(ctx context.Context, db *database.Database) error {
-			(*calls)++
-			_, err := db.Exec(ctx, query.Raw("INSERT INTO "+marker+" VALUES (?)", "up"))
+		Steps: {
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
+				(*calls)++
+				_, err := db.Exec(ctx, query.Raw("INSERT INTO "+marker+" VALUES (?)", "up"))
 
-			return err
-		}),
+				return err
+			}),
+		},
 	})
 }
 
@@ -801,7 +805,9 @@ func TestMySQLLedgerNativeFreezesDiscoveredTarget(t *testing.T) {
 	original, other := createLedgerSchema(t, db), createLedgerSchema(t, db)
 	createLegacyLedger(t, db, other, "utf8mb4_0900_ai_ci")
 	migration := migrate.NewMigration("frozen-é", {
-		query.Raw("USE " + query.MySQL.Quote(other)),
+		Steps: {
+			query.Raw("USE " + query.MySQL.Quote(other)),
+		},
 	})
 	migrator := newMigrator(t, db, "history", uniqueName(t, "lock"), migration)
 
@@ -976,15 +982,19 @@ func TestMySQLLedgerNativeExplicitFixtureConversion(t *testing.T) {
 	assertBinaryLedger(t, db, schema)
 
 	if err := migrator.Add(migrate.NewMigration("applied-é", {
-		migrate.Run(func(context.Context, *database.Database) error {
-			t.Fatal("conversion replayed recorded work")
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				t.Fatal("conversion replayed recorded work")
 
-			return nil
-		}),
+				return nil
+			}),
+		},
 	}), migrate.NewMigration("applied-e", {
-		migrate.Run(func(context.Context, *database.Database) error {
-			return nil
-		}),
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				return nil
+			}),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -1053,11 +1063,13 @@ func TestMySQLLedgerNativeRejectsAdditionalUnique(t *testing.T) {
 	calls := 0
 	migrator := newMigrator(t, db, schema+".history", uniqueName(t, "lock"),
 		migrate.NewMigration("pending", {
-			migrate.Run(func(context.Context, *database.Database) error {
-				calls++
+			Steps: {
+				migrate.Run(func(context.Context, *database.Database) error {
+					calls++
 
-				return nil
-			}),
+					return nil
+				}),
+			},
 		}))
 
 	if _, err := migrator.Status(t.Context()); err != nil {

@@ -220,24 +220,32 @@ func newDB(t *testing.T) *database.Database {
 // create returns a migration that creates a table named id. Optional option
 // literals apply local policy after the shared ones.
 func create(id string, layers ...migrate.MigrationOptions) migrate.Definition {
-	return migrate.NewMigration(id, {
-		schema.Create(id, func(table *schema.Table) {
-			table.Integer("x")
-		}),
-	}, layers...)
+	layers = append([]migrate.MigrationOptions{{
+		Steps: {
+			schema.Create(id, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+		},
+	}}, layers...)
+
+	return migrate.NewMigration(id, layers...)
 }
 
 // failing returns a migration that creates a table and then fails. Optional
 // option literals apply local policy without replacing the failure steps.
 func failing(id string, layers ...migrate.MigrationOptions) migrate.Definition {
-	return migrate.NewMigration(id, {
-		schema.Create(id, func(table *schema.Table) {
-			table.Integer("x")
-		}),
-		migrate.Run(func(context.Context, *database.Database) error {
-			return errBoom
-		}),
-	}, layers...)
+	layers = append([]migrate.MigrationOptions{{
+		Steps: {
+			schema.Create(id, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+			migrate.Run(func(context.Context, *database.Database) error {
+				return errBoom
+			}),
+		},
+	}}, layers...)
+
+	return migrate.NewMigration(id, layers...)
 }
 
 // add registers migrations or fails the test.
@@ -460,11 +468,13 @@ func TestMigrateNestedTransactionInMigrationJoins(t *testing.T) {
 
 	migrator := migrate.New(newDB(t))
 	add(t, migrator, migrate.NewMigration("a", {
-		migrate.Run(func(ctx context.Context, db *database.Database) error {
-			return db.WithTransaction(ctx, func(context.Context) error {
-				return nil
-			})
-		}),
+		Steps: {
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
+				return db.WithTransaction(ctx, func(context.Context) error {
+					return nil
+				})
+			}),
+		},
 	}))
 
 	if err := migrator.Up(context.Background()); err != nil {
@@ -613,14 +623,16 @@ func TestMigrateConcurrentUpAppliesEachOnce(t *testing.T) {
 	counter := 0
 	var counterMu sync.Mutex
 	counting := migrate.NewMigration("a", {
-		migrate.Run(func(context.Context, *database.Database) error {
-			counterMu.Lock()
-			defer counterMu.Unlock()
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				counterMu.Lock()
+				defer counterMu.Unlock()
 
-			counter++
+				counter++
 
-			return nil
-		}),
+				return nil
+			}),
+		},
 	})
 
 	errs := make(chan error, 2)

@@ -37,8 +37,9 @@ func TestSerializedStartCarrierReachesChildActivity(t *testing.T) {
 		MaxDuration: time.Minute,
 	})
 
-	registry, err := workflow.NewRegistry([]workflow.Definition{parent, child, step}, {
-		Telemetry: workerService,
+	registry, err := workflow.NewRegistry({
+		Definitions: {parent, child, step},
+		Telemetry:   workerService,
 	})
 
 	if err != nil {

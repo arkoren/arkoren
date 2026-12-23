@@ -286,34 +286,40 @@ func TestMigratePinsOneConnectionAcrossTransactionBoundaries(t *testing.T) {
 	migrator := migrate.New(db)
 	add(t, migrator,
 		migrate.NewMigration("marker", {
-			migrate.Run(func(ctx context.Context, db *database.Database) error {
-				if pool.Stats().InUse != 1 {
-					t.Error("migration does not retain its physical connection")
-				}
+			Steps: {
+				migrate.Run(func(ctx context.Context, db *database.Database) error {
+					if pool.Stats().InUse != 1 {
+						t.Error("migration does not retain its physical connection")
+					}
 
-				_, err := db.Exec(ctx, query.Raw("CREATE TEMP TABLE migration_marker (value INTEGER)"))
+					_, err := db.Exec(ctx, query.Raw("CREATE TEMP TABLE migration_marker (value INTEGER)"))
 
-				if err != nil {
+					if err != nil {
+						return err
+					}
+
+					_, err = db.Exec(ctx, query.Raw("INSERT INTO migration_marker VALUES (7)"))
+
 					return err
-				}
-
-				_, err = db.Exec(ctx, query.Raw("INSERT INTO migration_marker VALUES (7)"))
-
-				return err
-			}),
-		}, {
+				}),
+			},
 			DisableTransaction: true,
 		}),
 		migrate.NewMigration("transactional", {
-			query.Raw("CREATE TABLE persisted AS SELECT value FROM migration_marker"),
+			Steps: {
+				query.Raw("CREATE TABLE persisted AS SELECT value FROM migration_marker"),
+			},
 		}),
 		migrate.NewMigration("autocommit", {
-			query.Raw("INSERT INTO persisted SELECT value FROM migration_marker"),
-		}, {
+			Steps: {
+				query.Raw("INSERT INTO persisted SELECT value FROM migration_marker"),
+			},
 			DisableTransaction: true,
 		}),
 		migrate.NewMigration("last", {
-			query.Raw("INSERT INTO persisted SELECT value FROM migration_marker"),
+			Steps: {
+				query.Raw("INSERT INTO persisted SELECT value FROM migration_marker"),
+			},
 		}),
 	)
 	ctx := migrationTestContext(t)
@@ -421,15 +427,17 @@ func TestMigrateCancellationKeepsEarlierCommitAndReleasesSession(t *testing.T) {
 
 	migrator := migrate.New(db)
 	add(t, migrator, create("a"), migrate.NewMigration("b", {
-		migrate.Run(func(ctx context.Context, db *database.Database) error {
-			if _, err := db.Exec(ctx, query.Raw("CREATE TABLE b (x INTEGER)")); err != nil {
-				return err
-			}
+		Steps: {
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
+				if _, err := db.Exec(ctx, query.Raw("CREATE TABLE b (x INTEGER)")); err != nil {
+					return err
+				}
 
-			cancel()
+				cancel()
 
-			return ctx.Err()
-		}),
+				return ctx.Err()
+			}),
+		},
 	}), create("c"))
 
 	err := migrator.Up(ctx)
@@ -458,13 +466,15 @@ func TestMigratePanicKeepsEarlierCommitAndReleasesSession(t *testing.T) {
 	db, _ := newMigrationFileDatabase(t, filepath.Join(t.TempDir(), "migrations.db"))
 	migrator := migrate.New(db)
 	add(t, migrator, create("a"), migrate.NewMigration("b", {
-		migrate.Run(func(ctx context.Context, db *database.Database) error {
-			if _, err := db.Exec(ctx, query.Raw("CREATE TABLE b (x INTEGER)")); err != nil {
-				return err
-			}
+		Steps: {
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
+				if _, err := db.Exec(ctx, query.Raw("CREATE TABLE b (x INTEGER)")); err != nil {
+					return err
+				}
 
-			panic(errBoom)
-		}),
+				panic(errBoom)
+			}),
+		},
 	}), create("c"))
 
 	func() {
@@ -506,13 +516,15 @@ func TestMigrateSeparatePoolsApplyOnce(t *testing.T) {
 	secondDB, _ := newMigrationFileDatabase(t, path)
 	var runs atomic.Int32
 	definition := migrate.NewMigration("once", {
-		migrate.Run(func(ctx context.Context, db *database.Database) error {
-			runs.Add(1)
+		Steps: {
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
+				runs.Add(1)
 
-			_, err := db.Exec(ctx, query.Raw("CREATE TABLE once (x INTEGER)"))
+				_, err := db.Exec(ctx, query.Raw("CREATE TABLE once (x INTEGER)"))
 
-			return err
-		}),
+				return err
+			}),
+		},
 	})
 	first, second := migrate.New(firstDB), migrate.New(secondDB)
 	add(t, first, definition)
@@ -550,16 +562,18 @@ func TestMigrateCommittedHookFailureKeepsAppliedEvent(t *testing.T) {
 		Events: bus,
 	})
 	add(t, migrator, migrate.NewMigration("a", {
-		query.Raw("CREATE TABLE a (x INTEGER)"),
-		migrate.Run(func(ctx context.Context, db *database.Database) error {
-			return db.AfterCommit(ctx, func(ctx context.Context) error {
-				if _, err := db.Exec(ctx, query.Raw("INSERT INTO a VALUES (1)")); err != nil {
-					return err
-				}
+		Steps: {
+			query.Raw("CREATE TABLE a (x INTEGER)"),
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
+				return db.AfterCommit(ctx, func(ctx context.Context) error {
+					if _, err := db.Exec(ctx, query.Raw("INSERT INTO a VALUES (1)")); err != nil {
+						return err
+					}
 
-				return errBoom
-			})
-		}),
+					return errBoom
+				})
+			}),
+		},
 	}), create("b"))
 
 	err := migrator.Up(migrationTestContext(t))
@@ -588,10 +602,12 @@ func TestMigrateCallbackAfterCommitMarkerStillRollsBack(t *testing.T) {
 		Events: bus,
 	})
 	add(t, migrator, migrate.NewMigration("a", {
-		query.Raw("CREATE TABLE a (x INTEGER)"),
-		migrate.Run(func(context.Context, *database.Database) error {
-			return database.ErrAfterCommit
-		}),
+		Steps: {
+			query.Raw("CREATE TABLE a (x INTEGER)"),
+			migrate.Run(func(context.Context, *database.Database) error {
+				return database.ErrAfterCommit
+			}),
+		},
 	}))
 
 	err := migrator.Up(migrationTestContext(t))
@@ -654,9 +670,10 @@ func TestMigrateEventListenerUsesLivePinnedSession(t *testing.T) {
 		Events: bus,
 	})
 	add(t, migrator, migrate.NewMigration("marker", {
-		query.Raw("CREATE TEMP TABLE event_marker (value INTEGER)"),
-		query.Raw("INSERT INTO event_marker VALUES (1)"),
-	}, {
+		Steps: {
+			query.Raw("CREATE TEMP TABLE event_marker (value INTEGER)"),
+			query.Raw("INSERT INTO event_marker VALUES (1)"),
+		},
 		DisableTransaction: true,
 	}), create("a"))
 	ctx := migrationTestContext(t)

@@ -29,8 +29,9 @@ err := app.Run(ctx, func(compose *application.Composer) {
 	logger := compose.App().Logger()
 	observations := compose.App().Telemetry()
 
-	registry := compose.Must(workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, {
-		Telemetry: observations,
+	registry := compose.Must(workflow.NewRegistry({
+		Definitions: {Onboard, SendWelcome},
+		Telemetry:   observations,
 	}))
 	// IdentityKeys are the Restate server's request-identity public keys
 	// ("publickeyv1_..."). `AllowInsecure: true` is for local development only.

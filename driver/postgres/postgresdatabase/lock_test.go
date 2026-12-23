@@ -106,15 +106,17 @@ func tableExists(t *testing.T, db *database.Database, table string) bool {
 // concurrent runners overlap if the lock fails.
 func countingMigration(table string, runs *atomic.Int32) migrate.Definition {
 	return migrate.NewMigration(table, {
-		migrate.Run(func(context.Context, *database.Database) error {
-			runs.Add(1)
-			time.Sleep(20 * time.Millisecond)
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				runs.Add(1)
+				time.Sleep(20 * time.Millisecond)
 
-			return nil
-		}),
-		schema.Create(table, func(table *schema.Table) {
-			table.Integer("x")
-		}),
+				return nil
+			}),
+			schema.Create(table, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+		},
 	})
 }
 
@@ -362,12 +364,14 @@ func TestPostgresMigrateTransactionalFailureRollsBackDDL(t *testing.T) {
 	dropTables(t, db, table, bookkeeping)
 
 	failing := migrate.NewMigration(table, {
-		schema.Create(table, func(table *schema.Table) {
-			table.Integer("x")
-		}),
-		migrate.Run(func(context.Context, *database.Database) error {
-			return errPlanned
-		}),
+		Steps: {
+			schema.Create(table, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+			migrate.Run(func(context.Context, *database.Database) error {
+				return errPlanned
+			}),
+		},
 	})
 	migrator := newMigrator(t, db, bookkeeping, uniqueName(t, "lock"), failing)
 

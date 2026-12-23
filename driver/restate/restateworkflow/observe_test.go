@@ -173,8 +173,9 @@ func ownershipRegistry(t *testing.T, trace *ownershipTrace) *workflow.Registry {
 		}
 	}
 
-	registry, err := workflow.NewRegistry(definitions, {
-		Telemetry: telemetrytest.New().Telemetry(t),
+	registry, err := workflow.NewRegistry({
+		Definitions: definitions,
+		Telemetry:   telemetrytest.New().Telemetry(t),
 	})
 
 	if err != nil {

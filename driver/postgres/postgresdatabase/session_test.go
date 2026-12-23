@@ -669,38 +669,40 @@ func testMigrationSessionLoss(t *testing.T, nontransactional bool) {
 	var laterRuns atomic.Int32
 
 	earlier := migrate.NewMigration("earlier-harmless-up", {
-		migrate.Run(func(ctx context.Context, db *database.Database) error {
-			if !paused.CompareAndSwap(false, true) {
-				return nil
-			}
+		Steps: {
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
+				if !paused.CompareAndSwap(false, true) {
+					return nil
+				}
 
-			pid, err := db.Find[int](ctx, query.Raw("SELECT pg_backend_pid()"))
+				pid, err := db.Find[int](ctx, query.Raw("SELECT pg_backend_pid()"))
 
-			if err != nil {
-				return err
-			}
+				if err != nil {
+					return err
+				}
 
-			reached <- pid
+				reached <- pid
 
-			select {
-			case <-resume:
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}),
-		query.Raw("CREATE TABLE IF NOT EXISTS " + earlierTable + " (value integer)"),
-	}, {
+				select {
+				case <-resume:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}),
+			query.Raw("CREATE TABLE IF NOT EXISTS " + earlierTable + " (value integer)"),
+		},
 		DisableTransaction: nontransactional,
 	})
 	later := migrate.NewMigration("later-must-not-run-stale", {
-		migrate.Run(func(context.Context, *database.Database) error {
-			laterRuns.Add(1)
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				laterRuns.Add(1)
 
-			return nil
-		}),
-		query.Raw("CREATE TABLE IF NOT EXISTS " + laterTable + " (value integer)"),
-	}, {
+				return nil
+			}),
+			query.Raw("CREATE TABLE IF NOT EXISTS " + laterTable + " (value integer)"),
+		},
 		DisableTransaction: nontransactional,
 	})
 	firstMigrator := newMigrator(t, firstDB, bookkeeping, lockName, earlier, later)

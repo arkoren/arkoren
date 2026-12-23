@@ -763,29 +763,30 @@ func TestMySQLNontransactionalMigrationSessionLossPreservesOnlyEarlierDDL(t *tes
 	paused, resume := make(chan int64, 1), make(chan struct{})
 	var resumeOnce sync.Once
 	definition := migrate.NewMigration("partial", {
-		schema.Create(earlier, func(table *schema.Table) {
-			table.Integer("x")
-		}),
-		migrate.Run(func(ctx context.Context, db *database.Database) error {
-			id, err := db.Find[int64](ctx, query.Raw("SELECT CONNECTION_ID()"))
+		Steps: {
+			schema.Create(earlier, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+			migrate.Run(func(ctx context.Context, db *database.Database) error {
+				id, err := db.Find[int64](ctx, query.Raw("SELECT CONNECTION_ID()"))
 
-			if err != nil {
-				return err
-			}
+				if err != nil {
+					return err
+				}
 
-			paused <- id
+				paused <- id
 
-			select {
-			case <-resume:
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}),
-		schema.Create(later, func(table *schema.Table) {
-			table.Integer("x")
-		}),
-	}, {
+				select {
+				case <-resume:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}),
+			schema.Create(later, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+		},
 		DisableTransaction: true,
 	})
 	initial := newMigrator(t, db, bookkeeping, name, definition)
@@ -815,9 +816,11 @@ func TestMySQLNontransactionalMigrationSessionLossPreservesOnlyEarlierDDL(t *tes
 
 	owner := killMySQLMigrationSession(t, admin.SQL(), ctx, name)
 	next := migrate.NewMigration("future", {
-		schema.Create(future, func(table *schema.Table) {
-			table.Integer("x")
-		}),
+		Steps: {
+			schema.Create(future, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+		},
 	})
 
 	if err := newMigrator(t, other, bookkeeping, name, next).Up(ctx); err != nil {
@@ -953,15 +956,17 @@ func tableExists(t *testing.T, db *database.Database, table string) bool {
 // concurrent runners overlap if the lock fails.
 func countingMigration(table string, runs *atomic.Int32) migrate.Definition {
 	return migrate.NewMigration(table, {
-		migrate.Run(func(context.Context, *database.Database) error {
-			runs.Add(1)
-			time.Sleep(20 * time.Millisecond)
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				runs.Add(1)
+				time.Sleep(20 * time.Millisecond)
 
-			return nil
-		}),
-		schema.Create(table, func(table *schema.Table) {
-			table.Integer("x")
-		}),
+				return nil
+			}),
+			schema.Create(table, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+		},
 	})
 }
 
@@ -1207,16 +1212,18 @@ func TestMySQLMigrateIdempotentMigrationRetriesAfterFailure(t *testing.T) {
 	var attempts atomic.Int32
 
 	flaky := migrate.NewMigration(table, {
-		schema.CreateIfNotExists(table, func(table *schema.Table) {
-			table.Integer("x")
-		}),
-		migrate.Run(func(context.Context, *database.Database) error {
-			if attempts.Add(1) == 1 {
-				return errPlanned
-			}
+		Steps: {
+			schema.CreateIfNotExists(table, func(table *schema.Table) {
+				table.Integer("x")
+			}),
+			migrate.Run(func(context.Context, *database.Database) error {
+				if attempts.Add(1) == 1 {
+					return errPlanned
+				}
 
-			return nil
-		}),
+				return nil
+			}),
+		},
 	})
 	migrator := newMigrator(t, db, bookkeeping, uniqueName(t, "lock"), flaky)
 
@@ -1281,9 +1288,11 @@ func TestMySQLLedgerNativeNeedsNoAlterPrivilege(t *testing.T) {
 	db := openPool(t, dsn)
 	migrator := newMigrator(t, db, "history", uniqueName(t, "lock"),
 		migrate.NewMigration("without-alter", {
-			migrate.Run(func(context.Context, *database.Database) error {
-				return nil
-			}),
+			Steps: {
+				migrate.Run(func(context.Context, *database.Database) error {
+					return nil
+				}),
+			},
 		}))
 
 	if err := migrator.Up(t.Context()); err != nil {
@@ -1310,11 +1319,13 @@ func TestMySQLLedgerNativeInspectionPreservesServerCause(t *testing.T) {
 	db := database.New(disappearingLedgerDriver{Driver: root.Driver(), table: ledgerSQL(schema)})
 	migrator := newMigrator(t, db, schema+".history", uniqueName(t, "lock"),
 		migrate.NewMigration("not-started", {
-			migrate.Run(func(context.Context, *database.Database) error {
-				t.Fatal("metadata failure started Up")
+			Steps: {
+				migrate.Run(func(context.Context, *database.Database) error {
+					t.Fatal("metadata failure started Up")
 
-				return nil
-			}),
+					return nil
+				}),
+			},
 		}))
 
 	err := migrator.Up(t.Context())
