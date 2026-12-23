@@ -73,7 +73,9 @@ This creates an in-memory ECDSA P-256 root with a default lifetime of
 your local clients actually use:
 
 ```go
-identity, err := certificate.GenerateServer(authority, []string{"localhost", "127.0.0.1", "::1"})
+identity, err := certificate.GenerateServer(authority, {
+	Hosts: {"localhost", "127.0.0.1", "::1"},
+})
 ```
 
 The server certificate also uses P-256 and has server-authentication purpose.
@@ -86,7 +88,8 @@ lifetime. To choose a shorter lifetime, import `time` and pass `ServerOptions`
 instead:
 
 ```go
-identity, err := certificate.GenerateServer(authority, []string{"localhost"}, {
+identity, err := certificate.GenerateServer(authority, {
+	Hosts:    {"localhost"},
 	Validity: 7 * 24 * time.Hour,
 })
 ```

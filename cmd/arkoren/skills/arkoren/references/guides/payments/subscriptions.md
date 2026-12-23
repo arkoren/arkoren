@@ -33,26 +33,32 @@ not select the agreement your backend creates.
 
 ## Starting Enrollment
 
-Save the immutable enrollment request, a unique operation key, and the selected
+Save the enrollment request, a unique operation key, and the selected
 merchant/test-live environment before calling the provider. With `planReference`
 loaded from your server-owned mapping, build the approval request:
 
 ```go
-request := payment.NewSubscriptionCheckoutRequest(planReference,
-    "https://shop.example/account/billing", "membership-184-enroll")
+request := payment.SubscriptionCheckoutRequest{
+	PlanReference:  planReference,
+	ReturnURL:      "https://shop.example/account/billing",
+	IdempotencyKey: "membership-184-enroll",
+}
 ```
 
 If you need cancellation navigation and correlation, use this alternative
-construction before saving the request:
+request before saving it:
 
 ```go
-request := payment.NewSubscriptionCheckoutRequest(planReference, "https://shop.example/account/billing", "membership-184-enroll", {
-    CancelURL: "https://shop.example/membership",
-    Reference: "membership-184",
-})
+request := payment.SubscriptionCheckoutRequest{
+	PlanReference:  planReference,
+	ReturnURL:      "https://shop.example/account/billing",
+	IdempotencyKey: "membership-184-enroll",
+	CancelURL:      "https://shop.example/membership",
+	Reference:      "membership-184",
+}
 ```
 
-Reference is correlation only, not authorization or idempotency. The constructor
+Reference is correlation only, not authorization or idempotency. The request
 does not check plan existence, create a catalog entry, or grant access.
 
 > [!WARNING]
@@ -106,9 +112,10 @@ subscription ID. Record the intended cancellation durably before dispatch;
 the cancellation request has no caller-supplied idempotency-key field.
 
 ```go
-request := payment.NewCancelSubscriptionRequest(subscriptionID, {
-    Reason: "Membership canceled by owner",
-})
+request := payment.CancelSubscriptionRequest{
+	SubscriptionID: subscriptionID,
+	Reason:         "Membership canceled by owner",
+}
 ```
 
 This requests immediate cancellation, not an end-of-period change. It neither

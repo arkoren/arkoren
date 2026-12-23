@@ -5,9 +5,9 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/ark/iam v0.8.2-0.20261222173033-bcac630999b3
-	arkoren.dev/ark/oauth v0.9.2-0.20261222173033-bcac630999b3
-	arkoren.dev/core v0.23.3-0.20261223001917-e69a2b0edd1b
+	arkoren.dev/ark/iam v0.8.2-0.20261223003012-066f502c52aa
+	arkoren.dev/ark/oauth v0.9.2-0.20261223003012-066f502c52aa
+	arkoren.dev/core v0.23.3-0.20261223003012-066f502c52aa
 	arkoren.dev/driver/aes v0.2.2-0.20261222173033-bcac630999b3
 	arkoren.dev/driver/bcrypt v0.1.1-0.20261222173033-bcac630999b3
 	arkoren.dev/driver/sqlite v0.1.1-0.20261222173033-bcac630999b3

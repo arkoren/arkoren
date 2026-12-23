@@ -582,7 +582,9 @@ import (
 // The scopes below are placeholders: name the scopes your routes check.
 var TokenScopes = application.Provide(func(*application.Composer) *iam.Tokens {
 	return iam.NewTokens({
-		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"read", "write"}),
+		Grants: apitoken.NewGrants(apitoken.AnyScope, {
+			Scopes: {"read", "write"},
+		}),
 	})
 })
 ```
@@ -942,7 +944,9 @@ var CreateOrdersTable = schema.Create("orders", func(table *schema.Table) {
 // migrations run; the application's migrator is the only code that executes it.
 // Migrations only go forward: to undo this one, add a later migration.
 var CreateOrders = migrate.NewMigration("create-orders", {
-	CreateOrdersTable,
+	Steps: {
+		CreateOrdersTable,
+	},
 })
 ```
 
@@ -1569,7 +1573,7 @@ func TestRegistrationEmailVerifiesTheAddress(t *testing.T) {
 
 	var token string
 
-	for _, word := range strings.Fields(mailbox.Sent()[0].TextBody()) {
+	for _, word := range strings.Fields(mailbox.Sent()[0].Text) {
 		if encoded, found := strings.CutPrefix(word, "https://app.example.com/verify-email#"); found {
 			token, err = url.QueryUnescape(encoded)
 			if err != nil {

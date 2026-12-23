@@ -730,9 +730,10 @@ Settled; reopen only with the owner.
   DDL. A driver or package that needs tables exposes
   `Migrations() []migrate.Definition`, and the application adds it to its
   migrator.
-  Define each item with `migrate.NewMigration(id, steps, options)`: a list of
-  steps (schema operations, queries, raw statements, `migrate.Run`) and optional
-  `MigrationOptions` (`DisableTransaction`, `Only`). Migrations are forward-only:
+  Define each item with `migrate.NewMigration(id, {Steps: ...})`: the required
+  `Steps` list (schema operations, queries, raw statements, `migrate.Run`) and
+  the optional `MigrationOptions` fields (`DisableTransaction`, `Only`) share one
+  literal. Migrations are forward-only:
   there is no `Down`, rollback or reversibility, and a shipped group's IDs, group
   names and ledger layout never change. Published definitions keep their getters
   and grouping behavior, not setters. Construction copies owned step/dialect
@@ -1071,7 +1072,7 @@ on pkg.go.dev; the website's API catalog links modules rather than copying them.
 | Change a public API | Update Go doc comments/examples, all callers, relevant consumer guides and affected contributor rules. Keep each `New<X>` constructor, its `<X>Options` type and the field name that holds it consistent (rule 2), with every options field documented with its default. |
 | Add an ark | `ark/<name>/go.mod` requiring a real core version, a relative `use` line in `go.work` for shared development, package docs/examples and relevant guides. Verify with `GOWORK=off`; use no local replaces. It may not import `core/internal` or another ark. Update the Arks guide's availability statement and the website module catalog when the first ark ships. |
 | Add a driver or package that needs tables | Ship `Migrations()` with stable groups and short ids; validate the `Instance` option; use read-only readiness checks returning `ErrNotFound` and naming `Migrations()`. Tests must execute migrations before use and exercise two instances. Document application-owned migration execution in package docs and driver guides. Preserve existing group identities and test actual behavior rather than just source spelling. |
-| Add or change a migration | Append a new `migrate.NewMigration(id, steps, options)` to the group; never edit a shipped step or ID and never add a rollback. Update the readiness check and the tests that execute migrations on all dialects. |
+| Add or change a migration | Append a new `migrate.NewMigration(id, {Steps: ...})` to the group; never edit a shipped step or ID and never add a rollback. Update the readiness check and the tests that execute migrations on all dialects. |
 | Add diagnostic MCP tools to a package | `MCPTools(prefix)` on the owner, direct tool/adapter tests, Go doc examples and diagnostic guides. Composition selects and authorizes tools. |
 | Change MCP CLI metadata or safe failures | The `cmd/arkoren` decoding and renderers, its end-to-end MCP tests, and the `guides/cli/` pages. |
 | Change a foundation module | The module's README, Go doc comments/examples and relevant guides; for `validate`, run `GOWORK=off go generate ./...` in it (a test fails on drift). |

@@ -13,10 +13,12 @@ import (
 // TODO: declare the table's columns. Keep schema changes in schema operations
 // like this one, never dialect SQL.
 var {{.Name}} = migrate.NewMigration("{{.ID}}", {
-	schema.Create("{{.Table}}", func(table *schema.Table) {
-		table.ID()
-		table.Timestamps()
-	}),
+	Steps: {
+		schema.Create("{{.Table}}", func(table *schema.Table) {
+			table.ID()
+			table.Timestamps()
+		}),
+	},
 })
 {{else}}
 // {{.Name}} is the "{{.ID}}" migration. All lists it in the order migrations
@@ -27,6 +29,8 @@ var {{.Name}} = migrate.NewMigration("{{.ID}}", {
 // migration runs, so the stub never applies by accident. Keep schema changes in
 // schema operations like this one, never dialect SQL.
 var {{.Name}} = migrate.NewMigration("{{.ID}}", {
-	schema.Alter("{{.Table}}", func(table *schema.Table) {}),
+	Steps: {
+		schema.Alter("{{.Table}}", func(table *schema.Table) {}),
+	},
 })
 {{end}}

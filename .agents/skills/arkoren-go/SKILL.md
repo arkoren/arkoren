@@ -107,7 +107,25 @@ The shapes below follow `.agents/rework/go1.28.md`. Go 1.28 lets a composite
 literal omit its type when the context supplies it, so options read as
 `New(routes, {Addr: ":8080"})` once formatted as rule 3 requires.
 
-### 1. Required values are arguments, optional values are one literal
+### 1. A call takes at most one literal; required values stay arguments
+
+A call takes at most one brace literal, and every value that needs braces is a
+named field inside it. Never write two adjacent literals such as
+`mail.NewMessage({To: ...}, {Text: ...})`.
+
+- Things that live or are registered (components, definitions) are built with
+  `New`.
+- Things you only send (a message, a request) are plain exported structs written
+  where they are sent. No constructor, no options struct, no getters: the
+  facade copies and validates them before the driver sees them.
+- `New(required scalars or existing values..., {options})` stays for everything
+  else. A required list or map that would stand beside the options literal is a
+  field of that literal instead (`Queues`, `Hostnames`, `Hosts`, `Steps`,
+  `Definitions`, `URLs`), checked at construction like a positional argument:
+  omitting it fails with the package's `ErrInvalidConfig` and never means
+  "allow all".
+- Trailing variadic options layers stay: several layers, the later wins
+  (`options.Merge`). A stored base variable plus one literal is fine.
 
 ```go
 uploads := server.New(routes, {
@@ -120,13 +138,17 @@ store := cache.New(driver)
 
 - Signature: `func New(required..., options ...Options) T`. The variadic makes the
   literal optional.
-- Values the caller already has (driver, handler, client) come first. A value is
+- Values the caller already has (driver, handler, client) come first. A scalar is
   required when it has no safe default and no environment or default-chain
-  fallback (secret, key, DSN, host, bucket, queue map, API key). Order required
+  fallback (secret, key, DSN, host, bucket, API key). Order required
   arguments as the vendor SDK does (`sql.Open(driverName, dsn)`); the constructor
   still validates the content and names it in the error. Everything else is an
   optional field, even when essential (a Redis address, a token from the
-  environment).
+  environment). A required list or map is a documented field of the options
+  struct, so the call keeps one literal.
+- A function argument followed by an options literal is named, never inline:
+  `workflow.New("onboard", onboard, {Retries: 3})`, with `onboard` a declared
+  function. An inline closure followed by a literal hides where the call ends.
 - Per-call variation is a literal on the call, named after it:
   `client.Start(ctx, flow, id, input, {Delay: time.Hour})`.
 - A function passed to arkoren is code that runs later (handlers, loaders, hooks,
@@ -152,18 +174,26 @@ store := cache.New(driver)
 - No `Builder`, `BuilderFunc` or `XBuilder` types exist. Low-level driver records
   that would end in `Options` are named `...Spec` (`workflow.StartSpec`).
 
-### 3. Literals are always multi-line
+### 3. Literal layout
 
-Every non-empty literal without a type name, and every `...Options` literal even
-with its type name, opens on its own line and puts one element per line. This
-holds for a single field, a list of values and nested literals. Only an empty
-`{}` stays on one line. It applies to Go source, tests, doc comments, templates,
-guides, READMEs and website examples.
+The literal passed directly to a call, and any top-level options literal, opens
+on its own line and puts one field or element per line, even for a single field.
+Only an empty `{}` stays on one line. A nested literal may sit on one line when
+the whole line fits in 100 columns and the nested literal holds a single element
+or is a short flat record. A nested literal with several elements, or that does
+not fit, is multi-line. It applies to Go source, tests, doc comments, templates,
+guides, READMEs and website examples; `make style` checks Go source.
 
 ```go
 var admin = gate.NewRole("admin", {
-	Grants: {
-		manage,
+	Grants: {manage},
+})
+
+var mailer = mail.New(driver, {
+	From: {Name: "Acme", Email: "hello@acme.test"},
+	To: {
+		{Name: "Ana", Email: "ana@acme.test"},
+		{Name: "Ben", Email: "ben@acme.test"},
 	},
 })
 ```
@@ -282,19 +312,23 @@ recursively cloned.
 
 ```go
 var AddSlug = migrate.NewMigration("add-slug", {
-	schema.Alter("posts", func(table *schema.Table) {
-		table.String("slug", 255).Nullable()
-	}),
-	query.Raw("UPDATE posts SET slug = LOWER(title)"),
-	migrate.Run(backfillSlugs),
+	Steps: {
+		schema.Alter("posts", func(table *schema.Table) {
+			table.String("slug", 255).Nullable()
+		}),
+		query.Raw("UPDATE posts SET slug = LOWER(title)"),
+		migrate.Run(backfillSlugs),
+	},
 })
 ```
 
-- `NewMigration(id string, steps []Step, options ...MigrationOptions)`. A
-  `migrate.Step` is an interface satisfied by schema operations, queries and raw
-  statements; `migrate.Run` wraps a Go function. Options carry
-  `DisableTransaction` and a dialect restriction `Only`; an empty `Only` list is an
-  error.
+- `NewMigration(id string, options ...MigrationOptions)`. `Steps` is the
+  required field of the literal (a missing or empty list is an invalid
+  migration, kept in `Err()`). A `migrate.Step` is an interface satisfied by
+  schema operations, queries and raw statements; `migrate.Run` wraps a Go
+  function. The other fields are `DisableTransaction` and a dialect restriction
+  `Only`; an empty `Only` list is an error. A later literal replaces `Steps`
+  whole.
 - Construction copies owned step and dialect slices without invoking migration
   functions and rejects empty or nil steps as domain errors; the application's
   migrator stays the only DDL executor. Published definitions keep their getters
@@ -400,8 +434,7 @@ schema of the wrong type is reported by `Err()` naming both types; without
 - **IAM parts** take the sub-package's own options (`iam.NewPassword(hasher, {...})`
   fills `password.Options`); a part that sets `Instance` or `Queue` fails
   construction because those belong to `iam.Options`. Token scopes and the function
-  that limits who may grant them are one value, `apitoken.NewGrants(grantable,
-  scopes)`. A standalone `federation` resolver signs users up only with its own
+  that limits who may grant them are one value, `apitoken.NewGrants(grantable, {Scopes: scopes})`. A standalone `federation` resolver signs users up only with its own
   `SignUp: true`; it does not inherit `Links`.
 
 ### Components, definitions and messages
@@ -432,16 +465,21 @@ queries) are immutable values, usually package-level variables.
   `Handle` and `Dispatch` reject it with `ErrInvalidName` before registration or
   encoding.
 
-**Outbound messages** are immutable values without a registration name:
-`mail.NewMessage(recipients, body, options)` and
-`push.NewMessage(recipient, title, options)`. Options set optional values only;
-published messages expose getters and `Err`, not fields. Capture and publish owned
-containers independently; mail attachments also detach their bytes. Invalid
-messages still apply all options. An omitted mail From can come from Mailer
-defaults, and full validation runs after the defaults without changing the
-original message. Push retention is per-call: the facade zero selects its default
-and `-1` disables retention; the completed driver `SendConfig` uses zero for no
-retention.
+**Outbound messages and requests** are plain exported structs written where they
+are sent, with no constructor, options struct or getters: `mail.Message`,
+`push.Message` and the `payment` requests (`CheckoutRequest`, `RefundRequest`
+and the rest) go straight to `Send` or the payment client. The facade deep
+copies the value (mail attachments detach their bytes, push data and mail
+recipient slices are cloned) and validates the copy before the driver sees it,
+so the caller may reuse or edit its value afterwards and fakes record detached
+copies. `Validate` reports the first invalid field in a fixed order wrapping
+the package sentinel without echoing input values; the payment requests also
+refuse to encode to JSON while invalid, with an unchanged wire format. An
+omitted mail From can come from Mailer defaults, applied to the copy so the
+caller's value never changes. Push retention is per message: the facade zero
+selects the sender default, a positive value overrides it and a negative value
+disables retention. The driver receives only the resolved `SendConfig` (zero
+for no retention), never the unresolved facade value.
 
 **Workflows and steps** keep positional names and typed handlers, then options. A
 nil handler is an `ErrNilFunc` domain error. Set `MaxDuration` before registration

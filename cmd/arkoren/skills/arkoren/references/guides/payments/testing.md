@@ -42,7 +42,10 @@ if err := simulator.ApproveCheckout(ctx, checkout.ID); err != nil {
     t.Fatal(err)
 }
 checkout, err = payments.CompleteCheckout(ctx,
-    payment.NewCompleteCheckoutRequest(checkout.ID, "book-184-complete"))
+    payment.CompleteCheckoutRequest{
+    	CheckoutID:     checkout.ID,
+    	IdempotencyKey: "book-184-complete",
+    })
 if err != nil {
     t.Fatal(err)
 }

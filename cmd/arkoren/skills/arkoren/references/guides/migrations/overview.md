@@ -31,12 +31,14 @@ users := schema.Create("users", func(table *schema.Table) {
 ```
 
 This prepares a [schema operation](schema-builder.md), not a database call.
-Attach it to a stable migration identity. A migration is an ID and a list of
-steps, run in order:
+Attach it to a stable migration identity. A migration is an ID and a
+`Steps` list in an options literal, run in order:
 
 ```go
 createUsers := migrate.NewMigration("create-users", {
-	users,
+	Steps: {
+		users,
+	},
 })
 ```
 
@@ -61,7 +63,9 @@ normalize existing values:
 
 ```go
 normalizeEmails := migrate.NewMigration("normalize-user-emails", {
-	query.Raw("UPDATE users SET email = LOWER(email)"),
+	Steps: {
+		query.Raw("UPDATE users SET email = LOWER(email)"),
+	},
 })
 ```
 
@@ -75,11 +79,13 @@ For logic that needs the current dialect or several facade calls, use
 
 ```go
 lowerEmails := migrate.NewMigration("lower-user-emails", {
-	migrate.Run(func(ctx context.Context, db *database.Database) error {
-		_, err := db.Exec(ctx, query.Raw("UPDATE users SET email = LOWER(email)"))
+	Steps: {
+		migrate.Run(func(ctx context.Context, db *database.Database) error {
+			_, err := db.Exec(ctx, query.Raw("UPDATE users SET email = LOWER(email)"))
 
-		return err
-	}),
+			return err
+		}),
+	},
 })
 ```
 
@@ -95,14 +101,15 @@ ID are kept in the definition's `Err()`, and `Add` rejects the definition with
 its statements are compiled, before any statement of that step runs;
 dialect-specific failures occur during compilation.
 
-Set `Only` in the second literal when the entire migration is intended for one
+Set `Only` beside `Steps` when the entire migration is intended for one
 dialect. `Add` rejects the migration on another dialect rather than silently
 skipping it, and rejects a list that is set but empty:
 
 ```go
 indexEmails := migrate.NewMigration("index-users-email", {
-	query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
-}, {
+	Steps: {
+		query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
+	},
 	DisableTransaction: true,
 	Only: {
 		query.Postgres,

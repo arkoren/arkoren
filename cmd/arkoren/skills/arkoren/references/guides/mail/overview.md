@@ -40,18 +40,16 @@ welcome := WelcomeEmail{Name: "Ada", Email: "ada@example.com"}
 Construct the recipient list and body together, then add the optional subject:
 
 ```go
-message := mail.NewMessage({
+message := mail.Message{
 	To: {
 		{
 			Name:  welcome.Name,
 			Email: welcome.Email,
 		},
 	},
-}, {
-	Text: "Your account is ready.",
-}, {
+	Text:    "Your account is ready.",
 	Subject: "Welcome to Acme",
-})
+}
 ```
 
 At least one address across `To`, `CC`, and `BCC`, and at least one nonempty text

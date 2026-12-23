@@ -3,7 +3,7 @@ title: Overview
 description: Submit typed push messages, choose retention, and distinguish acceptance from browser display.
 order: 10
 summary:
-  - Build immutable messages from typed application input and authorized recipients.
+  - Write push messages from typed application input and authorized recipients.
   - Choose offline retention and handle uncertain acceptance without automatic retries.
   - Observe submission outcomes without treating them as delivery or display confirmation.
 ---
@@ -42,24 +42,26 @@ notice := OrderNotice{OrderID: "123", Path: "/orders/123"}
 ```
 
 Choose the subscription on the server, not from an arbitrary recipient in the
-request. Required arguments identify that recipient and a nonempty UTF-8 title;
-the trailing `push.MessageOptions` literal adds optional body text and application data:
+request. Write a `push.Message` struct: `To` identifies that recipient and `Title`
+is a nonempty UTF-8 title; `Body`, `Data` and `TTL` are optional:
 
 ```go
-message := push.NewMessage(subscription, "Order shipped", {
-	Body: "Your order is on its way.",
+message := push.Message{
+	To:    subscription,
+	Title: "Order shipped",
+	Body:  "Your order is on its way.",
 	Data: {
 		"order_id": notice.OrderID,
 		"url":      notice.Path,
 	},
-})
+}
 ```
 
 `Data` accepts string values, not arbitrary JSON or a provider notification
 object. Body text and metadata keys and values must also be valid UTF-8.
-`Message` is an immutable snapshot: construction copies the map, and
-`Data()` returns a detached copy. A later `MessageOptions` literal replaces `Data` rather than
-merging it. `Err()` and `Validate()` expose the first declaration error.
+`Message` is a plain value: `Send` copies the `Data` map before validating, so
+you may edit or reuse your message afterwards. `Validate()` reports the first
+invalid field without sending.
 
 Pass a `push.Subscription` or `push.Token` value, not a pointer. Tokens are
 interpreted only by a driver that supports them; the Web Push driver accepts
@@ -69,7 +71,7 @@ outgoing requests; [driver endpoint policy](drivers.md#endpoint-policy) does tha
 
 ## Submitting Notifications
 
-Submit the published message once through the sender:
+Submit the message once through the sender:
 
 ```go
 receipt, err := sender.Send(ctx, message)
@@ -95,12 +97,11 @@ The sender requests 24 hours by default. For a status update that becomes stale
 after five minutes, import `time` and override retention for this send:
 
 ```go
-receipt, err := sender.Send(ctx, message, {
-	TTL: 5 * time.Minute,
-})
+message.TTL = 5 * time.Minute
+receipt, err := sender.Send(ctx, message)
 ```
 
-An omitted option or a zero `TTL` inherits the sender default; a negative option
+A zero `TTL` inherits the sender default; a negative one
 requests no offline storage. No-store does not prevent immediate delivery.
 [Drivers](drivers.md#sender-settings) shows how to change the sender default.
 Direct driver calls differ: raw `push.SendConfig{TTL: 0}` means no-store, and a

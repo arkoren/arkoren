@@ -22,9 +22,10 @@ starts or stops the driver. [Consuming Jobs](consuming-jobs.md#worker-lifetime)
 owns runner wiring; the provider sections below own connection setup.
 
 Run installation commands from your application's module directory. Drivers
-take their required values as arguments and optional settings as a trailing
-`Options` literal; a later literal replaces the non-zero fields of an earlier one,
-and a field cannot be reset to zero. Required routing maps are copied.
+take their required scalars (URL, account, stream) as arguments and everything else
+in one `Options` literal, whose `Queues` map is required. A later literal replaces
+the non-zero fields of an earlier one, a map whole, and a field cannot be reset to
+zero. An omitted or empty `Queues` fails construction. The map is copied.
 Native clients, loggers, option functions, and their captured state remain shared;
 configure them before concurrent use. Native calls bypass facade instrumentation.
 
@@ -130,7 +131,9 @@ routes := map[string]rabbitmqqueue.Queue{
 		RoutingKey: "reports",
 	},
 }
-driver, err := rabbitmqqueue.New(amqpURL, routes)
+driver, err := rabbitmqqueue.New(amqpURL, {
+	Queues: routes,
+})
 ```
 
 `New` validates configuration without connecting. Handle `err` before using the
@@ -160,7 +163,8 @@ envelopes contain job data, error text, and the original raw body even for valid
 jobs.
 
 ```go
-driver, err := rabbitmqqueue.New(amqpURL, routes, {
+driver, err := rabbitmqqueue.New(amqpURL, {
+	Queues:       routes,
 	FailureQueue: "app.report-failures",
 })
 ```
@@ -222,7 +226,9 @@ If your application owns a `*amqp091.Connection` from
 `github.com/rabbitmq/amqp091-go`, it must have automatic recovery disabled:
 
 ```go
-driver, err := rabbitmqqueue.NewFrom(connection, routes)
+driver, err := rabbitmqqueue.NewFrom(connection, {
+	Queues: routes,
+})
 ```
 
 `NewFrom` rejects recovery-enabled connections with `ErrInvalidConfig` without
@@ -289,7 +295,9 @@ routes := map[string]natsqueue.Queue{
 		Durable: "reports-worker",
 	},
 }
-driver, err := natsqueue.New("REPORTS", routes)
+driver, err := natsqueue.New("REPORTS", {
+	Queues: routes,
+})
 ```
 
 Construction validates settings without connecting. By default `Start` connects
@@ -303,7 +311,8 @@ Cancel and join handlers first.
 For local development where resource creation is permitted, use this alternative:
 
 ```go
-driver, err := natsqueue.New("REPORTS", routes, {
+driver, err := natsqueue.New("REPORTS", {
+	Queues:    routes,
 	Provision: true,
 })
 ```
@@ -349,7 +358,8 @@ if err != nil {
 Pass that option to a new driver, using your TLS-protected `serverURL`:
 
 ```go
-driver, err := natsqueue.New("REPORTS", routes, {
+driver, err := natsqueue.New("REPORTS", {
+	Queues: routes,
 	URLs: {
 		serverURL,
 	},
@@ -397,7 +407,9 @@ Cancellation stops fetching and leaves unhandled batch messages unacknowledged.
 To reuse an existing `*nats.Conn`, supply it before the stream and routing map:
 
 ```go
-driver, err := natsqueue.NewFrom(connection, "REPORTS", routes)
+driver, err := natsqueue.NewFrom(connection, "REPORTS", {
+	Queues: routes,
+})
 ```
 
 `Start` still checks or provisions resources. `URLs` and `ConnectOptions` are ignored;
@@ -453,7 +465,9 @@ With your provisioned queue URL `reportURL` and configuration-loading context
 ```go
 import "arkoren.dev/driver/aws/awsqueue"
 
-driver, err := awsqueue.New(ctx, map[string]string{"reports": reportURL})
+driver, err := awsqueue.New(ctx, {
+	Queues: {"reports": reportURL},
+})
 ```
 
 `New` validates routes and optional settings before loading region and credentials
@@ -489,7 +503,8 @@ Provision a separate failure queue if terminal jobs need retained reports. With
 its URL `failureURL`, use an alternative construction:
 
 ```go
-driver, err := awsqueue.New(ctx, map[string]string{"reports": reportURL}, {
+driver, err := awsqueue.New(ctx, {
+	Queues:          {"reports": reportURL},
 	FailureQueueURL: failureURL,
 })
 ```
@@ -513,7 +528,8 @@ With a configured native `client` and separately provisioned FIFO work and failu
 URLs, wrap both destinations just as you would standard queues:
 
 ```go
-driver, err := awsqueue.NewFrom(client, map[string]string{"reports": reportFIFOURL}, {
+driver, err := awsqueue.NewFrom(client, {
+	Queues:          {"reports": reportFIFOURL},
 	FailureQueueURL: failureFIFOURL,
 })
 ```
@@ -537,7 +553,9 @@ For a custom region, endpoint, credentials, retries, or HTTP transport, configur
 a `*sqs.Client` from `github.com/aws/aws-sdk-go-v2/service/sqs` first:
 
 ```go
-driver, err := awsqueue.NewFrom(client, map[string]string{"reports": reportURL})
+driver, err := awsqueue.NewFrom(client, {
+	Queues: {"reports": reportURL},
+})
 ```
 
 All queue settings still apply; nil clients are invalid. `NewFrom` makes no SQS
@@ -584,7 +602,9 @@ cfg := aws.Config{
 Wrap that client with the queue you created:
 
 ```go
-driver, err := awsqueue.NewFrom(sqs.NewFromConfig(cfg), map[string]string{"reports": reportURL})
+driver, err := awsqueue.NewFrom(sqs.NewFromConfig(cfg), {
+	Queues: {"reports": reportURL},
+})
 ```
 
 These credentials and plaintext endpoint are local-only. Make your existing worker
@@ -624,7 +644,9 @@ provider's queue ID, not its display name:
 ```go
 import "arkoren.dev/driver/cloudflare/cloudflarequeue"
 
-driver, err := cloudflarequeue.New(token, accountID, map[string]string{"reports": reportQueueID})
+driver, err := cloudflarequeue.New(token, accountID, {
+	Queues: {"reports": reportQueueID},
+})
 ```
 
 Construction validates the required inputs without a request and copies routing. There are no lifecycle hooks; run the shared consumer and use
@@ -640,7 +662,8 @@ Keep the default batch size of one for slow jobs. To allow more time, use an
 alternative construction with `time` imported:
 
 ```go
-driver, err := cloudflarequeue.New(token, accountID, map[string]string{"reports": reportQueueID}, {
+driver, err := cloudflarequeue.New(token, accountID, {
+	Queues:            {"reports": reportQueueID},
 	VisibilityTimeout: 2 * time.Minute,
 })
 ```
@@ -677,7 +700,9 @@ For custom HTTP transport, retries, or middleware, configure a
 `*cloudflare.Client` from `github.com/cloudflare/cloudflare-go/v7` first:
 
 ```go
-driver, err := cloudflarequeue.NewFrom(client, accountID, map[string]string{"reports": reportQueueID})
+driver, err := cloudflarequeue.NewFrom(client, accountID, {
+	Queues: {"reports": reportQueueID},
+})
 ```
 
 The caller owns the client and transport cleanup. `Client()` exposes that same

@@ -6,6 +6,8 @@ arkoren.dev/core v0.23.3-0.20261223001917-e69a2b0edd1b h1:L5o+UuMe0hxjOhqaJwehYm
 arkoren.dev/core v0.23.3-0.20261223001917-e69a2b0edd1b/go.mod h1:stFZUfs8jSPg4tjyHS8NwU0vuCBCsqzrKqa2Y1AyhOA=
 arkoren.dev/foundation/certificate v0.1.0 h1:P/kfGEAmbtjHyoQOo+2AalmGBBDKcndF55smsXS1rQ4=
 arkoren.dev/foundation/certificate v0.1.0/go.mod h1:VEP31kq+BdD47fcEkAJmIuawvWoLFg9ZhDvoXnI0QKw=
+arkoren.dev/foundation/certificate v0.1.2-0.20261223001917-e69a2b0edd1b h1:qw/c9cl73Ovj4u83xOVwqakGklzHQL1m26+NYOXoAxU=
+arkoren.dev/foundation/certificate v0.1.2-0.20261223001917-e69a2b0edd1b/go.mod h1:6SsFFnCO0lo7cvEA0Ot5K0iAbcpSALKJiouc3ZYY3rQ=
 arkoren.dev/foundation/collection v0.1.0 h1:e3C0TK3ycMwSocA5bhIeqZdUInSSxPaz2yVUQPldAIc=
 arkoren.dev/foundation/collection v0.1.0/go.mod h1:mruUlD+0laXztFjDHOypPw02PSL3n6HPqShzl4V1L8E=
 arkoren.dev/foundation/key v0.2.0 h1:M26NZPhEWih/uZ0fP6AG/QprGL/QwPYpC8TSgwzXu7g=

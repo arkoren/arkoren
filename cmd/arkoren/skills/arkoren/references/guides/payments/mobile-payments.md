@@ -24,16 +24,18 @@ support preparation. A channel names a client platform, not wallet acceptance.
 ## Preparing Handoffs
 
 Authenticate the caller, authorize the order, and calculate its price on the
-server. Persist one immutable request, operation key, and merchant/environment
+server. Persist one request, operation key, and merchant/environment
 binding before preparation. A client-supplied price or provider ID must not choose
 what gets charged. For an authorized EUR 25.00 order on iOS:
 
 ```go
 amount, err := payment.NewMoney("EUR", 2500)
-request := payment.NewPreparePaymentRequest(amount, "book-184-native", {
-    Channel:   payment.ClientChannelIOS,
-    Reference: "book-184",
-})
+request := payment.PreparePaymentRequest{
+	Amount:         amount,
+	IdempotencyKey: "book-184-native",
+	Channel:        payment.ClientChannelIOS,
+	Reference:      "book-184",
+}
 ```
 
 Use `ClientChannelAndroid` for Android. Reference is optional correlation, not
@@ -106,7 +108,10 @@ Use the separate completion key already saved for this attempt:
 ```go
 if checkout.NeedsCompletion {
     checkout, err = payments.CompleteCheckout(ctx,
-        payment.NewCompleteCheckoutRequest(checkoutID, completionKey))
+        payment.CompleteCheckoutRequest{
+        	CheckoutID:     checkoutID,
+        	IdempotencyKey: completionKey,
+        })
 }
 ```
 

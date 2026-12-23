@@ -13,6 +13,8 @@ import (
 // The scopes below are placeholders: name the scopes your routes check.
 var TokenScopes = application.Provide(func(*application.Composer) *iam.Tokens {
 	return iam.NewTokens({
-		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"read", "write"}),
+		Grants: apitoken.NewGrants(apitoken.AnyScope, {
+			Scopes: {"read", "write"},
+		}),
 	})
 })

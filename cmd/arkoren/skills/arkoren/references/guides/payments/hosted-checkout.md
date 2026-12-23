@@ -19,30 +19,35 @@ collected the expected payment. Use a [configured client](drivers.md) named
 
 Authenticate the buyer and authorize their saved order before creating checkout.
 Derive the amount, currency, reference, and redirect destinations from server
-data, not request-supplied prices or arbitrary URLs. Save the immutable request,
+data, not request-supplied prices or arbitrary URLs. Save the request,
 merchant/environment association, and a unique operation key before dispatch.
 Use one key for this logical creation, not a new key for each HTTP retry.
 
-For a server-priced book order, construct an explicit EUR 25.00 request:
+For a server-priced book order, write an explicit EUR 25.00 request:
 
 ```go
 amount, err := payment.NewMoney("EUR", 2500)
-request := payment.NewCheckoutRequest(
-    amount, "https://shop.example/payments/return", "book-184-checkout")
+request := payment.CheckoutRequest{
+	Amount:         amount,
+	ReturnURL:      "https://shop.example/payments/return",
+	IdempotencyKey: "book-184-checkout",
+}
 ```
 
 `NewMoney` uses exact minor units; provider currency limits still apply.
-Request constructors perform no I/O. Requests are immutable; `Err()` exposes
-construction errors, and facade calls validate before dispatch. To add
-correlation or a cancellation destination, construct this alternative before
-saving the request:
+Requests perform no I/O; `Validate(ctx)` exposes the first invalid field, and
+facade calls validate before dispatch. To add correlation or a cancellation
+destination, write this alternative before saving the request:
 
 ```go
-request := payment.NewCheckoutRequest(amount, "https://shop.example/payments/return", "book-184-checkout", {
-    Description: "Book order",
-    Reference:   "book-184",
-    CancelURL:   "https://shop.example/cart",
-})
+request := payment.CheckoutRequest{
+	Amount:         amount,
+	ReturnURL:      "https://shop.example/payments/return",
+	IdempotencyKey: "book-184-checkout",
+	Description:    "Book order",
+	Reference:      "book-184",
+	CancelURL:      "https://shop.example/cart",
+}
 ```
 
 Reference is optional correlation, not authorization, idempotency, or a searchable
@@ -111,7 +116,10 @@ Only then submit required completion with the persisted key:
 ```go
 if checkout.NeedsCompletion {
     checkout, err = payments.CompleteCheckout(ctx,
-        payment.NewCompleteCheckoutRequest(checkoutID, completionKey))
+        payment.CompleteCheckoutRequest{
+        	CheckoutID:     checkoutID,
+        	IdempotencyKey: completionKey,
+        })
 }
 ```
 

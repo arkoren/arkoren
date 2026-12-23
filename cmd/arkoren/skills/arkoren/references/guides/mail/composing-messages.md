@@ -1,20 +1,21 @@
 ---
 title: Composing Messages
-description: Build immutable email messages with recipient groups, alternative bodies, attachments, and inline images.
+description: Write email messages as plain structs with recipient groups, alternative bodies, attachments, and inline images.
 order: 30
 summary:
   - Compose recipient groups and text or HTML alternatives from authorized application data.
   - Add downloadable files and inline images while respecting byte ownership and provider mappings.
-  - Inspect immutable messages and distinguish construction errors from complete-message validation.
+  - Understand how sending copies a message and how validation reports the first invalid field.
   - Encode raw MIME with explicit sender and Message-ID values and recognize wire-format limits.
 ---
 
 # Composing Messages
 
 A report-ready email can start as plain text and later gain HTML or an attached
-file without changing how you submit it. Build those choices into a
-`mail.Message` with `mail.NewMessage`. Recipients and body are required inputs;
-the trailing `mail.MessageOptions` literal sets optional sender, subject, reply-to, and attachments.
+file without changing how you submit it. Write those choices as the fields of a
+`mail.Message` struct: `To`, `CC`, `BCC`, `Text`, `HTML`, `Subject`, `From`,
+`ReplyTo` and `Attachments`. There is no constructor. At least one recipient and
+one body are required; everything else is optional.
 
 Examples import `arkoren.dev/core/service/mail` and assume a
 [configured mailer](drivers.md#connecting-mailers). Send each completed value
@@ -47,22 +48,19 @@ notice := ReportEmail{
 Start with the text representation and optional subject:
 
 ```go
-message := mail.NewMessage({
-	To: {
-		notice.Recipient,
-	},
-}, {
-	Text: notice.Text,
-}, {
+message := mail.Message{
+	To:      {notice.Recipient},
+	Text:    notice.Text,
 	Subject: notice.Subject,
-})
-err := message.Err()
+}
+err := mailer.Send(ctx, message)
 ```
 
-`Err()` reports the first construction error, wrapping `mail.ErrInvalidMessage`,
-without requiring a sender that the mailer can supply. At least one recipient
-across all groups and one nonempty body representation are required. Neither
-can be repaired by the optional builder. The zero message is invalid.
+`Send` validates a copy of the message and reports the first invalid field,
+wrapping `mail.ErrInvalidMessage`, without disclosing any input value. At least
+one recipient across all groups and one nonempty body representation are
+required, and the zero message is invalid. The sender can be supplied by the
+mailer's defaults.
 
 `Subject` may be empty, but CR or LF is rejected. Each `mail.Address` requires
 a bare mailbox in `Email`; `Name` is an optional display name. Address and display
@@ -75,23 +73,12 @@ When support should see a copy while an audit recipient stays out of visible
 headers, select the groups explicitly:
 
 ```go
-message := mail.NewMessage({
-	To: {
-		notice.Recipient,
-	},
-	CC: {
-		{
-			Email: "support@acme.test",
-		},
-	},
-	BCC: {
-		{
-			Email: "audit@acme.test",
-		},
-	},
-}, {
+message := mail.Message{
+	To:   {notice.Recipient},
+	CC:   {{Email: "support@acme.test"}},
+	BCC:  {{Email: "audit@acme.test"}},
 	Text: notice.Text,
-})
+}
 ```
 
 `CC` is visible to recipients; `BCC` is not placed in visible delivery headers.
@@ -106,19 +93,16 @@ render it. Render and escape untrusted values before construction; Arkoren does
 not render templates or sanitize HTML:
 
 ```go
-message := mail.NewMessage({
-	To: {
-		notice.Recipient,
-	},
-}, {
+message := mail.Message{
+	To:   {notice.Recipient},
 	Text: notice.Text,
 	HTML: notice.HTML,
-})
+}
 ```
 
 These are two representations of one email, not two submissions. Text-only
 and HTML-only messages are also valid. Arkoren does not derive one representation
-from the other; getters return exactly the supplied strings.
+from the other; the fields keep exactly the supplied strings.
 
 ## File Attachments
 
@@ -127,13 +111,9 @@ its already-loaded bytes. Here `reportPDF` is an application-owned `[]byte`
 containing the authorized report:
 
 ```go
-message := mail.NewMessage({
-	To: {
-		notice.Recipient,
-	},
-}, {
+message := mail.Message{
+	To:   {notice.Recipient},
 	Text: "Your weekly report is attached.",
-}, {
 	Attachments: {
 		{
 			Filename:    "weekly-report.pdf",
@@ -141,17 +121,16 @@ message := mail.NewMessage({
 			Data:        reportPDF,
 		},
 	},
-})
+}
 ```
 
 Filename, content type, and nonempty unencoded data are all required. Empty
 `ContentType` does not select `application/octet-stream`. Omitted disposition
 becomes `mail.AttachmentDispositionAttachment`, a downloadable file.
-`Attachments` replaces the whole list; pass all files in one call rather than
-calling it repeatedly to append.
+`Attachments` is one list; put every file in it.
 
-Construction copies attachment records and bytes, so later changes to
-`reportPDF` cannot change the message. That copying and encoding consume memory;
+Sending copies attachment records and bytes before validation, so later changes
+to `reportPDF` cannot change the submitted message. That copying and encoding consume memory;
 for large reports, use [file storage](../file-storage/overview.md) and send an
 [authorized signed URL](../file-storage/signed-urls.md) instead. Keep confidential
 files out of diagnostic dumps even after construction.
@@ -170,13 +149,9 @@ attachment a bare content ID and reference it through a matching HTML `cid:` URL
 Here `logoPNG` contains an already-loaded image:
 
 ```go
-message := mail.NewMessage({
-	To: {
-		notice.Recipient,
-	},
-}, {
+message := mail.Message{
+	To:   {notice.Recipient},
 	HTML: `<p>Your report is ready.</p><img src="cid:logo.png">`,
-}, {
 	Attachments: {
 		{
 			Filename:    "logo.png",
@@ -186,7 +161,7 @@ message := mail.NewMessage({
 			ContentID:   "logo.png",
 		},
 	},
-})
+}
 ```
 
 An inline part requires `ContentID`; a regular attachment must omit it. Content
@@ -198,41 +173,35 @@ Using the filename as the ID also meets [Mailgun's restriction](drivers.md#attac
 message keeps the bare value. Driver acceptance does not guarantee that a
 particular mail client displays the image.
 
-## Immutable Values
+## Copies and Validation
 
-A published message has getters, not mutable fields or setters. Read
-`From()`, `To()`, `CC()`, `BCC()`, `ReplyTo()`, `Subject()`, `TextBody()`,
-`HTMLBody()`, or `Attachments()`; construct another message to change content.
-Optional lists and attachment
-bytes are copied when set and again at publication. Slice getters return
-independent copies, including each attachment's bytes.
+A `mail.Message` is a plain value: you may reuse or edit it after sending.
+`Send` copies it deeply (recipient groups, attachment records and attachment
+bytes) and validates the copy before any driver sees it, so a driver or fake
+never shares memory with your value. Mailer defaults for `From` and `ReplyTo`
+apply to that copy, never to your value.
 
-With a message that has at least one attachment, preparing an export copy does
-not rewrite the original message:
+Preparing an export copy with `Clone` does not rewrite the original message:
 
 ```go
-files := message.Attachments()
-files[0].Filename = "download.pdf"
+export := message.Clone()
+export.Attachments[0].Filename = "download.pdf"
 ```
 
-Only `files` changes; sending `message` still uses its original filename and bytes.
+Only `export` changes; sending `message` still uses its original filename and bytes.
 
-Construction keeps the first error and reports it with `Err()`, even when required
-inputs are invalid: recipients are checked before the body, then the options in the order
-`From`, `Subject`, `ReplyTo`, `Attachments`. Fix invalid input by constructing a
-new message. When you pass several `mail.MessageOptions` literals, a later
-non-zero field replaces the earlier one, and a list is replaced whole.
-
-`Validate()` checks a complete message including the sender, without applying
-defaults. An omitted sender can pass `Err()` but fail `Validate()` until the
-mailer completes it. Direct driver sends and MIME encoding require the complete
-form. An invalid `From` is a construction error, not
-a request to fall back to a [sender default](configuration.md).
+`Validate()` checks the message exactly as `Send` does, but without applying
+defaults, and reports the first invalid field in a fixed order: recipients
+(count first, then `To`, `CC` and `BCC` addresses), body, `From` when set,
+`Subject`, `ReplyTo`, attachments, and last a required sender. An omitted sender
+can therefore be the only problem until the mailer completes it. Direct driver
+sends and MIME encoding require the complete form. An invalid `From` is an
+error, not a request to fall back to a [sender default](configuration.md).
 
 ## MIME Encoding
 
 SMTP and SES encode MIME automatically. If an integration needs raw bytes,
-construct a message with an explicit valid sender and pass a modern RFC 5322
+use a message with an explicit valid sender and pass a modern RFC 5322
 Message-ID; this function does not apply mailer defaults:
 
 ```go

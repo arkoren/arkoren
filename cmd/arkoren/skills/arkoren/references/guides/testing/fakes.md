@@ -38,17 +38,15 @@ Keep the operation being tested real. This small application function constructs
 
 ```go
 func sendWelcome(ctx context.Context, mailer *mail.Mailer, address string) error {
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: {
 			{
 				Email: address,
 			},
 		},
-	}, mail.Body{
-		Text: "Your account is ready.",
-	}, {
+		Text:    "Your account is ready.",
 		Subject: "Welcome",
-	})
+	}
 	_, err := mailer.Send(ctx, message)
 	return err
 }

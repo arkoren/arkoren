@@ -487,7 +487,9 @@ owned Paho manager and waits for its first connection:
 ```go
 import "arkoren.dev/driver/mqtt/mqttbroadcast"
 
-driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"})
+driver, err := mqttbroadcast.New({
+	URLs: {"mqtt://localhost:1883"},
+})
 ```
 
 Handle the error, apply [lifecycle hooks](#driver-lifecycle), then use the facades
@@ -522,7 +524,8 @@ If your broker requires a different keepalive interval, use a duration:
 ```go
 import "time"
 
-driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+driver, err := mqttbroadcast.New({
+	URLs:      {"mqtt://localhost:1883"},
 	KeepAlive: 45 * time.Second,
 })
 ```
@@ -628,7 +631,7 @@ Start only this project:
 docker compose -p arkoren-broadcast-mqtt-demo up -d
 ```
 
-Connect with `mqttbroadcast.New([]string{"mqtt://localhost:11883"})`.
+Connect with `mqttbroadcast.New` and `URLs` set to `mqtt://localhost:11883`.
 Successful `Start(ctx)` confirms connectivity. Run the consumer, publish
 `o-1042`, and check the indexer to verify envelope delivery, not just connection.
 

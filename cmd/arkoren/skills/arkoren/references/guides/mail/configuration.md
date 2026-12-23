@@ -1,6 +1,6 @@
 ---
 title: Sender Defaults
-description: Share sender and reply-to addresses across messages and override them without mutating published values.
+description: Share sender and reply-to addresses across messages and override them without mutating your message values.
 order: 40
 summary:
   - Set shared sender and reply-to defaults without mixing in provider connection settings.
@@ -78,23 +78,21 @@ reply := SupportReply{
 }
 ```
 
-Set these optional addresses in the `mail.MessageOptions` literal of the immutable message, then
+Set these optional addresses in the `From` and `ReplyTo` fields of the message, then
 submit it with your nonnil request or job context `ctx`:
 
 ```go
-message := mail.NewMessage({
+message := mail.Message{
 	To: {
 		reply.Recipient,
 	},
-}, {
 	Text: reply.Text,
-}, {
 	From: reply.Sender,
 	ReplyTo: {
 		reply.ReplyTo,
 	},
 	Subject: "Your support request",
-})
+}
 receipt, err := mailer.Send(ctx, message)
 ```
 
@@ -106,15 +104,15 @@ still inherits the mailer's reply-to list.
 
 An empty message reply-to list cannot suppress a configured default: inheritance
 resumes. If an email must have no reply-to header, use a mailer with no default
-reply-to. A malformed `From` records a construction error; an empty one means
+reply-to. A malformed `From` makes validation fail; an empty one means
 the message omits the sender and falls back to the default.
 
 Defaults are applied to a local copy. Sending does not change your original
-message or replace its getters with completed values.
-Use `message.Err()` to check construction before defaults; `message.Validate()`
-requires a complete sender without applying them. See
-[immutable composition](composing-messages.md#immutable-values) for ownership
-and error behavior.
+message or fill in its empty fields.
+`message.Validate()` checks a message without applying the defaults, so it
+requires a complete sender. See
+[copies and validation](composing-messages.md#copies-and-validation) for
+ownership and error behavior.
 
 ## Reusable Policy
 

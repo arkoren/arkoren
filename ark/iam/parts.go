@@ -272,10 +272,8 @@ type Permissions struct {
 //     user's expanded roles and permissions for gate.HasPermission and
 //     gate.HasRole; this setting wins over [Options.Guard];
 //   - with [Options.Tokens], the token ceiling becomes
-//     apitoken.NewGrants(store.Permissions, {
-//     	Scopes: store.Catalog(),
-//     }), unless the tokens
-//     literal names its own Grants, so a token never carries more than its owner
+//     apitoken.NewGrants(store.Permissions, {Scopes: store.Catalog()}), unless
+//     the tokens literal names its own Grants, so a token never carries more than its owner
 //     holds. A positive [apitoken.GrantsOptions.TTL] caches the ceiling on top
 //     of [permission.Options.CacheTTL], so a revoke can take both lifetimes to
 //     reach a token: keep it at zero, the default, and cache in the store.

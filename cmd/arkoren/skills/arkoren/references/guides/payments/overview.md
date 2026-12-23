@@ -6,7 +6,7 @@ order: 10
 summary:
   - Distinguish checkout approval, payment collection, refunds, and subscription lifecycle.
   - Read matching provider payment evidence before committing fulfillment.
-  - Construct immutable requests and choose the guide for each payment task.
+  - Write request structs and choose the guide for each payment task.
 ---
 
 # Payments Overview
@@ -75,15 +75,18 @@ unknown currencies return `ErrUnsupported`, and providers can accept fewer.
 
 ## Request Values
 
-Construct operation inputs with their typed `New*Request` functions rather than
-assigning request fields. Required values are positional; optional settings go in a trailing options literal.
-Published requests expose getters and are immutable.
+Operation inputs are plain structs you write where you submit them:
+`payment.CheckoutRequest`, `payment.SubscriptionCheckoutRequest`,
+`payment.PreparePaymentRequest`, `payment.CompleteCheckoutRequest`,
+`payment.RefundRequest` and `payment.CancelSubscriptionRequest`. There are no
+constructors, options structs or getters, and the client copies and validates a
+request before it reaches the provider driver.
 
-`Err()` preserves the first invalid construction input. Build a new request to correct it. `Validate(ctx)` checks
-the context before construction validity, and facade calls validate before
-dispatch. Valid request JSON preserves its field names; encoding invalid
-requests fails, and decoding validates temporary state before replacing a value.
-`Money` remains a plain value, not a builder.
+`Validate(ctx)` checks the context first, then reports the first invalid field,
+without echoing any input value; facade calls validate before dispatch. Valid
+request JSON preserves its field names; encoding invalid requests fails, and
+decoding validates a temporary value before replacing yours. `Money` is a plain
+value built with `NewMoney`.
 
 ## Choosing Flows
 

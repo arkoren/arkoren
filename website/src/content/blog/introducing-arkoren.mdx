@@ -194,8 +194,10 @@ PostgreSQL, MySQL, and SQLite. Wrap the definition in a named migration with
 `migrate` from `arkoren.dev/core/service/database/migrate`:
 
 ```go
-createArticles := migrate.NewMigration("create-articles", func(migration *migrate.MigrationBuilder) {
-	migration.Up(migrate.Schema(articles))
+createArticles := migrate.NewMigration("create-articles", {
+	Steps: func(migration *migrate.MigrationBuilder) {
+		migration.Up(migrate.Schema(articles))
+	},
 })
 ```
 

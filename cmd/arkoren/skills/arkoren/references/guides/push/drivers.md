@@ -40,7 +40,7 @@ fake := pushtest.New()
 sender := push.New(fake)
 ```
 
-Pass `sender` to the application code under test. The fake records immutable
+Pass `sender` to the application code under test. The fake records detached
 messages and resolved TTL values; [submission tests](testing.md#asserting-submissions)
 show precise assertions and failure injection. `Sent()` returns a detached slice
 and message metadata accessors return copies.

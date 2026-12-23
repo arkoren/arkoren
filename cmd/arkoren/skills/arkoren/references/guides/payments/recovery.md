@@ -17,7 +17,7 @@ preparation, enrollment, completion, refunds, and cancellation.
 
 ## Recording Attempts
 
-Before dispatch, save the authorized application account/order, immutable request,
+Before dispatch, save the authorized application account/order, request,
 logical operation identity, provider, merchant, and test/live environment. Save
 the operation key where the request supports one. Cancellation has no portable
 caller-key field, but still needs an application-owned operation record.

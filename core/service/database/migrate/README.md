@@ -14,7 +14,7 @@ Install `arkoren.dev/core` with `go get arkoren.dev/core`. Import
 context; focused snippets expose error results, which your caller must check
 before continuing.
 
-Declare migrations with `NewMigration(id, steps, options...)`. A step is a schema
+Declare migrations with `NewMigration(id, {Steps: ...})`. A step is a schema
 operation, a query, a raw statement, or `migrate.Run(fn)` for Go code, and the
 steps run in the order listed on one session and in one transaction. The
 published `Definition` is immutable: the step and dialect slices are copied, while

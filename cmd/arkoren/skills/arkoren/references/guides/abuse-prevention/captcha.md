@@ -67,7 +67,9 @@ Import `arkoren.dev/driver/cloudflare/cloudflarecaptcha`. With `secret` loaded
 from server configuration, construct the verifier:
 
 ```go
-verifier, err := cloudflarecaptcha.New(secret, []string{"app.example.com"})
+verifier, err := cloudflarecaptcha.New(secret, {
+	Hostnames: {"app.example.com"},
+})
 ```
 
 Construction validates local settings without network I/O. A blank secret, empty
@@ -79,8 +81,9 @@ If feedback needs a shorter budget, import `time` and use this alternative
 construction:
 
 ```go
-verifier, err := cloudflarecaptcha.New(secret, []string{"app.example.com"}, {
-	Timeout: 2 * time.Second,
+verifier, err := cloudflarecaptcha.New(secret, {
+	Hostnames: {"app.example.com"},
+	Timeout:   2 * time.Second,
 })
 ```
 
@@ -152,7 +155,9 @@ Configure Application Default Credentials (ADC) for assessment creation, with
 `projectID`, and public `siteKey`, construct the verifier:
 
 ```go
-verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, []string{"app.example.com"})
+verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, {
+	Hostnames: {"app.example.com"},
+})
 ```
 
 Construction validates settings and loads credentials; it does not create an
@@ -166,8 +171,9 @@ If you use a restricted server API key instead of ADC, pass it in this alternati
 construction. `apiKey` is not the public browser site key:
 
 ```go
-verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, []string{"app.example.com"}, {
-	APIKey: apiKey,
+verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, {
+	Hostnames: {"app.example.com"},
+	APIKey:    apiKey,
 })
 ```
 
@@ -180,7 +186,8 @@ If your application already owns an authenticated `*http.Client` named `client`,
 select it instead of ADC:
 
 ```go
-verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, []string{"app.example.com"}, {
+verifier, err := gcpcaptcha.New(ctx, projectID, siteKey, {
+	Hostnames:  {"app.example.com"},
 	HTTPClient: client,
 })
 ```

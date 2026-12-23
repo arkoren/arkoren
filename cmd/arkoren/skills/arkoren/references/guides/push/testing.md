@@ -42,7 +42,7 @@ type OrderNotice struct {
 
 Construct a fresh fake per test and inject its sender into your application.
 This complete test demonstrates the submission boundary directly; replace its
-`Send` call and message construction with your order service invocation when
+`Send` call and message with your order service invocation when
 testing that service's behavior:
 
 ```go
@@ -52,13 +52,15 @@ func TestOrderNotice(t *testing.T) {
 	sender := push.New(fake)
 	recipient := push.Token("test-device")
 	notice := OrderNotice{OrderID: "123", Path: "/orders/123"}
-	message := push.NewMessage(recipient, "Order shipped", {
-		Body: "Your order is on its way.",
+	message := push.Message{
+		To:    recipient,
+		Title: "Order shipped",
+		Body:  "Your order is on its way.",
 		Data: {
 			"order_id": notice.OrderID,
 			"url":      notice.Path,
 		},
-	})
+	}
 	if _, err := sender.Send(t.Context(), message, {
 		TTL: 5 * time.Minute,
 	}); err != nil {
@@ -99,7 +101,10 @@ func TestUnknownAcceptance(t *testing.T) {
 	fake := pushtest.New()
 	fake.FailNext(errors.Join(context.Canceled, push.ErrOutcomeUnknown))
 	sender := push.New(fake)
-	message := push.NewMessage(push.Token("test-device"), "Order shipped")
+	message := push.Message{
+		To:    push.Token("test-device"),
+		Title: "Order shipped",
+	}
 	receipt, err := sender.Send(t.Context(), message)
 	if !errors.Is(err, push.ErrOutcomeUnknown) || !errors.Is(err, context.Canceled) {
 		t.Fatal("expected uncertain acceptance with preserved cancellation")

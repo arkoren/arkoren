@@ -41,9 +41,11 @@ If you are **not** using IAM's permission store, supply your own grant function 
 ```go
 identity, err := iam.New(db, store, {
 	Tokens: iam.NewTokens({
-		Grants: apitoken.NewGrants(grantable, []string{
-			"posts:read",
-			"posts:write",
+		Grants: apitoken.NewGrants(grantable, {
+			Scopes: {
+				"posts:read",
+				"posts:write",
+			},
 		}),
 	}),
 })

@@ -13,7 +13,18 @@ compatibility layer: delete the old API in the same change that adds the new one
 Go 1.28 lets a composite literal omit its type when the context supplies it:
 `New(routes, {Addr: ":8080"})` with formatting as below.
 
-### 1. Required values are arguments, optional values are one literal
+### 1. A call takes at most one literal; required values stay arguments
+
+A call takes at most one brace literal, and every value that needs braces is a
+named field inside it. Things that live or are registered (components,
+definitions) are built with `New`. Things you only send (`mail.Message`,
+`push.Message`, the `payment` requests) are plain exported structs written where
+they are sent, with no constructor, options struct or getters; the facade copies
+and validates them before the driver. Required lists and maps that would stand
+beside the options literal are fields of it (`Queues`, `Hostnames`, `Hosts`,
+`Steps`, `Definitions`, `URLs`, `Scopes`) and still fail construction when
+omitted. A function argument followed by an options literal is a named function,
+not an inline closure. The trailing variadic layers stay.
 
 ```go
 uploads := server.New(routes, {
@@ -26,7 +37,7 @@ store := cache.New(driver)
 
 - Signature: `func New(required..., options ...Options) T`. The variadic makes the
   literal optional.
-- A value is required when it has no safe default and no environment fallback,
+- A scalar is required when it has no safe default and no environment fallback,
   exactly as before. Required arguments keep their current order.
 - Per-call option functions (`workflow.Delay(d)`) become literals too:
   `client.Start(ctx, flow, id, input, {Delay: time.Hour})`, formatted as below.
@@ -45,23 +56,24 @@ store := cache.New(driver)
 - Plain groups of values are nested literals: `Backoff: {Initial: ...}`.
 - `Builder`, `BuilderFunc` and every `XBuilder` type disappear.
 
-### 3. Literals are always multi-line
+### 3. Literal layout
 
-Every non-empty literal without a type name, and every options literal with one,
-opens on its own line and has one element per line. This includes a single field,
-a list of values, and nested literals. Only an empty `{}` stays on one line.
+The literal passed directly to a call, and any top-level options literal, opens
+on its own line with one field or element per line, even for a single field. Only
+an empty `{}` stays on one line. A nested literal may sit on one line when the
+whole line fits in 100 columns and the nested literal holds a single element or
+is a short flat record.
 
 ```go
 var admin = gate.NewRole("admin", {
-	Grants: {
-		manage,
-	},
+	Grants: {manage},
 })
 ```
 
-Never `{Grants: {manage}}`. Ordinary typed lists such as `[]string{"a", "b"}` keep
-their normal formatting. Inside an options literal, leave the list or map type out
-(`Tools: {`, not `Tools: []llm.Tool{`). `make style` checks this in Go files; check Markdown by eye.
+Never `gate.NewRole("admin", {Grants: {manage}})`. Ordinary typed lists such as
+`[]string{"a", "b"}` keep their normal formatting. Inside an options literal, leave
+the list or map type out (`Tools: {`, not `Tools: []llm.Tool{`). `make style`
+checks this in Go files; check Markdown by eye.
 
 ### 4. The zero value is the default
 
@@ -135,16 +147,19 @@ with chained columns. Nothing inside table definitions changes.
 
 ```go
 var AddSlug = migrate.NewMigration("add-slug", {
-	schema.Alter("posts", func(table *schema.Table) {
-		table.String("slug", 255).Nullable()
-	}),
-	query.Raw("UPDATE posts SET slug = LOWER(title)"),
-	migrate.Run(backfillSlugs),
+	Steps: {
+		schema.Alter("posts", func(table *schema.Table) {
+			table.String("slug", 255).Nullable()
+		}),
+		query.Raw("UPDATE posts SET slug = LOWER(title)"),
+		migrate.Run(backfillSlugs),
+	},
 })
 
 var IndexEmails = migrate.NewMigration("index-emails", {
-	query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
-}, {
+	Steps: {
+		query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
+	},
 	DisableTransaction: true,
 	Only: {
 		query.Postgres,
@@ -155,7 +170,8 @@ var IndexEmails = migrate.NewMigration("index-emails", {
 - `migrate.Step` is an interface with `Statements() []query.Statementer`, satisfied by
   schema operations, queries and raw statements. `migrate.Run` wraps
   `func(context.Context, *database.Database) error`.
-- `NewMigration(id string, steps []Step, options ...MigrationOptions)`.
+- `NewMigration(id string, options ...MigrationOptions)`; `Steps` is the required
+  field of the literal.
 - Remove `Down`, `Rollback`, `RollbackOption`, `Steps`, `Reversible`,
   `ErrIrreversible`, and the `migrate.Exec` and `migrate.Schema` wrappers.
 - Keep the ledger table, its batch column, group names and every shipped migration ID
@@ -308,7 +324,7 @@ package's `ErrInvalidConfig`.
   `password.Options`. A part that sets `Instance` or `Queue` fails construction: those
   belong to `iam.Options`.
 - Token scopes and the function that limits who may grant them are one value,
-  `apitoken.NewGrants(grantable, scopes)`.
+  `apitoken.NewGrants(grantable, {Scopes: scopes})`.
 - A standalone `federation` resolver signs users up only with its own `SignUp: true`; it
   no longer inherits the setting of `Links`.
 

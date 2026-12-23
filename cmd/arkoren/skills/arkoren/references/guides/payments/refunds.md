@@ -35,11 +35,15 @@ including concurrent requests; a locally calculated balance is not a reservation
 ## Submitting Refunds
 
 Give this logical refund its own durable operation key, distinct from checkout
-and completion keys. Save the immutable request, original payment ID, and
+and completion keys. Save the request, original payment ID, and
 merchant/environment before dispatch:
 
 ```go
-request := payment.NewRefundRequest(paymentID, refundAmount, "book-184-refund-1")
+request := payment.RefundRequest{
+	PaymentID:      paymentID,
+	Amount:         refundAmount,
+	IdempotencyKey: "book-184-refund-1",
+}
 ```
 
 Reuse that key only for the identical request within the provider's documented

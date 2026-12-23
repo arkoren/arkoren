@@ -253,7 +253,7 @@ func (sys *system) verificationToken() string {
 	if len(sent) == 0 {
 		sys.t.Fatal("no email was sent")
 	}
-	for _, word := range strings.Fields(sent[len(sent)-1].TextBody()) {
+	for _, word := range strings.Fields(sent[len(sent)-1].Text) {
 		_, fragment, found := strings.Cut(word, "#")
 		if !found {
 			continue
@@ -265,7 +265,7 @@ func (sys *system) verificationToken() string {
 
 		return token
 	}
-	sys.t.Fatalf("email has no link: %q", sent[len(sent)-1].TextBody())
+	sys.t.Fatalf("email has no link: %q", sent[len(sent)-1].Text)
 
 	return ""
 }

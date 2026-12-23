@@ -187,8 +187,9 @@ workers. Given a started service `observations`, replace ordinary registry
 construction with worker registration:
 
 ```go
-registry, err := workflow.NewRegistry([]workflow.Definition{Onboard, SendWelcome}, {
-	Telemetry: observations,
+registry, err := workflow.NewRegistry({
+	Definitions: {Onboard, SendWelcome},
+	Telemetry:   observations,
 })
 ```
 

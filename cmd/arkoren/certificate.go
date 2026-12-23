@@ -87,7 +87,9 @@ func generateCertificateServer(ctx context.Context, options certificateServerArg
 		return fmt.Errorf("load certificate issuer: %w", err)
 	}
 
-	identity, err := certificate.GenerateServer(issuer, options.hosts)
+	identity, err := certificate.GenerateServer(issuer, {
+		Hosts: options.hosts,
+	})
 
 	if err != nil {
 		return fmt.Errorf("generate server certificate: %w", err)
