@@ -65,7 +65,7 @@ func TestStyleReportsViolationsWithoutFailingUnlistedModule(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "core"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	source := "package a\n\nvar v = []struct{ A int }{{1}}\n"
+	source := "package a\n\nvar v = g({A: 1})\n"
 	if err := os.WriteFile(filepath.Join(root, "core", "a.go"), []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestStyleFailsListedModule(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".github", "style-modules.txt"), []byte("core\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	source := "package a\n\nvar v = []struct{ A int }{{1}}\n"
+	source := "package a\n\nvar v = g({A: 1})\n"
 	if err := os.WriteFile(filepath.Join(root, "core", "a.go"), []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}

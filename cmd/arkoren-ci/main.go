@@ -36,8 +36,10 @@ inventory emits one JSON document; diagnostics are JSON on stderr.
 Without --commit, inventory includes ignored working-tree modules.
 --commit validates the exact committed public inventory against its policy.
 --repo defaults to the enclosing Git checkout, never the executable location.
-style checks the Go 1.28 literal layout rule (.agents/rework/go1.28.md, rule 3)
-and prints file:line diagnostics. It fails only for modules listed in
+style checks the Go 1.28 literal layout rule (.agents/rework/go1.28.md, rule 3):
+call-level and top-level literals take one element per line; a nested literal
+may sit on one line when it fits in 100 columns and holds one element or a short
+flat record. It prints file:line diagnostics. It fails only for modules listed in
 .github/style-modules.txt; for others it prints the violation count (all lines with --details).
 `
 

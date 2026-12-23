@@ -92,11 +92,91 @@ func TestTwoElementsOnOneLineAreReported(t *testing.T) {
 	}
 }
 
-func TestElidedInnerLiteralInTypedListIsReported(t *testing.T) {
+func TestElidedInnerLiteralInTypedListMayBeOneLine(t *testing.T) {
 	t.Parallel()
 	violations := check(t, map[string]string{"a.go": "package a\n\ntype T struct{ A, B int }\n\nvar v = []T{\n\t{1, 2},\n}\n"})
 
-	if len(violations) != 1 || violations[0].Line != 6 {
+	if len(violations) != 0 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestNestedOneLineLiteralRules(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("x", 90)
+	tests := map[string]struct {
+		source string
+		want   string
+	}{
+		"single element": {
+			source: "f(1, {\n\tGrants: {manage},\n})",
+		},
+		"single record in a list": {
+			source: "f(1, {\n\tTo: {{Name: \"Ana\", Email: \"ana@x.test\"}},\n})",
+		},
+		"flat record": {
+			source: "f(1, {\n\tFrom: {Name: \"Acme\", Email: \"a@x.test\"},\n})",
+		},
+		"short list of values": {
+			source: "f(1, {\n\tHosts: {\"a\", \"b\", \"c\", \"d\"},\n})",
+		},
+		"too many elements": {
+			source: "f(1, {\n\tHosts: {\"a\", \"b\", \"c\", \"d\", \"e\"},\n})",
+			want:   "several elements",
+		},
+		"two literals in one line": {
+			source: "f(1, {\n\tTo: {{Name: \"Ana\"}, {Name: \"Ben\"}},\n})",
+			want:   "several elements",
+		},
+		"literal inside a call": {
+			source: "f(1, {\n\tGrants: {g(1, {A: 1})},\n})",
+			want:   "one line",
+		},
+		"line too long": {
+			source: "f(1, {\n\tName: {\"" + long + "\"},\n})",
+			want:   "100 columns",
+		},
+		"function literal": {
+			source: "f(1, {\n\tOn: {func() {}},\n})",
+			want:   "several elements",
+		},
+		"multi-line nested literal stays clean": {
+			source: "f(1, {\n\tGrants: {\n\t\tmanage,\n\t},\n})",
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			violations := check(t, map[string]string{"a.go": "package a\n\nfunc g() {\n\t" + strings.ReplaceAll(test.source, "\n", "\n\t") + "\n}\n"})
+
+			if test.want == "" && len(violations) != 0 {
+				t.Fatalf("violations = %v, want none", violations)
+			}
+			if test.want != "" && (len(violations) == 0 || !strings.Contains(violations[0].Message, test.want)) {
+				t.Fatalf("violations = %v, want %q", violations, test.want)
+			}
+		})
+	}
+}
+
+func TestLiteralAfterReturnAndAssignmentIsOuter(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\nfunc g() any {\n\tvar x = {A: 1}\n\treturn {A: 1}\n}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 2 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestLiteralInCallInsideLiteralIsOuter(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\nfunc g() {\n\tf(1, {\n\t\tHook: func() { h({A: 1}) },\n\t})\n}\n"
+	violations := check(t, map[string]string{"a.go": source})
+
+	if len(violations) != 1 || violations[0].Line != 5 {
 		t.Fatalf("violations = %v", violations)
 	}
 }
@@ -121,7 +201,7 @@ func TestEmptyAndTypedListsAreClean(t *testing.T) {
 
 func TestTestdataAndNestedModulesAreSkipped(t *testing.T) {
 	t.Parallel()
-	bad := "package a\n\nvar v = []struct{ A int }{{1}}\n"
+	bad := "package a\n\nvar v = g({A: 1})\n"
 	violations := check(t, map[string]string{
 		"testdata/a.go": bad,
 		"nested/go.mod": "module example.com/nested\n",
@@ -135,7 +215,7 @@ func TestTestdataAndNestedModulesAreSkipped(t *testing.T) {
 
 func TestPackagePatternLimitsTheWalk(t *testing.T) {
 	t.Parallel()
-	bad := "package a\n\nvar v = []struct{ A int }{{1}}\n"
+	bad := "package a\n\nvar v = g({A: 1})\n"
 	root := module(t, map[string]string{"a/a.go": bad, "b/b.go": bad})
 	violations, err := style.Check(root, "./a/...")
 
@@ -174,6 +254,29 @@ func TestExampleLineLiteralIsReported(t *testing.T) {
 
 	if len(violations) != 1 || violations[0].Line != 5 || !strings.Contains(violations[0].Message, "one line") {
 		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestExampleLineNestedLiteralIsClean(t *testing.T) {
+	t.Parallel()
+	source := "package a\n\n// F does f.\n//\n// Example: _ = f({\n//\tTo: {{Name: \"Ana\"}},\n// })\nfunc F() {}\n"
+
+	if violations := check(t, map[string]string{"a.go": source}); len(violations) != 0 {
+		t.Fatalf("violations = %v", violations)
+	}
+}
+
+func TestIndentedBlockCountsTheCommentPrefixInTheWidth(t *testing.T) {
+	t.Parallel()
+	value := strings.Repeat("x", 82)
+	clean := "package a\n\n// F does f.\n//\n//\tf({\n//\t\tA: {\"" + value + "\"},\n//\t})\nfunc F() {}\n"
+	long := "package a\n\n// F does f.\n//\n//\tf({\n//\t\tA: {\"" + value + "xx\"},\n//\t})\nfunc F() {}\n"
+
+	if violations := check(t, map[string]string{"a.go": clean}); len(violations) != 0 {
+		t.Fatalf("clean violations = %v", violations)
+	}
+	if violations := check(t, map[string]string{"a.go": long}); len(violations) != 1 || !strings.Contains(violations[0].Message, "100 columns") {
+		t.Fatalf("long violations = %v", violations)
 	}
 }
 
