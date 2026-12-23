@@ -71,7 +71,7 @@ func (router *Router) MCPTools(prefix string) []mcp.Tool {
 		group, name = prefix, prefix+".routes"
 	}
 
-	routes := mcp.NewTool(name, func(_ context.Context, input routesInput) (routesView, error) {
+	routesHandler := func(_ context.Context, input routesInput) (routesView, error) {
 		items := []routeView{}
 
 		for _, route := range router.Routes() {
@@ -89,7 +89,9 @@ func (router *Router) MCPTools(prefix string) []mcp.Tool {
 		return routesView{
 			Items: items,
 		}, nil
-	}, diagnostic.ReadOnly, {
+	}
+
+	routes := mcp.NewTool(name, routesHandler, diagnostic.ReadOnly, {
 		Description: "Registered HTTP routes with their handlers and source locations",
 		Input: validate.Struct[routesInput]({
 			"Method": validate.String().Describe("Only this HTTP method, such as GET"),

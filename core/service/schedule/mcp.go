@@ -91,7 +91,7 @@ func (scheduler *Scheduler) MCPTools(prefix string) []mcp.Tool {
 		group, stem = prefix, prefix+"."
 	}
 
-	entries := mcp.NewTool(stem+"entries", func(context.Context, mcp.NoInput) (entriesView, error) {
+	entriesHandler := func(context.Context, mcp.NoInput) (entriesView, error) {
 		now := time.Now()
 		items := []entryView{}
 
@@ -110,7 +110,9 @@ func (scheduler *Scheduler) MCPTools(prefix string) []mcp.Tool {
 		return entriesView{
 			Items: items,
 		}, nil
-	}, diagnostic.ReadOnly, {
+	}
+
+	entries := mcp.NewTool(stem+"entries", entriesHandler, diagnostic.ReadOnly, {
 		Description: "Scheduled entries with their next run",
 		CLI: {
 			Group:     group,

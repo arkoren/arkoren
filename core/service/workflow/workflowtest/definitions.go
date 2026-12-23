@@ -80,12 +80,7 @@ const maxDuration = 10 * time.Second
 
 var (
 	// typedFlow converts an Order to a Receipt to test distinct typed payloads.
-	typedFlow = workflow.New("conf-typed", func(_ *workflow.Context, in Order) (Receipt, error) {
-		return Receipt{
-			Summary: in.Item,
-			Total:   in.Qty * 2,
-		}, nil
-	}, {
+	typedFlow = workflow.New("conf-typed", runTypedFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -93,11 +88,7 @@ var (
 	duplicateReady = workflow.NewSignal[string]("go")
 
 	// duplicateFlow makes concurrent duplicate submissions observable.
-	duplicateFlow = workflow.New("conf-duplicate", func(c *workflow.Context, in string) (string, error) {
-		value, err := c.Wait(duplicateReady)
-
-		return in + value, err
-	}, {
+	duplicateFlow = workflow.New("conf-duplicate", runDuplicateFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -105,13 +96,7 @@ var (
 	// input of the step.
 	retryCalls sync.Map
 	// retryStep succeeds on its third call for each unique run input.
-	retryStep = workflow.NewStep("conf-flaky", func(_ context.Context, in string) (string, error) {
-		if counter(&retryCalls, in).Add(1) < 3 {
-			return "", errors.New("flaky")
-		}
-
-		return in + "-ok", nil
-	}, {
+	retryStep = workflow.NewStep("conf-flaky", runRetryStep, {
 		Attempts: 3,
 		Backoff: {
 			Initial: time.Millisecond,
@@ -120,9 +105,7 @@ var (
 		},
 	})
 	// retryFlow delegates to retryStep so the engine must apply its retry policy.
-	retryFlow = workflow.New("conf-retry", func(c *workflow.Context, in string) (string, error) {
-		return c.Step(retryStep, in)
-	}, {
+	retryFlow = workflow.New("conf-retry", runRetryFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -130,11 +113,7 @@ var (
 	permanentCalls sync.Map
 
 	// permanentStep fails permanently even though its policy allows retries.
-	permanentStep = workflow.NewStep("conf-fatal", func(_ context.Context, in string) (string, error) {
-		counter(&permanentCalls, in).Add(1)
-
-		return "", workflow.Permanent(workflow.NewError("conf-fatal", "do not retry"))
-	}, {
+	permanentStep = workflow.NewStep("conf-fatal", runPermanentStep, {
 		Attempts: 5,
 		Backoff: {
 			Initial: time.Millisecond,
@@ -143,56 +122,30 @@ var (
 		},
 	})
 	// permanentFlow exposes the fatal step result at the workflow boundary.
-	permanentFlow = workflow.New("conf-permanent", func(c *workflow.Context, in string) (string, error) {
-		return c.Step(permanentStep, in)
-	}, {
+	permanentFlow = workflow.New("conf-permanent", runPermanentFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// slowStep cooperates with cancellation but outlasts its attempt timeout.
-	slowStep = workflow.NewStep("conf-slow", func(ctx context.Context, _ string) (string, error) {
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-time.After(5 * time.Second):
-			return "late", nil
-		}
-	}, {
+	slowStep = workflow.NewStep("conf-slow", runSlowStep, {
 		Timeout: 50 * time.Millisecond,
 	})
 	// stepTimeoutFlow separates an attempt timeout from the whole-run bound.
-	stepTimeoutFlow = workflow.New("conf-step-timeout", func(c *workflow.Context, in string) (string, error) {
-		return c.Step(slowStep, in)
-	}, {
+	stepTimeoutFlow = workflow.New("conf-step-timeout", runStepTimeoutFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// childFlow multiplies typed input so parent/child result flow is observable.
-	childFlow = workflow.New("conf-child", func(_ *workflow.Context, in int) (int, error) {
-		return in * 10, nil
-	}, {
+	childFlow = workflow.New("conf-child", runChildFlow, {
 		MaxDuration: maxDuration,
 	})
 	// parentFlow waits for childFlow and transforms its returned value.
-	parentFlow = workflow.New("conf-parent", func(c *workflow.Context, in int) (int, error) {
-		got, err := c.Child(childFlow, c.ID()+"-child", in)
-
-		return got + 1, err
-	}, {
+	parentFlow = workflow.New("conf-parent", runParentFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// sleepFlow compares runtime time before and after a durable sleep.
-	sleepFlow = workflow.New("conf-sleep", func(c *workflow.Context, millis int) (bool, error) {
-		d := time.Duration(millis) * time.Millisecond
-		started := c.Now()
-
-		if err := c.Sleep(d); err != nil {
-			return false, err
-		}
-
-		return c.Now().Sub(started) >= d, nil
-	}, {
+	sleepFlow = workflow.New("conf-sleep", runSleepFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -200,13 +153,7 @@ var (
 	earlySignal = workflow.NewSignal[string]("early")
 
 	// waitBeforeFlow tests buffering of a signal received before Wait begins.
-	waitBeforeFlow = workflow.New("conf-wait-before", func(c *workflow.Context, _ string) (string, error) {
-		if err := c.Sleep(100 * time.Millisecond); err != nil {
-			return "", err
-		}
-
-		return c.Wait(earlySignal)
-	}, {
+	waitBeforeFlow = workflow.New("conf-wait-before", runWaitBeforeFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -214,9 +161,7 @@ var (
 	lateSignal = workflow.NewSignal[Order]("late")
 
 	// waitAfterFlow tests wakeup and decoding of a signal arriving after Wait.
-	waitAfterFlow = workflow.New("conf-wait-after", func(c *workflow.Context, _ string) (Order, error) {
-		return c.Wait(lateSignal)
-	}, {
+	waitAfterFlow = workflow.New("conf-wait-after", runWaitAfterFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -224,15 +169,7 @@ var (
 	neverSignal = workflow.NewSignal[string]("never")
 
 	// waitTimeoutFlow converts the expected wait timeout into a stable result.
-	waitTimeoutFlow = workflow.New("conf-wait-timeout", func(c *workflow.Context, _ string) (string, error) {
-		if _, err := c.Wait(neverSignal, {
-			Timeout: 50 * time.Millisecond,
-		}); errors.Is(err, workflow.ErrTimeout) {
-			return "timed out", nil
-		}
-
-		return "unexpected", nil
-	}, {
+	waitTimeoutFlow = workflow.New("conf-wait-timeout", runWaitTimeoutFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -240,17 +177,7 @@ var (
 	valueSignal = workflow.NewSignal[string]("value")
 
 	// resolveOnceFlow must receive the first value from both consecutive waits.
-	resolveOnceFlow = workflow.New("conf-resolve-once", func(c *workflow.Context, _ string) (string, error) {
-		first, err := c.Wait(valueSignal)
-
-		if err != nil {
-			return "", err
-		}
-
-		second, err := c.Wait(valueSignal)
-
-		return first + "," + second, err
-	}, {
+	resolveOnceFlow = workflow.New("conf-resolve-once", runResolveOnceFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -264,9 +191,7 @@ var (
 	selectTimerFlow = selectWorkflow("conf-select-timer", 50*time.Millisecond)
 
 	// cancelFlow stays blocked so explicit cancellation must release its wait.
-	cancelFlow = workflow.New("conf-cancel", func(c *workflow.Context, _ string) (string, error) {
-		return c.Wait(neverSignal)
-	}, {
+	cancelFlow = workflow.New("conf-cancel", runCancelFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -274,9 +199,7 @@ var (
 	unknownSignal = workflow.NewSignal[string]("any")
 
 	// unknownFlow provides a registered definition without starting the target ID.
-	unknownFlow = workflow.New("conf-unknown", func(_ *workflow.Context, in string) (string, error) {
-		return in, nil
-	}, {
+	unknownFlow = workflow.New("conf-unknown", runUnknownFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -284,57 +207,31 @@ var (
 	errorKind = workflow.NewError("conf-custom", "")
 
 	// errorKindFlow returns a custom kind that must survive the engine boundary.
-	errorKindFlow = workflow.New("conf-error-kind", func(*workflow.Context, string) (string, error) {
-		return "", workflow.NewError("conf-custom", "boom")
-	}, {
+	errorKindFlow = workflow.New("conf-error-kind", runErrorKindFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// panicFlow checks application panic conversion into a failed run.
-	panicFlow = workflow.New("conf-panic", func(*workflow.Context, string) (string, error) {
-		panic("conf-boom")
-	}, {
+	panicFlow = workflow.New("conf-panic", runPanicFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// spawnFlow spawns a duplicateFlow run twice under one id and returns it.
-	spawnFlow = workflow.New("conf-spawn", func(c *workflow.Context, in string) (string, error) {
-		id := c.ID() + "-spawned"
-
-		first, err := c.Spawn(duplicateFlow, id, in)
-
-		if err != nil {
-			return "", err
-		}
-
-		second, err := c.Spawn(duplicateFlow, id, in)
-
-		if err != nil || second != first {
-			return "", errors.Join(err, errors.New("second Spawn changed the id"))
-		}
-
-		return first, nil
-	}, {
+	spawnFlow = workflow.New("conf-spawn", runSpawnFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// childFailFlow returns a permanent custom failure for parent propagation.
-	childFailFlow = workflow.New("conf-child-fail", func(*workflow.Context, string) (string, error) {
-		return "", workflow.Permanent(workflow.NewError("conf-custom", "child boom"))
-	}, {
+	childFailFlow = workflow.New("conf-child-fail", runChildFailFlow, {
 		MaxDuration: maxDuration,
 	})
 	// childFailParentFlow exposes the failed child's kind and permanent marker.
-	childFailParentFlow = workflow.New("conf-child-fail-parent", func(c *workflow.Context, _ string) (string, error) {
-		return c.Child(childFailFlow, c.ID()+"-child", "")
-	}, {
+	childFailParentFlow = workflow.New("conf-child-fail-parent", runChildFailParentFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// joinFlow runs the duplicateFlow run whose id is the input as a child.
-	joinFlow = workflow.New("conf-join", func(c *workflow.Context, in string) (string, error) {
-		return c.Child(duplicateFlow, in, "ignored")
-	}, {
+	joinFlow = workflow.New("conf-join", runJoinFlow, {
 		MaxDuration: maxDuration,
 	})
 
@@ -345,55 +242,241 @@ var (
 	// Context.Err returned after cancel.
 	ctxErrSeen sync.Map
 	// ctxErrFlow records the cancellation error observed through durable calls.
-	ctxErrFlow = workflow.New("conf-ctx-err", func(c *workflow.Context, _ string) (string, error) {
-		ctxErrSeen.Store(c.ID(), "started")
-
-		// Wait durably; blocking on Done is not replay-safe on every engine.
-		for c.Err() == nil {
-			if err := c.Sleep(10 * time.Millisecond); err != nil {
-				break
-			}
-		}
-
-		ctxErrSeen.Store(c.ID(), c.Err())
-
-		return "", c.Err()
-	}, {
+	ctxErrFlow = workflow.New("conf-ctx-err", runCtxErrFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// delayFlow returns immediately once the driver's start delay has elapsed.
-	delayFlow = workflow.New("conf-delay", func(*workflow.Context, string) (string, error) {
-		return "ran", nil
-	}, {
+	delayFlow = workflow.New("conf-delay", runDelayFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// unregisteredFlow is deliberately missing from Definitions.
-	unregisteredFlow = workflow.New("conf-unregistered", func(*workflow.Context, string) (string, error) {
-		return "", nil
-	}, {
+	unregisteredFlow = workflow.New("conf-unregistered", runUnregisteredFlow, {
 		MaxDuration: maxDuration,
 	})
 
 	// maxDurationFlow stays blocked beyond its short whole-run timeout.
-	maxDurationFlow = workflow.New("conf-max-duration", func(c *workflow.Context, _ string) (string, error) {
-		return c.Wait(neverSignal)
-	}, {
+	maxDurationFlow = workflow.New("conf-max-duration", runMaxDurationFlow, {
 		MaxDuration: 100 * time.Millisecond,
 	})
 )
 
+// runResolveOnceFlow is the handler of resolveOnceFlow.
+func runResolveOnceFlow(c *workflow.Context, _ string) (string, error) {
+	first, err := c.Wait(valueSignal)
+
+	if err != nil {
+		return "", err
+	}
+
+	second, err := c.Wait(valueSignal)
+
+	return first + "," + second, err
+}
+
+// runChildFailParentFlow is the handler of childFailParentFlow.
+func runChildFailParentFlow(c *workflow.Context, _ string) (string, error) {
+	return c.Child(childFailFlow, c.ID()+"-child", "")
+}
+
+// runWaitTimeoutFlow is the handler of waitTimeoutFlow.
+func runWaitTimeoutFlow(c *workflow.Context, _ string) (string, error) {
+	if _, err := c.Wait(neverSignal, {
+		Timeout: 50 * time.Millisecond,
+	}); errors.Is(err, workflow.ErrTimeout) {
+		return "timed out", nil
+	}
+
+	return "unexpected", nil
+}
+
+// runWaitBeforeFlow is the handler of waitBeforeFlow.
+func runWaitBeforeFlow(c *workflow.Context, _ string) (string, error) {
+	if err := c.Sleep(100 * time.Millisecond); err != nil {
+		return "", err
+	}
+
+	return c.Wait(earlySignal)
+}
+
+// runWaitAfterFlow is the handler of waitAfterFlow.
+func runWaitAfterFlow(c *workflow.Context, _ string) (Order, error) {
+	return c.Wait(lateSignal)
+}
+
+// runJoinFlow is the handler of joinFlow.
+func runJoinFlow(c *workflow.Context, in string) (string, error) {
+	return c.Child(duplicateFlow, in, "ignored")
+}
+
+// runTypedFlow is the handler of typedFlow.
+func runTypedFlow(_ *workflow.Context, in Order) (Receipt, error) {
+	return Receipt{
+		Summary: in.Item,
+		Total:   in.Qty * 2,
+	}, nil
+}
+
+// runCancelFlow is the handler of cancelFlow.
+func runCancelFlow(c *workflow.Context, _ string) (string, error) {
+	return c.Wait(neverSignal)
+}
+
+// runDuplicateFlow is the handler of duplicateFlow.
+func runDuplicateFlow(c *workflow.Context, in string) (string, error) {
+	value, err := c.Wait(duplicateReady)
+
+	return in + value, err
+}
+
+// runCtxErrFlow is the handler of ctxErrFlow.
+func runCtxErrFlow(c *workflow.Context, _ string) (string, error) {
+	ctxErrSeen.Store(c.ID(), "started")
+
+	// Wait durably; blocking on Done is not replay-safe on every engine.
+	for c.Err() == nil {
+		if err := c.Sleep(10 * time.Millisecond); err != nil {
+			break
+		}
+	}
+
+	ctxErrSeen.Store(c.ID(), c.Err())
+
+	return "", c.Err()
+}
+
+// runUnknownFlow is the handler of unknownFlow.
+func runUnknownFlow(_ *workflow.Context, in string) (string, error) {
+	return in, nil
+}
+
+// runErrorKindFlow is the handler of errorKindFlow.
+func runErrorKindFlow(*workflow.Context, string) (string, error) {
+	return "", workflow.NewError("conf-custom", "boom")
+}
+
+// runChildFlow is the handler of childFlow.
+func runChildFlow(_ *workflow.Context, in int) (int, error) {
+	return in * 10, nil
+}
+
+// runDelayFlow is the handler of delayFlow.
+func runDelayFlow(*workflow.Context, string) (string, error) {
+	return "ran", nil
+}
+
+// runStepTimeoutFlow is the handler of stepTimeoutFlow.
+func runStepTimeoutFlow(c *workflow.Context, in string) (string, error) {
+	return c.Step(slowStep, in)
+}
+
+// runPanicFlow is the handler of panicFlow.
+func runPanicFlow(*workflow.Context, string) (string, error) {
+	panic("conf-boom")
+}
+
+// runSlowStep is the handler of slowStep.
+func runSlowStep(ctx context.Context, _ string) (string, error) {
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case <-time.After(5 * time.Second):
+		return "late", nil
+	}
+}
+
+// runUnregisteredFlow is the handler of unregisteredFlow.
+func runUnregisteredFlow(*workflow.Context, string) (string, error) {
+	return "", nil
+}
+
+// runPermanentFlow is the handler of permanentFlow.
+func runPermanentFlow(c *workflow.Context, in string) (string, error) {
+	return c.Step(permanentStep, in)
+}
+
+// runSpawnFlow is the handler of spawnFlow.
+func runSpawnFlow(c *workflow.Context, in string) (string, error) {
+	id := c.ID() + "-spawned"
+
+	first, err := c.Spawn(duplicateFlow, id, in)
+
+	if err != nil {
+		return "", err
+	}
+
+	second, err := c.Spawn(duplicateFlow, id, in)
+
+	if err != nil || second != first {
+		return "", errors.Join(err, errors.New("second Spawn changed the id"))
+	}
+
+	return first, nil
+}
+
+// runPermanentStep is the handler of permanentStep.
+func runPermanentStep(_ context.Context, in string) (string, error) {
+	counter(&permanentCalls, in).Add(1)
+
+	return "", workflow.Permanent(workflow.NewError("conf-fatal", "do not retry"))
+}
+
+// runMaxDurationFlow is the handler of maxDurationFlow.
+func runMaxDurationFlow(c *workflow.Context, _ string) (string, error) {
+	return c.Wait(neverSignal)
+}
+
+// runRetryFlow is the handler of retryFlow.
+func runRetryFlow(c *workflow.Context, in string) (string, error) {
+	return c.Step(retryStep, in)
+}
+
+// runChildFailFlow is the handler of childFailFlow.
+func runChildFailFlow(*workflow.Context, string) (string, error) {
+	return "", workflow.Permanent(workflow.NewError("conf-custom", "child boom"))
+}
+
+// runRetryStep is the handler of retryStep.
+func runRetryStep(_ context.Context, in string) (string, error) {
+	if counter(&retryCalls, in).Add(1) < 3 {
+		return "", errors.New("flaky")
+	}
+
+	return in + "-ok", nil
+}
+
+// runParentFlow is the handler of parentFlow.
+func runParentFlow(c *workflow.Context, in int) (int, error) {
+	got, err := c.Child(childFlow, c.ID()+"-child", in)
+
+	return got + 1, err
+}
+
+// runSleepFlow is the handler of sleepFlow.
+func runSleepFlow(c *workflow.Context, millis int) (bool, error) {
+	d := time.Duration(millis) * time.Millisecond
+	started := c.Now()
+
+	if err := c.Sleep(d); err != nil {
+		return false, err
+	}
+
+	return c.Now().Sub(started) >= d, nil
+}
+
 // init publishes the self-referencing definition after its pointer variable
 // exists. The body runs only when a driver starts the conformance workflow.
 func init() {
-	selfJoinFlow = workflow.New("conf-self-join", func(c *workflow.Context, _ string) (string, error) {
+	selfJoin := func(c *workflow.Context, _ string) (string, error) {
 		if _, err := c.Child(selfJoinFlow, c.ID(), ""); !errors.Is(err, workflow.ErrInvalidID) {
 			return "", errors.New("self Child was not rejected")
 		}
 
 		return "rejected", nil
-	}, {
+	}
+
+	selfJoinFlow = workflow.New("conf-self-join", selfJoin, {
 		MaxDuration: maxDuration,
 	})
 }

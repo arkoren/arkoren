@@ -27,7 +27,12 @@ var ownershipRelease = workflow.NewSignal[string]("ownership-release")
 
 // ownershipChild performs one observable step before waiting for release. The
 // step count detects duplicate handler work without side effects during replay.
-var ownershipChild = workflow.New("conf-ownership-child", func(ctx *workflow.Context, input string) (string, error) {
+var ownershipChild = workflow.New("conf-ownership-child", runOwnershipChild, {
+	MaxDuration: maxDuration,
+})
+
+// runOwnershipChild is the handler of ownershipChild.
+func runOwnershipChild(ctx *workflow.Context, input string) (string, error) {
 	if _, err := ctx.Step(ownershipEntry, ctx.ID()); err != nil {
 		return "", err
 	}
@@ -35,9 +40,7 @@ var ownershipChild = workflow.New("conf-ownership-child", func(ctx *workflow.Con
 	value, err := ctx.Wait(ownershipRelease)
 
 	return input + value, err
-}, {
-	MaxDuration: maxDuration,
-})
+}
 
 // ownershipParent reaches Child after an observable entry step. The target ID
 // is supplied by the test, which decides whether it prestarts the child.

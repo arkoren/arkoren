@@ -71,9 +71,11 @@ func (driver *Driver) MCPTools(prefix string) []mcp.Tool {
 		group, stem = prefix, prefix+"."
 	}
 
-	traces := mcp.NewTool(stem+"traces", func(_ context.Context, input tracesInput) (diagnostic.List[traceSummary], error) {
+	tracesHandler := func(_ context.Context, input tracesInput) (diagnostic.List[traceSummary], error) {
 		return listTraces(driver, input), nil
-	}, diagnostic.ReadOnly, {
+	}
+
+	traces := mcp.NewTool(stem+"traces", tracesHandler, diagnostic.ReadOnly, {
 		Description: "Recent traces, newest first, filtered by outcome, route, span name, duration, and age",
 		Input: validate.Struct[tracesInput]({
 			"Status":      validate.String().OneOf(diagnostic.StatusError, diagnostic.StatusOK).Describe("Only traces with this outcome"),
@@ -101,9 +103,11 @@ func (driver *Driver) MCPTools(prefix string) []mcp.Tool {
 		},
 	})
 
-	trace := mcp.NewTool(stem+"trace", func(_ context.Context, input traceInput) (traceView, error) {
+	traceHandler := func(_ context.Context, input traceInput) (traceView, error) {
 		return findTrace(driver, input.ID)
-	}, diagnostic.ReadOnly, {
+	}
+
+	trace := mcp.NewTool(stem+"trace", traceHandler, diagnostic.ReadOnly, {
 		Description: "One trace as a tree of spans with their logs; the ID may be a unique prefix of 8 or more hex digits",
 		Input: validate.Struct[traceInput]({
 			"ID": traceIDSchema().Required().Describe("traceView ID, or a unique prefix of at least 8 hex digits"),
@@ -116,9 +120,11 @@ func (driver *Driver) MCPTools(prefix string) []mcp.Tool {
 		},
 	})
 
-	logs := mcp.NewTool(stem+"logs", func(ctx context.Context, input logsInput) (diagnostic.Page[logView], error) {
+	logsHandler := func(ctx context.Context, input logsInput) (diagnostic.Page[logView], error) {
 		return driver.pollLogs(ctx, stem+"logs", input)
-	}, diagnostic.ReadOnly, {
+	}
+
+	logs := mcp.NewTool(stem+"logs", logsHandler, diagnostic.ReadOnly, {
 		Description: "Recent log records, oldest first, with bounded cursor polling",
 		Input: validate.Struct[logsInput]({
 			"Level":   validate.String().OneOf("debug", "info", "warn", "error").Describe("Only records at or above this level"),
@@ -142,9 +148,11 @@ func (driver *Driver) MCPTools(prefix string) []mcp.Tool {
 		},
 	})
 
-	metrics := mcp.NewTool(stem+"metrics", func(_ context.Context, input metricsInput) (diagnostic.List[metricView], error) {
+	metricsHandler := func(_ context.Context, input metricsInput) (diagnostic.List[metricView], error) {
 		return listMetrics(driver, input), nil
-	}, diagnostic.ReadOnly, {
+	}
+
+	metrics := mcp.NewTool(stem+"metrics", metricsHandler, diagnostic.ReadOnly, {
 		Description: "Metric aggregates by instrument",
 		Input: validate.Struct[metricsInput]({
 			"Name": validate.String().Describe("Only instruments whose name starts with this prefix"),

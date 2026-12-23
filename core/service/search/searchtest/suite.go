@@ -1100,9 +1100,11 @@ func lifecycleCases(t *testing.T, s suite) {
 		must(t, "Put", fx.engine.Put(t.Context(), fx.index, catalog...))
 		must(t, "Check of the synced definition", fx.engine.Check(t.Context()))
 
-		changed := search.NewIndex(fx.index.Name(), func(product product) string {
+		changedHandler := func(product product) string {
 			return product.ID
-		}, {
+		}
+
+		changed := search.NewIndex(fx.index.Name(), changedHandler, {
 			Searchable: {"title"},
 			Filterable: {
 				"category",
@@ -1214,9 +1216,11 @@ func lifecycleCases(t *testing.T, s suite) {
 		wantErr(t, "Delete", engine.Delete(ctx, other, "p01"), search.ErrNotFound)
 		wantErr(t, "Drop", engine.Drop(ctx, other), search.ErrNotFound)
 
-		redefined := search.NewIndex(registered.Name(), func(product product) string {
+		redefinedHandler := func(product product) string {
 			return product.ID
-		}, {
+		}
+
+		redefined := search.NewIndex(registered.Name(), redefinedHandler, {
 			Searchable: registered.SearchableValue(),
 			Filterable: append(registered.FilterableValue(), "rating"),
 			Sortable:   registered.SortableValue(),

@@ -15,27 +15,36 @@ var traceStep = workflow.NewStep("conf-trace-step", func(ctx context.Context, _ 
 
 // traceFlow reaches an actual step after orchestration has crossed the native
 // submission boundary. No telemetry side effect occurs in this handler.
-var traceFlow = workflow.New("conf-trace-flow", func(ctx *workflow.Context, in string) (string, error) {
-	return ctx.Step(traceStep, in)
-}, {
+var traceFlow = workflow.New("conf-trace-flow", runTraceFlow, {
 	MaxDuration: maxDuration,
 })
+
+// runTraceFlow is the handler of traceFlow.
+func runTraceFlow(ctx *workflow.Context, in string) (string, error) {
+	return ctx.Step(traceStep, in)
+}
 
 // traceChildFlow starts a child whose actual step must retain the original
 // serialized parent even though no orchestration context.Context exists.
-var traceChildFlow = workflow.New("conf-trace-child", func(ctx *workflow.Context, id string) (string, error) {
-	return ctx.Child(traceFlow, id, "input")
-}, {
+var traceChildFlow = workflow.New("conf-trace-child", runTraceChildFlow, {
 	MaxDuration: maxDuration,
 })
 
+// runTraceChildFlow is the handler of traceChildFlow.
+func runTraceChildFlow(ctx *workflow.Context, id string) (string, error) {
+	return ctx.Child(traceFlow, id, "input")
+}
+
 // traceSpawnFlow leaves detached work behind; its carrier must survive without
 // preserving the parent's cancellation context or waiting for its step.
-var traceSpawnFlow = workflow.New("conf-trace-spawn", func(ctx *workflow.Context, id string) (string, error) {
-	return ctx.Spawn(traceFlow, id, "input")
-}, {
+var traceSpawnFlow = workflow.New("conf-trace-spawn", runTraceSpawnFlow, {
 	MaxDuration: maxDuration,
 })
+
+// runTraceSpawnFlow is the handler of traceSpawnFlow.
+func runTraceSpawnFlow(ctx *workflow.Context, id string) (string, error) {
+	return ctx.Spawn(traceFlow, id, "input")
+}
 
 // testTraceCarrier verifies the portable start-to-attempt trace contract with a
 // known W3C carrier. User metadata deliberately contains a conflicting field.
