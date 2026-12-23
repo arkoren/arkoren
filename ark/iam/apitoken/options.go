@@ -117,26 +117,35 @@ type Options struct {
 //
 // Example:
 //
-//	grants := apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read"})
+//	grants := apitoken.NewGrants(apitoken.AnyScope, {
+//		Scopes: {"posts:read"},
+//	})
 type Grants struct {
 	// grantable returns the catalog scopes a subject may hold now.
 	grantable func(context.Context, string) ([]string, error)
 
-	// scopes is the catalog, copied.
-	scopes []string
-
-	// options is the completed optional part.
+	// options holds the merged catalog and grant lifetime; Merge copied the
+	// catalog.
 	options GrantsOptions
 }
 
-// GrantsOptions configures [NewGrants]. Every field is optional.
+// GrantsOptions configures [NewGrants]. Scopes is the catalog and TTL is
+// optional. A later literal replaces the non-zero fields of an earlier one, the
+// catalog whole (see [options.Merge]).
 //
 // Example:
 //
-//	grants := apitoken.NewGrants(grantable, scopes, {
-//		TTL: time.Minute,
+//	grants := apitoken.NewGrants(grantable, {
+//		Scopes: {"posts:read", "posts:write"},
+//		TTL:    time.Minute,
 //	})
 type GrantsOptions struct {
+	// Scopes is the catalog of scope names a token may carry. Names must be
+	// unique and non-empty, or [NewIssuer] fails with [ErrInvalidConfig]; an
+	// empty catalog is valid and means no token scope can be granted. The list
+	// is copied.
+	Scopes []string
+
 	// TTL is how often an authenticating token re-checks the user's grant:
 	//
 	//   - zero (the default) calls the grant function on every request that
@@ -157,7 +166,7 @@ type GrantsOptions struct {
 }
 
 // NewGrants returns the scope catalog and grant ceiling for [Options.Grants].
-// scopes is the catalog; grantable returns, for a subject, the catalog scopes
+// [GrantsOptions.Scopes] is the catalog; grantable returns, for a subject, the catalog scopes
 // that user may hold now: a personal token may carry any subset of the catalog
 // and grant, and a device token carries all of it. Names in grantable's answer
 // outside the catalog are ignored, so it may return the user's whole permission
@@ -167,20 +176,26 @@ type GrantsOptions struct {
 //
 // A nil grantable, and an empty or duplicate scope name, make [NewIssuer] fail
 // with [ErrInvalidConfig]. The scope names are copied; grantable is shared.
+// Several literals are merged as [GrantsOptions] describes.
 //
 // Example:
 //
-//	grants := apitoken.NewGrants(func(ctx context.Context, subject string) ([]string, error) {
+//	grants := apitoken.NewGrants(grantableScopes, {
+//		Scopes: {"posts:read", "posts:write", "users:write"},
+//	})
+//
+// where grantableScopes is a named function:
+//
+//	func grantableScopes(ctx context.Context, subject string) ([]string, error) {
 //		if isAdmin(ctx, subject) {
 //			return []string{"posts:read", "posts:write", "users:write"}, nil
 //		}
 //
 //		return []string{"posts:read", "posts:write"}, nil
-//	}, []string{"posts:read", "posts:write", "users:write"})
-func NewGrants(grantable func(ctx context.Context, subject string) ([]string, error), scopes []string, layers ...GrantsOptions) *Grants {
+//	}
+func NewGrants(grantable func(ctx context.Context, subject string) ([]string, error), layers ...GrantsOptions) *Grants {
 	return &Grants{
 		grantable: grantable,
-		scopes:    slices.Clone(scopes),
 		options:   options.Merge(layers),
 	}
 }
@@ -232,8 +247,8 @@ func (grants *Grants) validate() error {
 	if grants.options.TTL < unlimited {
 		return fmt.Errorf("grant lifetime %v: only %d fixes the scopes at issue", grants.options.TTL, unlimited)
 	}
-	catalog := slices.Sorted(slices.Values(grants.scopes))
-	if slices.Contains(catalog, "") || slices.Contains(catalog, anyScope) || len(slices.Compact(catalog)) != len(grants.scopes) {
+	catalog := slices.Sorted(slices.Values(grants.options.Scopes))
+	if slices.Contains(catalog, "") || slices.Contains(catalog, anyScope) || len(slices.Compact(catalog)) != len(grants.options.Scopes) {
 		return errors.New("scopes must be unique and non-empty")
 	}
 

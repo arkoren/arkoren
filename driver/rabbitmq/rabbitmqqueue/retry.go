@@ -15,7 +15,7 @@ import (
 )
 
 // normalizeRetryConfig validates retry settings before copying queue configuration.
-func normalizeRetryConfig(config settings) (settings, error) {
+func normalizeRetryConfig(config Options) (Options, error) {
 	if !validRetryDelay(config.RetryDelay) {
 		return emptyDriverConfig(), fmt.Errorf("%w: invalid retry delay", ErrInvalidConfig)
 	}

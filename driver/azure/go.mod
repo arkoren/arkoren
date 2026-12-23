@@ -5,7 +5,7 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
+	arkoren.dev/core v0.23.3-0.20261223001917-e69a2b0edd1b
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.23.3
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets v1.5.1

@@ -5,7 +5,7 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
+	arkoren.dev/core v0.23.3-0.20261223001917-e69a2b0edd1b
 	arkoren.dev/foundation/key v0.2.0
 	github.com/SherClockHolmes/webpush-go v1.4.1-0.20260422052225-76cc00f5ac2d
 	github.com/golang-jwt/jwt/v5 v5.3.1

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"strings"
 	"time"
 
@@ -163,29 +162,27 @@ func (driver *Driver) Client() *cloudflare.Client {
 // New creates a driver that authenticates with apiToken, an API token with
 // Queues read and write permissions.
 //
-// accountID is the Cloudflare account ID. queues maps application queue names
-// to Cloudflare queue IDs; every queue to be consumed needs an HTTP pull
-// consumer. All three are required: an empty token, account ID, or queue map,
-// or an entry with a blank name or ID, returns an error wrapping
-// [ErrInvalidConfig]. The map is copied, so caller edits made
-// afterwards do not affect routing. Callers must not mutate it concurrently with
-// the call. The [Options] layers merge in order. New makes no request.
+// accountID is the Cloudflare account ID. [Options.Queues] maps application
+// queue names to Cloudflare queue IDs; every queue to be consumed needs an HTTP
+// pull consumer. All three are required: an empty token, account ID, or queue
+// map, or an entry with a blank name or ID, returns an error wrapping
+// [ErrInvalidConfig]. The map is copied, so caller edits made afterwards do not
+// affect routing. Callers must not mutate it concurrently with the call. The
+// [Options] layers merge in order. New makes no request.
 //
 // Example:
 //
-//	driver, err := cloudflarequeue.New(os.Getenv("CLOUDFLARE_API_TOKEN"),
-//		os.Getenv("CLOUDFLARE_ACCOUNT_ID"),
-//		map[string]string{"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c"},
-//		{
-//			BatchSize: 10,
+//	driver, err := cloudflarequeue.New(os.Getenv("CLOUDFLARE_API_TOKEN"), os.Getenv("CLOUDFLARE_ACCOUNT_ID"), {
+//		Queues: {
+//			"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c",
 //		},
-//	)
+//		BatchSize: 10,
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(apiToken, accountID string, queueIDs map[string]string, layers ...Options) (*Driver, error) {
-	queueIDs = maps.Clone(queueIDs)
+func New(apiToken, accountID string, layers ...Options) (*Driver, error) {
 	settings := options.Merge(layers)
 
 	if apiToken == "" {
@@ -198,14 +195,14 @@ func New(apiToken, accountID string, queueIDs map[string]string, layers ...Optio
 		clientOptions = append(clientOptions, option.WithBaseURL(settings.Endpoint))
 	}
 
-	return newDriver(cloudflare.NewClient(clientOptions...), accountID, queueIDs, settings)
+	return newDriver(cloudflare.NewClient(clientOptions...), accountID, settings)
 }
 
 // NewFrom creates a driver that calls the Cloudflare API through client. The
 // caller retains ownership of client and its credentials.
 //
-// accountID and queues are required and validated and copied exactly as in
-// [New]; a nil client also returns an error wrapping [ErrInvalidConfig]. All
+// accountID and [Options.Queues] are required and validated and copied exactly
+// as in [New]; a nil client also returns an error wrapping [ErrInvalidConfig]. All
 // Options settings apply except [Options.Endpoint]; layers merge as in [New].
 // Loggers and the native client stay
 // shared; the driver neither closes nor recursively sanitizes their contents.
@@ -213,29 +210,28 @@ func New(apiToken, accountID string, queueIDs map[string]string, layers ...Optio
 // Example:
 //
 //	client := cloudflare.NewClient(option.WithAPIToken(token))
-//	driver, err := cloudflarequeue.NewFrom(client, accountID, map[string]string{
-//		"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c",
+//	driver, err := cloudflarequeue.NewFrom(client, accountID, {
+//		Queues: {
+//			"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c",
+//		},
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func NewFrom(client *cloudflare.Client, accountID string, queueIDs map[string]string, layers ...Options) (*Driver, error) {
-	queueIDs = maps.Clone(queueIDs)
-	settings := options.Merge(layers)
-
+func NewFrom(client *cloudflare.Client, accountID string, layers ...Options) (*Driver, error) {
 	if client == nil {
 		return nil, fmt.Errorf("%w: nil client", ErrInvalidConfig)
 	}
 
-	return newDriver(client, accountID, queueIDs, settings)
+	return newDriver(client, accountID, options.Merge(layers))
 }
 
 // newDriver validates the settings shared by New and NewFrom and applies
-// defaults. It takes ownership of the routing snapshot already detached by its
-// callers before their callbacks; no caller can mutate that private map.
-func newDriver(client *cloudflare.Client, accountID string, queueIDs map[string]string, settings Options) (*Driver, error) {
-	if err := validateRouting(accountID, queueIDs); err != nil {
+// defaults. It takes ownership of the routing snapshot [options.Merge] already
+// detached from the caller's literal; no caller can mutate that private map.
+func newDriver(client *cloudflare.Client, accountID string, settings Options) (*Driver, error) {
+	if err := validateRouting(accountID, settings.Queues); err != nil {
 		return nil, err
 	}
 
@@ -260,7 +256,7 @@ func newDriver(client *cloudflare.Client, accountID string, queueIDs map[string]
 	return &Driver{
 		client:          client,
 		accountID:       accountID,
-		queueIDs:        queueIDs,
+		queueIDs:        settings.Queues,
 		batchSize:       batchSize,
 		visibility:      visibility,
 		pollInterval:    pollInterval,

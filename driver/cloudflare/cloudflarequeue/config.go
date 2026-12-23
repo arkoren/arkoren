@@ -5,18 +5,20 @@ import (
 	"time"
 )
 
-// Options configures [New] and [NewFrom]. Every field is optional and its zero
-// value selects the default documented on the field. When a constructor
-// receives several literals, each non-zero field of a later one replaces the
-// earlier value (see [options.Merge]). The API token, account ID and queue map
-// are positional arguments, so Options holds no credential. Native clients and
+// Options configures [New] and [NewFrom]. Queues is required; every other field
+// is optional and its zero value selects the default documented on the field.
+// When a constructor receives several literals, each non-zero field of a later
+// one replaces the earlier value, a map whole (see [options.Merge]). The API
+// token and account ID are positional arguments, so Options holds no
+// credential. Native clients and
 // loggers remain shared and caller-owned; [NewFrom] ignores Endpoint.
 //
 // Example:
 //
-//	driver, err := cloudflarequeue.New(token, accountID, map[string]string{
-//		"emails": queueID,
-//	}, {
+//	driver, err := cloudflarequeue.New(token, accountID, {
+//		Queues: {
+//			"emails": queueID,
+//		},
 //		BatchSize: 10,
 //	})
 //	if err != nil {
@@ -24,6 +26,12 @@ import (
 //	}
 //	_ = driver
 type Options struct {
+	// Queues maps application queue names to Cloudflare queue IDs. It is
+	// required: an omitted or empty map, or an entry with a blank name or ID,
+	// makes construction fail with [ErrInvalidConfig]. A later literal replaces
+	// the map whole, and the constructor copies it.
+	Queues map[string]string
+
 	// Endpoint overrides the Cloudflare API base URL. Empty, the default, uses
 	// https://api.cloudflare.com/client/v4/. [NewFrom] ignores it, because the
 	// caller's client already has its endpoint.

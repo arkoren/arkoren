@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +21,10 @@ import (
 //
 // Example:
 //
-//	_, err := natsqueue.New("JOBS", queues, {
+//	_, err := natsqueue.New("JOBS", {
+//		Queues: {
+//			"emails": {Subject: "jobs.emails", Durable: "email-workers"},
+//		},
 //		URLs: {
 //			natsqueue.DefaultNATSURL,
 //		},
@@ -150,17 +152,15 @@ const minimumAckWait = 2 * time.Nanosecond
 
 // Queue maps one application queue to a JetStream subject and durable pull consumer.
 // Both strings are required and copied as values with the constructor's owned
-// map. Distinct logical queues require distinct subjects and durable names.
+// [Options.Queues] map. Distinct logical queues require distinct subjects and durable names.
 //
 // Example:
 //
-//	queues := map[string]natsqueue.Queue{
-//		"emails": {
-//			Subject: "jobs.emails",
-//			Durable: "email-workers",
+//	driver, err := natsqueue.New("JOBS", {
+//		Queues: {
+//			"emails": {Subject: "jobs.emails", Durable: "email-workers"},
 //		},
-//	}
-//	driver, err := natsqueue.New("JOBS", queues)
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -192,7 +192,7 @@ type Queue struct {
 }
 
 // settings is the validated state behind a [Driver]: the caller's merged
-// [Options] with the required stream and queue topology. Normalization fills
+// [Options] with the required stream. Normalization fills
 // every default, so a published settings value never holds a zero Batch,
 // MaxAckPending, AckWait or empty URLs.
 type settings struct {
@@ -200,9 +200,6 @@ type settings struct {
 
 	// Stream is the JetStream stream containing all configured queue subjects.
 	Stream string
-
-	// Queues maps application queue names to subjects and durable pull consumers.
-	Queues map[string]Queue
 }
 
 // Driver implements [queue.DispatcherDriver] and [queue.ConsumerDriver].
@@ -212,7 +209,11 @@ type settings struct {
 //
 // Example:
 //
-//	driver, err := natsqueue.New("JOBS", queues)
+//	driver, err := natsqueue.New("JOBS", {
+//		Queues: {
+//			"emails": {Subject: "jobs.emails", Durable: "email-workers"},
+//		},
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -254,23 +255,21 @@ var _ queue.ConsumerDriver = (*Driver)(nil)
 // Later [Options] literals replace earlier ones field by field. A nil conn
 // returns ErrInvalidConfig before any other validation. URLs and ConnectOptions
 // are ignored because the borrowed conn is never reconfigured; delivery policy
-// applies and the queue map is copied.
+// applies and [Options.Queues] is copied.
 //
 // Example:
 //
-//	driver, err := natsqueue.NewFrom(conn, "JOBS", map[string]natsqueue.Queue{
-//		"emails": {
-//			Subject: "jobs.emails",
-//			Durable: "emails",
+//	driver, err := natsqueue.NewFrom(conn, "JOBS", {
+//		Queues: {
+//			"emails": {Subject: "jobs.emails", Durable: "emails"},
 //		},
-//	}, {
 //		Batch: 4,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver.Connection()
-func NewFrom(conn *nats.Conn, stream string, queues map[string]Queue, layers ...Options) (*Driver, error) {
+func NewFrom(conn *nats.Conn, stream string, layers ...Options) (*Driver, error) {
 	if conn == nil {
 		return nil, fmt.Errorf("%w: nil NATS connection", ErrInvalidConfig)
 	}
@@ -278,7 +277,6 @@ func NewFrom(conn *nats.Conn, stream string, queues map[string]Queue, layers ...
 	config, err := normalizeConfig(settings{
 		Options: options.Merge(layers),
 		Stream:  stream,
-		Queues:  maps.Clone(queues),
 	})
 
 	if err != nil {

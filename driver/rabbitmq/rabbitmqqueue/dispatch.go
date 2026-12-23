@@ -12,7 +12,7 @@ import (
 
 // openPublisher opens the publisher channel, declares topology, and enables
 // confirms.
-func openPublisher(connection *amqp091.Connection, config settings) (*amqp091.Channel, error) {
+func openPublisher(connection *amqp091.Connection, config Options) (*amqp091.Channel, error) {
 	publisher, err := connection.Channel()
 
 	if err != nil {

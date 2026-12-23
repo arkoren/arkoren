@@ -6,15 +6,19 @@ import (
 )
 
 // Options configures the connection-independent policy of [New] and [NewFrom].
-// Every field is optional and its zero value selects the default documented on
-// the field. The URL, connection and queue map are constructor arguments.
+// Queues is required; every other field is optional and its zero value selects the
+// default documented on the field. The URL and connection are constructor
+// arguments.
 // When a constructor receives several literals, each non-zero field of a later
 // one replaces the earlier value (see [options.Merge]); a field cannot be reset
 // to zero by a later literal. The logger stays shared.
 //
 // Example:
 //
-//	driver, err := rabbitmqqueue.New(url, queues, {
+//	driver, err := rabbitmqqueue.New(url, {
+//		Queues: {
+//			"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+//		},
 //		Prefetch: 16,
 //	})
 //	if err != nil {
@@ -22,6 +26,12 @@ import (
 //	}
 //	return driver.Start(ctx)
 type Options struct {
+	// Queues maps trusted logical application queue names to RabbitMQ topology.
+	// It is required: an omitted or empty map makes construction fail with
+	// [ErrInvalidConfig]. Names and routing keys must be nonblank and unique. A
+	// later literal replaces the map whole, and the constructor copies it.
+	Queues map[string]Queue
+
 	// Exchange is the durable direct exchange. Empty selects [DefaultExchange];
 	// whitespace-only names fail construction. Changing it does not rename
 	// existing queues, bindings, or retry destinations.

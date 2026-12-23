@@ -5,8 +5,8 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.23.3-0.20261222073059-b837b7f921db
-	arkoren.dev/foundation/query v0.2.1-0.20261222004145-33f4b8739118
+	arkoren.dev/core v0.23.3-0.20261223001917-e69a2b0edd1b
+	arkoren.dev/foundation/query v0.2.1-0.20261222074758-4f23fd7e89e8
 	modernc.org/sqlite v1.61.0
 )
 

@@ -5,7 +5,7 @@ go 1.28
 toolchain go1.28rc1
 
 require (
-	arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
+	arkoren.dev/core v0.23.3-0.20261223001917-e69a2b0edd1b
 	github.com/aws/aws-sdk-go-v2 v1.47.5
 	github.com/aws/aws-sdk-go-v2/config v1.33.12
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.12

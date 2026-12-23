@@ -5,11 +5,12 @@ import (
 	"time"
 )
 
-// Options configures [New] and [NewFrom]. Every field is optional and its zero
-// value selects the default documented on the field. The broker URLs are a
-// constructor argument. When a constructor receives several literals, each
-// non-zero field of a later one replaces the earlier value (see
-// [options.Merge]); a field cannot be reset to zero by a later literal.
+// Options configures [New] and [NewFrom]. URLs is required by [New] and ignored
+// by [NewFrom]; every other field is optional and its zero value selects the
+// default documented on the field. When a constructor receives several
+// literals, each non-zero field of a later one replaces the earlier value, the
+// URL list whole (see [options.Merge]); a field cannot be reset to zero by a
+// later literal.
 // [NewFrom] applies only QoS and Logger. Loggers and native managers stay
 // shared.
 //
@@ -18,8 +19,7 @@ import (
 // Example:
 //
 //	driver, err := mqttbroadcast.New({
-//		"mqtt://localhost:1883",
-//	}, {
+//		URLs:      {"mqtt://localhost:1883"},
 //		QoS:       2,
 //		KeepAlive: 45 * time.Second,
 //	})
@@ -33,6 +33,13 @@ import (
 // (mqtts:// URLs) to protect credentials in transit, and load them from
 // environment variables or a secret manager rather than hard-coding them.
 type Options struct {
+	// URLs lists the broker URLs [New] connects to. It is required by [New]: an
+	// omitted or empty list makes construction fail, with the same error as an
+	// invalid URL. Native transports and URL validation are as documented on
+	// [New]; failures never echo credentials. [NewFrom] ignores the field
+	// because its manager is borrowed. The list is copied.
+	URLs []string
+
 	// QoS selects the MQTT delivery level. Zero selects [DefaultMQTTQoS]
 	// (1, at least once); 1 is at least once, 2 is exactly once at the protocol
 	// level and -1 selects QoS 0, at most once. Any other value is invalid:

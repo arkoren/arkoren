@@ -12,7 +12,7 @@ import (
 // never produced by arithmetic on a valid level.
 const invalidQoS = 255
 
-// New validates the required broker URLs and the merged [Options] layers and
+// New validates the required [Options.URLs] and the merged [Options] layers and
 // constructs an owned clean-session driver without network I/O. URL failures
 // never echo credentials. Supported native transports preserve paths and
 // queries only for WebSockets. A zero QoS selects [DefaultMQTTQoS], -1 selects
@@ -23,16 +23,16 @@ const invalidQoS = 255
 // Example:
 //
 //	driver, err := mqttbroadcast.New({
-//		"mqtt://localhost:1883",
-//	}, {
-//		QoS: 2,
+//		URLs: {"mqtt://localhost:1883"},
+//		QoS:  2,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver.Client()
-func New(urls []string, layers ...Options) (*Driver, error) {
-	transport, err := broker.New(urls, transportConfig(options.Merge(layers)))
+func New(layers ...Options) (*Driver, error) {
+	settings := options.Merge(layers)
+	transport, err := broker.New(settings.URLs, transportConfig(settings))
 
 	if err != nil {
 		return nil, err

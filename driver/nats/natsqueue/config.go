@@ -8,8 +8,9 @@ import (
 )
 
 // Options configures the connection and delivery policy of [New] and [NewFrom].
-// Every field is optional and its zero value selects the default documented on
-// the field. The required stream and queue mappings are constructor arguments.
+// Queues is required; every other field is optional and its zero value selects
+// the default documented on the field. The required stream is a constructor
+// argument.
 // When a constructor receives several literals, each non-zero field of a later
 // one replaces the earlier value, and lists are replaced whole (see
 // [options.Merge]). A field cannot be reset to its zero value by a later
@@ -17,7 +18,10 @@ import (
 //
 // Example:
 //
-//	driver, err := natsqueue.New("JOBS", queues, {
+//	driver, err := natsqueue.New("JOBS", {
+//		Queues: {
+//			"emails": {Subject: "jobs.emails", Durable: "emails"},
+//		},
 //		Batch:   4,
 //		AckWait: time.Minute,
 //	})
@@ -26,6 +30,12 @@ import (
 //	}
 //	_ = driver.Connection()
 type Options struct {
+	// Queues maps application queue names to subjects and durable pull
+	// consumers. It is required: an omitted or empty map makes construction
+	// fail with [ErrInvalidConfig]. A later literal replaces the map whole, and
+	// the constructor copies it.
+	Queues map[string]Queue
+
 	// URLs lists the NATS servers [New] connects to. Empty selects
 	// [DefaultNATSURL]. New validates the entries without connecting; [NewFrom]
 	// ignores the field because its connection is borrowed.

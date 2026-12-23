@@ -10,12 +10,12 @@ import (
 )
 
 // normalizeConfig applies defaults and validates durable AMQP topology settings.
-func normalizeConfig(config settings) (settings, error) {
+func normalizeConfig(config Options) (Options, error) {
 	return normalizeTopologyConfig(defaultAMQPConfig(config))
 }
 
 // defaultAMQPConfig applies default exchange, prefetch, and retry delay values.
-func defaultAMQPConfig(config settings) settings {
+func defaultAMQPConfig(config Options) Options {
 	if config.Exchange == "" {
 		config.Exchange = DefaultExchange
 	}
@@ -32,7 +32,7 @@ func defaultAMQPConfig(config settings) settings {
 }
 
 // normalizeTopologyConfig validates topology settings before queue normalization.
-func normalizeTopologyConfig(config settings) (settings, error) {
+func normalizeTopologyConfig(config Options) (Options, error) {
 	if !validAMQPTopology(config) {
 		return emptyDriverConfig(), fmt.Errorf("%w: exchange and queues are required", ErrInvalidConfig)
 	}
@@ -45,7 +45,7 @@ func normalizeTopologyConfig(config settings) (settings, error) {
 }
 
 // validAMQPTopology reports whether exchange and configured queues are present.
-func validAMQPTopology(config settings) bool {
+func validAMQPTopology(config Options) bool {
 	if strings.TrimSpace(config.Exchange) == "" {
 		return false
 	}
@@ -54,7 +54,7 @@ func validAMQPTopology(config settings) bool {
 }
 
 // normalizeAMQPQueues validates and copies queue configuration.
-func normalizeAMQPQueues(config settings) (settings, error) {
+func normalizeAMQPQueues(config Options) (Options, error) {
 	queues, err := copyAMQPQueues(config.Queues)
 
 	if err != nil {
@@ -109,12 +109,12 @@ func validAMQPQueue(logical string, consumer Queue) bool {
 }
 
 // emptyDriverConfig returns an intentionally empty configuration after failure.
-func emptyDriverConfig() settings {
-	return settings{}
+func emptyDriverConfig() Options {
+	return Options{}
 }
 
 // declareTopology declares the exchange, queues, and bindings in config.
-func declareTopology(channel *amqp091.Channel, config settings) error {
+func declareTopology(channel *amqp091.Channel, config Options) error {
 	if err := declareAMQPJobExchange(channel, config.Exchange); err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func declareAMQPJobExchange(channel *amqp091.Channel, exchange string) error {
 }
 
 // declareAMQPJobQueues declares and binds every configured job queue.
-func declareAMQPJobQueues(channel *amqp091.Channel, config settings) error {
+func declareAMQPJobQueues(channel *amqp091.Channel, config Options) error {
 	for _, consumer := range config.Queues {
 		if err := declareAMQPJobQueue(channel, config.Exchange, consumer); err != nil {
 			return err

@@ -225,8 +225,8 @@ func NewIssuer(provider *auth.UserProvider, db *database.Database, store *cache.
 		deviceIdle: settings.deviceIdle(),
 		verified:   settings.Verified,
 	}
-	if grants := settings.Grants; grants != nil && len(grants.scopes) > 0 {
-		issuer.catalog = slices.Sorted(slices.Values(grants.scopes))
+	if grants := settings.Grants; grants != nil && len(grants.options.Scopes) > 0 {
+		issuer.catalog = slices.Sorted(slices.Values(grants.options.Scopes))
 		issuer.grantable = grants.grantable
 		issuer.grantTTL = grants.options.TTL
 	}

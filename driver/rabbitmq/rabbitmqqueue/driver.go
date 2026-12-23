@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -77,17 +76,15 @@ var (
 
 // Queue maps a logical application queue to a fixed broker queue and routing key.
 // Neither value is read from untrusted job message data. Both must be nonblank
-// and unique within the map supplied to New or NewFrom.
+// and unique within [Options.Queues].
 //
 // Example:
 //
-//	queues := map[string]rabbitmqqueue.Queue{
-//		"emails": {
-//			Name:       "jobs.emails",
-//			RoutingKey: "emails",
+//	driver, err := rabbitmqqueue.New(url, {
+//		Queues: {
+//			"emails": {Name: "jobs.emails", RoutingKey: "emails"},
 //		},
-//	}
-//	driver, err := rabbitmqqueue.New(url, queues)
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -103,17 +100,6 @@ type Queue struct {
 	RoutingKey string
 }
 
-// settings is the validated state behind a [Driver]: the caller's merged
-// [Options] with the required queue topology. Normalization fills every
-// default, so a published settings value never holds an empty Exchange or a
-// zero Prefetch or RetryDelay.
-type settings struct {
-	Options
-
-	// Queues maps trusted logical application queue names to RabbitMQ topology.
-	Queues map[string]Queue
-}
-
 // Driver implements [queue.DispatcherDriver] and [queue.ConsumerDriver]
 // with durable RabbitMQ work queues. Dispatch returns only after RabbitMQ publisher
 // confirms the persistent publish. It does not confirm that a worker processed it.
@@ -126,9 +112,8 @@ type settings struct {
 // Example:
 //
 //	driver, err := rabbitmqqueue.New(url, {
-//		"emails": {
-//			Name:       "jobs.emails",
-//			RoutingKey: "emails",
+//		Queues: {
+//			"emails": {Name: "jobs.emails", RoutingKey: "emails"},
 //		},
 //	})
 //	if err != nil {
@@ -141,7 +126,7 @@ type Driver struct {
 	// publisher is the reusable, confirmation-enabled publishing channel.
 	publisher *amqp091.Channel
 	// config contains the completed, detached construction settings.
-	config settings
+	config Options
 	// url is retained for the deferred connection opened by Start.
 	url string
 	// owned determines whether Stop closes the native connection.
@@ -187,39 +172,36 @@ func (driver *Driver) Connection() *amqp091.Connection {
 	return driver.connection
 }
 
-// New rejects a blank url, validates queues and optional policy, and returns a
-// driver that owns its future connection. url is the AMQP connection string, for example
-// amqp://user:password@host:5672/vhost; it has no safe default, so it is a
-// required positional argument. queues is a nonempty trusted routing map with
-// unique broker queue names and routing keys, copied at construction and
-// again at publication. It has no environment fallback or default topology.
+// New rejects a blank url, validates [Options.Queues] and the optional policy,
+// and returns a driver that owns its future connection. url is the AMQP
+// connection string, for example amqp://user:password@host:5672/vhost; it has no
+// safe default, so it is a required positional argument. Queues is the required
+// nonempty trusted routing map with unique broker queue names and routing keys,
+// copied at construction and again at publication. It has no environment
+// fallback or default topology.
 // The URL typically carries credentials: prefer amqps:// and load it from a
 // secret manager.
 //
 // New returns an error wrapping [ErrInvalidConfig] that names URL when url is
-// blank, and one for invalid merged settings. Later [Options] literals replace
-// earlier ones field by field. It performs no network IO:
-// call [Driver.Start] to dial RabbitMQ, declare the durable topology, and
-// enable publisher confirms. [Driver.Stop] releases the
+// blank, and one for invalid merged settings, including a missing Queues map.
+// Later [Options] literals replace earlier ones field by field. It performs no
+// network IO: call [Driver.Start] to dial RabbitMQ, declare the durable
+// topology, and enable publisher confirms. [Driver.Stop] releases the
 // connection.
 //
 // Example:
 //
-//	driver, err := rabbitmqqueue.New("amqp://guest:guest@localhost:5672/", map[string]rabbitmqqueue.Queue{
-//		"default": {
-//			Name:       "jobs",
-//			RoutingKey: "jobs",
+//	driver, err := rabbitmqqueue.New("amqp://guest:guest@localhost:5672/", {
+//		Queues: {
+//			"default": {Name: "jobs", RoutingKey: "jobs"},
 //		},
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-func New(url string, queues map[string]Queue, layers ...Options) (*Driver, error) {
-	config := settings{
-		Options: options.Merge(layers),
-		Queues:  maps.Clone(queues),
-	}
+func New(url string, layers ...Options) (*Driver, error) {
+	config := options.Merge(layers)
 
 	if strings.TrimSpace(url) == "" {
 		return nil, fmt.Errorf("%w: URL is required", ErrInvalidConfig)
@@ -240,10 +222,10 @@ func New(url string, queues map[string]Queue, layers ...Options) (*Driver, error
 // NewFrom returns a driver that uses connection. The caller retains ownership of
 // connection: [Driver.Stop] closes only the driver's publish channel, not the
 // supplied connection. The caller must keep it open for the driver's lifetime.
-// queues is the required trusted routing map, with the same ownership and
-// validation rules as New. It cannot be supplied through [Options].
-// All [Options] settings apply as with [New]. Construction performs no network I/O; the
-// topology is declared by [Driver.Start], which does not dial.
+// [Options.Queues] is the required trusted routing map, with the same ownership
+// and validation rules as New. All other [Options] settings apply as with [New].
+// Construction performs no network I/O; the topology is declared by
+// [Driver.Start], which does not dial.
 //
 // NewFrom returns nil and an error wrapping [ErrInvalidConfig] for a nil
 // connection, invalid configuration, or enabled SDK automatic recovery. Recovery
@@ -257,21 +239,17 @@ func New(url string, queues map[string]Queue, layers ...Options) (*Driver, error
 //
 // Example:
 //
-//	driver, err := rabbitmqqueue.NewFrom(connection, map[string]rabbitmqqueue.Queue{
-//		"emails": {
-//			Name:       "app.emails",
-//			RoutingKey: "emails",
+//	driver, err := rabbitmqqueue.NewFrom(connection, {
+//		Queues: {
+//			"emails": {Name: "app.emails", RoutingKey: "emails"},
 //		},
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	return driver.Start(ctx)
-func NewFrom(connection *amqp091.Connection, queues map[string]Queue, layers ...Options) (*Driver, error) {
-	config, err := normalizeConfig(settings{
-		Options: options.Merge(layers),
-		Queues:  maps.Clone(queues),
-	})
+func NewFrom(connection *amqp091.Connection, layers ...Options) (*Driver, error) {
+	config, err := normalizeConfig(options.Merge(layers))
 
 	if err != nil {
 		return nil, err
@@ -290,7 +268,7 @@ func NewFrom(connection *amqp091.Connection, queues map[string]Queue, layers ...
 
 // newDriver publishes detached routing and policy around an optional borrowed
 // connection. Without a supplied connection, Start acquires one owned socket.
-func newDriver(config settings, connection *amqp091.Connection) *Driver {
+func newDriver(config Options, connection *amqp091.Connection) *Driver {
 	return &Driver{
 		connection:  connection,
 		config:      config,

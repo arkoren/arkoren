@@ -33,7 +33,10 @@
 //
 // Example:
 //
-//	driver, err := cloudflarequeue.New(token, accountID, queues, {
+//	driver, err := cloudflarequeue.New(token, accountID, {
+//		Queues: {
+//			"emails": queueID,
+//		},
 //		BatchSize: 5,
 //	})
 //	if err != nil {

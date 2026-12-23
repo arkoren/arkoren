@@ -4,7 +4,7 @@ go 1.28
 
 toolchain go1.28rc1
 
-require arkoren.dev/core v0.23.3-0.20261222074901-f8e38e642c47
+require arkoren.dev/core v0.23.3-0.20261223001917-e69a2b0edd1b
 
 require (
 	arkoren.dev/foundation/collection v0.1.0 // indirect

@@ -5,29 +5,37 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
 	"arkoren.dev/core/options"
 )
 
-// Options configures [New]. Every field is optional. When New receives several
-// literals, each non-zero field of a later one replaces the earlier value (see
-// [options.Merge]). Formatting and slog methods redact APIKey, so logging an
+// Options configures [New]. Hostnames is required; every other field is
+// optional. When New receives several literals, each non-zero field of a later
+// one replaces the earlier value, the hostname list whole (see [options.Merge]). Formatting and slog methods redact APIKey, so logging an
 // Options value never prints the credential. The HTTPClient transport is
 // borrowed and shared, never deep-cloned or closed.
 //
 // Example:
 //
-//	verifier, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, {
-//		APIKey: "restricted-key",
+//	verifier, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", {
+//		Hostnames: {"shop.example"},
+//		APIKey:    "restricted-key",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = verifier
 type Options struct {
+	// Hostnames is the allowlist of exact DNS names an assessment may have been
+	// issued for. It is required: an omitted or empty list makes New fail with
+	// [ErrConfiguration], so a verifier never accepts every hostname by default.
+	// Entries must be DNS names without scheme, port or wildcard; they match
+	// case-insensitively and exactly, never including subdomains automatically.
+	// The list is copied.
+	Hostnames []string
+
 	// APIKey selects API-key authentication. Empty selects Application Default
 	// Credentials unless HTTPClient supplies authentication. The key is sent as
 	// X-Goog-Api-Key, never in the URL, and is redacted when Options is
@@ -67,8 +75,8 @@ var projectPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$`)
 // hostnameLabel permits internal hyphens, not empty labels or edge hyphens.
 var hostnameLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
-// New creates an immutable, concurrently usable verifier. Hostnames must be
-// nonempty DNS names (no scheme, port or wildcard); the copied allowlist matches
+// New creates an immutable, concurrently usable verifier. [Options.Hostnames]
+// must be nonempty DNS names (no scheme, port or wildcard); the copied allowlist matches
 // case-insensitively and exactly, never including subdomains automatically.
 // The [Options] layers merge in order before validation, and the project, site
 // key and hostnames are validated even when the layers are valid. No assessment
@@ -83,8 +91,9 @@ var hostnameLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z
 //
 // Example:
 //
-//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, {
-//		APIKey: apiKey,
+//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", {
+//		Hostnames: {"shop.example"},
+//		APIKey:    apiKey,
 //	})
 //	if err != nil {
 //		return err
@@ -93,9 +102,9 @@ var hostnameLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z
 //	if err != nil {
 //		return err
 //	}
-func New(ctx context.Context, projectID, siteKey string, hostnames []string, layers ...Options) (*Verifier, error) {
-	hostnames = slices.Clone(hostnames)
+func New(ctx context.Context, projectID, siteKey string, layers ...Options) (*Verifier, error) {
 	settings := options.Merge(layers)
+	hostnames := settings.Hostnames
 
 	if err := validateConfig(projectID, siteKey, hostnames); err != nil {
 		return nil, err

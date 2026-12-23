@@ -5,19 +5,19 @@ import (
 	"time"
 )
 
-// Options configures [New] and [NewFrom]. Every field is optional and its zero
-// value selects the default documented on the field. When a constructor
-// receives several literals, each non-zero field of a later one replaces the
-// earlier value (see [options.Merge]). The required queue map is a positional
-// argument, not a field here. A field cannot be reset to its zero value by a
-// later layer, and no field has a meaning for a negative or zero value other
+// Options configures [New] and [NewFrom]. Queues is required; every other field
+// is optional and its zero value selects the default documented on the field.
+// When a constructor receives several literals, each non-zero field of a later
+// one replaces the earlier value, a map whole (see [options.Merge]). A field
+// cannot be reset to its zero value by a later layer, and no field has a meaning for a negative or zero value other
 // than the default or an error, so no protection can be weakened by omission.
 //
 // Example:
 //
-//	driver, err := awsqueue.New(ctx, map[string]string{
-//		"emails": "queue-url",
-//	}, {
+//	driver, err := awsqueue.New(ctx, {
+//		Queues: {
+//			"emails": "queue-url",
+//		},
 //		MaxMessages:       5,
 //		VisibilityTimeout: time.Minute,
 //	})
@@ -26,6 +26,12 @@ import (
 //	}
 //	_ = driver
 type Options struct {
+	// Queues maps application queue names to SQS queue URLs. It is required: an
+	// omitted or empty map, or an entry with a blank name or URL, makes
+	// construction fail with [ErrInvalidConfig]. A later literal replaces the
+	// map whole, and the constructor copies it.
+	Queues map[string]string
+
 	// FailureQueueURL receives terminal failure reports when non-empty. The
 	// default, empty, sends no failure reports. No queue is created.
 	//

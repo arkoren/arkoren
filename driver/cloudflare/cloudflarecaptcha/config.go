@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -12,19 +11,28 @@ import (
 	"arkoren.dev/core/options"
 )
 
-// Options configures [New]. Every field is optional. When New receives several
-// literals, each non-zero field of a later one replaces the earlier value (see
-// [options.Merge]). Native transports remain shared and must be
+// Options configures [New]. Hostnames is required; every other field is
+// optional. When New receives several literals, each non-zero field of a later
+// one replaces the earlier value, the hostname list whole (see [options.Merge]). Native transports remain shared and must be
 // concurrency-safe. The server secret is a required argument of New, not a
 // field, so formatting an Options value never prints a credential.
 //
 // Example:
 //
-//	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
-//		Timeout: 3 * time.Second,
+//	verifier, err := cloudflarecaptcha.New("secret", {
+//		Hostnames: {"example.com"},
+//		Timeout:   3 * time.Second,
 //	})
 //	_, _ = verifier, err
 type Options struct {
+	// Hostnames is the allowlist of exact hostnames a token may have been
+	// issued for. It is required: an omitted or empty list makes New fail with
+	// [ErrConfiguration], so a verifier never accepts every hostname by default.
+	// Entries must be nonempty bare hostnames, without schemes, ports,
+	// wildcards, paths or whitespace. Matching is case-sensitive and has no
+	// implicit subdomain support. The list is copied.
+	Hostnames []string
+
 	// HTTPClient is borrowed without changing it. New snapshots its fields,
 	// replaces CheckRedirect to reject redirects, and retains its transport and
 	// jar; configure those before construction. Neither client nor transport is
@@ -56,23 +64,25 @@ type Options struct {
 }
 
 // New validates completed settings without network I/O. Secret must be nonblank;
-// hostnames must contain at least one nonempty exact hostname, without schemes,
-// ports, wildcards, paths or whitespace. Matching is case-sensitive and has no
-// implicit subdomain support. The allowlist is copied before the [Options]
+// [Options.Hostnames] must contain at least one nonempty exact hostname, without
+// schemes, ports, wildcards, paths or whitespace. Matching is case-sensitive and
+// has no implicit subdomain support. The allowlist is copied when the [Options]
 // layers merge. The returned verifier owns its settings independently of the
 // caller's literals and has no lifecycle or readiness methods.
 //
 // Example:
 //
-//	v, err := cloudflarecaptcha.New("server-secret", []string{"example.com"})
+//	v, err := cloudflarecaptcha.New("server-secret", {
+//		Hostnames: {"example.com"},
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	_, err = v.Verify(ctx, cloudflarecaptcha.Input{Token: token})
 //	return err
-func New(secret string, hostnames []string, layers ...Options) (*Verifier, error) {
-	hostnames = slices.Clone(hostnames)
+func New(secret string, layers ...Options) (*Verifier, error) {
 	settings := options.Merge(layers)
+	hostnames := settings.Hostnames
 
 	if strings.TrimSpace(secret) == "" || len(hostnames) == 0 {
 		return nil, fmt.Errorf("turnstile secret and hostnames required: %w", ErrConfiguration)

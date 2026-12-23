@@ -156,28 +156,31 @@ func (driver *Driver) Client() *sqs.Client {
 // New creates the driver with credentials and region from the default AWS
 // configuration chain (environment, shared config, instance role).
 //
-// queues maps application queue names to SQS queue URLs. It is required: an
-// empty map, or any entry with a blank name or URL, returns an error wrapping
-// [ErrInvalidConfig]. The map is copied, so later changes by the caller do not
-// affect the driver. The [Options] layers merge in order; the queue mappings and
-// merged settings are validated before AWS configuration loading.
+// [Options.Queues] maps application queue names to SQS queue URLs. It is
+// required: an omitted or empty map, or any entry with a blank name or URL,
+// returns an error wrapping [ErrInvalidConfig]. The map is copied, so later
+// changes by the caller do not affect the driver. The [Options] layers merge in
+// order; the queue mappings and merged settings are validated before AWS
+// configuration loading.
 // VisibilityTimeout accepts zero (30 seconds) or one second through 12 hours
 // inclusive; other values wrap [ErrInvalidConfig]. Fractional seconds round up
 // in SQS requests; the heartbeat uses half the configured duration.
 //
 // Example:
 //
-//	driver, err := awsqueue.New(ctx, map[string]string{
-//		"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
-//	}, {
+//	driver, err := awsqueue.New(ctx, {
+//		Queues: {
+//			"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
+//		},
 //		MaxMessages: 5,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func New(ctx context.Context, queues map[string]string, layers ...Options) (*Driver, error) {
-	queues, settings, err := normalizedSQSConfig(queues, options.Merge(layers))
+func New(ctx context.Context, layers ...Options) (*Driver, error) {
+	config := options.Merge(layers)
+	queues, settings, err := normalizedSQSConfig(config)
 
 	if err != nil {
 		return nil, err
@@ -195,7 +198,7 @@ func New(ctx context.Context, queues map[string]string, layers ...Options) (*Dri
 // NewFrom creates an SQS job driver using client. The caller retains ownership
 // of client.
 //
-// queues is required and validated and copied exactly as in [New]; a nil
+// [Options.Queues] is required and validated and copied exactly as in [New]; a nil
 // client also returns an error wrapping [ErrInvalidConfig]. All [Options]
 // apply, including New's visibility bounds and zero default. Validation makes
 // no SQS requests and starts no goroutines.
@@ -205,31 +208,31 @@ func New(ctx context.Context, queues map[string]string, layers ...Options) (*Dri
 //
 // Example:
 //
-//	driver, err := awsqueue.NewFrom(sqs.NewFromConfig(cfg), map[string]string{
-//		"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
+//	driver, err := awsqueue.NewFrom(sqs.NewFromConfig(cfg), {
+//		Queues: {
+//			"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
+//		},
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = driver
-func NewFrom(client *sqs.Client, queues map[string]string, layers ...Options) (*Driver, error) {
-	settings := options.Merge(layers)
-
+func NewFrom(client *sqs.Client, layers ...Options) (*Driver, error) {
 	if client == nil {
 		return nil, fmt.Errorf("%w: nil client", ErrInvalidConfig)
 	}
 
-	return newFrom(client, queues, settings)
+	return newFrom(client, options.Merge(layers))
 }
 
 // newFrom validates queues and config and builds a driver from an
 // SQS-compatible client.
-func newFrom(client client, queues map[string]string, config Options) (*Driver, error) {
+func newFrom(client client, config Options) (*Driver, error) {
 	if client == nil {
 		return nil, fmt.Errorf("%w: nil client", ErrInvalidConfig)
 	}
 
-	queues, config, err := normalizedSQSConfig(queues, config)
+	queues, config, err := normalizedSQSConfig(config)
 
 	if err != nil {
 		return nil, err
@@ -255,7 +258,9 @@ func configuredDriver(client client, queues map[string]string, config Options) *
 
 // normalizedSQSConfig validates queues and configuration, copies queues, and
 // applies SQS defaults.
-func normalizedSQSConfig(source map[string]string, config Options) (map[string]string, Options, error) {
+func normalizedSQSConfig(config Options) (map[string]string, Options, error) {
+	source := config.Queues
+
 	if len(source) == 0 {
 		return nil, Options{}, fmt.Errorf("%w: no queues", ErrInvalidConfig)
 	}
@@ -266,6 +271,7 @@ func normalizedSQSConfig(source map[string]string, config Options) (map[string]s
 		return nil, Options{}, err
 	}
 
+	config.Queues = nil
 	config = defaultSQSConfig(config)
 
 	if err := validateSQSConfig(config); err != nil {
