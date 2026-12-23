@@ -30,14 +30,18 @@ migrator := migrate.New(db, {
 
 err := migrator.Add(
 	migrate.NewMigration("create-users", {
-		schema.Create("users", func(table *schema.Table) {
-			table.ID()
-			table.String("email", 255).Unique()
-		}),
+		Steps: {
+			schema.Create("users", func(table *schema.Table) {
+				table.ID()
+				table.String("email", 255).Unique()
+			}),
+		},
 	}),
 	migrate.NewMigration("backfill-users", {
-		query.Raw("UPDATE users SET email = LOWER(email)"),
-		migrate.Run(notifyAdmins),
+		Steps: {
+			query.Raw("UPDATE users SET email = LOWER(email)"),
+			migrate.Run(notifyAdmins),
+		},
 	}),
 )
 err = migrator.Up(ctx) // apply pending migrations as one batch
@@ -84,8 +88,9 @@ inside a `migrate.Run` step instead.
 
 ```go
 migrate.NewMigration("create-cache", {
-	query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)"),
-}, {
+	Steps: {
+		query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)"),
+	},
 	Only: {
 		query.Postgres,
 	},
@@ -179,11 +184,12 @@ prefer `schema.CreateIfNotExists` and `schema.DropIfExists`:
 
 ```go
 migrate.NewMigration("create-audit", {
-	schema.CreateIfNotExists("audit", func(table *schema.Table) {
-		table.ID()
-		table.String("action", 64)
-	}),
-}, {
+	Steps: {
+		schema.CreateIfNotExists("audit", func(table *schema.Table) {
+			table.ID()
+			table.String("action", 64)
+		}),
+	},
 	DisableTransaction: true,
 })
 ```

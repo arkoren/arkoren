@@ -53,10 +53,12 @@ type Func = func(ctx context.Context, db *database.Database) error
 // Example:
 //
 //	var createUsers = migrate.NewMigration("create-users", {
-//		schema.Create("users", func(table *schema.Table) {
-//			table.ID()
-//		}),
-//		query.Raw("UPDATE users SET active = TRUE"),
+//		Steps: {
+//			schema.Create("users", func(table *schema.Table) {
+//				table.ID()
+//			}),
+//			query.Raw("UPDATE users SET active = TRUE"),
+//		},
 //	})
 type Step interface {
 	// Statements returns the statements to execute, in order.
@@ -84,27 +86,40 @@ func (runStep) Statements() []query.Statementer {
 // Example:
 //
 //	var backfill = migrate.NewMigration("backfill-slugs", {
-//		query.Raw("ALTER TABLE posts ADD COLUMN slug TEXT"),
-//		migrate.Run(func(ctx context.Context, db *database.Database) error {
-//			_, err := db.Exec(ctx, query.Raw("UPDATE posts SET slug = LOWER(title)"))
-//			return err
-//		}),
+//		Steps: {
+//			query.Raw("ALTER TABLE posts ADD COLUMN slug TEXT"),
+//			migrate.Run(func(ctx context.Context, db *database.Database) error {
+//				_, err := db.Exec(ctx, query.Raw("UPDATE posts SET slug = LOWER(title)"))
+//				return err
+//			}),
+//		},
 //	})
 func Run(fn Func) Step {
 	return runStep{fn: fn}
 }
 
-// MigrationOptions configures [NewMigration]. Every field is optional. A later
-// literal replaces the non-zero fields of an earlier one (see [options.Merge]).
+// MigrationOptions configures [NewMigration]. Steps is required and every other
+// field is optional. A later literal replaces the non-zero fields of an earlier
+// one, a list whole (see [options.Merge]).
 //
 // Example:
 //
 //	var indexEmails = migrate.NewMigration("index-emails", {
-//		query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
-//	}, {
+//		Steps: {
+//			query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
+//		},
 //		DisableTransaction: true,
 //	})
 type MigrationOptions struct {
+	// Steps lists the steps that apply the migration, run in order: schema
+	// operations, queries, raw statements and [Run] steps. It is required: an
+	// omitted or empty list, and a nil step (including a [Run] of nil), is kept
+	// as the definition's [Definition.Err], which names the position of the
+	// offending step, and [Migrator.Add] rejects the definition with
+	// [ErrInvalidMigration]. [NewMigration] copies the list; the steps
+	// themselves and anything their functions capture are shared.
+	Steps []Step
+
 	// DisableTransaction runs the migration without a transaction of its own.
 	// Its steps still use the lock-owning session, and still join a transaction
 	// the caller already supplied. Without an enclosing transaction, a failure
@@ -139,7 +154,9 @@ type MigrationOptions struct {
 // Example:
 //
 //	definition := migrate.NewMigration("create-users", {
-//		query.Raw("CREATE TABLE users (id INTEGER)"),
+//		Steps: {
+//			query.Raw("CREATE TABLE users (id INTEGER)"),
+//		},
 //	})
 //	if err := definition.Err(); err != nil {
 //		return err
@@ -170,38 +187,43 @@ type Definition struct {
 }
 
 // NewMigration publishes a definition with a stable bookkeeping id of 1-191
-// printable UTF-8 bytes without whitespace and the steps that apply it, run in
-// order. Several option literals are merged as [MigrationOptions] describes.
+// printable UTF-8 bytes without whitespace. The steps that apply it are the
+// required [MigrationOptions.Steps], so even a migration without other options
+// takes one literal. Several literals are merged as [MigrationOptions] describes.
 //
-// Nothing is executed or compiled here. An invalid id, an empty step list, an
-// Only list that is set but empty, or a nil step (including a [Run] of nil) is kept as the definition's [Definition.Err],
-// which names the position of the offending step, and [Migrator.Add] rejects the
-// definition with [ErrInvalidMigration]. The step slice and the dialect list are
-// copied; the steps themselves and anything their functions capture are shared.
+// Nothing is executed or compiled here. An invalid id, an empty or missing step
+// list, an Only list that is set but empty, or a nil step (including a [Run] of
+// nil) is kept as the definition's [Definition.Err], which names the position of
+// the offending step, and [Migrator.Add] rejects the definition with
+// [ErrInvalidMigration]. The step slice and the dialect list are copied; the
+// steps themselves and anything their functions capture are shared.
 //
 // Example:
 //
 //	var addSlug = migrate.NewMigration("add-slug", {
-//		schema.Alter("posts", func(table *schema.Table) {
-//			table.String("slug", 255).Nullable()
-//		}),
-//		query.Raw("UPDATE posts SET slug = LOWER(title)"),
+//		Steps: {
+//			schema.Alter("posts", func(table *schema.Table) {
+//				table.String("slug", 255).Nullable()
+//			}),
+//			query.Raw("UPDATE posts SET slug = LOWER(title)"),
+//		},
 //	})
 //
 //	var indexEmails = migrate.NewMigration("index-emails", {
-//		query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
-//	}, {
+//		Steps: {
+//			query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
+//		},
 //		DisableTransaction: true,
 //		Only: {
 //			query.Postgres,
 //		},
 //	})
-func NewMigration(id string, steps []Step, layers ...MigrationOptions) Definition {
+func NewMigration(id string, layers ...MigrationOptions) Definition {
 	settings := options.Merge(layers)
 
 	definition := Definition{
 		id:                 id,
-		steps:              slices.Clone(steps),
+		steps:              settings.Steps,
 		withoutTransaction: settings.DisableTransaction,
 		description:        settings.Description,
 	}
@@ -218,10 +240,10 @@ func NewMigration(id string, steps []Step, layers ...MigrationOptions) Definitio
 			ErrInvalidMigration, id, maxIDLength)
 	case slices.ContainsFunc(layers, hasEmptyOnly):
 		definition.err = fmt.Errorf("%w: %s: Only is empty; omit it to allow every dialect", ErrInvalidMigration, id)
-	case len(steps) == 0:
+	case len(settings.Steps) == 0:
 		definition.err = fmt.Errorf("%w: %s: no steps", ErrInvalidMigration, id)
 	default:
-		for index, step := range steps {
+		for index, step := range settings.Steps {
 			if isNil(step) {
 				definition.err = fmt.Errorf("%w: %s: step %d is nil", ErrInvalidMigration, id, index+1)
 
@@ -283,8 +305,9 @@ func (definition Definition) DescriptionValue() string {
 // Example:
 //
 //	definition := migrate.NewMigration("create-cache", {
-//		query.Raw("CREATE TABLE cache (id INTEGER)"),
-//	}, {
+//		Steps: {
+//			query.Raw("CREATE TABLE cache (id INTEGER)"),
+//		},
 //		Only: {
 //			query.Postgres,
 //		},
@@ -333,7 +356,9 @@ type MigrationGroup struct {
 //	func Migrations() []migrate.Definition {
 //		return migrate.NewGroup("acme.users").Migrations(
 //			migrate.NewMigration("create-users", {
-//				query.Raw("CREATE TABLE users (id INTEGER)"),
+//				Steps: {
+//					query.Raw("CREATE TABLE users (id INTEGER)"),
+//				},
 //			}),
 //		)
 //	}

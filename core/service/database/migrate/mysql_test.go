@@ -258,7 +258,9 @@ func TestMySQLLedgerCreatesByteExactQualifiedStorage(t *testing.T) {
 	migrator := migrate.New(database.New(driver))
 
 	if err := migrator.Add(migrate.NewMigration("créate", {
-		migrate.Run(noop),
+		Steps: {
+			migrate.Run(noop),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -310,11 +312,13 @@ func TestMySQLLedgerRejectsTextBeforeCallbacksAndEvents(t *testing.T) {
 	started := 0
 
 	if err := migrator.Add(migrate.NewMigration("first", {
-		migrate.Run(func(context.Context, *database.Database) error {
-			started++
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				started++
 
-			return nil
-		}),
+				return nil
+			}),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -347,11 +351,13 @@ func TestMySQLLedgerInspectionFailureKeepsCause(t *testing.T) {
 	migrator := migrate.New(database.New(driver))
 
 	if err := migrator.Add(migrate.NewMigration("pending", {
-		migrate.Run(func(context.Context, *database.Database) error {
-			t.Fatal("unverified ledger started a migration")
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				t.Fatal("unverified ledger started a migration")
 
-			return nil
-		}),
+				return nil
+			}),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +383,9 @@ func TestMySQLLedgerFreezesDefaultSchemaAndBinaryID(t *testing.T) {
 	driver := newMySQLLedgerDriver()
 	migrator := migrate.New(database.New(driver))
 	definitions := migrate.NewGroup("acme.users").Migrations(migrate.NewMigration("créate", {
-		query.Raw("USE `other`"),
+		Steps: {
+			query.Raw("USE `other`"),
+		},
 	}))
 
 	if err := migrator.Add(definitions...); err != nil {
@@ -428,11 +436,13 @@ func rejectMySQLLedgerUp(t *testing.T, driver *mysqlLedgerDriver) error {
 	migrator := migrate.New(database.New(driver))
 
 	if err := migrator.Add(migrate.NewMigration("pending", {
-		migrate.Run(func(context.Context, *database.Database) error {
-			t.Fatal("unverified ledger started Up")
+		Steps: {
+			migrate.Run(func(context.Context, *database.Database) error {
+				t.Fatal("unverified ledger started Up")
 
-			return nil
-		}),
+				return nil
+			}),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}

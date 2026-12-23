@@ -237,15 +237,20 @@ func TestUpRoutesPreparationHistoryAndEveryMigrationThroughOneSession(t *testing
 	migrator := New(database.New(&routingDriver{state: state}))
 
 	if err := migrator.Add(NewMigration("a", {
-		query.Raw("up-a"),
+		Steps: {
+			query.Raw("up-a"),
+		},
 	}),
 		NewMigration("b", {
-			query.Raw("up-b"),
-		}, {
+			Steps: {
+				query.Raw("up-b"),
+			},
 			DisableTransaction: true,
 		}),
 		NewMigration("c", {
-			query.Raw("up-c"),
+			Steps: {
+				query.Raw("up-c"),
+			},
 		})); err != nil {
 		t.Fatal(err)
 	}
@@ -543,9 +548,13 @@ func TestCommittedMigrationCleanupFailurePublishesApplied(t *testing.T) {
 	})
 
 	if err := migrator.Add(NewMigration("a", {
-		query.Raw("up-a"),
+		Steps: {
+			query.Raw("up-a"),
+		},
 	}), NewMigration("b", {
-		query.Raw("up-b"),
+		Steps: {
+			query.Raw("up-b"),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -579,9 +588,11 @@ func TestCallbackAfterCommitMarkerPublishesFailed(t *testing.T) {
 	})
 
 	if err := migrator.Add(NewMigration("a", {
-		Run(func(context.Context, *database.Database) error {
-			return database.ErrAfterCommit
-		}),
+		Steps: {
+			Run(func(context.Context, *database.Database) error {
+				return database.ErrAfterCommit
+			}),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -629,7 +640,9 @@ func TestHistorySessionLossIsTerminal(t *testing.T) {
 	migrator := New(database.New(&routingDriver{state: state}))
 
 	if err := migrator.Add(NewMigration("a", {
-		query.Raw("up-a"),
+		Steps: {
+			query.Raw("up-a"),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -733,7 +746,9 @@ func TestCommitFailurePublishesFailed(t *testing.T) {
 	})
 
 	if err := migrator.Add(NewMigration("a", {
-		query.Raw("up-a"),
+		Steps: {
+			query.Raw("up-a"),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -768,7 +783,9 @@ func TestSessionCleanupFailureDoesNotReplaceAppliedEvent(t *testing.T) {
 	})
 
 	if err := migrator.Add(NewMigration("a", {
-		query.Raw("up-a"),
+		Steps: {
+			query.Raw("up-a"),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -934,9 +951,13 @@ func TestSessionLossStopsBeforeLaterMigration(t *testing.T) {
 	migrator := New(database.New(&routingDriver{state: state}))
 
 	if err := migrator.Add(NewMigration("a", {
-		query.Raw("up-a"),
+		Steps: {
+			query.Raw("up-a"),
+		},
 	}), NewMigration("b", {
-		query.Raw("DROP protected"),
+		Steps: {
+			query.Raw("DROP protected"),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}

@@ -7,10 +7,12 @@
 //
 //	err := migrator.Add(
 //		migrate.NewMigration("create-users", {
-//			schema.Create("users", func(table *schema.Table) {
-//				table.ID()
-//				table.String("email", 255).Unique()
-//			}),
+//			Steps: {
+//				schema.Create("users", func(table *schema.Table) {
+//					table.ID()
+//					table.String("email", 255).Unique()
+//				}),
+//			},
 //		}),
 //	)
 //	if err != nil {
@@ -32,11 +34,13 @@
 // transaction, so a [Run] between two SQL steps sees the first one's effects:
 //
 //	migrate.NewMigration("add-slug", {
-//		schema.Alter("posts", func(table *schema.Table) {
-//			table.String("slug", 255).Nullable()
-//		}),
-//		query.Raw("UPDATE posts SET slug = LOWER(title)"),
-//		migrate.Run(backfillSlugs),
+//		Steps: {
+//			schema.Alter("posts", func(table *schema.Table) {
+//				table.String("slug", 255).Nullable()
+//			}),
+//			query.Raw("UPDATE posts SET slug = LOWER(title)"),
+//			migrate.Run(backfillSlugs),
+//		},
 //	})
 //
 // A type from another package can be a step by implementing
@@ -98,8 +102,9 @@
 // PostgreSQL-only cache table:
 //
 //	migrate.NewMigration("create-cache", {
-//		query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)"),
-//	}, {
+//		Steps: {
+//			query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)"),
+//		},
 //		Only: {
 //			query.Postgres,
 //		},
@@ -205,11 +210,12 @@
 // prefer [schema.CreateIfNotExists] and [schema.DropIfExists].
 //
 //	migrate.NewMigration("create-audit", {
-//		schema.CreateIfNotExists("audit", func(table *schema.Table) {
-//			table.ID()
-//			table.String("action", 64)
-//		}),
-//	}, {
+//		Steps: {
+//			schema.CreateIfNotExists("audit", func(table *schema.Table) {
+//				table.ID()
+//				table.String("action", 64)
+//			}),
+//		},
 //		DisableTransaction: true,
 //	})
 //
@@ -238,7 +244,9 @@
 //	func Migrations() []migrate.Definition {
 //		return migrate.NewGroup("acme.users").Migrations(
 //			migrate.NewMigration("create-users", {
-//				query.Raw("CREATE TABLE users (id INTEGER)"),
+//				Steps: {
+//					query.Raw("CREATE TABLE users (id INTEGER)"),
+//				},
 //			}),
 //		)
 //	}

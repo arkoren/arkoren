@@ -30,17 +30,23 @@ func TestUpAppendedGroupMigrationDoesNotConflictWithApplicationHistory(t *testin
 
 	if err := migrator.Add(NewGroup("package").Migrations(
 		NewMigration("first", {
-			query.Raw("up-first"),
+			Steps: {
+				query.Raw("up-first"),
+			},
 		}),
 		NewMigration("second", {
-			query.Raw("up-second"),
+			Steps: {
+				query.Raw("up-second"),
+			},
 		}),
 	)...); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := migrator.Add(NewMigration("app", {
-		query.Raw("up-app"),
+		Steps: {
+			query.Raw("up-app"),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -69,10 +75,14 @@ func TestUpRejectsEarlierPendingMigrationWithinGroup(t *testing.T) {
 
 	if err := migrator.Add(NewGroup("package").Migrations(
 		NewMigration("first", {
-			query.Raw("up-first"),
+			Steps: {
+				query.Raw("up-first"),
+			},
 		}),
 		NewMigration("second", {
-			query.Raw("up-second"),
+			Steps: {
+				query.Raw("up-second"),
+			},
 		}),
 	)...); err != nil {
 		t.Fatal(err)
@@ -108,7 +118,9 @@ func TestUpRejectsUnknownOutOfOrderPolicy(t *testing.T) {
 	})
 
 	if err := migrator.Add(NewMigration("pending", {
-		query.Raw("up-pending"),
+		Steps: {
+			query.Raw("up-pending"),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -168,16 +180,22 @@ func TestUpAfterUpgradeKeepsOldLedgerRowsApplied(t *testing.T) {
 	migrator := New(database.New(&routingDriver{state: state}))
 
 	if err := migrator.Add(append(NewGroup("acme.users").Migrations(NewMigration("create-users", {
-		query.Raw("up-users"),
+		Steps: {
+			query.Raw("up-users"),
+		},
 	})), NewMigration("create-posts", {
-		query.Raw("up-posts"),
+		Steps: {
+			query.Raw("up-posts"),
+		},
 	}), NewMigration("add-slug", {
-		query.Raw("up-slug"),
-		Run(func(context.Context, *database.Database) error {
-			t.Error("an applied migration ran again")
+		Steps: {
+			query.Raw("up-slug"),
+			Run(func(context.Context, *database.Database) error {
+				t.Error("an applied migration ran again")
 
-			return nil
-		}),
+				return nil
+			}),
+		},
 	}))...); err != nil {
 		t.Fatal(err)
 	}
@@ -238,9 +256,13 @@ func TestUpAfterUpgradeRecordsNextBatchAfterOldRows(t *testing.T) {
 	migrator := New(database.New(&routingDriver{state: state}))
 
 	if err := migrator.Add(NewMigration("create-posts", {
-		query.Raw("up-posts"),
+		Steps: {
+			query.Raw("up-posts"),
+		},
 	}), NewMigration("add-slug", {
-		query.Raw("up-slug"),
+		Steps: {
+			query.Raw("up-slug"),
+		},
 	})); err != nil {
 		t.Fatal(err)
 	}
