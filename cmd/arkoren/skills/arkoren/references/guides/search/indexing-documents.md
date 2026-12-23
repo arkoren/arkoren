@@ -53,9 +53,11 @@ Declare which fields each search operation can use, and select a stable document
 ID from the source record:
 
 ```go
-var Products = search.NewIndex("products", func(product Product) string {
+productID := func(product Product) string {
 	return product.ID
-}, {
+}
+
+var Products = search.NewIndex("products", productID, {
 	Searchable: {
 		"title",
 		"description",

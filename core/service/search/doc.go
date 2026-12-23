@@ -19,9 +19,11 @@
 //		CreatedAt   time.Time `json:"created_at"`
 //	}
 //
-//	var Products = search.NewIndex("products", func(product Product) string {
+//	productID := func(product Product) string {
 //		return product.ID
-//	}, {
+//	}
+//
+//	var Products = search.NewIndex("products", productID, {
 //		Searchable: []string{"title", "description"},
 //		Filterable: []string{"category", "price", "in_stock"},
 //		Sortable:   []string{"price", "created_at"},

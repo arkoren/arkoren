@@ -122,10 +122,12 @@ type ToolOptions struct {
 // Rendered schema bytes are detached, but schemas, handlers, policies and their
 // captures remain shared. There is no output schema.
 //
+//	find := func(ctx context.Context, in OrderArgs) (Order, error) {
+//		return orders.Find(ctx, in.Number)
+//	}
+//
 //	lookupOrder := llm.NewTool("lookup-order",
-//		func(ctx context.Context, in OrderArgs) (Order, error) {
-//			return orders.Find(ctx, in.Number)
-//		}, {
+//		find, {
 //			Description: "Find an order by number.",
 //		})
 //	if err := lookupOrder.Err(); err != nil {

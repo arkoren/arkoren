@@ -64,9 +64,11 @@ A workflow can return that result directly. Give every workflow a positive
 `MaxDuration`; registration rejects a definition without it.
 
 ```go
-var Onboard = workflow.New("onboard", func(c *workflow.Context, user User) (string, error) {
+onboard := func(c *workflow.Context, user User) (string, error) {
 	return c.Step(SendWelcome, user)
-}, {
+}
+
+var Onboard = workflow.New("onboard", onboard, {
 	MaxDuration: 96 * time.Hour,
 })
 ```

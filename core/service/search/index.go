@@ -198,9 +198,11 @@ type Indexer interface {
 //		Price    float64 `json:"price"`
 //	}
 //
-//	var Products = search.NewIndex("products", func(product Product) string {
+//	productID := func(product Product) string {
 //		return product.ID
-//	}, {
+//	}
+//
+//	var Products = search.NewIndex("products", productID, {
 //		Searchable: []string{"title"},
 //		Filterable: []string{"category", "price"},
 //		Sortable:   []string{"price"},
@@ -226,9 +228,11 @@ type Index[T any] struct {
 //
 // Example:
 //
-//	index := search.NewIndex("products", func(product Product) string {
+//	productID := func(product Product) string {
 //		return product.ID
-//	}, {
+//	}
+//
+//	index := search.NewIndex("products", productID, {
 //		Searchable: []string{"title"},
 //		Sortable:   []string{"price"},
 //	})
@@ -258,9 +262,11 @@ type IndexOptions struct {
 //
 // Example:
 //
-//	index := search.NewIndex("products", func(product Product) string {
+//	productID := func(product Product) string {
 //		return product.ID
-//	}, {
+//	}
+//
+//	index := search.NewIndex("products", productID, {
 //		Searchable: []string{"title"},
 //	})
 //	if err := index.Err(); err != nil {

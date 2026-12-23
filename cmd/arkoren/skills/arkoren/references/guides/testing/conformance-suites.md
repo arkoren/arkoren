@@ -44,7 +44,7 @@ Some contracts need a matching producer and consumer. The queue suite takes a `q
 
 ```go
 func TestQueueContract(t *testing.T) {
-	queuetest.Run(t, func(t *testing.T) queuetest.Driver {
+	newDriver := func(t *testing.T) queuetest.Driver {
 		driver := memoryqueue.New()
 		t.Cleanup(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -54,7 +54,9 @@ func TestQueueContract(t *testing.T) {
 			}
 		})
 		return queuetest.Driver{Dispatcher: driver, Consumer: driver}
-	}, {
+	}
+
+	queuetest.Run(t, newDriver, {
 		Synctest: true,
 	})
 }

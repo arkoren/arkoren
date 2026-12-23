@@ -17,12 +17,14 @@ import (
 // Drivers supply the Context to a registered workflow handler; callers do not
 // construct it directly. Side effects belong in registered steps.
 //
-//	definition := workflow.New("welcome", func(ctx *workflow.Context, user string) (string, error) {
+//	welcome := func(ctx *workflow.Context, user string) (string, error) {
 //		if err := ctx.Sleep(time.Minute); err != nil {
 //			return "", err
 //		}
 //		return user, nil
-//	}, {
+//	}
+//
+//	definition := workflow.New("welcome", welcome, {
 //		MaxDuration: time.Hour,
 //	})
 //	_ = definition.Err()

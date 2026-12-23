@@ -15,7 +15,7 @@
 //	})
 //	var EmailConfirmed = workflow.NewSignal[string]("email-confirmed")
 //
-//	var Onboard = workflow.New("onboard", func(c *workflow.Context, user User) (string, error) {
+//	onboard := func(c *workflow.Context, user User) (string, error) {
 //		if _, err := c.Step(SendWelcome, user); err != nil {
 //			return "", err
 //		}
@@ -28,7 +28,9 @@
 //		}
 //
 //		return token, err
-//	}, {
+//	}
+//
+//	var Onboard = workflow.New("onboard", onboard, {
 //		MaxDuration: 96 * time.Hour,
 //	})
 //

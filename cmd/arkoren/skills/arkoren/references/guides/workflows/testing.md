@@ -172,7 +172,7 @@ the portable contract. Build the suite's registry inside the factory, not from
 your onboarding definitions:
 
 ```go
-workflowtest.Run(t, func(t *testing.T) workflow.Driver {
+newDriver := func(t *testing.T) workflow.Driver {
 	driver := memoryworkflow.New(workflowtest.Registry(t))
 	t.Cleanup(func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -182,7 +182,9 @@ workflowtest.Run(t, func(t *testing.T) workflow.Driver {
 		}
 	})
 	return driver
-}, {
+}
+
+workflowtest.Run(t, newDriver, {
 	Synctest: true,
 })
 ```
