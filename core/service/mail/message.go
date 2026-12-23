@@ -27,7 +27,7 @@ import (
 // Example:
 //
 //	receipt, err := mailer.Send(ctx, {
-//		To: {{Name: "Ada", Email: "ada@example.com"}},
+//		To:      {{Name: "Ada", Email: "ada@example.com"}},
 //		Subject: "Welcome to Acme",
 //		Text:    "Your account is ready.",
 //	})
@@ -86,7 +86,7 @@ type Message struct {
 //
 //	message := mail.Message{
 //		From: mail.Address{Email: "sender@example.com"},
-//		To: {{Email: "person@example.com"}},
+//		To:   {{Email: "person@example.com"}},
 //		Text: "Hello.",
 //	}
 //	if err := message.Validate(); err != nil {

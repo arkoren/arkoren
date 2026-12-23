@@ -88,9 +88,11 @@ type EntryOptions struct {
 //
 // Example:
 //
-//	entry := NewEntry("report", UTC().Hour(3), func(context.Context) error {
+//	report := func(context.Context) error {
 //		return nil
-//	}, {
+//	}
+//
+//	entry := NewEntry("report", UTC().Hour(3), report, {
 //		Timeout: time.Hour,
 //	})
 //	if err := entry.Err(); err != nil {

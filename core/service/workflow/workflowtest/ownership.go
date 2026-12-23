@@ -31,7 +31,7 @@ var ownershipChild = workflow.New("conf-ownership-child", runOwnershipChild, {
 	MaxDuration: maxDuration,
 })
 
-// runOwnershipChild is the handler of ownershipChild.
+// runOwnershipChild records entry through ownershipEntry, waits for ownershipRelease, and returns the input joined with the signal payload.
 func runOwnershipChild(ctx *workflow.Context, input string) (string, error) {
 	if _, err := ctx.Step(ownershipEntry, ctx.ID()); err != nil {
 		return "", err

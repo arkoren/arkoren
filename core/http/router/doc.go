@@ -30,10 +30,11 @@
 // Example:
 //
 //	routes := router.New()
-//	routes.Get("/health", func(writer http.ResponseWriter, request *http.Request) error {
+//	health := func(writer http.ResponseWriter, request *http.Request) error {
 //		writer.WriteHeader(http.StatusNoContent)
 //		return nil
-//	}, router.Operation{
+//	}
+//	routes.Get("/health", health, router.Operation{
 //		ID:        "health",
 //		Responses: {http.StatusNoContent: {Description: "Healthy"}},
 //	})

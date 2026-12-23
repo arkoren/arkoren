@@ -238,10 +238,11 @@ func registrationHandler(keyID string, save func(context.Context, RegistrationDr
 		if err != nil {
 			return err
 		}
-		if err := push.Message{
+		check := push.Message{
 			To:    subscription,
 			Title: "Registration check",
-		}.Validate(); err != nil {
+		}
+		if err := check.Validate(); err != nil {
 			http.Error(writer, "Invalid push subscription", http.StatusBadRequest)
 			return nil
 		}

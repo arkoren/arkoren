@@ -54,7 +54,7 @@ var (
 	})
 )
 
-// runImmediateOnceFlow is the handler of immediateOnceFlow.
+// runImmediateOnceFlow runs immediateOnceStep derived with a single attempt and no backoff, proving the opt-out applies only to that policy.
 func runImmediateOnceFlow(ctx *workflow.Context, in string) (string, error) {
 	step := immediateOnceStep.Derive({
 		Attempts: 1,
@@ -68,14 +68,14 @@ func runImmediateOnceFlow(ctx *workflow.Context, in string) (string, error) {
 	return ctx.Step(step, in)
 }
 
-// runImmediateOnceStep is the handler of immediateOnceStep.
+// runImmediateOnceStep counts calls per input and succeeds with a "-once" suffix.
 func runImmediateOnceStep(_ context.Context, in string) (string, error) {
 	counter(&immediateOnceCalls, in).Add(1)
 
 	return in + "-once", nil
 }
 
-// runImmediateFlow is the handler of immediateFlow.
+// runImmediateFlow runs the entry control once, then runs immediateStep derived with no backoff, so retries must not wait.
 func runImmediateFlow(ctx *workflow.Context, in string) (string, error) {
 	if _, err := ctx.Step(immediateEntry, in); err != nil {
 		return "", err
@@ -92,7 +92,7 @@ func runImmediateFlow(ctx *workflow.Context, in string) (string, error) {
 	return ctx.Step(step, in)
 }
 
-// runImmediateStep is the handler of immediateStep.
+// runImmediateStep counts calls per input, fails the first two and succeeds on the third.
 func runImmediateStep(_ context.Context, in string) (string, error) {
 	if counter(&immediateStepCalls, in).Add(1) < 3 {
 		return "", errors.New("retry this step")

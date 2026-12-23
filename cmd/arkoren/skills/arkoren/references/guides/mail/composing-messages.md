@@ -18,8 +18,8 @@ file without changing how you submit it. Write those choices as the fields of a
 one body are required; everything else is optional.
 
 Examples import `arkoren.dev/core/service/mail` and assume a
-[configured mailer](drivers.md#connecting-mailers). Send each completed value
-with `mailer.Send(ctx, message)` as shown in [Mail Overview](overview.md#sending-mail).
+[configured mailer](drivers.md#connecting-mailers). Write each message as the literal passed to
+`mailer.Send(ctx, {...})`, as shown in [Mail Overview](overview.md#sending-mail).
 These are focused composition variants, not consecutive declarations to paste
 into one scope.
 
@@ -48,12 +48,11 @@ notice := ReportEmail{
 Start with the text representation and optional subject:
 
 ```go
-message := mail.Message{
+_, err := mailer.Send(ctx, {
 	To:      {notice.Recipient},
-	Text:    notice.Text,
 	Subject: notice.Subject,
-}
-err := mailer.Send(ctx, message)
+	Text:    notice.Text,
+})
 ```
 
 `Send` validates a copy of the message and reports the first invalid field,
@@ -73,12 +72,12 @@ When support should see a copy while an audit recipient stays out of visible
 headers, select the groups explicitly:
 
 ```go
-message := mail.Message{
+_, err := mailer.Send(ctx, {
 	To:   {notice.Recipient},
 	CC:   {{Email: "support@acme.test"}},
 	BCC:  {{Email: "audit@acme.test"}},
 	Text: notice.Text,
-}
+})
 ```
 
 `CC` is visible to recipients; `BCC` is not placed in visible delivery headers.
@@ -93,11 +92,11 @@ render it. Render and escape untrusted values before construction; Arkoren does
 not render templates or sanitize HTML:
 
 ```go
-message := mail.Message{
+_, err := mailer.Send(ctx, {
 	To:   {notice.Recipient},
 	Text: notice.Text,
 	HTML: notice.HTML,
-}
+})
 ```
 
 These are two representations of one email, not two submissions. Text-only
@@ -111,11 +110,11 @@ its already-loaded bytes. Here `reportPDF` is an application-owned `[]byte`
 containing the authorized report:
 
 ```go
-message := mail.Message{
+_, err := mailer.Send(ctx, {
 	To:          {notice.Recipient},
 	Text:        "Your weekly report is attached.",
 	Attachments: {{Filename: "weekly-report.pdf", ContentType: "application/pdf", Data: reportPDF}},
-}
+})
 ```
 
 Filename, content type, and nonempty unencoded data are all required. Empty
@@ -143,7 +142,7 @@ attachment a bare content ID and reference it through a matching HTML `cid:` URL
 Here `logoPNG` contains an already-loaded image:
 
 ```go
-message := mail.Message{
+_, err := mailer.Send(ctx, {
 	To:   {notice.Recipient},
 	HTML: `<p>Your report is ready.</p><img src="cid:logo.png">`,
 	Attachments: {
@@ -155,7 +154,7 @@ message := mail.Message{
 			ContentID:   "logo.png",
 		},
 	},
-}
+})
 ```
 
 An inline part requires `ContentID`; a regular attachment must omit it. Content

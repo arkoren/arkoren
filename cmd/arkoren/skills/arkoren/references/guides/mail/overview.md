@@ -37,25 +37,21 @@ type WelcomeEmail struct {
 welcome := WelcomeEmail{Name: "Ada", Email: "ada@example.com"}
 ```
 
-Write the recipients and body together with the optional subject:
+Write the message where you send it: the recipients, the optional subject and
+the body are fields of one `mail.Message` literal passed to `Send` on the
+facade:
 
 ```go
-message := mail.Message{
+receipt, err := mailer.Send(ctx, {
 	To:      {{Name: welcome.Name, Email: welcome.Email}},
-	Text:    "Your account is ready.",
 	Subject: "Welcome to Acme",
-}
+	Text:    "Your account is ready.",
+})
 ```
 
 At least one address across `To`, `CC`, and `BCC`, and at least one nonempty text
 or HTML body, are required. The omitted sender comes from the mailer. The zero
 `mail.Message` is invalid.
-
-Submit that value through the facade:
-
-```go
-receipt, err := mailer.Send(ctx, message)
-```
 
 On success, `receipt` describes driver acceptance. `Send` fills missing sender
 and reply-to defaults on a local copy; your original message stays unchanged.
@@ -91,7 +87,10 @@ With standard-library imports `context` and `errors`, distinguish malformed
 input from an interrupted submission:
 
 ```go
-_, err := mailer.Send(ctx, message)
+_, err := mailer.Send(ctx, {
+	To:   {{Email: "ada@example.com"}},
+	Text: "Your account is ready.",
+})
 invalid := errors.Is(err, mail.ErrInvalidMessage)
 interrupted := errors.Is(err, context.Canceled) ||
 	errors.Is(err, context.DeadlineExceeded)

@@ -25,12 +25,10 @@ import (
 
 driver, err := webpushpush.New(identity, "mailto:push@example.com")
 sender := push.New(driver)
-message := push.Message{
+_, err = sender.Send(ctx, {
 	To:    subscription,
 	Title: "Order shipped",
-}
-
-_, err = sender.Send(ctx, message)
+})
 ```
 
 A nil error confirms provider acceptance, not device delivery or display.

@@ -52,7 +52,7 @@ func TestOrderNotice(t *testing.T) {
 	sender := push.New(fake)
 	recipient := push.Token("test-device")
 	notice := OrderNotice{OrderID: "123", Path: "/orders/123"}
-	message := push.Message{
+	if _, err := sender.Send(t.Context(), {
 		To:    recipient,
 		Title: "Order shipped",
 		Body:  "Your order is on its way.",
@@ -60,19 +60,17 @@ func TestOrderNotice(t *testing.T) {
 			"order_id": notice.OrderID,
 			"url":      notice.Path,
 		},
-	}
-	if _, err := sender.Send(t.Context(), message, {
 		TTL: 5 * time.Minute,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	fake.AssertSentCount(t, 1)
 	fake.AssertSent(t, func(submission pushtest.Submission) bool {
-		return submission.Message.To() == recipient &&
-			submission.Message.Title() == "Order shipped" &&
-			submission.Message.Body() == "Your order is on its way." &&
-			submission.Message.Data()["order_id"] == notice.OrderID &&
-			submission.Message.Data()["url"] == notice.Path &&
+		return submission.Message.To == recipient &&
+			submission.Message.Title == "Order shipped" &&
+			submission.Message.Body == "Your order is on its way." &&
+			submission.Message.Data["order_id"] == notice.OrderID &&
+			submission.Message.Data["url"] == notice.Path &&
 			submission.Config.TTL == 5*time.Minute
 	})
 }
@@ -101,11 +99,10 @@ func TestUnknownAcceptance(t *testing.T) {
 	fake := pushtest.New()
 	fake.FailNext(errors.Join(context.Canceled, push.ErrOutcomeUnknown))
 	sender := push.New(fake)
-	message := push.Message{
+	receipt, err := sender.Send(t.Context(), {
 		To:    push.Token("test-device"),
 		Title: "Order shipped",
-	}
-	receipt, err := sender.Send(t.Context(), message)
+	})
 	if !errors.Is(err, push.ErrOutcomeUnknown) || !errors.Is(err, context.Canceled) {
 		t.Fatal("expected uncertain acceptance with preserved cancellation")
 	}

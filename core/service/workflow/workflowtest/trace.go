@@ -19,7 +19,7 @@ var traceFlow = workflow.New("conf-trace-flow", runTraceFlow, {
 	MaxDuration: maxDuration,
 })
 
-// runTraceFlow is the handler of traceFlow.
+// runTraceFlow runs traceStep so its attempt can be checked for the propagated trace carrier.
 func runTraceFlow(ctx *workflow.Context, in string) (string, error) {
 	return ctx.Step(traceStep, in)
 }
@@ -30,7 +30,7 @@ var traceChildFlow = workflow.New("conf-trace-child", runTraceChildFlow, {
 	MaxDuration: maxDuration,
 })
 
-// runTraceChildFlow is the handler of traceChildFlow.
+// runTraceChildFlow runs traceFlow as a child to check trace propagation through a child run.
 func runTraceChildFlow(ctx *workflow.Context, id string) (string, error) {
 	return ctx.Child(traceFlow, id, "input")
 }
@@ -41,7 +41,7 @@ var traceSpawnFlow = workflow.New("conf-trace-spawn", runTraceSpawnFlow, {
 	MaxDuration: maxDuration,
 })
 
-// runTraceSpawnFlow is the handler of traceSpawnFlow.
+// runTraceSpawnFlow spawns traceFlow detached to check trace propagation through a spawned run.
 func runTraceSpawnFlow(ctx *workflow.Context, id string) (string, error) {
 	return ctx.Spawn(traceFlow, id, "input")
 }

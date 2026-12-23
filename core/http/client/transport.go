@@ -26,9 +26,10 @@ import (
 //
 // Example:
 //
-//	roundTripper, err := client.NewTransport(&tls.Config{
+//	tlsConfig := &tls.Config{
 //		MinVersion: tls.VersionTLS12,
-//	}, {
+//	}
+//	roundTripper, err := client.NewTransport(tlsConfig, {
 //		Attempts: 5,
 //	})
 //	if err != nil {

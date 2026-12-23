@@ -32,12 +32,12 @@ var (
 	confirmed = workflow.NewSignal[string]("confirmed")
 )
 
-// runOther is the handler of other.
+// runOther is a second registered workflow that does nothing; it checks that a start is recorded under the right definition.
 func runOther(*workflow.Context, user) (string, error) {
 	return "", nil
 }
 
-// runOnboard is the handler of onboard.
+// runOnboard is the registered onboarding workflow of the test; it does nothing because the fake never runs handlers.
 func runOnboard(*workflow.Context, user) (string, error) {
 	return "", nil
 }

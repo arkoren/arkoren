@@ -122,17 +122,17 @@ var (
 	})
 )
 
-// runDelayFlow is the handler of delayFlow.
+// runDelayFlow returns "ran" immediately; the test uses it to observe delayed starts.
 func runDelayFlow(*workflow.Context, string) (string, error) {
 	return "ran", nil
 }
 
-// runExhaustFlow is the handler of exhaustFlow.
+// runExhaustFlow runs exhaustStep so its exhausted retries surface at the workflow boundary.
 func runExhaustFlow(c *workflow.Context, in string) (string, error) {
 	return c.Step(exhaustStep, in)
 }
 
-// runJournalFlow is the handler of journalFlow.
+// runJournalFlow runs a step, sleeps 1.5 seconds and draws two UUIDs, failing if the clock or the UUIDs misbehave, to prove journaled values.
 func runJournalFlow(c *workflow.Context, in string) (string, error) {
 	first, err := c.Step(journalStep, in)
 
@@ -159,24 +159,24 @@ func runJournalFlow(c *workflow.Context, in string) (string, error) {
 	return first, nil
 }
 
-// runEndedFlow is the handler of endedFlow.
+// runEndedFlow returns "ok" immediately; the test inspects it after it has ended.
 func runEndedFlow(*workflow.Context, string) (string, error) {
 	return "ok", nil
 }
 
-// runMetaFlow is the handler of metaFlow.
+// runMetaFlow returns "ok" immediately; the test inspects the metadata it was started with.
 func runMetaFlow(*workflow.Context, string) (string, error) {
 	return "ok", nil
 }
 
-// runExhaustStep is the handler of exhaustStep.
+// runExhaustStep counts the call and always fails with the custom "edge-kind" error.
 func runExhaustStep(context.Context, string) (string, error) {
 	exhaustCalls.Add(1)
 
 	return "", workflow.NewError("edge-kind", "nope")
 }
 
-// runSpawner is the handler of spawner.
+// runSpawner spawns spawned under a derived id and fails if the returned id differs.
 func runSpawner(c *workflow.Context, in int) (int, error) {
 	id, err := c.Spawn(spawned, c.ID()+"-kid", in)
 
@@ -187,14 +187,14 @@ func runSpawner(c *workflow.Context, in int) (int, error) {
 	return in, nil
 }
 
-// runHangStep is the handler of hangStep.
+// runHangStep blocks until its context ends and returns the context error.
 func runHangStep(ctx context.Context, _ string) (string, error) {
 	<-ctx.Done()
 
 	return "", ctx.Err()
 }
 
-// runSpawned is the handler of spawned.
+// runSpawned sleeps half a second and returns its input plus one.
 func runSpawned(c *workflow.Context, in int) (int, error) {
 	if err := c.Sleep(500 * time.Millisecond); err != nil {
 		return 0, err
@@ -203,22 +203,22 @@ func runSpawned(c *workflow.Context, in int) (int, error) {
 	return in + 1, nil
 }
 
-// runHangFlow is the handler of hangFlow.
+// runHangFlow runs hangStep so a hanging step can be canceled through the workflow.
 func runHangFlow(c *workflow.Context, in string) (string, error) {
 	return c.Step(hangStep, in)
 }
 
-// runDelayCancelFlow is the handler of delayCancelFlow.
+// runDelayCancelFlow returns "ran" immediately; the test cancels a delayed start before it runs.
 func runDelayCancelFlow(*workflow.Context, string) (string, error) {
 	return "ran", nil
 }
 
-// runUnregisteredFlow is the handler of unregisteredFlow.
+// runUnregisteredFlow returns an empty result; it is deliberately left out of the registry.
 func runUnregisteredFlow(*workflow.Context, string) (string, error) {
 	return "", nil
 }
 
-// runPanicFlow is the handler of panicFlow.
+// runPanicFlow panics, so drivers must convert the panic into a failed run.
 func runPanicFlow(*workflow.Context, string) (string, error) {
 	panic("kaboom")
 }

@@ -262,7 +262,7 @@ var (
 	})
 )
 
-// runResolveOnceFlow is the handler of resolveOnceFlow.
+// runResolveOnceFlow waits for valueSignal twice and returns both payloads joined by a comma, proving each signal delivery is consumed once.
 func runResolveOnceFlow(c *workflow.Context, _ string) (string, error) {
 	first, err := c.Wait(valueSignal)
 
@@ -275,12 +275,12 @@ func runResolveOnceFlow(c *workflow.Context, _ string) (string, error) {
 	return first + "," + second, err
 }
 
-// runChildFailParentFlow is the handler of childFailParentFlow.
+// runChildFailParentFlow runs childFailFlow as a child and returns its permanent failure unchanged.
 func runChildFailParentFlow(c *workflow.Context, _ string) (string, error) {
 	return c.Child(childFailFlow, c.ID()+"-child", "")
 }
 
-// runWaitTimeoutFlow is the handler of waitTimeoutFlow.
+// runWaitTimeoutFlow waits for a signal that never arrives with a short timeout and reports whether the wait ended in workflow.ErrTimeout.
 func runWaitTimeoutFlow(c *workflow.Context, _ string) (string, error) {
 	if _, err := c.Wait(neverSignal, {
 		Timeout: 50 * time.Millisecond,
@@ -291,7 +291,7 @@ func runWaitTimeoutFlow(c *workflow.Context, _ string) (string, error) {
 	return "unexpected", nil
 }
 
-// runWaitBeforeFlow is the handler of waitBeforeFlow.
+// runWaitBeforeFlow sleeps first and then waits for earlySignal, so a signal sent before the wait is already buffered when the wait starts.
 func runWaitBeforeFlow(c *workflow.Context, _ string) (string, error) {
 	if err := c.Sleep(100 * time.Millisecond); err != nil {
 		return "", err
@@ -300,17 +300,17 @@ func runWaitBeforeFlow(c *workflow.Context, _ string) (string, error) {
 	return c.Wait(earlySignal)
 }
 
-// runWaitAfterFlow is the handler of waitAfterFlow.
+// runWaitAfterFlow waits for lateSignal and returns the Order it carried.
 func runWaitAfterFlow(c *workflow.Context, _ string) (Order, error) {
 	return c.Wait(lateSignal)
 }
 
-// runJoinFlow is the handler of joinFlow.
+// runJoinFlow starts duplicateFlow as a child under the input id with a different input, proving the existing run is joined instead of replaced.
 func runJoinFlow(c *workflow.Context, in string) (string, error) {
 	return c.Child(duplicateFlow, in, "ignored")
 }
 
-// runTypedFlow is the handler of typedFlow.
+// runTypedFlow converts an Order into a Receipt, so typed input and output cross the driver boundary.
 func runTypedFlow(_ *workflow.Context, in Order) (Receipt, error) {
 	return Receipt{
 		Summary: in.Item,
@@ -318,19 +318,19 @@ func runTypedFlow(_ *workflow.Context, in Order) (Receipt, error) {
 	}, nil
 }
 
-// runCancelFlow is the handler of cancelFlow.
+// runCancelFlow blocks on neverSignal until the run is canceled.
 func runCancelFlow(c *workflow.Context, _ string) (string, error) {
 	return c.Wait(neverSignal)
 }
 
-// runDuplicateFlow is the handler of duplicateFlow.
+// runDuplicateFlow waits for duplicateReady and returns the input joined with the signal payload.
 func runDuplicateFlow(c *workflow.Context, in string) (string, error) {
 	value, err := c.Wait(duplicateReady)
 
 	return in + value, err
 }
 
-// runCtxErrFlow is the handler of ctxErrFlow.
+// runCtxErrFlow records its start, sleeps durably until its context is canceled, then records and returns the context error.
 func runCtxErrFlow(c *workflow.Context, _ string) (string, error) {
 	ctxErrSeen.Store(c.ID(), "started")
 
@@ -346,37 +346,37 @@ func runCtxErrFlow(c *workflow.Context, _ string) (string, error) {
 	return "", c.Err()
 }
 
-// runUnknownFlow is the handler of unknownFlow.
+// runUnknownFlow echoes its input; the suite starts it under a name the registry does not know.
 func runUnknownFlow(_ *workflow.Context, in string) (string, error) {
 	return in, nil
 }
 
-// runErrorKindFlow is the handler of errorKindFlow.
+// runErrorKindFlow fails with a custom workflow.Error of kind conf-custom.
 func runErrorKindFlow(*workflow.Context, string) (string, error) {
 	return "", workflow.NewError("conf-custom", "boom")
 }
 
-// runChildFlow is the handler of childFlow.
+// runChildFlow multiplies its integer input by ten.
 func runChildFlow(_ *workflow.Context, in int) (int, error) {
 	return in * 10, nil
 }
 
-// runDelayFlow is the handler of delayFlow.
+// runDelayFlow returns "ran" immediately; the test uses it to observe delayed starts.
 func runDelayFlow(*workflow.Context, string) (string, error) {
 	return "ran", nil
 }
 
-// runStepTimeoutFlow is the handler of stepTimeoutFlow.
+// runStepTimeoutFlow runs slowStep so its attempt timeout surfaces at the workflow boundary.
 func runStepTimeoutFlow(c *workflow.Context, in string) (string, error) {
 	return c.Step(slowStep, in)
 }
 
-// runPanicFlow is the handler of panicFlow.
+// runPanicFlow panics, so drivers must convert the panic into a failed run.
 func runPanicFlow(*workflow.Context, string) (string, error) {
 	panic("conf-boom")
 }
 
-// runSlowStep is the handler of slowStep.
+// runSlowStep blocks until its context ends or five seconds pass, outlasting the attempt timeout.
 func runSlowStep(ctx context.Context, _ string) (string, error) {
 	select {
 	case <-ctx.Done():
@@ -386,17 +386,17 @@ func runSlowStep(ctx context.Context, _ string) (string, error) {
 	}
 }
 
-// runUnregisteredFlow is the handler of unregisteredFlow.
+// runUnregisteredFlow returns an empty result; it is deliberately left out of the registry.
 func runUnregisteredFlow(*workflow.Context, string) (string, error) {
 	return "", nil
 }
 
-// runPermanentFlow is the handler of permanentFlow.
+// runPermanentFlow runs permanentStep and returns its permanent failure.
 func runPermanentFlow(c *workflow.Context, in string) (string, error) {
 	return c.Step(permanentStep, in)
 }
 
-// runSpawnFlow is the handler of spawnFlow.
+// runSpawnFlow spawns duplicateFlow twice under one id and fails if the second spawn reports a different id.
 func runSpawnFlow(c *workflow.Context, in string) (string, error) {
 	id := c.ID() + "-spawned"
 
@@ -415,29 +415,29 @@ func runSpawnFlow(c *workflow.Context, in string) (string, error) {
 	return first, nil
 }
 
-// runPermanentStep is the handler of permanentStep.
+// runPermanentStep counts the call and fails with a permanent error that must not be retried.
 func runPermanentStep(_ context.Context, in string) (string, error) {
 	counter(&permanentCalls, in).Add(1)
 
 	return "", workflow.Permanent(workflow.NewError("conf-fatal", "do not retry"))
 }
 
-// runMaxDurationFlow is the handler of maxDurationFlow.
+// runMaxDurationFlow blocks on neverSignal so the run can only end through its MaxDuration.
 func runMaxDurationFlow(c *workflow.Context, _ string) (string, error) {
 	return c.Wait(neverSignal)
 }
 
-// runRetryFlow is the handler of retryFlow.
+// runRetryFlow runs retryStep so the engine must apply the step retry policy.
 func runRetryFlow(c *workflow.Context, in string) (string, error) {
 	return c.Step(retryStep, in)
 }
 
-// runChildFailFlow is the handler of childFailFlow.
+// runChildFailFlow fails permanently with a custom workflow.Error.
 func runChildFailFlow(*workflow.Context, string) (string, error) {
 	return "", workflow.Permanent(workflow.NewError("conf-custom", "child boom"))
 }
 
-// runRetryStep is the handler of retryStep.
+// runRetryStep counts calls per input, fails the first two, and succeeds on the third.
 func runRetryStep(_ context.Context, in string) (string, error) {
 	if counter(&retryCalls, in).Add(1) < 3 {
 		return "", errors.New("flaky")
@@ -446,14 +446,14 @@ func runRetryStep(_ context.Context, in string) (string, error) {
 	return in + "-ok", nil
 }
 
-// runParentFlow is the handler of parentFlow.
+// runParentFlow runs childFlow as a child and returns its result plus one.
 func runParentFlow(c *workflow.Context, in int) (int, error) {
 	got, err := c.Child(childFlow, c.ID()+"-child", in)
 
 	return got + 1, err
 }
 
-// runSleepFlow is the handler of sleepFlow.
+// runSleepFlow sleeps for the given milliseconds and reports whether the workflow clock advanced at least that long.
 func runSleepFlow(c *workflow.Context, millis int) (bool, error) {
 	d := time.Duration(millis) * time.Millisecond
 	started := c.Now()

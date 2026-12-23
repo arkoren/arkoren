@@ -8,11 +8,15 @@ import (
 	"{{.Module}}/internal/{{.Feature}}"
 )
 
-// Status is a placeholder read-only MCP tool for the {{.Feature}} feature.
-// Replace its handler with one that calls the feature's Service.
-var Status = mcp.NewTool("{{.Feature}}_status", func(ctx context.Context, input mcp.NoInput) (struct{}, error) {
+// status is the handler of the Status tool. It is a placeholder that reports
+// nothing: replace it with one that reads the feature's Service and returns a
+// typed result the MCP client can show.
+func status(ctx context.Context, input mcp.NoInput) (struct{}, error) {
 	return struct{}{}, nil
-}, {
+}
+
+// Status is a placeholder read-only MCP tool for the {{.Feature}} feature.
+var Status = mcp.NewTool("{{.Feature}}_status", status, {
 	Description: "Report the {{.Feature}} feature status",
 	ReadOnly:    true,
 })
@@ -30,7 +34,7 @@ func NewCatalog(service *{{.Feature}}.Service) *Catalog {
 }
 
 // Tools returns the feature's tools to pass to the MCP endpoint's Tools
-// method. Add any availability policy to copies with Tool.WithAvailability.
+// method. Add any availability policy to copies with [mcp.Tool.WithAvailability].
 func (catalog *Catalog) Tools() []mcp.Tool {
 	return []mcp.Tool{Status}
 }

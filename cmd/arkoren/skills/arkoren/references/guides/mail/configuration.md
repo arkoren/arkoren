@@ -77,14 +77,13 @@ Set these optional addresses in the `From` and `ReplyTo` fields of the message, 
 submit it with your nonnil request or job context `ctx`:
 
 ```go
-message := mail.Message{
+receipt, err := mailer.Send(ctx, {
 	To:      {reply.Recipient},
-	Text:    reply.Text,
 	From:    reply.Sender,
 	ReplyTo: {reply.ReplyTo},
 	Subject: "Your support request",
-}
-receipt, err := mailer.Send(ctx, message)
+	Text:    reply.Text,
+})
 ```
 
 On success the driver accepts the message with those addresses; the receipt

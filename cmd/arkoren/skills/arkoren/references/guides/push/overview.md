@@ -42,11 +42,11 @@ notice := OrderNotice{OrderID: "123", Path: "/orders/123"}
 ```
 
 Choose the subscription on the server, not from an arbitrary recipient in the
-request. Write a `push.Message` struct: `To` identifies that recipient and `Title`
+request. Pass a `push.Message` literal to `Send`: `To` identifies that recipient and `Title`
 is a nonempty UTF-8 title; `Body`, `Data` and `TTL` are optional:
 
 ```go
-message := push.Message{
+receipt, err := sender.Send(ctx, {
 	To:    subscription,
 	Title: "Order shipped",
 	Body:  "Your order is on its way.",
@@ -54,12 +54,12 @@ message := push.Message{
 		"order_id": notice.OrderID,
 		"url":      notice.Path,
 	},
-}
+})
 ```
 
 `Data` accepts string values, not arbitrary JSON or a provider notification
 object. Body text and metadata keys and values must also be valid UTF-8.
-`Message` is a plain value: `Send` copies the `Data` map before validating, so
+The message is a plain value: `Send` copies the `Data` map before validating, so
 you may edit or reuse your message afterwards. `Validate()` reports the first
 invalid field without sending.
 
@@ -70,12 +70,6 @@ encryption keys without network I/O. It does not approve a destination for
 outgoing requests; [driver endpoint policy](drivers.md#endpoint-policy) does that.
 
 ## Submitting Notifications
-
-Submit the message once through the sender:
-
-```go
-receipt, err := sender.Send(ctx, message)
-```
 
 `Send` validates before calling the driver. Invalid portable input never reaches
 it. A nil error means acceptance; `Receipt.ID` is optional opaque acceptance
@@ -97,8 +91,11 @@ The sender requests 24 hours by default. For a status update that becomes stale
 after five minutes, import `time` and override retention for this send:
 
 ```go
-message.TTL = 5 * time.Minute
-receipt, err := sender.Send(ctx, message)
+receipt, err := sender.Send(ctx, {
+	To:    subscription,
+	Title: "Order status",
+	TTL:   5 * time.Minute,
+})
 ```
 
 A zero `TTL` inherits the sender default; a negative one

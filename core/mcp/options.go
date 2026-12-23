@@ -102,9 +102,11 @@ type ToolOptions struct {
 //
 // Example:
 //
-//	tool := mcp.NewTool("status", func(ctx context.Context, in mcp.NoInput) (struct{}, error) {
+//	status := func(ctx context.Context, in mcp.NoInput) (struct{}, error) {
 //		return struct{}{}, nil
-//	}, {
+//	}
+//
+//	tool := mcp.NewTool("status", status, {
 //		Description: "Read status",
 //		ReadOnly:    true,
 //	})

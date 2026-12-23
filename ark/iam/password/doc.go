@@ -73,11 +73,12 @@
 // Example:
 //
 //	clientIP := ratelimit.TrustedProxyKey(netip.MustParsePrefix("10.0.0.0/8"))
-//	verifier, err := password.NewVerifier(provider, db, store, clientIP, hasher, password.Users{
+//	users := password.Users{
 //		Lookup: directory.Lookup,
 //		Create: directory.Create,
 //		Rotate: directory.Rotate,
-//	}, {
+//	}
+//	verifier, err := password.NewVerifier(provider, db, store, clientIP, hasher, users, {
 //		Queue:        dispatcher,
 //		Registration: true,
 //		Reset:        password.NewReset(signer, mailer, "https://app.example.com/reset-password"),

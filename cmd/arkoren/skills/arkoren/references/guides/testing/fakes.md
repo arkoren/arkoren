@@ -37,14 +37,12 @@ Paths in this table are below `arkoren.dev/core/service/`; each package exposes 
 Keep the operation being tested real. This small application function constructs a welcome message using `context` and `arkoren.dev/core/service/mail`:
 
 ```go
-
 func sendWelcome(ctx context.Context, mailer *mail.Mailer, address string) error {
-	message := mail.Message{
+	_, err := mailer.Send(ctx, {
 		To:      {{Email: address}},
-		Text:    "Your account is ready.",
 		Subject: "Welcome",
-	}
-	_, err := mailer.Send(ctx, message)
+		Text:    "Your account is ready.",
+	})
 	return err
 }
 ```
@@ -63,9 +61,8 @@ func TestWelcomeMessage(t *testing.T) {
 
 	fake.AssertSentCount(t, 1)
 	fake.AssertSent(t, func(message mail.Message) bool {
-		recipients := message.To()
-		return len(recipients) == 1 && recipients[0].Email == "reader@example.com" &&
-			message.Subject() == "Welcome" && message.From().Email == "accounts@example.com"
+		return len(message.To) == 1 && message.To[0].Email == "reader@example.com" &&
+			message.Subject == "Welcome" && message.From.Email == "accounts@example.com"
 	})
 }
 ```

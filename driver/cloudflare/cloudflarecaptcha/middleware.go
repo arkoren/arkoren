@@ -92,9 +92,11 @@ type MiddlewareOptions struct {
 //
 // Example:
 //
-//	protect := cloudflarecaptcha.Middleware(verifier, func(request *http.Request) (string, error) {
+//	turnstileToken := func(request *http.Request) (string, error) {
 //		return request.Header.Get("X-Turnstile-Token"), nil
-//	}, {
+//	}
+//
+//	protect := cloudflarecaptcha.Middleware(verifier, turnstileToken, {
 //		Action: "signup",
 //	})
 //	protected := protect(handler)
