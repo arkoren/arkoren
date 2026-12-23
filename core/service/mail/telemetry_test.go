@@ -23,13 +23,13 @@ func TestNilTelemetryResolvesDefaultPerSend(t *testing.T) {
 		telemetry.SetDefault(nil)
 	})
 
-	_, err := mailer.Send(t.Context(), mail.NewMessage(mail.Recipients{
+	_, err := mailer.Send(t.Context(), {
 		To: []mail.Address{{
 			Email: "recipient@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: mail.Address{Email: "sender@example.com"},
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestSendEmitsSpanAndMetrics(t *testing.T) {
 
 	mailer, fake := newTraced(t, mailtest.New())
 
-	_, err := mailer.Send(t.Context(), mail.NewMessage(mail.Recipients{
+	_, err := mailer.Send(t.Context(), {
 		To: []mail.Address{{
 			Email: secretAddress,
 		}, {
@@ -81,7 +81,7 @@ func TestSendEmitsSpanAndMetrics(t *testing.T) {
 		BCC: []mail.Address{{
 			Email: "carol@example.com",
 		}},
-	}, mail.Body{Text: "https://example.com/reset?token=secret"}, {
+		Text:    "https://example.com/reset?token=secret",
 		Subject: "Reset your password",
 		Attachments: {
 			mail.Attachment{
@@ -90,7 +90,7 @@ func TestSendEmitsSpanAndMetrics(t *testing.T) {
 				Data:        []byte("x"),
 			},
 		},
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -125,11 +125,12 @@ func TestSendClassifiesErrors(t *testing.T) {
 	relay := errors.New("550 mailbox alice@example.com rejected")
 	mailer, fake := newTraced(t, failingDriver{err: relay})
 
-	valid := mail.NewMessage(mail.Recipients{
+	valid := mail.Message{
 		To: []mail.Address{{
 			Email: secretAddress,
 		}},
-	}, mail.Body{Text: "hi"})
+		Text: "hi",
+	}
 
 	if _, err := mailer.Send(t.Context(), valid); !errors.Is(err, relay) {
 		t.Fatalf("err = %v, want relay error", err)

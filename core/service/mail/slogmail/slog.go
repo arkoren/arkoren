@@ -145,21 +145,21 @@ func (driver *Driver) Send(ctx context.Context, message mail.Message) (mail.Rece
 func (driver *Driver) attrs(message mail.Message, messageID string) []slog.Attr {
 	attrs := []slog.Attr{
 		slog.String("id", messageID),
-		slog.String("from", message.From().String()),
-		slog.String("to", formatAll(message.To())),
-		slog.String("cc", formatAll(message.CC())),
-		slog.String("bcc", formatAll(message.BCC())),
-		slog.String("reply_to", formatAll(message.ReplyTo())),
-		slog.String("subject", message.Subject()),
-		slog.Int("text_bytes", len(message.TextBody())),
-		slog.Int("html_bytes", len(message.HTMLBody())),
-		slog.String("attachments", describeAttachments(message.Attachments())),
+		slog.String("from", message.From.String()),
+		slog.String("to", formatAll(message.To)),
+		slog.String("cc", formatAll(message.CC)),
+		slog.String("bcc", formatAll(message.BCC)),
+		slog.String("reply_to", formatAll(message.ReplyTo)),
+		slog.String("subject", message.Subject),
+		slog.Int("text_bytes", len(message.Text)),
+		slog.Int("html_bytes", len(message.HTML)),
+		slog.String("attachments", describeAttachments(message.Attachments)),
 	}
 
 	if driver.config.Detail == DetailBody {
 		attrs = append(attrs,
-			slog.String("text", message.TextBody()),
-			slog.String("html", message.HTMLBody()),
+			slog.String("text", message.Text),
+			slog.String("html", message.HTML),
 		)
 	}
 

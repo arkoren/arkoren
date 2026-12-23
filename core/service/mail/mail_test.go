@@ -94,11 +94,12 @@ func TestMailerSendAppliesDefaults(t *testing.T) {
 		},
 	)
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."})
+		Text: "Hello.",
+	}
 
 	receipt, err := mailer.Send(context.Background(), message)
 
@@ -112,15 +113,15 @@ func TestMailerSendAppliesDefaults(t *testing.T) {
 
 	sent := driver.Sent()[0]
 
-	if sent.From().Email != "noreply@example.com" {
-		t.Fatalf("from = %#v", sent.From())
+	if sent.From.Email != "noreply@example.com" {
+		t.Fatalf("from = %#v", sent.From)
 	}
 
-	if len(sent.ReplyTo()) != 1 || sent.ReplyTo()[0].Email != "help@example.com" {
-		t.Fatalf("reply-to = %#v", sent.ReplyTo())
+	if len(sent.ReplyTo) != 1 || sent.ReplyTo[0].Email != "help@example.com" {
+		t.Fatalf("reply-to = %#v", sent.ReplyTo)
 	}
 
-	if message.From() != (mail.Address{}) || len(message.ReplyTo()) != 0 {
+	if message.From != (mail.Address{}) || len(message.ReplyTo) != 0 {
 		t.Fatal("default completion changed the original message")
 	}
 }
@@ -151,14 +152,14 @@ func TestMailerSendRejectsInvalidMessageBeforeDriver(t *testing.T) {
 	driver := mailtest.New()
 	mailer := mail.New(driver)
 
-	_, err := mailer.Send(context.Background(), mail.NewMessage(mail.Recipients{
+	_, err := mailer.Send(context.Background(), {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text:    "Hello.",
 		From:    mail.Address{Email: "sender@example.com"},
 		Subject: "bad\r\nBcc: attacker@example.com",
-	}))
+	})
 
 	if !errors.Is(err, mail.ErrInvalidMessage) {
 		t.Fatalf("error = %v", err)
@@ -171,11 +172,11 @@ func TestMailerSendRejectsInvalidMessageBeforeDriver(t *testing.T) {
 func TestMessageValidateAcceptsInlineAttachment(t *testing.T) {
 	t.Parallel()
 
-	err := mail.NewMessage(mail.Recipients{
+	err := mail.Message{
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{HTML: `<img src="cid:logo">`}, {
+		HTML: `<img src="cid:logo">`,
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -186,7 +187,7 @@ func TestMessageValidateAcceptsInlineAttachment(t *testing.T) {
 				ContentID:   "logo",
 			},
 		},
-	}).Validate()
+	}.Validate()
 
 	if err != nil {
 		t.Fatal(err)
@@ -197,11 +198,11 @@ func TestMessageValidateAcceptsInlineAttachment(t *testing.T) {
 func TestMessageValidateRejectsRegularAttachmentContentID(t *testing.T) {
 	t.Parallel()
 
-	err := mail.NewMessage(mail.Recipients{
+	err := mail.Message{
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -211,7 +212,7 @@ func TestMessageValidateRejectsRegularAttachmentContentID(t *testing.T) {
 				ContentID:   "report",
 			},
 		},
-	}).Validate()
+	}.Validate()
 
 	if !errors.Is(err, mail.ErrInvalidMessage) {
 		t.Fatalf("error = %v", err)

@@ -33,11 +33,11 @@ func TestSendLogsMessageWithoutAttachmentData(t *testing.T) {
 		Detail: slogmail.DetailBody,
 	})
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "b@example.com",
 		}},
-	}, mail.Body{Text: "body-text"}, {
+		Text:    "body-text",
 		From:    mail.Address{Email: "a@example.com"},
 		Subject: "Welcome",
 		Attachments: {
@@ -47,7 +47,7 @@ func TestSendLogsMessageWithoutAttachmentData(t *testing.T) {
 				Data:        []byte("secret-bytes"),
 			},
 		},
-	})
+	}
 
 	receipt, err := driver.Send(t.Context(), message)
 
@@ -75,13 +75,13 @@ func TestSendOmitsBodyByDefault(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(&output, nil)),
 	})
 
-	_, err := driver.Send(t.Context(), mail.NewMessage(mail.Recipients{
+	_, err := driver.Send(t.Context(), {
 		To: []mail.Address{{
 			Email: "b@example.com",
 		}},
-	}, mail.Body{Text: "body-text"}, {
+		Text: "body-text",
 		From: mail.Address{Email: "a@example.com"},
-	}))
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -108,14 +108,14 @@ func Example() {
 		Logger: slog.New(handler),
 	})
 
-	_, err := driver.Send(context.Background(), mail.NewMessage(mail.Recipients{
+	_, err := driver.Send(context.Background(), {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text:    "Hello.",
 		From:    mail.Address{Email: "noreply@example.com"},
 		Subject: "Welcome",
-	}))
+	})
 	fmt.Println(err)
 	// Output:
 	// level=INFO msg="mail message" from=<noreply@example.com> to=<person@example.com> cc="" bcc="" reply_to="" subject=Welcome text_bytes=6 html_bytes=0 attachments=""

@@ -15,16 +15,16 @@ import (
 )
 
 // eventMessage supplies a valid message with two recipients for event counts.
-var eventMessage = mail.NewMessage(mail.Recipients{
+var eventMessage = mail.Message{
 	To: []mail.Address{{
 		Email: "person@example.com",
 	}},
 	CC: []mail.Address{{
 		Email: "copy@example.com",
 	}},
-}, mail.Body{Text: "Hello."}, {
+	Text: "Hello.",
 	From: mail.Address{Email: "noreply@example.com"},
-})
+}
 
 // TestSendPublishesSent verifies an accepted message publishes Sent.
 func TestSendPublishesSent(t *testing.T) {
@@ -138,13 +138,13 @@ func TestSendFailureEventRedactsProviderDiagnostics(t *testing.T) {
 		Events: bus,
 	})
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		BCC: []mail.Address{{
 			Email: "hidden-private@example.com",
 		}},
-	}, mail.Body{Text: "private-body"}, {
+		Text: "private-body",
 		From: mail.Address{Email: "sender@example.com"},
-	})
+	}
 
 	_, err = mailer.Send(t.Context(), message)
 
@@ -335,11 +335,12 @@ func TestSendPanicDoesNotPublishOutcome(t *testing.T) {
 		From:      mail.Address{Email: "sender@example.com"},
 	})
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "recipient@example.com",
 		}},
-	}, mail.Body{Text: "Hello."})
+		Text: "Hello.",
+	}
 
 	if got := captureSendPanic(t.Context(), mailer, message); got != &marker {
 		t.Fatalf("panic = %v, want original marker", got)
@@ -349,7 +350,7 @@ func TestSendPanicDoesNotPublishOutcome(t *testing.T) {
 		t.Fatalf("driver calls = %d, want 1", len(driver.messages))
 	}
 
-	if driver.messages[0].From().Email != "sender@example.com" {
+	if driver.messages[0].From.Email != "sender@example.com" {
 		t.Fatal("driver did not receive the completed sender default")
 	}
 
@@ -492,11 +493,12 @@ func ExampleFailedEvent() {
 		From:   mail.Address{Email: "sender@example.com"},
 	})
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		BCC: []mail.Address{{
 			Email: "hidden@example.com",
 		}},
-	}, mail.Body{Text: "Hello."})
+		Text: "Hello.",
+	}
 
 	_, err = mailer.Send(context.Background(), message)
 	fmt.Println(errors.Is(err, cause))

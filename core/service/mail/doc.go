@@ -2,37 +2,38 @@
 //
 // # Messages
 //
-// NewMessage takes required Recipients and Body records, followed by optional
-// MessageOptions literals for From, Subject, ReplyTo and Attachments; later
-// literals replace earlier fields. At least one recipient across To, CC and BCC
-// and one text or HTML representation are required. Err preserves the first
-// domain error, checking recipients and body before the options. Omitted From
-// is valid during construction because Mailer.Send can supply its default;
-// Validate, CheckSend and EncodeMIME require the completed sender. The zero
-// Message is invalid.
+// [Message] is a plain struct with exported fields From, To, CC, BCC, ReplyTo,
+// Subject, Text, HTML and Attachments. Write it where it is sent: it is not a
+// component, so there is no constructor. At least one recipient across To, CC
+// and BCC and one text or HTML representation are required. An omitted From is
+// valid in [Mailer.Send] because the mailer supplies its default;
+// [Message.Validate], [CheckSend] and [EncodeMIME] require the completed sender.
+// Validation errors wrap [ErrInvalidMessage] and never include input values.
 //
-//	message := mail.NewMessage(mail.Recipients{
-//		To: {
-//			{
-//				Email: "person@example.com",
-//			},
-//		},
-//	}, mail.Body{
-//		Text: "Hello.",
-//	}, {
-//		Subject: "Welcome",
+//	receipt, err := mailer.Send(ctx, {
+//		To:      {{Name: "Ada", Email: "ada@example.com"}},
+//		Subject: "Welcome to Acme",
+//		Text:    "Your account is ready.",
 //	})
-//	if err := message.Err(); err != nil {
+//	if err != nil {
 //		return err
 //	}
-//	if _, err := mailer.Send(ctx, message); err != nil {
-//		return err
+//	_ = receipt.ID
+//
+// A function that builds a message returns it as a literal:
+//
+//	func welcome(user User) mail.Message {
+//		return {
+//			To:   {{Email: user.Email}},
+//			Text: "Your account is ready.",
+//		}
 //	}
 //
-// Message owns its address lists, attachment records and attachment bytes.
-// Construction detaches the inputs; slice getters detach their results.
-// Send completes defaults in a copy without mutating the
-// caller's message. Drivers keep BCC destinations out of visible headers.
+// Send takes a deep, detached copy of the message (address lists, attachment
+// records and bytes), applies the mailer defaults to that copy and validates it
+// before any driver runs, so later changes by the caller cannot affect a driver,
+// an event or a fake that retained it. The caller's message is never modified.
+// Drivers keep BCC destinations out of visible headers.
 //
 // # MIME encoding
 //

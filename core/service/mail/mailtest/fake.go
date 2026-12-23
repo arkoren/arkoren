@@ -18,7 +18,7 @@ type Fake struct {
 	// mutex guards every field below.
 	mutex sync.Mutex
 
-	// sent holds immutable accepted messages in send order.
+	// sent holds detached copies of accepted messages in send order.
 	sent []mail.Message
 
 	// failWith fails every Send until cleared.
@@ -35,9 +35,9 @@ func New() *Fake {
 	return &Fake{}
 }
 
-// Send validates message, records its immutable value, and returns a receipt.
-// Message owns its private storage and getters detach their results, so recorded
-// history cannot be changed through the caller's value. An active [Fake.FailNext]
+// Send validates message, records a detached copy of it, and returns a receipt.
+// The copy shares no slice or attachment bytes with the caller's value, so
+// recorded history cannot be changed later through it. An active [Fake.FailNext]
 // or [Fake.FailWith] error prevents recording and is returned unchanged.
 //
 // Example:
@@ -59,7 +59,7 @@ func (fake *Fake) Send(ctx context.Context, message mail.Message) (mail.Receipt,
 		return mail.Receipt{}, err
 	}
 
-	fake.sent = append(fake.sent, message)
+	fake.sent = append(fake.sent, message.Clone())
 
 	return mail.Receipt{ID: fmt.Sprintf("fake-%d", len(fake.sent))}, nil
 }
@@ -102,21 +102,24 @@ func (fake *Fake) Reset() {
 	fake.failNext = nil
 }
 
-// Sent returns accepted immutable messages in send order in a detached slice.
-// Replacing entries, editing getter results or modifying attachment getter bytes
+// Sent returns detached copies of the accepted messages in send order.
+// Replacing entries or editing the returned messages' slices or attachment bytes
 // cannot change history. Empty history returns an empty slice.
 //
 // Example:
 //
 //	for _, message := range fake.Sent() {
-//		fmt.Println(message.Subject())
+//		fmt.Println(message.Subject)
 //	}
 func (fake *Fake) Sent() []mail.Message {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 
 	messages := make([]mail.Message, len(fake.sent))
-	copy(messages, fake.sent)
+
+	for index, message := range fake.sent {
+		messages[index] = message.Clone()
+	}
 
 	return messages
 }

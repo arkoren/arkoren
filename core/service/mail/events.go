@@ -128,7 +128,7 @@ var (
 	Failed = event.NewTopic[FailedEvent]("mail.failed")
 )
 
-// emit publishes a returned outcome with counts from the immutable message.
+// emit publishes a returned outcome with counts from the detached message.
 // Disabled events skip classification; native errors remain solely with Send's
 // caller. A listener cannot change the returned submission outcome.
 func (mailer *Mailer) emit(ctx context.Context, message Message, receipt Receipt, err error) {
@@ -136,13 +136,13 @@ func (mailer *Mailer) emit(ctx context.Context, message Message, receipt Receipt
 		return
 	}
 
-	recipients := len(message.to) + len(message.cc) + len(message.bcc)
+	recipients := len(message.To) + len(message.CC) + len(message.BCC)
 
 	if err != nil {
 		mailer.defaults.Events.Emit(ctx, Failed, FailedEvent{
 			ErrorClass:  failureClass(err),
 			Recipients:  recipients,
-			Attachments: len(message.attachments),
+			Attachments: len(message.Attachments),
 		})
 
 		return
@@ -151,7 +151,7 @@ func (mailer *Mailer) emit(ctx context.Context, message Message, receipt Receipt
 	mailer.defaults.Events.Emit(ctx, Sent, SentEvent{
 		Receipt:     receipt,
 		Recipients:  recipients,
-		Attachments: len(message.attachments),
+		Attachments: len(message.Attachments),
 	})
 }
 

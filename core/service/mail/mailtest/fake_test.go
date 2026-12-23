@@ -20,11 +20,11 @@ func TestFakeConformance(t *testing.T) {
 // TestFakeRecordsDeepCopy verifies later caller mutations do not alter records.
 func TestFakeRecordsDeepCopy(t *testing.T) {
 	fake := mailtest.New()
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "b@example.com",
 		}},
-	}, mail.Body{Text: "hi"}, {
+		Text: "hi",
 		From: mail.Address{Email: "a@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -33,33 +33,33 @@ func TestFakeRecordsDeepCopy(t *testing.T) {
 				Data:        []byte("data"),
 			},
 		},
-	})
+	}
 
 	if _, err := fake.Send(t.Context(), message); err != nil {
 		t.Fatal(err)
 	}
 
-	message.To()[0].Email = "changed@example.com"
-	message.Attachments()[0].Data[0] = 'X'
-	fake.Sent()[0].To()[0].Email = "also-changed@example.com"
-	fake.Sent()[0].Attachments()[0].Data[0] = 'Y'
+	message.To[0].Email = "changed@example.com"
+	message.Attachments[0].Data[0] = 'X'
+	fake.Sent()[0].To[0].Email = "also-changed@example.com"
+	fake.Sent()[0].Attachments[0].Data[0] = 'Y'
 	fake.Sent()[0] = mail.Message{}
 
 	fake.AssertSent(t, func(m mail.Message) bool {
-		return m.To()[0].Email == "b@example.com" && string(m.Attachments()[0].Data) == "data"
+		return m.To[0].Email == "b@example.com" && string(m.Attachments[0].Data) == "data"
 	})
 }
 
 // TestFakeFailureInjection verifies FailNext, FailWith, and Reset.
 func TestFakeFailureInjection(t *testing.T) {
 	fake := mailtest.New()
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "b@example.com",
 		}},
-	}, mail.Body{Text: "hi"}, {
+		Text: "hi",
 		From: mail.Address{Email: "a@example.com"},
-	})
+	}
 
 	boom := errors.New("boom")
 
@@ -89,7 +89,7 @@ func TestFakeFailureInjection(t *testing.T) {
 
 	fake.AssertSentCount(t, 1)
 	fake.AssertNotSent(t, func(message mail.Message) bool {
-		return message.Subject() == "other"
+		return message.Subject == "other"
 	})
 }
 
@@ -97,14 +97,14 @@ func TestFakeFailureInjection(t *testing.T) {
 // and that no predicate matches any message.
 func TestFakeAssertionsRequireEveryPredicate(t *testing.T) {
 	fake := mailtest.New()
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "b@example.com",
 		}},
-	}, mail.Body{Text: "hi"}, {
+		Text:    "hi",
 		From:    mail.Address{Email: "a@example.com"},
 		Subject: "hello",
-	})
+	}
 
 	fake.AssertNotSent(t)
 
@@ -113,11 +113,11 @@ func TestFakeAssertionsRequireEveryPredicate(t *testing.T) {
 	}
 
 	hello := func(message mail.Message) bool {
-		return message.Subject() == "hello"
+		return message.Subject == "hello"
 	}
 
 	other := func(message mail.Message) bool {
-		return message.Subject() == "other"
+		return message.Subject == "other"
 	}
 
 	fake.AssertSent(t)
@@ -132,13 +132,13 @@ func ExampleFake() {
 		From: mail.Address{Email: "noreply@example.com"},
 	})
 
-	_, err := mailer.Send(context.Background(), mail.NewMessage(mail.Recipients{
+	_, err := mailer.Send(context.Background(), {
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text:    "Hello.",
 		Subject: "Welcome",
-	}))
+	})
 
 	if err != nil {
 		fmt.Println(err)
@@ -147,6 +147,6 @@ func ExampleFake() {
 	}
 
 	sent := fake.Sent()
-	fmt.Println(err, len(sent), sent[0].Subject())
+	fmt.Println(err, len(sent), sent[0].Subject)
 	// Output: <nil> 1 Welcome
 }

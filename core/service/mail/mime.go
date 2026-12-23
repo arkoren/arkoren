@@ -36,18 +36,10 @@ import (
 //
 // Example:
 //
-//	message := mail.NewMessage(mail.Recipients{
-//		To: {
-//			{
-//				Email: "reader@example.com",
-//			},
-//		},
-//	}, mail.Body{
-//		Text: "Notes attached.",
-//	}, {
-//		From: {
-//			Email: "sender@example.com",
-//		},
+//	message := mail.Message{
+//		From:    {Email: "sender@example.com"},
+//		To:      {{Email: "reader@example.com"}},
+//		Text:    "Notes attached.",
 //		Attachments: {
 //			{
 //				Filename:    "notes.txt",
@@ -55,7 +47,7 @@ import (
 //				Data:        []byte("meeting notes"),
 //			},
 //		},
-//	})
+//	}
 //	contents, err := mail.EncodeMIME(message, "<notes@example.com>")
 //	if err != nil {
 //		return err
@@ -113,12 +105,12 @@ func NewMessageID(domain string) (string, error) {
 	return "<" + hex.EncodeToString(value) + "@" + domain + ">", nil
 }
 
-// projectMIME borrows immutable message bytes for one synchronous render. BCC
+// projectMIME borrows the message bytes for one synchronous render. BCC
 // remains an envelope concern and cannot enter the visible-content projection.
 func projectMIME(message Message) mime.Input {
-	attachments := make([]mime.Attachment, len(message.attachments))
+	attachments := make([]mime.Attachment, len(message.Attachments))
 
-	for index, attachment := range message.attachments {
+	for index, attachment := range message.Attachments {
 		attachments[index] = mime.Attachment{
 			Filename:    attachment.Filename,
 			ContentType: attachment.ContentType,
@@ -129,13 +121,13 @@ func projectMIME(message Message) mime.Input {
 	}
 
 	return mime.Input{
-		From:        message.from.String(),
-		To:          mimeAddresses(message.to),
-		CC:          mimeAddresses(message.cc),
-		ReplyTo:     mimeAddresses(message.replyTo),
-		Subject:     message.subject,
-		TextBody:    message.textBody,
-		HTMLBody:    message.htmlBody,
+		From:        message.From.String(),
+		To:          mimeAddresses(message.To),
+		CC:          mimeAddresses(message.CC),
+		ReplyTo:     mimeAddresses(message.ReplyTo),
+		Subject:     message.Subject,
+		TextBody:    message.Text,
+		HTMLBody:    message.HTML,
 		Attachments: attachments,
 	}
 }

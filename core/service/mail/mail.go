@@ -25,7 +25,7 @@ import (
 //
 // Example:
 //
-//	err := mail.NewMessage(mail.Recipients{}, mail.Body{Text: "Hello."}).Err()
+//	err := mail.Message{Text: "Hello."}.Validate()
 //	if errors.Is(err, mail.ErrInvalidMessage) {
 //		fmt.Println("correct the message before sending")
 //	}
@@ -33,10 +33,10 @@ var ErrInvalidMessage = errors.New("invalid mail message")
 
 // Driver submits transactional email messages.
 //
-// Message values are immutable and may be retained safely. Their slice getters
-// return detached address lists, attachment records and payload bytes owned by
-// the caller of the getter; changing those results cannot alter the message.
-// A successful Send confirms driver acceptance, not final recipient delivery.
+// [Mailer.Send] hands a driver a deep, detached copy of the caller's [Message],
+// so a driver may retain it; a driver called directly should [Message.Clone] a
+// message it keeps. A successful Send confirms driver acceptance, not final
+// recipient delivery.
 //
 // Send performs [CheckSend] before any I/O: an invalid message yields an
 // error wrapping [ErrInvalidMessage], and a done ctx yields an error wrapping
@@ -66,8 +66,7 @@ type Driver interface {
 }
 
 // Address identifies a mailbox and its optional display name. It contains only
-// scalar strings; NewMessage validates destination addresses and snapshots the
-// surrounding recipient lists. An empty address is not a valid destination.
+// scalar strings; [Message.Validate] checks destination addresses. An empty address is not a valid destination.
 //
 // Example:
 //
@@ -94,7 +93,7 @@ type Address struct {
 }
 
 // String renders the mailbox using net/mail's RFC 5322 quoting and name encoding.
-// It does not validate the address; NewMessage checks addresses before submission.
+// It does not validate the address; [Message.Validate] checks addresses before submission.
 // The returned string can contain personal data and is not a telemetry label.
 //
 // Example:
@@ -109,8 +108,8 @@ func (address Address) String() string {
 }
 
 // AttachmentDisposition determines how an attachment is represented in MIME.
-// Empty input selects AttachmentDispositionAttachment. Message construction
-// normalizes this default without changing the caller's attachment records.
+// Empty input selects AttachmentDispositionAttachment. [Message.Clone]
+// normalizes this default on its copy without changing the caller's records.
 //
 // Example: _ = mail.Attachment{Disposition: mail.AttachmentDispositionInline}
 type AttachmentDisposition string
@@ -131,18 +130,19 @@ const (
 //
 // Inline attachments require ContentID. HTML content references them with a
 // "cid:" URL, for example: <img src="cid:company-logo">.
-// NewMessage copies the attachment records and bytes; later edits to the input
-// record or Data do not change a published message. Empty payloads are invalid.
+// [Mailer.Send] copies the attachment records and bytes before validating, so
+// later edits to the input record or Data do not reach a driver. Empty payloads
+// are invalid.
 //
 // Example:
 //
 //	file := mail.Attachment{Filename: "notes.txt", ContentType: "text/plain", Data: []byte("notes")}
-//	message := mail.NewMessage(recipients, mail.Body{Text: "Notes attached."}, {
-//		Attachments: {
-//			file,
-//		},
+//	_, err := mailer.Send(ctx, {
+//		To:          {{Email: "person@example.com"}},
+//		Text:        "Notes attached.",
+//		Attachments: {file},
 //	})
-//	if err := message.Err(); err != nil {
+//	if err != nil {
 //		return err
 //	}
 type Attachment struct {
@@ -179,7 +179,7 @@ type Attachment struct {
 	ContentType string
 
 	// Data contains the required unencoded payload; an empty slice is invalid.
-	// Construction and Attachments getters copy these bytes independently.
+	// [Mailer.Send] and [Message.Clone] copy these bytes independently.
 	//
 	// Example:
 	//
@@ -212,8 +212,8 @@ type Attachment struct {
 	//		Filename: "logo.png", ContentType: "image/png", Data: []byte("image"),
 	//		Disposition: mail.AttachmentDispositionInline, ContentID: "logo",
 	//	}
-	//	body := mail.Body{HTML: `<img src="cid:` + file.ContentID + `">`}
-	//	_ = body
+	//	html := `<img src="cid:` + file.ContentID + `">`
+	//	_ = html
 	ContentID string
 }
 
@@ -328,7 +328,7 @@ type Options struct {
 	Events *event.Bus
 }
 
-// Mailer completes defaults and validates immutable Message values before
+// Mailer completes defaults and validates detached copies of Message values before
 // submitting them to a shared Driver. It owns no lifecycle, retry policy, or
 // delivery tracking. Settings are fixed by New; Config is reporting-only.
 //
@@ -420,9 +420,10 @@ func (mailer *Mailer) Config() Config {
 	return cloneConfig(mailer.defaults)
 }
 
-// Send completes unset message defaults in a local copy, validates the resulting
-// Message, and delegates submission to Driver without replaying
-// construction. The original message remains unchanged. When [Options.Events] is
+// Send takes a deep, detached copy of message, completes unset sender defaults
+// on that copy, validates it and delegates submission to Driver. The caller's
+// message is never modified, and later changes to its slices or attachment bytes
+// cannot reach the driver, the events or a fake that retained the copy. When [Options.Events] is
 // set, returned validation or driver errors publish [Failed]; driver acceptance
 // publishes [Sent], not confirmation of recipient delivery. A nil ctx fails
 // before telemetry or events.
@@ -439,7 +440,11 @@ func (mailer *Mailer) Config() Config {
 //	mailer := mail.New(driver, {
 //		Events: events,
 //	})
-//	receipt, err := mailer.Send(ctx, message)
+//	receipt, err := mailer.Send(ctx, {
+//		To:      {{Email: "person@example.com"}},
+//		Subject: "Welcome",
+//		Text:    "Your account is ready.",
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -451,7 +456,8 @@ func (mailer *Mailer) Send(ctx context.Context, message Message) (receipt Receip
 
 	ctx, op := clientop.Begin(ctx, mailer.defaults.Telemetry, mailer.instruments, telemetry.Client, "mail", operationSend,
 		telemetry.String(semconv.MailOperation, operationSend))
-	recipients := len(message.to) + len(message.cc) + len(message.bcc)
+	message = message.Clone()
+	recipients := len(message.To) + len(message.CC) + len(message.BCC)
 	// driverReturned distinguishes acceptance from an interrupted call whose
 	// named error is still nil. Returned validation errors need no driver call.
 	driverReturned := false
@@ -465,7 +471,7 @@ func (mailer *Mailer) Send(ctx context.Context, message Message) (receipt Receip
 
 	op.SetAttrs(
 		telemetry.Int(semconv.MailRecipients, recipients),
-		telemetry.Int(semconv.MailAttachments, len(message.attachments)))
+		telemetry.Int(semconv.MailAttachments, len(message.Attachments)))
 
 	if mailer.driver == nil {
 		return Receipt{}, fmt.Errorf("%w: driver cannot be nil", ErrInvalidMessage)
@@ -485,7 +491,7 @@ func (mailer *Mailer) Send(ctx context.Context, message Message) (receipt Receip
 
 // CheckSend performs the checks every [Driver] makes before any I/O: it
 // returns an error wrapping ctx.Err() when ctx is done, and the error from
-// [Message.Validate] when message is invalid.
+// [Message.Validate] when message is invalid. Cancellation is reported first.
 // The context must be nonnil. This pure preflight applies no defaults and does
 // not submit anything; drivers call it before their provider I/O.
 //
@@ -502,15 +508,15 @@ func CheckSend(ctx context.Context, message Message) error {
 	return message.Validate()
 }
 
-// complete fills omitted sender defaults in a value copy. Published message
-// containers are immutable; only the newly supplied reply-to slice needs copying.
+// complete fills omitted sender defaults in a message that [Mailer.Send] already
+// cloned, so only the newly supplied reply-to slice needs its own copy.
 func (mailer *Mailer) complete(message Message) Message {
-	if message.from == (Address{}) {
-		message.from = mailer.defaults.From
+	if message.From == (Address{}) {
+		message.From = mailer.defaults.From
 	}
 
-	if len(message.replyTo) == 0 {
-		message.replyTo = slices.Clone(mailer.defaults.ReplyTo)
+	if len(message.ReplyTo) == 0 {
+		message.ReplyTo = slices.Clone(mailer.defaults.ReplyTo)
 	}
 
 	return message

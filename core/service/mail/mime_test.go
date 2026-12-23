@@ -20,14 +20,14 @@ import (
 func TestEncodeMIMEOmitsBCCAndPreservesMultipartContent(t *testing.T) {
 	t.Parallel()
 
-	contents, err := mail.EncodeMIME(mail.NewMessage(mail.Recipients{
+	contents, err := mail.EncodeMIME({
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
 		BCC: []mail.Address{{
 			Email: "hidden@example.com",
 		}},
-	}, mail.Body{Text: "Hello.", HTML: `<img src="cid:logo">`}, {
+		Text: "Hello.", HTML: `<img src="cid:logo">`,
 		From: mail.Address{Email: "sender@example.com"},
 		ReplyTo: {
 			mail.Address{Email: "replies@example.com"},
@@ -47,7 +47,7 @@ func TestEncodeMIMEOmitsBCCAndPreservesMultipartContent(t *testing.T) {
 				ContentID:   "logo",
 			},
 		},
-	}), "<message@example.com>")
+	}, "<message@example.com>")
 
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestEncodeMIMEOmitsBCCAndPreservesMultipartContent(t *testing.T) {
 func TestEncodeMIMEQuotesDisplayNames(t *testing.T) {
 	t.Parallel()
 
-	contents, err := mail.EncodeMIME(mail.NewMessage(mail.Recipients{
+	contents, err := mail.EncodeMIME({
 		To: []mail.Address{
 			{
 				Name:  "Doe, Jane",
@@ -111,11 +111,11 @@ func TestEncodeMIMEQuotesDisplayNames(t *testing.T) {
 				Email: "second@example.com",
 			},
 		},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: mail.Address{
 			Name: `Doe, "Jane"`, Email: "jane@example.com",
 		},
-	}), "<message@example.com>")
+	}, "<message@example.com>")
 
 	if err != nil {
 		t.Fatal(err)
@@ -136,14 +136,14 @@ func TestEncodeMIMEQuotesDisplayNames(t *testing.T) {
 func TestEncodeMIMERejectsInvalidMessage(t *testing.T) {
 	t.Parallel()
 
-	_, err := mail.EncodeMIME(mail.NewMessage(mail.Recipients{
+	_, err := mail.EncodeMIME({
 		To: []mail.Address{{
 			Email: "person@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text:    "Hello.",
 		From:    mail.Address{Email: "sender@example.com"},
 		Subject: "bad\r\nBcc: attacker@example.com",
-	}), "<message@example.com>")
+	}, "<message@example.com>")
 
 	if !errors.Is(err, mail.ErrInvalidMessage) {
 		t.Fatalf("error = %v", err)
@@ -223,13 +223,13 @@ func containsPart(parts []mimePart, contentType, body string) bool {
 func TestEncodeMIMENormalizesBareLineFeeds(t *testing.T) {
 	t.Parallel()
 
-	contents, err := mail.EncodeMIME(mail.NewMessage(mail.Recipients{
+	contents, err := mail.EncodeMIME({
 		BCC: []mail.Address{{
 			Email: "hidden@example.com",
 		}},
-	}, mail.Body{Text: "line one\nline two\n" + strings.Repeat("x", 2000)}, {
+		Text: "line one\nline two\n" + strings.Repeat("x", 2000),
 		From: mail.Address{Email: "from@example.com"},
-	}), "<message@example.com>")
+	}, "<message@example.com>")
 
 	if err != nil {
 		t.Fatal(err)
@@ -257,11 +257,11 @@ func TestEncodeMIMENormalizesBareLineFeeds(t *testing.T) {
 func TestEncodeMIMENestsInlineAttachmentsInRelated(t *testing.T) {
 	t.Parallel()
 
-	contents, err := mail.EncodeMIME(mail.NewMessage(mail.Recipients{
+	contents, err := mail.EncodeMIME({
 		To: []mail.Address{{
 			Email: "to@example.com",
 		}},
-	}, mail.Body{HTML: `<img src="cid:logo">`}, {
+		HTML: `<img src="cid:logo">`,
 		From: mail.Address{Email: "from@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -278,7 +278,7 @@ func TestEncodeMIMENestsInlineAttachmentsInRelated(t *testing.T) {
 				Disposition: mail.AttachmentDispositionAttachment,
 			},
 		},
-	}), "<message@example.com>")
+	}, "<message@example.com>")
 
 	if err != nil {
 		t.Fatal(err)
@@ -298,11 +298,11 @@ func TestEncodeMIMENestsInlineAttachmentsInRelated(t *testing.T) {
 func TestValidateRejectsInvalidAttachmentContentType(t *testing.T) {
 	t.Parallel()
 
-	err := mail.NewMessage(mail.Recipients{
+	err := mail.Message{
 		To: []mail.Address{{
 			Email: "to@example.com",
 		}},
-	}, mail.Body{Text: "hi"}, {
+		Text: "hi",
 		From: mail.Address{Email: "from@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -312,7 +312,7 @@ func TestValidateRejectsInvalidAttachmentContentType(t *testing.T) {
 				Disposition: mail.AttachmentDispositionAttachment,
 			},
 		},
-	}).Validate()
+	}.Validate()
 
 	if err == nil {
 		t.Fatal("invalid content type accepted")
@@ -329,14 +329,14 @@ func TestValidateDoesNotWriteIntoToSlice(t *testing.T) {
 	spare := to[:2]
 	spare[1] = mail.Address{Email: "keep@example.com"}
 
-	err := mail.NewMessage(mail.Recipients{
+	err := mail.Message{
 		To: to,
 		CC: []mail.Address{{
 			Email: "cc@example.com",
 		}},
-	}, mail.Body{Text: "hi"}, {
+		Text: "hi",
 		From: mail.Address{Email: "from@example.com"},
-	}).Validate()
+	}.Validate()
 
 	if err != nil {
 		t.Fatal(err)
@@ -352,14 +352,14 @@ func TestValidateDoesNotWriteIntoToSlice(t *testing.T) {
 func TestEncodeMIMERejectsUnfoldedASCIIHeader(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text:    "Hello.",
 		From:    mail.Address{Email: "sender@example.com"},
 		Subject: strings.Repeat("x", 1000),
-	})
+	}
 
 	if err := message.Validate(); err != nil {
 		t.Fatal(err)
@@ -382,14 +382,14 @@ func TestEncodeMIMEAcceptsSubjectAtWireLimit(t *testing.T) {
 	t.Parallel()
 
 	subject := strings.Repeat("x", 989)
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text:    "Hello.",
 		From:    mail.Address{Email: "sender@example.com"},
 		Subject: subject,
-	})
+	}
 
 	contents, err := mail.EncodeMIME(message, "<message@example.com>")
 
@@ -414,14 +414,14 @@ func TestEncodeMIMEPreservesFoldedUnicodeSubject(t *testing.T) {
 	t.Parallel()
 
 	subject := strings.Repeat("Résumé ", 300)
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: strings.Repeat("body", 1000)}, {
+		Text:    strings.Repeat("body", 1000),
 		From:    mail.Address{Email: "sender@example.com"},
 		Subject: subject,
-	})
+	}
 
 	contents, err := mail.EncodeMIME(message, "<message@example.com>")
 
@@ -441,7 +441,7 @@ func TestEncodeMIMEPreservesFoldedUnicodeSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if decoded != subject || message.Subject() != subject {
+	if decoded != subject || message.Subject != subject {
 		t.Fatal("encoded-word folding changed the caller's subject")
 	}
 
@@ -458,18 +458,18 @@ func TestEncodeMIMERejectsOversizedAttachmentHeader(t *testing.T) {
 	t.Parallel()
 
 	filename := strings.Repeat("x", 1000) + ".txt"
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Attached."}, {
+		Text: "Attached.",
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
 				Filename: filename, ContentType: "text/plain", Data: []byte("notes"),
 			},
 		},
-	})
+	}
 
 	contents, err := mail.EncodeMIME(message, "<message@example.com>")
 
@@ -477,7 +477,7 @@ func TestEncodeMIMERejectsOversizedAttachmentHeader(t *testing.T) {
 		t.Fatalf("oversized attachment header: bytes = %d, error = %v", len(contents), err)
 	}
 
-	if message.Attachments()[0].Filename != filename {
+	if message.Attachments[0].Filename != filename {
 		t.Fatal("failed encoding modified the attachment filename")
 	}
 }
@@ -523,11 +523,11 @@ func TestMIMEReaderDoesNotValidateMessageIDSyntax(t *testing.T) {
 func TestEncodeMIMERelatedDeclaresHTMLRoot(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{HTML: `<img src="cid:logo">`}, {
+		HTML: `<img src="cid:logo">`,
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -535,7 +535,7 @@ func TestEncodeMIMERelatedDeclaresHTMLRoot(t *testing.T) {
 				Disposition: mail.AttachmentDispositionInline, ContentID: "logo",
 			},
 		},
-	})
+	}
 
 	contents, err := mail.EncodeMIME(message, "<message@example.com>")
 
@@ -567,11 +567,11 @@ func TestEncodeMIMERelatedDeclaresHTMLRoot(t *testing.T) {
 func TestEncodeMIMERelatedDeclaresTextRoot(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "See attachment."}, {
+		Text: "See attachment.",
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -579,7 +579,7 @@ func TestEncodeMIMERelatedDeclaresTextRoot(t *testing.T) {
 				Disposition: mail.AttachmentDispositionInline, ContentID: "logo",
 			},
 		},
-	})
+	}
 
 	contents, err := mail.EncodeMIME(message, "<message@example.com>")
 
@@ -611,11 +611,11 @@ func TestEncodeMIMERelatedDeclaresTextRoot(t *testing.T) {
 func TestEncodeMIMENestedRelatedDeclaresAlternativeRoot(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Logo attached.", HTML: `<img src="cid:logo">`}, {
+		Text: "Logo attached.", HTML: `<img src="cid:logo">`,
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -624,7 +624,7 @@ func TestEncodeMIMENestedRelatedDeclaresAlternativeRoot(t *testing.T) {
 			},
 			mail.Attachment{Filename: "notes.txt", ContentType: "text/plain", Data: []byte("notes")},
 		},
-	})
+	}
 
 	contents, err := mail.EncodeMIME(message, "<message@example.com>")
 
@@ -726,13 +726,13 @@ func TestNewMessageIDRejectsInvalidDomainSyntax(t *testing.T) {
 func TestEncodeMIMERejectsMalformedMessageID(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: mail.Address{Email: "sender@example.com"},
-	})
+	}
 
 	for _, id := range []string{"", "message@example.com", "<a..b@example.com>", "<message@a..b>",
 		"<message@::1>", "<message@bad\tdomain>", "<message@example.com>\r\nBcc: hidden@example.com",
@@ -789,13 +789,13 @@ func TestNewMessageIDPreservesValidDomainBytes(t *testing.T) {
 func TestEncodeMIMEPreservesValidSuppliedMessageIDs(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Hello."}, {
+		Text: "Hello.",
 		From: mail.Address{Email: "sender@example.com"},
-	})
+	}
 
 	for _, id := range []string{"<a.B+tag@EXAMPLE.com>", "<a!#$%&'*+-/=?^_`{|}~@example.com>", "<message@[2001:db8::1]>"} {
 		contents, err := mail.EncodeMIME(message, id)
@@ -821,11 +821,11 @@ func TestEncodeMIMEPreservesValidSuppliedMessageIDs(t *testing.T) {
 func TestEncodeMIMEAttachmentPreservesContentTypeParameters(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Notes attached."}, {
+		Text: "Notes attached.",
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -834,7 +834,7 @@ func TestEncodeMIMEAttachmentPreservesContentTypeParameters(t *testing.T) {
 				Data:        []byte("meeting notes"),
 			},
 		},
-	})
+	}
 
 	part := readAttachmentTypePart(t, message)
 
@@ -873,11 +873,11 @@ func TestEncodeMIMEAttachmentPreservesContentTypeParameters(t *testing.T) {
 func TestEncodeMIMEAttachmentFilenameOverridesContentTypeName(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Report attached."}, {
+		Text: "Report attached.",
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -886,7 +886,7 @@ func TestEncodeMIMEAttachmentFilenameOverridesContentTypeName(t *testing.T) {
 				Data:        []byte("report"),
 			},
 		},
-	})
+	}
 
 	part := readAttachmentTypePart(t, message)
 
@@ -919,11 +919,11 @@ func TestEncodeMIMEAttachmentFilenameOverridesContentTypeName(t *testing.T) {
 func TestEncodeMIMEInlineAttachmentPreservesContentTypeParameters(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{HTML: `<img src="cid:logo">`}, {
+		HTML: `<img src="cid:logo">`,
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -934,7 +934,7 @@ func TestEncodeMIMEInlineAttachmentPreservesContentTypeParameters(t *testing.T) 
 				ContentID:   "logo",
 			},
 		},
-	})
+	}
 
 	part := readAttachmentTypePart(t, message)
 
@@ -958,11 +958,11 @@ func TestEncodeMIMEInlineAttachmentPreservesContentTypeParameters(t *testing.T) 
 func TestEncodeMIMEAttachmentAcceptsBareContentTypeAndDefaultDisposition(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Notes attached."}, {
+		Text: "Notes attached.",
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -971,7 +971,7 @@ func TestEncodeMIMEAttachmentAcceptsBareContentTypeAndDefaultDisposition(t *test
 				Data:        []byte("meeting notes"),
 			},
 		},
-	})
+	}
 
 	part := readAttachmentTypePart(t, message)
 
@@ -997,15 +997,15 @@ func TestEncodeMIMEAttachmentAcceptsBareContentTypeAndDefaultDisposition(t *test
 }
 
 // TestEncodeMIMEAttachmentRejectsUnformattableContentType checks a parameter
-// accepted by construction but not MIME formatting; no partial bytes may escape.
+// accepted by validation but not MIME formatting; no partial bytes may escape.
 func TestEncodeMIMEAttachmentRejectsUnformattableContentType(t *testing.T) {
 	t.Parallel()
 
-	message := mail.NewMessage(mail.Recipients{
+	message := mail.Message{
 		To: []mail.Address{{
 			Email: "reader@example.com",
 		}},
-	}, mail.Body{Text: "Notes attached."}, {
+		Text: "Notes attached.",
 		From: mail.Address{Email: "sender@example.com"},
 		Attachments: {
 			mail.Attachment{
@@ -1014,10 +1014,10 @@ func TestEncodeMIMEAttachmentRejectsUnformattableContentType(t *testing.T) {
 				Data:        []byte("meeting notes"),
 			},
 		},
-	})
+	}
 
-	if err := message.Err(); err != nil {
-		t.Fatalf("construction unexpectedly rejected content type: %v", err)
+	if err := message.Validate(); err != nil {
+		t.Fatalf("validation unexpectedly rejected content type: %v", err)
 	}
 
 	contents, err := mail.EncodeMIME(message, "<notes@example.com>")
@@ -1036,10 +1036,6 @@ func TestEncodeMIMEAttachmentRejectsUnformattableContentType(t *testing.T) {
 // The returned body still carries its declared transfer encoding.
 func readAttachmentTypePart(t *testing.T, message mail.Message) *multipart.Part {
 	t.Helper()
-
-	if err := message.Err(); err != nil {
-		t.Fatal(err)
-	}
 
 	contents, err := mail.EncodeMIME(message, "<notes@example.com>")
 
