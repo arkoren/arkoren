@@ -25,15 +25,19 @@ func TestSerializedStartCarrierReachesChildActivity(t *testing.T) {
 		return telemetry.SpanFromContext(ctx).Context().TraceID.String(), nil
 	})
 
-	child := workflow.New("trace-child", func(ctx *workflow.Context, in string) (string, error) {
+	traceChild := func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	child := workflow.New("trace-child", traceChild, {
 		MaxDuration: time.Minute,
 	})
 
-	parent := workflow.New("trace-parent", func(ctx *workflow.Context, in string) (string, error) {
+	traceParent := func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Child(child, "child", in)
-	}, {
+	}
+
+	parent := workflow.New("trace-parent", traceParent, {
 		MaxDuration: time.Minute,
 	})
 

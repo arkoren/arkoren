@@ -23,11 +23,13 @@ func TestOutputMinimumRejectsAdjacentLargeInteger(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
-	tool := mcp.NewTool("minimum", func(context.Context, mcp.NoInput) (numericRequest, error) {
+	minimum := func(context.Context, mcp.NoInput) (numericRequest, error) {
 		calls.Add(1)
 
 		return numericRequest{ID: 9007199254740992}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("minimum", minimum, {
 		Output: validate.Struct[numericRequest]({
 			"ID": validate.IntOf[int64]().Min(9007199254740993),
 		}),
@@ -45,9 +47,11 @@ func TestOutputMinimumRejectsAdjacentLargeInteger(t *testing.T) {
 func TestOutputMaximumRejectsAdjacentLargeInteger(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("maximum", func(context.Context, mcp.NoInput) (numericRequest, error) {
+	maximum := func(context.Context, mcp.NoInput) (numericRequest, error) {
 		return numericRequest{ID: 9007199254740993}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("maximum", maximum, {
 		Output: validate.Struct[numericRequest]({
 			"ID": validate.IntOf[int64]().Max(9007199254740992),
 		}),
@@ -72,9 +76,11 @@ func (decimalOutput) MarshalJSON() ([]byte, error) {
 func TestOutputMaximumRejectsRoundedDecimal(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("decimal", func(context.Context, mcp.NoInput) (decimalOutput, error) {
+	decimal := func(context.Context, mcp.NoInput) (decimalOutput, error) {
 		return decimalOutput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("decimal", decimal, {
 		Output: validate.Struct[decimalOutput]({
 			"Value": validate.Float().Max(0.1),
 		}),
@@ -99,9 +105,11 @@ func (fractionalOutput) MarshalJSON() ([]byte, error) {
 func TestOutputIntegerRejectsRoundedFraction(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("integer", func(context.Context, mcp.NoInput) (fractionalOutput, error) {
+	integer := func(context.Context, mcp.NoInput) (fractionalOutput, error) {
 		return fractionalOutput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("integer", integer, {
 		Output: validate.Struct[fractionalOutput]({
 			"Value": validate.IntOf[int64](),
 		}),
@@ -115,14 +123,16 @@ func TestOutputIntegerRejectsRoundedFraction(t *testing.T) {
 func TestOutputUniqueItemsAcceptsDistinctLargeIntegers(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("unique", func(context.Context, mcp.NoInput) (map[string][]int64, error) {
+	unique := func(context.Context, mcp.NoInput) (map[string][]int64, error) {
 		return map[string][]int64{
 			"values": {
 				9007199254740992,
 				9007199254740993,
 			},
 		}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("unique", unique, {
 		Output: validate.Map[string, []int64](nil, validate.Slice[int64]().Unique()),
 	})
 
@@ -138,9 +148,11 @@ func TestOutputUniqueItemsAcceptsDistinctLargeIntegers(t *testing.T) {
 func TestOutputAcceptsExactNumberOutsideFloat64(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("large", func(context.Context, mcp.NoInput) (map[string]jsontext.Value, error) {
+	large := func(context.Context, mcp.NoInput) (map[string]jsontext.Value, error) {
 		return map[string]jsontext.Value{"number": jsontext.Value(`1e1000`)}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("large", large, {
 		Output: validate.Map[string, jsontext.Value](nil, nil),
 	})
 
@@ -156,9 +168,11 @@ func TestOutputAcceptsExactNumberOutsideFloat64(t *testing.T) {
 func TestOutputSchemaSDKOverflowReturnsDeclarationError(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("output-default", func(context.Context, mcp.NoInput) (map[string]jsontext.Value, error) {
+	outputDefault := func(context.Context, mcp.NoInput) (map[string]jsontext.Value, error) {
 		return nil, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("output-default", outputDefault, {
 		Output: validate.Map[string, jsontext.Value](nil, nil).Default(map[string]jsontext.Value{"number": jsontext.Value(`1e1000`)}),
 	})
 
@@ -180,9 +194,11 @@ func TestOutputSchemaSDKOverflowReturnsDeclarationError(t *testing.T) {
 func TestInputSchemaSDKOverflowReturnsDeclarationError(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("input-default", func(context.Context, map[string]jsontext.Value) (message, error) {
+	inputDefault := func(context.Context, map[string]jsontext.Value) (message, error) {
 		return message{Text: "unused"}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("input-default", inputDefault, {
 		Input: validate.Map[string, jsontext.Value](nil, nil).Default(map[string]jsontext.Value{"number": jsontext.Value(`1e1000`)}),
 	})
 
@@ -346,11 +362,13 @@ func TestOutputValidatorResourceLimitStaysInternal(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
-	tool := mcp.NewTool("large", func(context.Context, mcp.NoInput) (map[string]jsontext.Value, error) {
+	large := func(context.Context, mcp.NoInput) (map[string]jsontext.Value, error) {
 		calls.Add(1)
 
 		return map[string]jsontext.Value{"number": jsontext.Value(`1e4097`)}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("large", large, {
 		Output: validate.Map[string, jsontext.Value](nil, nil),
 	})
 

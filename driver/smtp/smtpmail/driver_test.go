@@ -138,7 +138,7 @@ func TestDriverConformance(t *testing.T) {
 		t.Skip("integration test")
 	}
 
-	mailtest.Run(t, func(t *testing.T) mail.Driver {
+	newDriver := func(t *testing.T) mail.Driver {
 		driver, err := New(mailpitHost, mailpitPort, {
 			TLSMode: TLSModeNone,
 		})
@@ -148,7 +148,9 @@ func TestDriverConformance(t *testing.T) {
 		}
 
 		return driver
-	}, {
+	}
+
+	mailtest.Run(t, newDriver, {
 		Concurrency: 2,
 	})
 }

@@ -80,13 +80,15 @@ func TestSpawnRejectsInvalidDeclarationBeforeDispatch(t *testing.T) {
 		Retention: -time.Second,
 	})
 
-	parent := workflow.New("spawner", func(ctx *workflow.Context, input string) (string, error) {
+	spawner := func(ctx *workflow.Context, input string) (string, error) {
 		if _, err := ctx.Spawn(invalid, "spawn-run", input); !errors.Is(err, workflow.ErrInvalidOptions) {
 			return "invalid spawn was dispatched", nil
 		}
 
 		return "rejected", nil
-	}, {
+	}
+
+	parent := workflow.New("spawner", spawner, {
 		MaxDuration: time.Minute,
 	})
 

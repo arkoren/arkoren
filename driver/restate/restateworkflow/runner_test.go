@@ -21,9 +21,11 @@ func testRegistry(t *testing.T) *workflow.Registry {
 		Retention:   time.Hour,
 		Description: "first",
 	})
-	two := workflow.New("two-2", func(*workflow.Context, string) (string, error) {
+	two2 := func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, {
+	}
+
+	two := workflow.New("two-2", two2, {
 		MaxDuration: time.Hour,
 	})
 	step := workflow.NewStep("a-step", func(context.Context, string) (string, error) {

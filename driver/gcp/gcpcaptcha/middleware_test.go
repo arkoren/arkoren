@@ -288,11 +288,13 @@ func TestMiddlewareAcceptsPolicyAndLeavesBody(t *testing.T) {
 
 		return response(http.StatusOK, validResponse), nil
 	}))
-	protect := gcpcaptcha.Middleware(verifier, func(request *http.Request) (string, error) {
+	protectHandler := func(request *http.Request) (string, error) {
 		extractionCalls++
 
 		return headerToken(request)
-	}, 0.1, {
+	}
+
+	protect := gcpcaptcha.Middleware(verifier, protectHandler, 0.1, {
 		Action: "login",
 	})
 	handler := protect(func(_ http.ResponseWriter, request *http.Request) error {

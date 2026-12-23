@@ -298,7 +298,7 @@ func TestAzureConformance(t *testing.T) {
 
 	t.Parallel()
 
-	secrettest.Run(t, func(t *testing.T) secret.Driver {
+	newDriver := func(t *testing.T) secret.Driver {
 		driver, err := azuresecret.New(t.Context(), vaultURL)
 
 		if err != nil {
@@ -306,7 +306,9 @@ func TestAzureConformance(t *testing.T) {
 		}
 
 		return driver
-	}, secrettest.Options{
+	}
+
+	secrettest.Run(t, newDriver, secrettest.Options{
 		TextOnly:       true,
 		MissingVersion: "00000000000000000000000000000000",
 	})

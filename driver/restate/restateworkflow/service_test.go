@@ -34,31 +34,7 @@ var (
 		return "done", nil
 	})
 	// journalFlow calls a named step repeatedly to check durable result reuse.
-	journalFlow = workflow.New("edge-journal", func(c *workflow.Context, in string) (string, error) {
-		first, err := c.Step(journalStep, in)
-
-		if err != nil {
-			return "", err
-		}
-
-		started := c.Now()
-
-		if err := c.Sleep(1500 * time.Millisecond); err != nil {
-			return "", err
-		}
-
-		if c.Now().Sub(started) < 1500*time.Millisecond {
-			return "", errors.New("slept too short")
-		}
-
-		id1, id2 := c.UUID(), c.UUID()
-
-		if id1 == id2 || len(id1) != 36 {
-			return "", errors.New("bad uuids")
-		}
-
-		return first, nil
-	}, {
+	journalFlow = workflow.New("edge-journal", runJournalFlow, {
 		MaxDuration: time.Minute,
 	})
 
@@ -69,11 +45,7 @@ var (
 	// exhaustion.
 	exhaustKind = workflow.NewError("edge-kind", "")
 	// exhaustStep fails with a retryable application error on every attempt.
-	exhaustStep = workflow.NewStep("edge-fail", func(context.Context, string) (string, error) {
-		exhaustCalls.Add(1)
-
-		return "", workflow.NewError("edge-kind", "nope")
-	}, {
+	exhaustStep = workflow.NewStep("edge-fail", runExhaustStep, {
 		Attempts: 3,
 		Backoff: {
 			Initial: time.Millisecond,
@@ -83,19 +55,13 @@ var (
 	})
 	// exhaustFlow exposes the exhausted step failure through the workflow result
 	// API.
-	exhaustFlow = workflow.New("edge-exhaust", func(c *workflow.Context, in string) (string, error) {
-		return c.Step(exhaustStep, in)
-	}, {
+	exhaustFlow = workflow.New("edge-exhaust", runExhaustFlow, {
 		MaxDuration: time.Minute,
 	})
 
 	// hangStep waits for its context to end so the step timeout path can be
 	// observed.
-	hangStep = workflow.NewStep("edge-hang-step", func(ctx context.Context, _ string) (string, error) {
-		<-ctx.Done()
-
-		return "", ctx.Err()
-	}, {
+	hangStep = workflow.NewStep("edge-hang-step", runHangStep, {
 		Attempts: 2,
 		Backoff: {
 			Initial: time.Millisecond,
@@ -105,17 +71,13 @@ var (
 		Timeout: 100 * time.Millisecond,
 	})
 	// hangFlow runs the blocked step with a bounded timeout.
-	hangFlow = workflow.New("edge-hang", func(c *workflow.Context, in string) (string, error) {
-		return c.Step(hangStep, in)
-	}, {
+	hangFlow = workflow.New("edge-hang", runHangFlow, {
 		MaxDuration: time.Minute,
 	})
 
 	// panicFlow panics deliberately to test conversion to a terminal workflow
 	// failure.
-	panicFlow = workflow.New("edge-panic", func(*workflow.Context, string) (string, error) {
-		panic("kaboom")
-	}, {
+	panicFlow = workflow.New("edge-panic", runPanicFlow, {
 		MaxDuration: time.Minute,
 	})
 
@@ -124,65 +86,142 @@ var (
 	endedSignal = workflow.NewSignal[string]("edge-sig")
 	// endedFlow finishes immediately so late signals and cancellation can be
 	// checked.
-	endedFlow = workflow.New("edge-ended", func(*workflow.Context, string) (string, error) {
-		return "ok", nil
-	}, {
+	endedFlow = workflow.New("edge-ended", runEndedFlow, {
 		MaxDuration: time.Minute,
 	})
 
 	// delayFlow returns a fixed result after its submission delay has elapsed.
-	delayFlow = workflow.New("edge-delay", func(*workflow.Context, string) (string, error) {
-		return "ran", nil
-	}, {
+	delayFlow = workflow.New("edge-delay", runDelayFlow, {
 		MaxDuration: time.Minute,
 	})
 	// delayCancelFlow provides a delayed run that can be canceled before its
 	// handler begins.
-	delayCancelFlow = workflow.New("edge-delay-cancel", func(*workflow.Context, string) (string, error) {
-		return "ran", nil
-	}, {
+	delayCancelFlow = workflow.New("edge-delay-cancel", runDelayCancelFlow, {
 		MaxDuration: time.Minute,
 		Retention:   5 * time.Minute,
 	})
 
 	// spawned returns a transformed input after a short durable pause.
-	spawned = workflow.New("edge-spawned", func(c *workflow.Context, in int) (int, error) {
-		if err := c.Sleep(500 * time.Millisecond); err != nil {
-			return 0, err
-		}
-
-		return in + 1, nil
-	}, {
+	spawned = workflow.New("edge-spawned", runSpawned, {
 		MaxDuration: time.Minute,
 	})
 	// spawner starts a detached child and returns its identifier for a later
 	// result lookup.
-	spawner = workflow.New("edge-spawner", func(c *workflow.Context, in int) (int, error) {
-		id, err := c.Spawn(spawned, c.ID()+"-kid", in)
-
-		if err != nil || id != c.ID()+"-kid" {
-			return 0, fmt.Errorf("spawn id %q: %w", id, err)
-		}
-
-		return in, nil
-	}, {
+	spawner = workflow.New("edge-spawner", runSpawner, {
 		MaxDuration: time.Minute,
 	})
 
 	// metaFlow provides a registered workflow for submission-metadata assertions.
-	metaFlow = workflow.New("edge-meta", func(*workflow.Context, string) (string, error) {
-		return "ok", nil
-	}, {
+	metaFlow = workflow.New("edge-meta", runMetaFlow, {
 		MaxDuration: time.Minute,
 	})
 	// unregisteredFlow is deliberately omitted from the registry to test missing-
 	// definition rejection.
-	unregisteredFlow = workflow.New("edge-unregistered", func(*workflow.Context, string) (string, error) {
-		return "", nil
-	}, {
+	unregisteredFlow = workflow.New("edge-unregistered", runUnregisteredFlow, {
 		MaxDuration: time.Minute,
 	})
 )
+
+// runDelayFlow is the handler of delayFlow.
+func runDelayFlow(*workflow.Context, string) (string, error) {
+	return "ran", nil
+}
+
+// runExhaustFlow is the handler of exhaustFlow.
+func runExhaustFlow(c *workflow.Context, in string) (string, error) {
+	return c.Step(exhaustStep, in)
+}
+
+// runJournalFlow is the handler of journalFlow.
+func runJournalFlow(c *workflow.Context, in string) (string, error) {
+	first, err := c.Step(journalStep, in)
+
+	if err != nil {
+		return "", err
+	}
+
+	started := c.Now()
+
+	if err := c.Sleep(1500 * time.Millisecond); err != nil {
+		return "", err
+	}
+
+	if c.Now().Sub(started) < 1500*time.Millisecond {
+		return "", errors.New("slept too short")
+	}
+
+	id1, id2 := c.UUID(), c.UUID()
+
+	if id1 == id2 || len(id1) != 36 {
+		return "", errors.New("bad uuids")
+	}
+
+	return first, nil
+}
+
+// runEndedFlow is the handler of endedFlow.
+func runEndedFlow(*workflow.Context, string) (string, error) {
+	return "ok", nil
+}
+
+// runMetaFlow is the handler of metaFlow.
+func runMetaFlow(*workflow.Context, string) (string, error) {
+	return "ok", nil
+}
+
+// runExhaustStep is the handler of exhaustStep.
+func runExhaustStep(context.Context, string) (string, error) {
+	exhaustCalls.Add(1)
+
+	return "", workflow.NewError("edge-kind", "nope")
+}
+
+// runSpawner is the handler of spawner.
+func runSpawner(c *workflow.Context, in int) (int, error) {
+	id, err := c.Spawn(spawned, c.ID()+"-kid", in)
+
+	if err != nil || id != c.ID()+"-kid" {
+		return 0, fmt.Errorf("spawn id %q: %w", id, err)
+	}
+
+	return in, nil
+}
+
+// runHangStep is the handler of hangStep.
+func runHangStep(ctx context.Context, _ string) (string, error) {
+	<-ctx.Done()
+
+	return "", ctx.Err()
+}
+
+// runSpawned is the handler of spawned.
+func runSpawned(c *workflow.Context, in int) (int, error) {
+	if err := c.Sleep(500 * time.Millisecond); err != nil {
+		return 0, err
+	}
+
+	return in + 1, nil
+}
+
+// runHangFlow is the handler of hangFlow.
+func runHangFlow(c *workflow.Context, in string) (string, error) {
+	return c.Step(hangStep, in)
+}
+
+// runDelayCancelFlow is the handler of delayCancelFlow.
+func runDelayCancelFlow(*workflow.Context, string) (string, error) {
+	return "ran", nil
+}
+
+// runUnregisteredFlow is the handler of unregisteredFlow.
+func runUnregisteredFlow(*workflow.Context, string) (string, error) {
+	return "", nil
+}
+
+// runPanicFlow is the handler of panicFlow.
+func runPanicFlow(*workflow.Context, string) (string, error) {
+	panic("kaboom")
+}
 
 // edgeDefinitions returns the definitions the edge cases run, except the
 // unregistered one.
@@ -475,16 +514,20 @@ func TestIntegration(t *testing.T) {
 // regression runs without services; this test additionally covers real storage
 // and ingress translation when the coordinator provisions integration services.
 func TestIntegrationStepRejectsLateSuccess(t *testing.T) {
-	step := workflow.NewStep("late-success", func(ctx context.Context, _ string) (string, error) {
+	lateSuccess := func(ctx context.Context, _ string) (string, error) {
 		<-ctx.Done()
 
 		return "too late", nil
-	}, {
+	}
+
+	step := workflow.NewStep("late-success", lateSuccess, {
 		Timeout: time.Nanosecond,
 	})
-	definition := workflow.New("late-result", func(execution *workflow.Context, input string) (string, error) {
+	lateResult := func(execution *workflow.Context, input string) (string, error) {
 		return execution.Step(step, input)
-	}, {
+	}
+
+	definition := workflow.New("late-result", lateResult, {
 		MaxDuration: time.Minute,
 		Retention:   5 * time.Minute,
 	})
@@ -532,9 +575,11 @@ func TestIntegrationStepRejectsLateSuccess(t *testing.T) {
 func workflowEndpoint(t *testing.T, step *workflow.Step[string, string]) *restate.Host {
 	t.Helper()
 
-	definition := workflow.New("probe", func(execution *workflow.Context, input string) (string, error) {
+	probe := func(execution *workflow.Context, input string) (string, error) {
 		return execution.Step(step, input)
-	}, {
+	}
+
+	definition := workflow.New("probe", probe, {
 		MaxDuration: time.Hour,
 	})
 
@@ -563,9 +608,11 @@ func workflowEndpoint(t *testing.T, step *workflow.Step[string, string]) *restat
 func TestStepImmediateRetryDoesNotUseNativeDefault(t *testing.T) {
 	t.Parallel()
 
-	step := workflow.NewStep("attempt", func(context.Context, string) (string, error) {
+	attempt := func(context.Context, string) (string, error) {
 		return "", errors.New("retryable")
-	}, {
+	}
+
+	step := workflow.NewStep("attempt", attempt, {
 		Attempts: 2,
 		Backoff: {
 			Initial: -1,
@@ -593,9 +640,11 @@ func TestStepImmediateRetryDoesNotUseNativeDefault(t *testing.T) {
 func TestStepUncappedBackoffDoesNotUseNativeCap(t *testing.T) {
 	t.Parallel()
 
-	step := workflow.NewStep("attempt", func(context.Context, string) (string, error) {
+	attempt := func(context.Context, string) (string, error) {
 		return "", errors.New("retryable")
-	}, {
+	}
+
+	step := workflow.NewStep("attempt", attempt, {
 		Attempts: 4,
 		Backoff: {
 			Initial: 3 * time.Second,
@@ -624,11 +673,13 @@ func TestStepUncappedBackoffDoesNotUseNativeCap(t *testing.T) {
 func TestStepLateSuccessIsTimeout(t *testing.T) {
 	t.Parallel()
 
-	step := workflow.NewStep("attempt", func(ctx context.Context, _ string) (string, error) {
+	attempt := func(ctx context.Context, _ string) (string, error) {
 		<-ctx.Done()
 
 		return "late success", nil
-	}, {
+	}
+
+	step := workflow.NewStep("attempt", attempt, {
 		Timeout: time.Nanosecond,
 	})
 
@@ -751,11 +802,13 @@ func retentionEndpoint(t *testing.T, blocker restatesdk.ServiceDefinition) (*res
 	t.Helper()
 
 	var calls atomic.Int32
-	definition := workflow.New("retention-probe", func(*workflow.Context, string) (string, error) {
+	retentionProbe := func(*workflow.Context, string) (string, error) {
 		calls.Add(1)
 
 		return "ran", nil
-	}, {
+	}
+
+	definition := workflow.New("retention-probe", retentionProbe, {
 		MaxDuration: time.Minute,
 		Retention:   5 * time.Minute,
 	})

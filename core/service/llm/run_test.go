@@ -596,13 +596,15 @@ func TestRunStreamCollectionTakeJoinsAdmittedTools(t *testing.T) {
 
 	entered := make(chan struct{})
 	exited := make(chan struct{})
-	tool := llm.NewTool("wait", func(ctx context.Context, _ struct{}) (string, error) {
+	wait := func(ctx context.Context, _ struct{}) (string, error) {
 		close(entered)
 		<-ctx.Done()
 		close(exited)
 
 		return "", ctx.Err()
-	}, {
+	}
+
+	tool := llm.NewTool("wait", wait, {
 		Description: "Wait for cancellation.",
 		Input:       validate.Infer[struct{}](),
 	})

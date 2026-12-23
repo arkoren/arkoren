@@ -57,9 +57,11 @@ func TestByteOwnershipDelayedStartInput(t *testing.T) {
 		entered: make(chan struct{}),
 		release: make(chan struct{}),
 	}
-	definition := workflow.New("owned-start", func(_ *workflow.Context, input string) (string, error) {
+	ownedStart := func(_ *workflow.Context, input string) (string, error) {
 		return input, nil
-	}, {
+	}
+
+	definition := workflow.New("owned-start", ownedStart, {
 		MaxDuration: time.Minute,
 	})
 
@@ -106,9 +108,11 @@ func TestByteOwnershipDelayedStartInput(t *testing.T) {
 func TestByteOwnershipResultReread(t *testing.T) {
 	t.Parallel()
 
-	definition := workflow.New("owned-result", func(_ *workflow.Context, input string) (string, error) {
+	ownedResult := func(_ *workflow.Context, input string) (string, error) {
 		return input, nil
-	}, {
+	}
+
+	definition := workflow.New("owned-result", ownedResult, {
 		MaxDuration: time.Minute,
 	})
 
@@ -164,9 +168,11 @@ func TestByteOwnershipResultReread(t *testing.T) {
 // TestStartContextCanceled checks that a canceled submission context is
 // rejected before execution begins.
 func TestStartContextCanceled(t *testing.T) {
-	w := workflow.New("noop", func(*workflow.Context, string) (string, error) {
+	noop := func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, {
+	}
+
+	w := workflow.New("noop", noop, {
 		MaxDuration: time.Hour,
 	})
 

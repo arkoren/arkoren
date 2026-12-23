@@ -165,7 +165,7 @@ func TestSuitePreparationRunsWithoutHostedApproval(t *testing.T) {
 
 	accepted := 0
 
-	paymenttest.Run(t, func(t *testing.T) paymenttest.Harness {
+	newHarness := func(t *testing.T) paymenttest.Harness {
 		t.Helper()
 
 		fake := paymenttest.New()
@@ -175,7 +175,9 @@ func TestSuitePreparationRunsWithoutHostedApproval(t *testing.T) {
 		})
 
 		return paymenttest.Harness{Driver: fake}
-	}, {
+	}
+
+	paymenttest.Run(t, newHarness, {
 		DisableApproval: true,
 	})
 

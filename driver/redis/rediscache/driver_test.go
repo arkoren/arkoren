@@ -633,11 +633,13 @@ func TestRedisConformance(t *testing.T) {
 		t.Skip("integration test")
 	}
 
-	cachetest.Run(t, func(t *testing.T) cache.Driver {
+	newDriver := func(t *testing.T) cache.Driver {
 		client, _ := newRedisDriver(t)
 
 		return client
-	}, {
+	}
+
+	cachetest.Run(t, newDriver, {
 		ExternalClock: true,
 	})
 }

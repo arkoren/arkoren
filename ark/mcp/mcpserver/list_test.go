@@ -19,9 +19,11 @@ func TestAvailabilityTwoPrincipalsAndPlanChanges(t *testing.T) {
 	t.Parallel()
 
 	var upgraded atomic.Bool
-	tool := mcp.NewTool("premium", func(context.Context, mcp.NoInput) (message, error) {
+	premium := func(context.Context, mcp.NoInput) (message, error) {
 		return message{Text: "premium"}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("premium", premium, {
 		Available: func(ctx context.Context) (bool, error) {
 			return ctx.Value(principalKey{}) == "paid" || upgraded.Load(), nil
 		},
@@ -84,9 +86,11 @@ func requireCatalogSize(t *testing.T, session *sdkmcp.ClientSession, count int) 
 func TestAvailabilityLegacyContext(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("premium", func(context.Context, mcp.NoInput) (message, error) {
+	premium := func(context.Context, mcp.NoInput) (message, error) {
 		return message{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("premium", premium, {
 		Available: func(ctx context.Context) (bool, error) {
 			return ctx.Value(principalKey{}) == "paid", nil
 		},
@@ -101,11 +105,13 @@ func TestAvailabilityFailureListingFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	var evaluations atomic.Int64
-	tool := mcp.NewTool("private", func(context.Context, mcp.NoInput) (message, error) {
+	private := func(context.Context, mcp.NoInput) (message, error) {
 		t.Error("listing or failed policy executed handler")
 
 		return message{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("private", private, {
 		Available: func(context.Context) (bool, error) {
 			evaluations.Add(1)
 
@@ -137,9 +143,11 @@ func TestAvailabilityFailureListingFailsClosed(t *testing.T) {
 func TestAvailabilityPanicListingIsSanitized(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("private", func(context.Context, mcp.NoInput) (message, error) {
+	private := func(context.Context, mcp.NoInput) (message, error) {
 		return message{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("private", private, {
 		Available: func(context.Context) (bool, error) {
 			panic("secret-policy-panic")
 		},
@@ -165,10 +173,12 @@ func TestAvailabilityLargeCatalogIncludesNativeTools(t *testing.T) {
 	tools := make([]mcp.Tool, 0, sdkmcp.DefaultPageSize+3)
 
 	for index := range sdkmcp.DefaultPageSize + 3 {
+		toolsHandler := func(context.Context, mcp.NoInput) (message, error) {
+			return message{}, nil
+		}
+
 		tools = append(tools, mcp.NewTool(fmt.Sprintf("tool-%04d", index),
-			func(context.Context, mcp.NoInput) (message, error) {
-				return message{}, nil
-			}, {
+			toolsHandler, {
 				Available: func(context.Context) (bool, error) {
 					return index%2 == 0, nil
 				},
@@ -201,11 +211,13 @@ func TestAvailabilityListingCancellationReachesPolicy(t *testing.T) {
 
 	entered := make(chan struct{})
 	canceled := make(chan struct{})
-	tool := mcp.NewTool("wait", func(context.Context, mcp.NoInput) (message, error) {
+	wait := func(context.Context, mcp.NoInput) (message, error) {
 		t.Error("listing ran handler")
 
 		return message{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("wait", wait, {
 		Available: func(ctx context.Context) (bool, error) {
 			close(entered)
 			<-ctx.Done()

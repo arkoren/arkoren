@@ -163,10 +163,12 @@ func labelValues(keys []string, sample *dto.Metric) []string {
 
 // TestConformance runs the shared telemetry driver suite against a registry.
 func TestConformance(t *testing.T) {
+	newLifecycle := func(*testing.T) telemetry.Lifecycle {
+		return newHarness()
+	}
+
 	telemetrytest.Run(t,
-		func(*testing.T) telemetry.Lifecycle {
-			return newHarness()
-		},
+		newLifecycle,
 		telemetrytest.Options{
 			Reader: func(driver telemetry.Lifecycle) telemetrytest.Reader {
 				reader, _ := driver.(*harness)

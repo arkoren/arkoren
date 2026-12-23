@@ -187,9 +187,11 @@ func TestNilBodiesAreDomainErrors(t *testing.T) {
 func TestRegisteredWorkflowSnapshotsFunction(t *testing.T) {
 	t.Parallel()
 
-	definition := workflow.New("snapshot", func(_ *workflow.Context, input string) (string, error) {
+	snapshot := func(_ *workflow.Context, input string) (string, error) {
 		return "original:" + input, nil
-	}, {
+	}
+
+	definition := workflow.New("snapshot", snapshot, {
 		MaxDuration: time.Hour,
 	})
 
@@ -368,9 +370,11 @@ func TestRegisteredWorkflowPreservesReplayPanic(t *testing.T) {
 	t.Parallel()
 
 	signal := errors.New("yield")
-	definition := workflow.New("replay", func(*workflow.Context, string) (string, error) {
+	replay := func(*workflow.Context, string) (string, error) {
 		panic(signal)
-	}, {
+	}
+
+	definition := workflow.New("replay", replay, {
 		MaxDuration: time.Minute,
 	})
 
@@ -495,9 +499,11 @@ func (runtime *stubRuntime) Select(cases []workflow.RawCase) (int, []byte, error
 func contextOf(t *testing.T, rt workflow.Runtime, fn func(*workflow.Context) (string, error)) (string, error) {
 	t.Helper()
 
-	w := workflow.New("probe", func(c *workflow.Context, _ string) (string, error) {
+	probe := func(c *workflow.Context, _ string) (string, error) {
 		return fn(c)
-	}, {
+	}
+
+	w := workflow.New("probe", probe, {
 		MaxDuration: time.Minute,
 	})
 

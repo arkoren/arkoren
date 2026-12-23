@@ -17,7 +17,7 @@ import (
 func TestConformance(t *testing.T) {
 	t.Parallel()
 
-	queuetest.Run(t, func(t *testing.T) queuetest.Driver {
+	newDriver := func(t *testing.T) queuetest.Driver {
 		driver := memoryqueue.New()
 		t.Cleanup(func() {
 			_ = driver.Stop(context.Background())
@@ -27,7 +27,9 @@ func TestConformance(t *testing.T) {
 			Dispatcher: driver,
 			Consumer:   driver,
 		}
-	}, {
+	}
+
+	queuetest.Run(t, newDriver, {
 		Synctest: true,
 	})
 }

@@ -49,9 +49,11 @@ func TestConformance(t *testing.T) {
 
 	env := &variables{values: map[string]string{}}
 
-	secrettest.Run(t, func(*testing.T) secret.Driver {
+	newDriver := func(*testing.T) secret.Driver {
 		return envsecret.New(env.lookup)
-	}, {
+	}
+
+	secrettest.Run(t, newDriver, {
 		ReadOnly: true,
 		TextOnly: true,
 		Seed: func(t testing.TB, data []byte) string {

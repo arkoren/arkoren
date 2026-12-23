@@ -65,7 +65,7 @@ func ExampleDriver_Stop() {
 func TestConformance(t *testing.T) {
 	t.Parallel()
 
-	broadcasttest.Run(t, func(t *testing.T) broadcasttest.Driver {
+	newDriver := func(t *testing.T) broadcasttest.Driver {
 		driver := memorybroadcast.New()
 		t.Cleanup(func() {
 			_ = driver.Stop(context.Background())
@@ -75,7 +75,9 @@ func TestConformance(t *testing.T) {
 			Publisher: driver,
 			Consumer:  driver,
 		}
-	}, {
+	}
+
+	broadcasttest.Run(t, newDriver, {
 		Synctest: true,
 	})
 }

@@ -350,9 +350,11 @@ func TestClientTelemetryPreservesStartOutcomes(t *testing.T) {
 		Telemetry: service,
 	})
 
-	definition := workflow.New("observed", func(_ *workflow.Context, input string) (string, error) {
+	observed := func(_ *workflow.Context, input string) (string, error) {
 		return input, nil
-	}, {
+	}
+
+	definition := workflow.New("observed", observed, {
 		MaxDuration: time.Minute,
 	})
 
@@ -459,7 +461,7 @@ func TestWorkerTelemetryIsSeparateAndParentsRetries(t *testing.T) {
 	producer, worker := telemetrytest.New(), telemetrytest.New()
 	producerService, workerService := producer.Telemetry(t), worker.Telemetry(t)
 	var calls atomic.Int32
-	step := workflow.NewStep("observed-step", func(ctx context.Context, input string) (string, error) {
+	observedStep := func(ctx context.Context, input string) (string, error) {
 		_, child := workerService.Tracer("dependencies").Start(ctx, "dependency")
 		child.End()
 
@@ -468,7 +470,9 @@ func TestWorkerTelemetryIsSeparateAndParentsRetries(t *testing.T) {
 		}
 
 		return input, nil
-	}, {
+	}
+
+	step := workflow.NewStep("observed-step", observedStep, {
 		Attempts: 2,
 		Backoff: {
 			Initial: time.Nanosecond,
@@ -477,9 +481,11 @@ func TestWorkerTelemetryIsSeparateAndParentsRetries(t *testing.T) {
 		},
 	})
 
-	definition := workflow.New("observed-flow", func(ctx *workflow.Context, input string) (string, error) {
+	observedFlow := func(ctx *workflow.Context, input string) (string, error) {
 		return ctx.Step(step, input)
-	}, {
+	}
+
+	definition := workflow.New("observed-flow", observedFlow, {
 		MaxDuration: time.Minute,
 	})
 
@@ -723,9 +729,11 @@ func TestRestoredOrchestrationDoesNotObserveAttempts(t *testing.T) {
 		return in, nil
 	})
 
-	definition := workflow.New("restored-flow", func(ctx *workflow.Context, in string) (string, error) {
+	restoredFlow := func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("restored-flow", restoredFlow, {
 		MaxDuration: time.Minute,
 	})
 

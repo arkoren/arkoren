@@ -400,9 +400,11 @@ func TestVaultConformance(t *testing.T) {
 
 	t.Parallel()
 
-	secrettest.Run(t, func(t *testing.T) secret.Driver {
+	newDriver := func(t *testing.T) secret.Driver {
 		return newVaultClient(t)
-	}, secrettest.Options{
+	}
+
+	secrettest.Run(t, newDriver, secrettest.Options{
 		TextOnly: true,
 	})
 }

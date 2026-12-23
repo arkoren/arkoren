@@ -69,11 +69,13 @@ func TestBackoffThenFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var attempts []time.Time
 
-		step := workflow.NewStep("always-fails", func(context.Context, string) (string, error) {
+		alwaysFails := func(context.Context, string) (string, error) {
 			attempts = append(attempts, time.Now())
 
 			return "", errors.New("nope")
-		}, {
+		}
+
+		step := workflow.NewStep("always-fails", alwaysFails, {
 			Attempts: 3,
 			Backoff: {
 				Initial: time.Minute,
@@ -83,9 +85,11 @@ func TestBackoffThenFailure(t *testing.T) {
 			Timeout: -1,
 		})
 
-		w := workflow.New("retrier", func(c *workflow.Context, in string) (string, error) {
+		retrier := func(c *workflow.Context, in string) (string, error) {
 			return c.Step(step, in)
-		}, {
+		}
+
+		w := workflow.New("retrier", retrier, {
 			MaxDuration: 24 * time.Hour,
 		})
 

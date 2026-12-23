@@ -12,14 +12,16 @@ import (
 // TestConformance runs the complete driver contract with fresh memory drivers
 // and virtual time so retries, delays, and waits need no wall-clock pauses.
 func TestConformance(t *testing.T) {
-	workflowtest.Run(t, func(t *testing.T) workflow.Driver {
+	newDriver := func(t *testing.T) workflow.Driver {
 		driver := memoryworkflow.New(workflowtest.Registry(t))
 		t.Cleanup(func() {
 			_ = driver.Stop(context.Background())
 		})
 
 		return driver
-	}, {
+	}
+
+	workflowtest.Run(t, newDriver, {
 		Synctest: true,
 	})
 }

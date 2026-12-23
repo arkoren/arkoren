@@ -69,12 +69,14 @@ func run[Out any](t *testing.T, environment *testsuite.TestWorkflowEnvironment, 
 func TestSleepAndNow(t *testing.T) {
 	t.Parallel()
 
-	w := workflow.New("sleeper", func(c *workflow.Context, _ string) (int64, error) {
+	sleeper := func(c *workflow.Context, _ string) (int64, error) {
 		started := c.Now()
 		err := c.Sleep(time.Hour)
 
 		return int64(c.Now().Sub(started)), err
-	}, {
+	}
+
+	w := workflow.New("sleeper", sleeper, {
 		MaxDuration: 24 * time.Hour,
 	})
 
@@ -92,7 +94,7 @@ func TestSleepAndNow(t *testing.T) {
 func waiterDefinition() workflow.Definition {
 	sig := workflow.NewSignal[string]("ping")
 
-	return workflow.New("waiter", func(c *workflow.Context, _ string) (string, error) {
+	waiter := func(c *workflow.Context, _ string) (string, error) {
 		value, err := c.Wait(sig, {
 			Timeout: time.Minute,
 		})
@@ -102,7 +104,9 @@ func waiterDefinition() workflow.Definition {
 		}
 
 		return value, err
-	}, {
+	}
+
+	return workflow.New("waiter", waiter, {
 		MaxDuration: time.Hour,
 	})
 }
@@ -140,7 +144,7 @@ func TestWaitTimeout(t *testing.T) {
 func selectorDefinition() workflow.Definition {
 	sig := workflow.NewSignal[string]("pick")
 
-	return workflow.New("selector", func(c *workflow.Context, _ string) (string, error) {
+	selector := func(c *workflow.Context, _ string) (string, error) {
 		var winner string
 
 		err := c.Select(
@@ -153,7 +157,9 @@ func selectorDefinition() workflow.Definition {
 		)
 
 		return winner, err
-	}, {
+	}
+
+	return workflow.New("selector", selector, {
 		MaxDuration: time.Hour,
 	})
 }
@@ -193,13 +199,15 @@ func TestStepRetry(t *testing.T) {
 
 	var calls atomic.Int32
 
-	step := workflow.NewStep("flaky", func(_ context.Context, in string) (string, error) {
+	flaky := func(_ context.Context, in string) (string, error) {
 		if calls.Add(1) < 3 {
 			return "", errors.New("flaky")
 		}
 
 		return in + "-ok", nil
-	}, {
+	}
+
+	step := workflow.NewStep("flaky", flaky, {
 		Attempts: 3,
 		Backoff: {
 			Initial: time.Second,
@@ -208,9 +216,11 @@ func TestStepRetry(t *testing.T) {
 		},
 	})
 
-	w := workflow.New("retrier", func(c *workflow.Context, in string) (string, error) {
+	retrier := func(c *workflow.Context, in string) (string, error) {
 		return c.Step(step, in)
-	}, {
+	}
+
+	w := workflow.New("retrier", retrier, {
 		MaxDuration: time.Hour,
 	})
 
@@ -228,17 +238,21 @@ func TestStepTerminal(t *testing.T) {
 
 	var calls atomic.Int32
 
-	step := workflow.NewStep("fatal", func(context.Context, string) (string, error) {
+	fatal := func(context.Context, string) (string, error) {
 		calls.Add(1)
 
 		return "", workflow.Permanent(workflow.NewError("custom", "do not retry"))
-	}, {
+	}
+
+	step := workflow.NewStep("fatal", fatal, {
 		Attempts: 5,
 	})
 
-	w := workflow.New("terminator", func(c *workflow.Context, in string) (string, error) {
+	terminator := func(c *workflow.Context, in string) (string, error) {
 		return c.Step(step, in)
-	}, {
+	}
+
+	w := workflow.New("terminator", terminator, {
 		MaxDuration: time.Hour,
 	})
 
@@ -268,9 +282,11 @@ func TestStepTimeout(t *testing.T) {
 		Timeout: 50 * time.Millisecond,
 	})
 
-	w := workflow.New("timeouter", func(c *workflow.Context, in string) (string, error) {
+	timeouter := func(c *workflow.Context, in string) (string, error) {
 		return c.Step(step, in)
-	}, {
+	}
+
+	w := workflow.New("timeouter", timeouter, {
 		MaxDuration: time.Hour,
 	})
 
@@ -294,7 +310,7 @@ func TestStepCallOverride(t *testing.T) {
 		return "", errors.New("always")
 	})
 
-	w := workflow.New("overrider", func(c *workflow.Context, in string) (string, error) {
+	overrider := func(c *workflow.Context, in string) (string, error) {
 		override := step.Derive({
 			Attempts: 2,
 			Backoff: {
@@ -305,7 +321,9 @@ func TestStepCallOverride(t *testing.T) {
 		})
 
 		return c.Step(override, in)
-	}, {
+	}
+
+	w := workflow.New("overrider", overrider, {
 		MaxDuration: time.Hour,
 	})
 
@@ -326,7 +344,7 @@ func TestChildAndUUID(t *testing.T) {
 	}, {
 		MaxDuration: time.Hour,
 	})
-	parent := workflow.New("dad", func(c *workflow.Context, in int) (string, error) {
+	dad := func(c *workflow.Context, in int) (string, error) {
 		got, err := c.Child(child, c.ID()+"-kid", in)
 
 		if err != nil {
@@ -334,7 +352,9 @@ func TestChildAndUUID(t *testing.T) {
 		}
 
 		return c.UUID() + "|" + string(rune('0'+got/10)), nil
-	}, {
+	}
+
+	parent := workflow.New("dad", dad, {
 		MaxDuration: time.Hour,
 	})
 
@@ -357,9 +377,11 @@ func TestUnknownChild(t *testing.T) {
 	}, {
 		MaxDuration: time.Hour,
 	})
-	parent := workflow.New("haunted", func(c *workflow.Context, in string) (string, error) {
+	haunted := func(c *workflow.Context, in string) (string, error) {
 		return c.Child(ghost, "g", in)
-	}, {
+	}
+
+	parent := workflow.New("haunted", haunted, {
 		MaxDuration: time.Hour,
 	})
 
@@ -379,7 +401,7 @@ func TestCancel(t *testing.T) {
 
 	var sawDone atomic.Bool
 
-	w := workflow.New("cancellee", func(c *workflow.Context, _ string) (string, error) {
+	cancellee := func(c *workflow.Context, _ string) (string, error) {
 		_, err := c.Wait(sig)
 
 		select {
@@ -393,7 +415,9 @@ func TestCancel(t *testing.T) {
 		}
 
 		return "", err
-	}, {
+	}
+
+	w := workflow.New("cancellee", cancellee, {
 		MaxDuration: time.Hour,
 	})
 
@@ -417,9 +441,11 @@ func TestMaxDurationInWorkflow(t *testing.T) {
 	t.Parallel()
 
 	sig := workflow.NewSignal[string]("never")
-	w := workflow.New("limited", func(c *workflow.Context, _ string) (string, error) {
+	limited := func(c *workflow.Context, _ string) (string, error) {
 		return c.Wait(sig)
-	}, {
+	}
+
+	w := workflow.New("limited", limited, {
 		MaxDuration: time.Minute,
 	})
 
@@ -435,9 +461,11 @@ func TestMaxDurationInWorkflow(t *testing.T) {
 func TestPanicBecomesFailure(t *testing.T) {
 	t.Parallel()
 
-	w := workflow.New("panicky", func(*workflow.Context, string) (string, error) {
+	panicky := func(*workflow.Context, string) (string, error) {
 		panic("boom")
-	}, {
+	}
+
+	w := workflow.New("panicky", panicky, {
 		MaxDuration: time.Hour,
 	})
 
@@ -453,9 +481,11 @@ func TestPanicBecomesFailure(t *testing.T) {
 func TestUUIDDeterministicAndDistinct(t *testing.T) {
 	t.Parallel()
 
-	w := workflow.New("uuids", func(c *workflow.Context, _ string) (string, error) {
+	uuids := func(c *workflow.Context, _ string) (string, error) {
 		return c.UUID() + "," + c.UUID(), nil
-	}, {
+	}
+
+	w := workflow.New("uuids", uuids, {
 		MaxDuration: time.Hour,
 	})
 
@@ -486,9 +516,11 @@ func TestChildJoinsExistingRun(t *testing.T) {
 	}, {
 		MaxDuration: time.Hour,
 	})
-	parent := workflow.New("dad", func(c *workflow.Context, _ int) (int, error) {
+	dad := func(c *workflow.Context, _ int) (int, error) {
 		return c.Child(kid, "existing", 1)
-	}, {
+	}
+
+	parent := workflow.New("dad", dad, {
 		MaxDuration: time.Hour,
 	})
 
@@ -522,9 +554,11 @@ func TestChildJoinsExistingRun(t *testing.T) {
 func TestDelayExtendsTimeout(t *testing.T) {
 	t.Parallel()
 
-	w := workflow.New("later", func(*workflow.Context, string) (string, error) {
+	later := func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, {
+	}
+
+	w := workflow.New("later", later, {
 		MaxDuration: time.Hour,
 	})
 

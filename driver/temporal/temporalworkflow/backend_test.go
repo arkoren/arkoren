@@ -101,13 +101,15 @@ func TestIntegration(t *testing.T) {
 // limits still apply; protocol tests inspect the value written to the command.
 func TestIntegrationUncappedRetryPolicy(t *testing.T) {
 	var attempts atomic.Int32
-	step := workflow.NewStep("uncapped-step", func(context.Context, string) (string, error) {
+	uncappedStep := func(context.Context, string) (string, error) {
 		if attempts.Add(1) == 1 {
 			return "", errors.New("retry once")
 		}
 
 		return "ok", nil
-	}, {
+	}
+
+	step := workflow.NewStep("uncapped-step", uncappedStep, {
 		Attempts: 2,
 		Backoff: {
 			Initial: time.Millisecond,
@@ -115,9 +117,11 @@ func TestIntegrationUncappedRetryPolicy(t *testing.T) {
 			Max:     -1,
 		},
 	})
-	definition := workflow.New("uncapped", func(ctx *workflow.Context, in string) (string, error) {
+	uncapped := func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("uncapped", uncapped, {
 		MaxDuration: time.Minute,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -149,14 +153,18 @@ func TestIntegrationUncappedRetryPolicy(t *testing.T) {
 // unlimited attempt backed only by the enclosing workflow's execution budget.
 // Protocol coverage proves no hidden one-minute start-to-close timeout is sent.
 func TestIntegrationUnlimitedStepUsesWorkflowBound(t *testing.T) {
-	step := workflow.NewStep("unlimited-step", func(_ context.Context, in string) (string, error) {
+	unlimitedStep := func(_ context.Context, in string) (string, error) {
 		return in, nil
-	}, {
+	}
+
+	step := workflow.NewStep("unlimited-step", unlimitedStep, {
 		Timeout: -1,
 	})
-	definition := workflow.New("unlimited", func(ctx *workflow.Context, in string) (string, error) {
+	unlimited := func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("unlimited", unlimited, {
 		MaxDuration: 2 * time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -400,9 +408,11 @@ func scheduledRetryPolicy(t *testing.T, connection client.Client, id string) *co
 func TestIntegrationServerVersionAndRetryMaximum(t *testing.T) {
 	endpoint := itest.HostPort(t)
 	initial := time.Millisecond
-	step := workflow.NewStep("native-bound-step", func(_ context.Context, in string) (string, error) {
+	nativeBoundStep := func(_ context.Context, in string) (string, error) {
 		return in, nil
-	}, {
+	}
+
+	step := workflow.NewStep("native-bound-step", nativeBoundStep, {
 		Attempts: 2,
 		Backoff: {
 			Initial: initial,
@@ -410,9 +420,11 @@ func TestIntegrationServerVersionAndRetryMaximum(t *testing.T) {
 			Max:     -1,
 		},
 	})
-	definition := workflow.New("native-bound", func(ctx *workflow.Context, in string) (string, error) {
+	nativeBound := func(ctx *workflow.Context, in string) (string, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("native-bound", nativeBound, {
 		MaxDuration: time.Minute,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -507,7 +519,7 @@ func newOwnershipEngine(t *testing.T) *ownershipEngine {
 
 		return input, nil
 	})
-	engine.child = workflow.New("ownership-child", func(ctx *workflow.Context, input string) (string, error) {
+	ownershipChild := func(ctx *workflow.Context, input string) (string, error) {
 		if _, err := ctx.Step(entry, input); err != nil {
 			return "", err
 		}
@@ -515,7 +527,9 @@ func newOwnershipEngine(t *testing.T) *ownershipEngine {
 		value, err := ctx.Wait(workflow.NewSignal[string]("release"))
 
 		return input + value, err
-	}, {
+	}
+
+	engine.child = workflow.New("ownership-child", ownershipChild, {
 		MaxDuration: time.Minute,
 	})
 	join := func(ctx *workflow.Context, id string) (string, error) {

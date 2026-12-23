@@ -19,7 +19,7 @@ func TestByteOwnershipQueuedSignal(t *testing.T) {
 
 	release := workflow.NewSignal[bool]("release")
 	payload := workflow.NewSignal[string]("payload")
-	definition := workflow.New("owned-signal", func(ctx *workflow.Context, _ string) (string, error) {
+	ownedSignal := func(ctx *workflow.Context, _ string) (string, error) {
 		if _, err := ctx.Wait(release); err != nil {
 			return "", err
 		}
@@ -37,7 +37,9 @@ func TestByteOwnershipQueuedSignal(t *testing.T) {
 		}
 
 		return first + ":" + repeated, nil
-	}, {
+	}
+
+	definition := workflow.New("owned-signal", ownedSignal, {
 		MaxDuration: time.Minute,
 	})
 

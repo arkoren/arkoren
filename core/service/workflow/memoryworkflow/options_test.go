@@ -17,11 +17,13 @@ import (
 func logsOf(t *testing.T, logs *bytes.Buffer, layers ...memoryworkflow.Options) string {
 	t.Helper()
 
-	w := workflow.New("logger-owner", func(ctx *workflow.Context, input string) (string, error) {
+	loggerOwner := func(ctx *workflow.Context, input string) (string, error) {
 		ctx.Logger().InfoContext(context.Background(), "selected logger")
 
 		return input, nil
-	}, {
+	}
+
+	w := workflow.New("logger-owner", loggerOwner, {
 		MaxDuration: time.Minute,
 	})
 

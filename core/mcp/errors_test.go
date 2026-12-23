@@ -42,9 +42,11 @@ func ExampleErrInputSchema() {
 		ID string `json:"id"`
 	}
 	cause := errors.New("schema dependency unavailable")
-	tool := mcp.NewTool("lookup", func(_ context.Context, input Input) (Input, error) {
+	lookup := func(_ context.Context, input Input) (Input, error) {
 		return input, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("lookup", lookup, {
 		Input: validate.Struct[Input](nil).Check(func(context.Context, Input) error {
 			return cause
 		}),

@@ -85,9 +85,11 @@ func newTestDriver(t *testing.T, fake *fakeBackend, layers ...DriverOptions) *Dr
 func TestStartMapsOptions(t *testing.T) {
 	t.Parallel()
 
-	w := workflow.New("order", func(*workflow.Context, string) (string, error) {
+	order := func(*workflow.Context, string) (string, error) {
 		return "", nil
-	}, {
+	}
+
+	w := workflow.New("order", order, {
 		MaxDuration: time.Hour,
 	})
 

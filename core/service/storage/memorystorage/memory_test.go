@@ -458,9 +458,11 @@ func TestDriverPutStopsReadingAfterCancellation(t *testing.T) {
 func TestConformance(t *testing.T) {
 	t.Parallel()
 
-	storagetest.Run(t, func(*testing.T) storage.Driver {
+	newDriver := func(*testing.T) storage.Driver {
 		return memorystorage.New()
-	}, {
+	}
+
+	storagetest.Run(t, newDriver, {
 		DisableSignURL: true,
 	})
 }

@@ -41,9 +41,11 @@ func TestSyncFailsWhenKeywordBecomesSearchable(t *testing.T) {
 		t.Fatalf("Put: %v", err)
 	}
 
-	changed := search.NewIndex(index.Name(), func(item item) string {
+	changedHandler := func(item item) string {
 		return item.ID
-	}, {
+	}
+
+	changed := search.NewIndex(index.Name(), changedHandler, {
 		Searchable: []string{"title", "value"},
 	})
 
@@ -70,9 +72,11 @@ func TestSyncReindexesExistingDocuments(t *testing.T) {
 	t.Parallel()
 
 	_, index, driver := integrationEngine(t)
-	before := search.NewIndex(index.Name(), func(item item) string {
+	beforeHandler := func(item item) string {
 		return item.ID
-	}, {
+	}
+
+	before := search.NewIndex(index.Name(), beforeHandler, {
 		Searchable: []string{"title"},
 	})
 
@@ -283,9 +287,11 @@ func TestScalarReindexFailureKeepsCheckpointAndRetryableKinds(t *testing.T) {
 	blocked := &atomic.Bool{}
 	blocked.Store(true)
 	driver := reindexDriver(t, blocked)
-	index := search.NewIndex("it_"+strings.ToLower(rand.Text())[:16], func(document map[string]any) string {
+	indexHandler := func(document map[string]any) string {
 		return document["id"].(string)
-	}, {
+	}
+
+	index := search.NewIndex("it_"+strings.ToLower(rand.Text())[:16], indexHandler, {
 		Searchable: []string{"title"},
 		Filterable: []string{"value"},
 		Sortable:   []string{"value"},

@@ -26,9 +26,11 @@ func minimalPolicy(timeCost uint32) argon2hash.Options {
 
 // TestDriverConformance verifies the driver passes the hash conformance suite.
 func TestDriverConformance(t *testing.T) {
-	hashtest.Run(t, func(*testing.T) hash.Driver {
+	newDriver := func(*testing.T) hash.Driver {
 		return argon2hash.New(minimalPolicy(1))
-	}, {
+	}
+
+	hashtest.Run(t, newDriver, {
 		OtherParameters: func(*testing.T) hash.Driver {
 			return argon2hash.New(minimalPolicy(2))
 		},

@@ -22,9 +22,11 @@ func TestMultiwordTermMatchesAcrossSearchableFields(t *testing.T) {
 	t.Parallel()
 
 	_, original, driver := integrationEngine(t)
-	index := search.NewIndex(original.Name(), func(record item) string {
+	indexHandler := func(record item) string {
 		return record.ID
-	}, {
+	}
+
+	index := search.NewIndex(original.Name(), indexHandler, {
 		Searchable: []string{"title", "value"},
 	})
 
@@ -398,9 +400,11 @@ func scalarEngines(t *testing.T, docs ...map[string]any) ([]*search.Engine, sear
 		IndexPrefix: "arkoren_scalar_",
 	})
 
-	index := search.NewIndex("it_"+strings.ToLower(rand.Text())[:16], func(document map[string]any) string {
+	indexHandler := func(document map[string]any) string {
 		return document["id"].(string)
-	}, {
+	}
+
+	index := search.NewIndex("it_"+strings.ToLower(rand.Text())[:16], indexHandler, {
 		Searchable: []string{"title"},
 		Filterable: []string{"value"},
 		Sortable:   []string{"value"},

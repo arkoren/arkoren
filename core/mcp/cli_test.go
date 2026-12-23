@@ -16,9 +16,11 @@ import (
 // ExampleToolOptions publishes diagnostic meaning without adding a command
 // alias or granting access. The independent availability policy still denies use.
 func ExampleToolOptions() {
-	tool := mcp.NewTool("service.health", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
+	serviceHealth := func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("service.health", serviceHealth, {
 		CLI: {
 			Group:     "service",
 			Operation: "observe",
@@ -74,9 +76,11 @@ func TestCLIMetadataDetached(t *testing.T) {
 			Input:       jsontext.Value(`{"id":"one"}`),
 		},
 	}
-	tool := mcp.NewTool("exact.name", func(_ context.Context, input cliInput) (cliInput, error) {
+	exactName := func(_ context.Context, input cliInput) (cliInput, error) {
 		return input, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("exact.name", exactName, {
 		CLI: {
 			Group:      "resources",
 			Operation:  "show",
@@ -113,9 +117,11 @@ func TestCLIMetadataDetached(t *testing.T) {
 func TestCLIRejectsUnknownPositional(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("sample", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
+	sample := func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("sample", sample, {
 		CLI: {
 			Group:      "test",
 			Operation:  "sample",
@@ -133,11 +139,13 @@ func TestCLIRejectsUnknownPositional(t *testing.T) {
 func TestCLIRejectsEmptyGroup(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("sample", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
+	sample := func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		t.Fatal("invalid declaration invoked handler")
 
 		return mcp.NoInput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("sample", sample, {
 		CLI: {Operation: "show"},
 	})
 
@@ -151,11 +159,13 @@ func TestCLIRejectsEmptyGroup(t *testing.T) {
 func TestCLIRejectsNonobjectExample(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("sample", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
+	sample := func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		t.Fatal("invalid example invoked handler")
 
 		return mcp.NoInput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("sample", sample, {
 		CLI: {
 			Group:     "sample",
 			Operation: "show",
@@ -176,9 +186,11 @@ func TestCLIRejectsNonobjectExample(t *testing.T) {
 func TestCLIRejectsWrongExampleType(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("sample", func(_ context.Context, input cliInput) (cliInput, error) {
+	sample := func(_ context.Context, input cliInput) (cliInput, error) {
 		return input, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("sample", sample, {
 		CLI: {
 			Group:     "test",
 			Operation: "sample",
@@ -199,11 +211,13 @@ func TestCLIRejectsWrongExampleType(t *testing.T) {
 func TestCLIExamplesNeverExecuteContextualRules(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("sample", func(_ context.Context, input cliInput) (cliInput, error) {
+	sample := func(_ context.Context, input cliInput) (cliInput, error) {
 		t.Fatal("example invoked handler")
 
 		return input, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("sample", sample, {
 		CLI: {
 			Group:     "test",
 			Operation: "sample",
@@ -232,11 +246,13 @@ func TestCLIExampleInvokesJSONHookButNotPolicyOrHandler(t *testing.T) {
 	t.Parallel()
 
 	policyCalls, handlerCalls := 0, 0
-	tool := mcp.NewTool("hooked", func(context.Context, hookedCLIInput) (mcp.NoInput, error) {
+	hooked := func(context.Context, hookedCLIInput) (mcp.NoInput, error) {
 		handlerCalls++
 
 		return mcp.NoInput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("hooked", hooked, {
 		Input: validate.Struct[hookedCLIInput](nil),
 		CLI: {
 			Group:     "sample",
@@ -270,9 +286,11 @@ func TestCLIExampleInvokesJSONHookButNotPolicyOrHandler(t *testing.T) {
 func TestCLIInfoJSONOmitsUnsetMembers(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("service.health", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
+	serviceHealth := func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("service.health", serviceHealth, {
 		CLI: {
 			Group:     "service",
 			Operation: "observe",

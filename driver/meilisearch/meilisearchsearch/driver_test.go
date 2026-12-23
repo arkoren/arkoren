@@ -95,9 +95,11 @@ func newNoteFixture(t *testing.T, prefix string) noteFixture {
 		t.Skip("integration test: needs the Meilisearch server of compose.yaml")
 	}
 
-	index := search.NewIndex("notes_"+strings.ToLower(rand.Text())[:12], func(note note) string {
+	indexHandler := func(note note) string {
 		return note.ID
-	}, {
+	}
+
+	index := search.NewIndex("notes_"+strings.ToLower(rand.Text())[:12], indexHandler, {
 		Searchable: []string{"title"},
 		Filterable: []string{"kind", "size"},
 		Sortable:   []string{"size"},

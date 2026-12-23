@@ -66,9 +66,11 @@ func ExampleNewTool() {
 		// ID is the document identifier echoed by this example.
 		ID string `json:"id"`
 	}
-	tool := mcp.NewTool("documents.echo", func(_ context.Context, input Document) (Document, error) {
+	documentsEcho := func(_ context.Context, input Document) (Document, error) {
 		return input, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("documents.echo", documentsEcho, {
 		Description: "Echo a document identifier",
 		ReadOnly:    true,
 		ClosedWorld: true,
@@ -92,9 +94,11 @@ func ExampleToolOptions_layers() {
 		Description: "shared",
 	}
 
-	tool := mcp.NewTool("status", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
+	status := func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, nil
-	}, policy, {
+	}
+
+	tool := mcp.NewTool("status", status, policy, {
 		Description: "status",
 	})
 

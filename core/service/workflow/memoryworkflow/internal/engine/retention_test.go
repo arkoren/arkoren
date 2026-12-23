@@ -13,9 +13,11 @@ import (
 // until its policy expires, then becomes unknown to subsequent status reads.
 func TestRetentionForgetsFinishedRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := workflow.New("short-lived", func(*workflow.Context, string) (string, error) {
+		shortLived := func(*workflow.Context, string) (string, error) {
 			return "ok", nil
-		}, {
+		}
+
+		w := workflow.New("short-lived", shortLived, {
 			MaxDuration: time.Hour,
 			Retention:   time.Minute,
 		})

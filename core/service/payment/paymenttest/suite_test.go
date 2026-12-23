@@ -97,14 +97,16 @@ func TestSuiteWithoutPreparationChecksValidUnsupportedIndependently(t *testing.T
 
 	var drivers []*hostedOnlyDriver
 
-	paymenttest.Run(t, func(t *testing.T) paymenttest.Harness {
+	newHarness := func(t *testing.T) paymenttest.Harness {
 		t.Helper()
 
 		driver := &hostedOnlyDriver{Driver: memorypayment.New()}
 		drivers = append(drivers, driver)
 
 		return paymenttest.Harness{Driver: driver}
-	}, {
+	}
+
+	paymenttest.Run(t, newHarness, {
 		DisableApproval:    true,
 		DisablePreparation: true,
 	})
@@ -222,14 +224,16 @@ func TestSuiteWithoutApprovalStillAssertsUnsupportedSubscriptions(t *testing.T) 
 
 	var drivers []*oneOffDriver
 
-	paymenttest.Run(t, func(t *testing.T) paymenttest.Harness {
+	newHarness := func(t *testing.T) paymenttest.Harness {
 		t.Helper()
 
 		driver := &oneOffDriver{Driver: memorypayment.New()}
 		drivers = append(drivers, driver)
 
 		return paymenttest.Harness{Driver: driver}
-	}, {
+	}
+
+	paymenttest.Run(t, newHarness, {
 		DisableApproval:      true,
 		DisableSubscriptions: true,
 	})
@@ -285,12 +289,14 @@ func (driver *sparseRefundDriver) GetRefund(ctx context.Context, id payment.Refu
 func TestSuiteAcceptsPendingRefundWithoutObservedParent(t *testing.T) {
 	t.Parallel()
 
-	paymenttest.Run(t, func(t *testing.T) paymenttest.Harness {
+	newHarness := func(t *testing.T) paymenttest.Harness {
 		harness := oneOffHarness(t)
 		harness.Driver = &sparseRefundDriver{Driver: harness.Driver}
 
 		return harness
-	}, {
+	}
+
+	paymenttest.Run(t, newHarness, {
 		DisableSubscriptions: true,
 	})
 }
@@ -317,12 +323,14 @@ func (driver *noRefundLookupDriver) GetRefund(ctx context.Context, id payment.Re
 func TestSuiteDeclaresUnsupportedRefundLookup(t *testing.T) {
 	t.Parallel()
 
-	paymenttest.Run(t, func(t *testing.T) paymenttest.Harness {
+	newHarness := func(t *testing.T) paymenttest.Harness {
 		harness := oneOffHarness(t)
 		harness.Driver = &noRefundLookupDriver{Driver: harness.Driver}
 
 		return harness
-	}, {
+	}
+
+	paymenttest.Run(t, newHarness, {
 		DisableSubscriptions: true,
 		DisableRefundLookup:  true,
 	})
@@ -360,7 +368,7 @@ func (driver *delayedIdentityDriver) CompleteCheckout(
 func TestSuiteResolvesDelayedIdentityOnce(t *testing.T) {
 	t.Parallel()
 
-	paymenttest.Run(t, func(t *testing.T) paymenttest.Harness {
+	newHarness := func(t *testing.T) paymenttest.Harness {
 		harness := oneOffHarness(t)
 		driver := harness.Driver
 		harness.Driver = &delayedIdentityDriver{Driver: driver}
@@ -378,7 +386,9 @@ func TestSuiteResolvesDelayedIdentityOnce(t *testing.T) {
 		}
 
 		return harness
-	}, {
+	}
+
+	paymenttest.Run(t, newHarness, {
 		DisableSubscriptions: true,
 	})
 }

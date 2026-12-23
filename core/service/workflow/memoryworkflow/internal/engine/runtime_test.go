@@ -32,13 +32,15 @@ func setup(t *testing.T, defs ...workflow.Definition) *workflow.Client {
 // requested sleep duration when execution resumes.
 func TestSleepTakesWorkflowTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := workflow.New("sleeper", func(c *workflow.Context, _ string) (int64, error) {
+		sleeper := func(c *workflow.Context, _ string) (int64, error) {
 			started := c.Now()
 
 			err := c.Sleep(time.Hour)
 
 			return int64(c.Now().Sub(started)), err
-		}, {
+		}
+
+		w := workflow.New("sleeper", sleeper, {
 			MaxDuration: 24 * time.Hour,
 		})
 

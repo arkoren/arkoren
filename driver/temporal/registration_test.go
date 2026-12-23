@@ -282,9 +282,11 @@ func nativeStart(t *testing.T) *workflowservice.StartWorkflowExecutionRequest {
 
 	t.Cleanup(connection.Close)
 
-	definition := workflow.New("onboard", func(_ *workflow.Context, input string) (string, error) {
+	onboard := func(_ *workflow.Context, input string) (string, error) {
 		return input, nil
-	}, {
+	}
+
+	definition := workflow.New("onboard", onboard, {
 		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition)
@@ -627,9 +629,11 @@ func policyRegistry(
 ) *workflow.Registry {
 	t.Helper()
 
-	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
+	policy := func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(invoked, in)
-	}, {
+	}
+
+	definition := workflow.New("policy", policy, {
 		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, registered)
@@ -885,13 +889,15 @@ func TestRunTimeoutPrecedesImmediateRetryRejection(t *testing.T) {
 			Max:     -1,
 		},
 	})
-	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
+	policy := func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		if err := ctx.Sleep(2 * time.Hour); !errors.Is(err, workflow.ErrTimeout) {
 			return struct{}{}, err
 		}
 
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("policy", policy, {
 		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -925,13 +931,15 @@ func TestRunCancellationPrecedesImmediateRetryRejection(t *testing.T) {
 			Max:     -1,
 		},
 	})
-	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
+	policy := func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		if err := ctx.Sleep(2 * time.Hour); !errors.Is(err, workflow.ErrCanceled) {
 			return struct{}{}, err
 		}
 
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("policy", policy, {
 		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -1294,9 +1302,11 @@ func TestStepZeroTimeoutUsesWorkflowBound(t *testing.T) {
 	}, {
 		Timeout: -1,
 	})
-	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
+	policy := func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("policy", policy, {
 		MaxDuration: 2 * time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -1331,9 +1341,11 @@ func TestStepBackoffCapsFirstRetry(t *testing.T) {
 			Max:     100 * time.Millisecond,
 		},
 	})
-	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
+	policy := func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("policy", policy, {
 		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -1372,9 +1384,11 @@ func TestStepUncappedBackoffAvoidsNativeDefault(t *testing.T) {
 			Max:     -1,
 		},
 	})
-	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
+	policy := func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("policy", policy, {
 		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -1405,9 +1419,11 @@ func TestImmediateStepRetryEmitsNoActivityCommand(t *testing.T) {
 			Max:     100 * time.Millisecond,
 		},
 	})
-	definition := workflow.New("policy", func(ctx *workflow.Context, in struct{}) (struct{}, error) {
+	policy := func(ctx *workflow.Context, in struct{}) (struct{}, error) {
 		return ctx.Step(step, in)
-	}, {
+	}
+
+	definition := workflow.New("policy", policy, {
 		MaxDuration: time.Hour,
 	})
 	registry, err := workflow.Handlers(definition, step)
@@ -1964,7 +1980,7 @@ func (logger *nativeLogCapture) Info(message string, values ...any) {
 func TestWorkflowLoggerResolvesRedactionBeforeNativeBoundary(t *testing.T) {
 	t.Parallel()
 
-	definition := workflow.New("redaction", func(ctx *workflow.Context, _ struct{}) (struct{}, error) {
+	redaction := func(ctx *workflow.Context, _ struct{}) (struct{}, error) {
 		logger := ctx.Logger().With("bound", secretLogValue("raw-bound")).WithGroup("nested")
 
 		logger.InfoContext(context.Background(), "redaction",
@@ -1972,7 +1988,9 @@ func TestWorkflowLoggerResolvesRedactionBeforeNativeBoundary(t *testing.T) {
 			slog.Group("group", "leaf", secretLogValue("raw-group")))
 
 		return struct{}{}, nil
-	}, {
+	}
+
+	definition := workflow.New("redaction", redaction, {
 		MaxDuration: time.Minute,
 	})
 	registry, err := workflow.Handlers(definition)

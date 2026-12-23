@@ -351,9 +351,11 @@ func TestMiniStackConformance(t *testing.T) {
 
 	t.Parallel()
 
-	secrettest.Run(t, func(t *testing.T) secret.Driver {
+	newDriver := func(t *testing.T) secret.Driver {
 		return newMiniStackClient(t, t.Context())
-	}, secrettest.Options{
+	}
+
+	secrettest.Run(t, newDriver, secrettest.Options{
 		MissingVersion: "00000000-0000-0000-0000-000000000000",
 	})
 }

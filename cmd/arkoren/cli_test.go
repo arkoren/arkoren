@@ -2891,11 +2891,13 @@ func runConnection(t *testing.T, ctx context.Context, url, stdin string, args ..
 func conditionInspector(t *testing.T, handler func(context.Context, connectionInput) (bool, error)) http.Handler {
 	t.Helper()
 
-	tool := mcp.NewTool("life.ready", func(ctx context.Context, input connectionInput) (map[string]bool, error) {
+	lifeReady := func(ctx context.Context, input connectionInput) (map[string]bool, error) {
 		ready, err := handler(ctx, input)
 
 		return map[string]bool{"satisfied": ready}, err
-	}, {
+	}
+
+	tool := mcp.NewTool("life.ready", lifeReady, {
 		ReadOnly: true,
 		CLI: {
 			Group:     "life",
@@ -3203,9 +3205,11 @@ func TestWaitNeverReplaysAnAction(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int64
-	tool := mcp.NewTool("life.change", func(context.Context, connectionInput) (map[string]bool, error) {
+	lifeChange := func(context.Context, connectionInput) (map[string]bool, error) {
 		return map[string]bool{"satisfied": true}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("life.change", lifeChange, {
 		CLI: {
 			Group:     "life",
 			Operation: "change",
@@ -6654,9 +6658,11 @@ func (billing *billing) tools() []mcp.Tool {
 		},
 	})
 
-	record := mcp.NewTool("billing.record-payment", func(_ context.Context, input orderInput) (orderInput, error) {
+	billingRecordPayment := func(_ context.Context, input orderInput) (orderInput, error) {
 		return input, nil
-	}, {
+	}
+
+	record := mcp.NewTool("billing.record-payment", billingRecordPayment, {
 		Description: "Record a payment against an invoice",
 		Input:       orderSchema,
 		CLI: {
@@ -6675,9 +6681,11 @@ func (billing *billing) tools() []mcp.Tool {
 		},
 	})
 
-	boom := mcp.NewTool("billing.boom", func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
+	billingBoom := func(context.Context, mcp.NoInput) (mcp.NoInput, error) {
 		return mcp.NoInput{}, mcp.ToolError("ledger unreachable")
-	}, {
+	}
+
+	boom := mcp.NewTool("billing.boom", billingBoom, {
 		Description: "Always fails",
 		ReadOnly:    true,
 		CLI: {
@@ -6811,9 +6819,11 @@ func newRig(t *testing.T, opts ...func(*fixtureBuilder)) *rig {
 	public.Post("/users", showUser)
 
 	scheduler := schedule.New(memoryschedule.New())
-	nightly := schedule.NewEntry("nightly-report", schedule.UTC().Cron("0 3 * * *"), func(context.Context) error {
+	nightlyReport := func(context.Context) error {
 		return nil
-	}, {
+	}
+
+	nightly := schedule.NewEntry("nightly-report", schedule.UTC().Cron("0 3 * * *"), nightlyReport, {
 		Description: "builds the report",
 	})
 
@@ -7325,9 +7335,11 @@ func TestWaitConventionWorksForCallerExtension(t *testing.T) {
 		Wait bool `json:"wait"`
 	}
 
-	read := mcp.NewTool("custom.settled", func(_ context.Context, in input) (map[string]bool, error) {
+	customSettled := func(_ context.Context, in input) (map[string]bool, error) {
 		return map[string]bool{"settled": in.Wait}, nil
-	}, {
+	}
+
+	read := mcp.NewTool("custom.settled", customSettled, {
 		ReadOnly: true,
 		CLI: {
 			Group:     "custom",

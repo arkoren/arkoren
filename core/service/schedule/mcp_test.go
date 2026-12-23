@@ -163,9 +163,11 @@ func TestMCPEntriesOmitDefaultsAndPutDescriptionLast(t *testing.T) {
 			t.Fatalf("items = %s", raw["items"])
 		}
 
-		scheduler = schedulerWith(t, "report", func(context.Context) error {
+		report := func(context.Context) error {
 			return nil
-		}, {
+		}
+
+		scheduler = schedulerWith(t, "report", report, {
 			Description: "builds the report",
 		})
 

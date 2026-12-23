@@ -203,7 +203,7 @@ func (server *fixture) encode(value any) (*http.Response, error) {
 func TestConformance(t *testing.T) {
 	t.Parallel()
 
-	paymenttest.Run(t, func(t *testing.T) paymenttest.Harness {
+	newHarness := func(t *testing.T) paymenttest.Harness {
 		server := &fixture{}
 		driver := newDriver(t, server.RoundTrip)
 
@@ -225,7 +225,9 @@ func TestConformance(t *testing.T) {
 				return nil
 			},
 		}
-	}, {
+	}
+
+	paymenttest.Run(t, newHarness, {
 		DisableCompletion:    true,
 		DisableSubscriptions: true,
 		DisablePreparation:   true,

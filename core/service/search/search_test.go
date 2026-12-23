@@ -242,9 +242,7 @@ type exampleProduct struct {
 
 // exampleProducts is a shared immutable definition. Every runnable example
 // creates its own driver, so the examples share no stored document state.
-var exampleProducts = search.NewIndex("products", func(product exampleProduct) string {
-	return product.ID
-}, {
+var exampleProducts = search.NewIndex("products", runExampleProducts, {
 	Searchable: {"title"},
 	Filterable: {
 		"category",
@@ -252,6 +250,11 @@ var exampleProducts = search.NewIndex("products", func(product exampleProduct) s
 	},
 	Sortable: {"price"},
 })
+
+// runExampleProducts is the handler of exampleProducts.
+func runExampleProducts(product exampleProduct) string {
+	return product.ID
+}
 
 // ExampleEngine completes an isolated index, write, and typed search through
 // public facades without network access or lifecycle hooks.

@@ -21,20 +21,26 @@ type user struct {
 
 var (
 	// onboard is the main workflow identity; the fake never executes its body.
-	onboard = workflow.New("onboard", func(*workflow.Context, user) (string, error) {
-		return "", nil
-	}, {
+	onboard = workflow.New("onboard", runOnboard, {
 		MaxDuration: time.Hour,
 	})
 	// other distinguishes an unstarted definition from the onboard history.
-	other = workflow.New("other", func(*workflow.Context, user) (string, error) {
-		return "", nil
-	}, {
+	other = workflow.New("other", runOther, {
 		MaxDuration: time.Hour,
 	})
 	// confirmed carries a token used to check recorded signal payload decoding.
 	confirmed = workflow.NewSignal[string]("confirmed")
 )
+
+// runOther is the handler of other.
+func runOther(*workflow.Context, user) (string, error) {
+	return "", nil
+}
+
+// runOnboard is the handler of onboard.
+func runOnboard(*workflow.Context, user) (string, error) {
+	return "", nil
+}
 
 // TestFakeRecordsStartAndCompletes checks typed start recording, options, and
 // the transition from Running to an explicitly scripted successful result.

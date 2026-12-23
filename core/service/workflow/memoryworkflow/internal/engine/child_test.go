@@ -10,13 +10,15 @@ import (
 // TestSpawn checks that the parent returns the spawned run's identity and
 // that the child result remains available through a separate Run handle.
 func TestSpawn(t *testing.T) {
-	child := workflow.New("spawned", func(_ *workflow.Context, in string) (string, error) {
+	spawned := func(_ *workflow.Context, in string) (string, error) {
 		return in + "!", nil
-	}, {
+	}
+
+	child := workflow.New("spawned", spawned, {
 		MaxDuration: time.Hour,
 	})
 
-	parent := workflow.New("spawner", func(c *workflow.Context, in string) (string, error) {
+	spawner := func(c *workflow.Context, in string) (string, error) {
 		id, err := c.Spawn(child, "child-1", in)
 
 		if err != nil {
@@ -24,7 +26,9 @@ func TestSpawn(t *testing.T) {
 		}
 
 		return id, nil
-	}, {
+	}
+
+	parent := workflow.New("spawner", spawner, {
 		MaxDuration: time.Hour,
 	})
 

@@ -221,7 +221,7 @@ func TestRunToolsOfOneTurnRunConcurrently(t *testing.T) {
 
 	both := make(chan struct{})
 
-	rendezvous := llm.NewTool("meet", func(_ context.Context, in orderArgs) (string, error) {
+	meet := func(_ context.Context, in orderArgs) (string, error) {
 		if arrived.Add(1) == 2 {
 			close(both)
 		}
@@ -229,7 +229,9 @@ func TestRunToolsOfOneTurnRunConcurrently(t *testing.T) {
 		<-both
 
 		return in.Number, nil
-	}, {
+	}
+
+	rendezvous := llm.NewTool("meet", meet, {
 		Description: "x",
 		Input:       orderSchema,
 	})

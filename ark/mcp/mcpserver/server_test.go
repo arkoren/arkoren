@@ -800,11 +800,13 @@ func TestOutputValidationDoesNotReplaySideEffects(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
-	tool := mcp.NewTool("mutate", func(context.Context, mcp.NoInput) (message, error) {
+	mutate := func(context.Context, mcp.NoInput) (message, error) {
 		calls.Add(1)
 
 		return message{Text: "x"}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("mutate", mutate, {
 		Output: validate.Struct[message]({
 			"Text": validate.String().Min(3),
 		}),
@@ -820,9 +822,11 @@ func TestOutputValidationDoesNotReplaySideEffects(t *testing.T) {
 func TestInputNormalizationRunsOnce(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("normalize", func(_ context.Context, input message) (message, error) {
+	normalize := func(_ context.Context, input message) (message, error) {
 		return input, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("normalize", normalize, {
 		Input: validate.Struct[message]({
 			"Text": validate.String().TrimPrefix("x"),
 		}),
@@ -879,9 +883,11 @@ func (nullOutput) MarshalJSON() ([]byte, error) {
 func TestOutputNullRejected(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("null", func(context.Context, mcp.NoInput) (nullOutput, error) {
+	null := func(context.Context, mcp.NoInput) (nullOutput, error) {
 		return nullOutput{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("null", null, {
 		Output: validate.Struct[nullOutput]({
 			"Text": validate.String(),
 		}),

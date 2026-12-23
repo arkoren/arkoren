@@ -45,11 +45,13 @@ func TestMiddlewareLeavesJSONBodyUntouched(t *testing.T) {
 
 	extractions := 0
 
-	protect := cloudflarecaptcha.Middleware(verifier, func(request *http.Request) (string, error) {
+	protectHandler := func(request *http.Request) (string, error) {
 		extractions++
 
 		return request.Header.Get("X-Turnstile-Token"), nil
-	}, {
+	}
+
+	protect := cloudflarecaptcha.Middleware(verifier, protectHandler, {
 		Action: "login",
 	}, {
 		Action: "signup",

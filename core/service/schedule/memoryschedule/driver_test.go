@@ -50,9 +50,11 @@ func TestConstructionUsesSelectedLogger(t *testing.T) {
 // TestConformance runs the shared scheduling contract with a fresh in-process
 // driver per scenario and virtual time for calendar and deferred execution.
 func TestConformance(t *testing.T) {
-	scheduletest.Run(t, func(*testing.T) schedule.Driver {
+	newDriver := func(*testing.T) schedule.Driver {
 		return memoryschedule.New()
-	}, {
+	}
+
+	scheduletest.Run(t, newDriver, {
 		Synctest: true,
 	})
 }

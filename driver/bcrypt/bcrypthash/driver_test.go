@@ -13,11 +13,13 @@ import (
 
 // TestDriverConformance verifies the driver passes the hash conformance suite.
 func TestDriverConformance(t *testing.T) {
-	hashtest.Run(t, func(*testing.T) hash.Driver {
+	newDriver := func(*testing.T) hash.Driver {
 		return bcrypthash.New({
 			Cost: 4,
 		})
-	}, {
+	}
+
+	hashtest.Run(t, newDriver, {
 		OtherParameters: func(*testing.T) hash.Driver {
 			return bcrypthash.New({
 				Cost: 5,

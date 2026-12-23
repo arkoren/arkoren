@@ -31,9 +31,11 @@ func writeFile(t testing.TB, name string, data []byte) string {
 func TestConformance(t *testing.T) {
 	t.Parallel()
 
-	secrettest.Run(t, func(*testing.T) secret.Driver {
+	newDriver := func(*testing.T) secret.Driver {
 		return filesecret.New()
-	}, {
+	}
+
+	secrettest.Run(t, newDriver, {
 		ReadOnly: true,
 		Seed: func(t testing.TB, data []byte) string {
 			return writeFile(t, "secret", data)

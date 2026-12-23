@@ -123,11 +123,13 @@ func TestOwnershipDiagnosticsHistoryBoundedConcurrent(t *testing.T) {
 func TestOwnershipDiagnosticsEntryPreservesWorkAndPolicy(t *testing.T) {
 	trace := &ownershipTrace{started: time.Now()}
 	var calls atomic.Int32
-	step := workflow.NewStep("conf-ownership-entry", func(_ context.Context, id string) (string, error) {
+	ownershipEntry := func(_ context.Context, id string) (string, error) {
 		calls.Add(1)
 
 		return id, nil
-	}, {
+	}
+
+	step := workflow.NewStep("conf-ownership-entry", ownershipEntry, {
 		Attempts: 3,
 		Backoff: {
 			Initial: time.Second,

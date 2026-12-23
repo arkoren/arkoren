@@ -536,10 +536,12 @@ var testTime = time.Date(2026, time.October, 8, 12, 0, 0, 0, time.UTC)
 // TestConformance runs the shared telemetry driver suite against in-memory
 // OpenTelemetry exporters.
 func TestConformance(t *testing.T) {
+	newLifecycle := func(*testing.T) telemetry.Lifecycle {
+		return newHarness()
+	}
+
 	telemetrytest.Run(t,
-		func(*testing.T) telemetry.Lifecycle {
-			return newHarness()
-		},
+		newLifecycle,
 		telemetrytest.Options{
 			Reader: func(driver telemetry.Lifecycle) telemetrytest.Reader {
 				reader, _ := driver.(*harness)

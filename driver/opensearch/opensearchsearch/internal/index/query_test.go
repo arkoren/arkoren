@@ -33,9 +33,11 @@ func compact(t *testing.T, value any) string {
 
 // specOf starts a query over testSchema's fields for the test to refine.
 func specOf(text string) search.Query[map[string]any] {
-	index := search.NewIndex("products", func(document map[string]any) string {
+	products := func(document map[string]any) string {
 		return ""
-	}, {
+	}
+
+	index := search.NewIndex("products", products, {
 		Searchable: []string{"description", "title"},
 		Filterable: []string{"category", "price", "title"},
 		Sortable:   []string{"price"},

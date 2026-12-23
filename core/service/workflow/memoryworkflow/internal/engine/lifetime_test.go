@@ -26,9 +26,11 @@ func TestStopWaitsForCanceledStepAttempt(t *testing.T) {
 			return "late", nil
 		})
 
-		definition := workflow.New("blocked-run", func(ctx *workflow.Context, input string) (string, error) {
+		blockedRun := func(ctx *workflow.Context, input string) (string, error) {
 			return ctx.Step(step, input)
-		}, {
+		}
+
+		definition := workflow.New("blocked-run", blockedRun, {
 			MaxDuration: time.Hour,
 		})
 
@@ -68,12 +70,14 @@ func TestCancelDoesNotAcceptLateSuccessfulReturn(t *testing.T) {
 	t.Parallel()
 
 	started := make(chan struct{})
-	definition := workflow.New("late-success", func(ctx *workflow.Context, input string) (string, error) {
+	lateSuccess := func(ctx *workflow.Context, input string) (string, error) {
 		started <- struct{}{}
 		<-ctx.Done()
 
 		return input, nil
-	}, {
+	}
+
+	definition := workflow.New("late-success", lateSuccess, {
 		MaxDuration: time.Hour,
 	})
 
@@ -117,11 +121,13 @@ func TestTimeoutDoesNotAcceptLateSuccessfulReturn(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		definition := workflow.New("late-timeout", func(ctx *workflow.Context, input string) (string, error) {
+		lateTimeout := func(ctx *workflow.Context, input string) (string, error) {
 			<-ctx.Done()
 
 			return input, nil
-		}, {
+		}
+
+		definition := workflow.New("late-timeout", lateTimeout, {
 			MaxDuration: time.Second,
 		})
 
@@ -153,9 +159,11 @@ func TestTimeoutDoesNotAcceptLateSuccessfulReturn(t *testing.T) {
 // sleep and reports the workflow timeout sentinel.
 func TestMaxDuration(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := workflow.New("long", func(c *workflow.Context, _ string) (string, error) {
+		long := func(c *workflow.Context, _ string) (string, error) {
 			return "", c.Sleep(48 * time.Hour)
-		}, {
+		}
+
+		w := workflow.New("long", long, {
 			MaxDuration: time.Hour,
 		})
 
@@ -175,9 +183,11 @@ func TestMaxDuration(t *testing.T) {
 // completes only after the requested initial delay has elapsed.
 func TestDelay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := workflow.New("delayed", func(*workflow.Context, string) (string, error) {
+		delayed := func(*workflow.Context, string) (string, error) {
 			return "ran", nil
-		}, {
+		}
+
+		w := workflow.New("delayed", delayed, {
 			MaxDuration: time.Hour,
 		})
 
@@ -209,9 +219,11 @@ func TestDelay(t *testing.T) {
 // submissions without requiring another lifecycle transition.
 func TestStop(t *testing.T) {
 	sig := workflow.NewSignal[string]("never")
-	w := workflow.New("blocked", func(c *workflow.Context, _ string) (string, error) {
+	blocked := func(c *workflow.Context, _ string) (string, error) {
 		return c.Wait(sig)
-	}, {
+	}
+
+	w := workflow.New("blocked", blocked, {
 		MaxDuration: time.Hour,
 	})
 

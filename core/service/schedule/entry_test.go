@@ -358,9 +358,11 @@ func TestEntrySpecFieldInputRemainsIndependent(t *testing.T) {
 // ExampleNewEntry checks declaration errors and observes the completed policy.
 // The execution function is stored, not invoked by construction.
 func ExampleNewEntry() {
-	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), func(context.Context) error {
+	report := func(context.Context) error {
 		return nil
-	}, {
+	}
+
+	entry := schedule.NewEntry("report", schedule.UTC().Hour(3), report, {
 		Timeout: 10 * time.Second,
 	})
 

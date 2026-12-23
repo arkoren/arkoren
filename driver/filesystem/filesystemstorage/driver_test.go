@@ -489,9 +489,11 @@ func TestStartCreatesRoot(t *testing.T) {
 func TestConformance(t *testing.T) {
 	t.Parallel()
 
-	storagetest.Run(t, func(t *testing.T) storage.Driver {
+	newDriver := func(t *testing.T) storage.Driver {
 		return newFilesystemDriver(t)
-	}, storagetest.Options{
+	}
+
+	storagetest.Run(t, newDriver, storagetest.Options{
 		DisableSignURL: true,
 	})
 }

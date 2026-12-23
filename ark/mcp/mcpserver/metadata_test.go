@@ -16,9 +16,11 @@ import (
 func TestListReportsNativeCLIMetadata(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("Exact.v1", func(_ context.Context, input message) (message, error) {
+	exactV1 := func(_ context.Context, input message) (message, error) {
 		return input, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("Exact.v1", exactV1, {
 		CLI: {
 			Group:      "diagnostics",
 			Operation:  "show",
@@ -80,11 +82,13 @@ func TestCallReportsSafeFailureOutsideOutput(t *testing.T) {
 func TestPolicyFailureOverridesSafeFailure(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("guarded", func(context.Context, mcp.NoInput) (message, error) {
+	guarded := func(context.Context, mcp.NoInput) (message, error) {
 		t.Fatal("handler invoked")
 
 		return message{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("guarded", guarded, {
 		Available: func(context.Context) (bool, error) {
 			return false, mcp.ToolFailure("secret", "private policy", nil)
 		},
@@ -171,9 +175,11 @@ func (failedEncoding) MarshalJSON() ([]byte, error) {
 func TestOutputEncodingFailureOverridesSafeMarker(t *testing.T) {
 	t.Parallel()
 
-	tool := mcp.NewTool("encode", func(context.Context, mcp.NoInput) (failedEncoding, error) {
+	encode := func(context.Context, mcp.NoInput) (failedEncoding, error) {
 		return failedEncoding{}, nil
-	}, {
+	}
+
+	tool := mcp.NewTool("encode", encode, {
 		Output: validate.Struct[failedEncoding](nil),
 	})
 	session := connect(t, handlerOf(managed(t, tool)), "2026-07-28")

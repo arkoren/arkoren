@@ -19,7 +19,7 @@ import (
 func TestConformance(t *testing.T) {
 	t.Parallel()
 
-	secrettest.Run(t, func(*testing.T) secret.Driver {
+	newDriver := func(*testing.T) secret.Driver {
 		driver, err := secretmux.New({
 			Sources: map[string]secret.Driver{
 				"memory": memorysecret.New(),
@@ -31,7 +31,9 @@ func TestConformance(t *testing.T) {
 		}
 
 		return driver
-	}, {
+	}
+
+	secrettest.Run(t, newDriver, {
 		Reference: func(name string) string {
 			return "memory:" + name
 		},

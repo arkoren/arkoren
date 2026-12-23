@@ -216,9 +216,11 @@ func TestToolRejectsNilSchemaPointer(t *testing.T) {
 
 	var schema *validate.StructSchema[struct{}]
 
-	tool := llm.NewTool("nil-schema", func(context.Context, struct{}) (string, error) {
+	nilSchema := func(context.Context, struct{}) (string, error) {
 		return "", nil
-	}, {
+	}
+
+	tool := llm.NewTool("nil-schema", nilSchema, {
 		Input: schema,
 	})
 

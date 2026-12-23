@@ -31,10 +31,12 @@ func TestRunFake(t *testing.T) {
 func TestRunWithReader(t *testing.T) {
 	t.Parallel()
 
+	newLifecycle := func(*testing.T) telemetry.Lifecycle {
+		return memorytelemetry.New()
+	}
+
 	telemetrytest.Run(t,
-		func(*testing.T) telemetry.Lifecycle {
-			return memorytelemetry.New()
-		},
+		newLifecycle,
 		{
 			Reader: func(driver telemetry.Lifecycle) telemetrytest.Reader {
 				return driver.(*memorytelemetry.Driver)
