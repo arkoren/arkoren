@@ -64,24 +64,7 @@ type SendConfig struct {
 	TTL time.Duration
 }
 
-// SendOptions varies one [Sender.Send] call. When several literals are given,
-// each non-zero field of a later one replaces the earlier value.
-//
-// Example:
-//
-//	_, err := sender.Send(ctx, message, {
-//		TTL: -1,
-//	})
-//	if err != nil { return err }
-type SendOptions struct {
-	// TTL selects retention for this call. Zero or omission inherits the
-	// Sender's configured default, positive overrides it, and negative requests
-	// no-store. No global maximum or precision limit is imposed here; a driver
-	// may reject a policy it cannot represent safely.
-	TTL time.Duration
-}
-
-// resolveTTL converts construction or per-call policy to raw retention.
+// resolveTTL converts construction or [Message.TTL] policy to raw retention.
 // A zero policy inherits fallback; negative values become explicit no-store.
 func resolveTTL(ttl, fallback time.Duration) time.Duration {
 	if ttl == 0 {

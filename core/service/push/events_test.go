@@ -38,7 +38,10 @@ func TestSubmissionEventsSnapshotConstruction(t *testing.T) {
 		Events: events,
 	})
 
-	_, err = sender.Send(t.Context(), push.NewMessage(push.Token("private-token"), "private-title"))
+	_, err = sender.Send(t.Context(), {
+		To:    push.Token("private-token"),
+		Title: "private-title",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -80,10 +83,12 @@ func TestSubmissionUnknownRedactsNativeData(t *testing.T) {
 		Events: events,
 	})
 
-	message := push.NewMessage(push.Token("private-token"), "private-title", {
-		Body: "private-body",
-		Data: map[string]string{"secret": "private-data"},
-	})
+	message := push.Message{
+		To:    push.Token("private-token"),
+		Title: "private-title",
+		Body:  "private-body",
+		Data:  map[string]string{"secret": "private-data"},
+	}
 
 	receipt, err := sender.Send(t.Context(), message)
 
@@ -128,7 +133,10 @@ func TestSubmissionNativeFailureUsesClosedClass(t *testing.T) {
 		Events: events,
 	})
 
-	_, err = sender.Send(t.Context(), push.NewMessage(push.Token("token"), "Ready"))
+	_, err = sender.Send(t.Context(), {
+		To:    push.Token("token"),
+		Title: "Ready",
+	})
 
 	if !errors.Is(err, cause) || observed.ErrorClass != "error" {
 		t.Fatalf("error = %v, event = %+v", err, observed)
@@ -156,7 +164,10 @@ func TestSubmissionNilDisablesAndInvalidInputEmitsNothing(t *testing.T) {
 	fake := pushtest.New()
 	sender := push.New(fake)
 
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("token"), "Ready")); err != nil {
+	if _, err := sender.Send(t.Context(), {
+		To:    push.Token("token"),
+		Title: "Ready",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -214,5 +225,8 @@ func TestSubmissionDriverPanicEmitsNothing(t *testing.T) {
 			t.Fatalf("events after driver panic = %d", count)
 		}
 	}()
-	_, _ = sender.Send(t.Context(), push.NewMessage(push.Token("token"), "Ready"))
+	_, _ = sender.Send(t.Context(), {
+		To:    push.Token("token"),
+		Title: "Ready",
+	})
 }

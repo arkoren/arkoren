@@ -5,12 +5,15 @@
 //
 //	fake := pushtest.New()
 //	sender := push.New(fake)
-//	_, err := sender.Send(ctx, push.NewMessage(push.Token("device-registration"), "Ready"))
+//	_, err := sender.Send(ctx, {
+//		To:    push.Token("device-registration"),
+//		Title: "Ready",
+//	})
 //	if err != nil {
 //		return err
 //	}
 //	fake.AssertSent(t, func(submission pushtest.Submission) bool {
-//		return submission.Message.Title() == "Ready" && submission.Config.TTL == push.DefaultTTL
+//		return submission.Message.Title == "Ready" && submission.Config.TTL == push.DefaultTTL
 //	})
 //
 // Run verifies portable direct-driver behavior with a valid driver-specific

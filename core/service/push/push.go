@@ -58,8 +58,9 @@ var errorSentinels = []errtype.Sentinel{
 // Driver submits notifications to one push provider and is safe for concurrent
 // use. Send must call CheckSend before any I/O, reject unsupported recipients
 // with ErrUnsupported, and apply no defaults to the resolved SendConfig.
-// Drivers must not mutate input or retain caller-owned mutable state. Immutable
-// Message values may be retained; Data returns a detached map for encoding.
+// Drivers must not mutate input or retain caller-owned mutable state. The facade
+// passes a detached copy of the message whose TTL is cleared: retention comes
+// only from config, so a driver never sees the unresolved facade request.
 //
 // A successful receipt means acceptance, not device delivery; its ID may be
 // empty. Every error returns a zero Receipt. Preserve context cancellation and
@@ -114,8 +115,13 @@ type Receipt struct {
 // Example:
 //
 //	sender := push.New(driver)
-//	_, err := sender.Send(ctx, push.NewMessage(push.Token("device-registration"), "Ready"))
-//	if err != nil { return err }
+//	_, err := sender.Send(ctx, {
+//		To:    push.Token("device-registration"),
+//		Title: "Ready",
+//	})
+//	if err != nil {
+//		return err
+//	}
 type Sender struct {
 	// events retains the construction-selected bus; nil disables notifications.
 	events *event.Bus
@@ -177,7 +183,12 @@ func (sender *Sender) DriverAs[T any]() (T, bool) {
 	return unwrap.As[T](sender.driver)
 }
 
-// Send resolves per-call retention, validates portable input, and submits once.
+// Send resolves the message's retention, validates portable input, and submits
+// once. It first takes a deep, detached copy of message, so later caller changes
+// cannot reach the driver, events or a fake; the caller's value is never
+// modified. The driver receives that copy with TTL cleared and the resolved
+// retention in its [SendConfig]: zero [Message.TTL] inherits the sender default,
+// positive overrides it and negative requests no-store.
 // Errors preserve native and context identity and always return a zero receipt.
 // A nil context or driver fails with ErrInvalidMessage before instrumentation.
 // Only bounded operation/error classes enter telemetry, never error text.
@@ -191,14 +202,19 @@ func (sender *Sender) DriverAs[T any]() (T, bool) {
 //
 // Example:
 //
-//	receipt, err := sender.Send(ctx, message, {
-//		TTL: time.Hour,
+//	receipt, err := sender.Send(ctx, {
+//		To:    push.Token("device-registration"),
+//		Title: "Order ready",
+//		TTL:   time.Hour,
 //	})
-//	if err != nil { return err }
+//	if err != nil {
+//		return err
+//	}
 //	_ = receipt.ID
-func (sender *Sender) Send(ctx context.Context, message Message, layers ...SendOptions) (receipt Receipt, err error) {
-	settings := options.Merge(layers)
-	config := SendConfig{TTL: resolveTTL(settings.TTL, sender.defaults.TTL)}
+func (sender *Sender) Send(ctx context.Context, message Message) (receipt Receipt, err error) {
+	config := SendConfig{TTL: resolveTTL(message.TTL, sender.defaults.TTL)}
+	message = message.Clone()
+	message.TTL = 0
 
 	if err := CheckSend(ctx, message, config); err != nil {
 		return Receipt{}, err

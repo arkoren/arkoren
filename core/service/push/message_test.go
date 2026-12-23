@@ -1,6 +1,7 @@
 package push_test
 
 import (
+	"context"
 	"crypto/ecdh"
 	"encoding/base64"
 	"errors"
@@ -10,23 +11,28 @@ import (
 	"testing"
 
 	"arkoren.dev/core/service/push"
+	"arkoren.dev/core/service/push/pushtest"
 )
 
-func ExampleNewMessage() {
+func ExampleMessage() {
+	fake := pushtest.New()
+	sender := push.New(fake)
 	data := map[string]string{"order": "42"}
-	message := push.NewMessage(push.Token("native"), "Ready", {
-		Body: "Collect your order.",
-		Data: data,
-	})
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+		Body:  "Collect your order.",
+		Data:  data,
+	}
 
-	if err := message.Err(); err != nil {
+	if _, err := sender.Send(context.Background(), message); err != nil {
 		fmt.Println("invalid message")
 
 		return
 	}
 
 	data["order"] = "caller mutation"
-	fmt.Println(message.Title(), message.Data()["order"])
+	fmt.Println(fake.Sent()[0].Message.Title, fake.Sent()[0].Message.Data["order"])
 	// Output: Ready 42
 }
 
@@ -69,55 +75,35 @@ func expectPanic(t *testing.T, call func()) {
 func TestMessageAcceptsCanonicalSubscription(t *testing.T) {
 	t.Parallel()
 
-	registration := browserSubscription(t)
-	message := push.NewMessage(registration, "Ready 🌍", {
-		Body: "Collect your order.",
-		Data: map[string]string{"order": "42"},
-	})
+	message := push.Message{
+		To:    browserSubscription(t),
+		Title: "Ready 🌍",
+		Body:  "Collect your order.",
+		Data:  {"order": "42"},
+	}
 
 	if err := message.Validate(); err != nil {
 		t.Fatal(err)
-	}
-
-	if message.To() != registration || message.Title() != "Ready 🌍" {
-		t.Fatal("required fields changed")
-	}
-
-	if message.Body() != "Collect your order." || message.Data()["order"] != "42" {
-		t.Fatal("optional fields changed")
-	}
-
-	registration.Endpoint = "https://changed.example"
-
-	if message.To().(push.Subscription).Endpoint == registration.Endpoint {
-		t.Fatal("message retained mutable subscription")
 	}
 }
 
 func TestMessageAcceptsTokenAndOptionalEmptyContent(t *testing.T) {
 	t.Parallel()
 
-	message := push.NewMessage(push.Token("opaque-native-token"), "Ready")
-
-	if err := message.Err(); err != nil {
-		t.Fatal(err)
+	message := push.Message{
+		To:    push.Token("opaque-native-token"),
+		Title: "Ready",
 	}
 
-	if message.To() != push.Token("opaque-native-token") || message.Body() != "" || message.Data() != nil {
-		t.Fatal("unexpected message content")
+	if err := message.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestMessageZeroInvalid(t *testing.T) {
 	t.Parallel()
 
-	message := push.Message{}
-
-	if !errors.Is(message.Err(), push.ErrInvalidMessage) {
-		t.Fatal("zero message accepted")
-	}
-
-	if !errors.Is(message.Validate(), push.ErrInvalidMessage) {
+	if !errors.Is(push.Message{}.Validate(), push.ErrInvalidMessage) {
 		t.Fatal("zero message validated")
 	}
 }
@@ -133,20 +119,16 @@ func TestMessageRejectsNoncanonicalRecipients(t *testing.T) {
 	for _, recipient := range []push.Recipient{
 		nil, missingSubscription, missingToken, &registration, &token, foreignRecipient{},
 	} {
-		message := push.NewMessage(recipient, "Ready")
+		message := push.Message{To: recipient, Title: "Ready"}
 
-		if !errors.Is(message.Err(), push.ErrInvalidMessage) {
+		if !errors.Is(message.Validate(), push.ErrInvalidMessage) {
 			t.Fatalf("accepted noncanonical recipient %T", recipient)
-		}
-
-		if message.To() != nil {
-			t.Fatalf("retained rejected recipient %T", recipient)
 		}
 	}
 }
 
 // foreignRecipient embeds the sealed interface to model a foreign lookalike.
-// Message construction must reject it without invoking its nil embedded method.
+// Validation must reject it without invoking its nil embedded method.
 type foreignRecipient struct {
 	push.Recipient
 }
@@ -155,9 +137,9 @@ func TestMessageRejectsInvalidNativeTokens(t *testing.T) {
 	t.Parallel()
 
 	for _, token := range []push.Token{"", "invalid-\xff"} {
-		message := push.NewMessage(token, "Ready")
+		message := push.Message{To: token, Title: "Ready"}
 
-		if !errors.Is(message.Err(), push.ErrInvalidMessage) {
+		if !errors.Is(message.Validate(), push.ErrInvalidMessage) {
 			t.Fatal("invalid token accepted")
 		}
 	}
@@ -167,9 +149,9 @@ func TestMessageRejectsInvalidTitles(t *testing.T) {
 	t.Parallel()
 
 	for _, title := range []string{"", "invalid-\xff"} {
-		message := push.NewMessage(push.Token("native"), title)
+		message := push.Message{To: push.Token("native"), Title: title}
 
-		if !errors.Is(message.Err(), push.ErrInvalidMessage) {
+		if !errors.Is(message.Validate(), push.ErrInvalidMessage) {
 			t.Fatal("invalid title accepted")
 		}
 	}
@@ -185,7 +167,7 @@ func TestMessageRejectsUnsafeEndpointStructureWithoutLeakingIt(t *testing.T) {
 		registration := browserSubscription(t)
 		registration.Endpoint = endpoint
 
-		err := push.NewMessage(registration, "Ready").Err()
+		err := push.Message{To: registration, Title: "Ready"}.Validate()
 
 		if !errors.Is(err, push.ErrInvalidMessage) {
 			t.Fatal("invalid endpoint accepted")
@@ -203,7 +185,7 @@ func TestMessageDoesNotApplyEndpointNetworkPolicy(t *testing.T) {
 	registration := browserSubscription(t)
 	registration.Endpoint = "https://127.0.0.1/send"
 
-	if err := push.NewMessage(registration, "Ready").Err(); err != nil {
+	if err := (push.Message{To: registration, Title: "Ready"}).Validate(); err != nil {
 		t.Fatalf("structural validation applied network policy: %v", err)
 	}
 }
@@ -215,9 +197,7 @@ func TestMessageRejectsEmptyEndpointFragment(t *testing.T) {
 
 	registration := browserSubscription(t)
 	registration.Endpoint += "#"
-	message := push.NewMessage(registration, "Ready")
-
-	err := message.Err()
+	err := push.Message{To: registration, Title: "Ready"}.Validate()
 
 	if !errors.Is(err, push.ErrInvalidMessage) {
 		t.Fatalf("empty fragment error = %v, want invalid message", err)
@@ -235,14 +215,8 @@ func TestMessagePreservesEncodedHashInEndpoint(t *testing.T) {
 
 	registration := browserSubscription(t)
 	registration.Endpoint = "https://push.example/send/%23registration?key=%23secret"
-	message := push.NewMessage(registration, "Ready")
-
-	if err := message.Err(); err != nil {
+	if err := (push.Message{To: registration, Title: "Ready"}).Validate(); err != nil {
 		t.Fatal(err)
-	}
-
-	if message.To() != registration {
-		t.Fatal("encoded path or query changed during publication")
 	}
 }
 
@@ -259,7 +233,7 @@ func TestMessageRejectsInvalidPublicKeysWithoutLeakingThem(t *testing.T) {
 	} {
 		registration.Keys.P256DH = key
 
-		err := push.NewMessage(registration, "Ready").Err()
+		err := push.Message{To: registration, Title: "Ready"}.Validate()
 
 		if !errors.Is(err, push.ErrInvalidMessage) {
 			t.Fatal("invalid public key accepted")
@@ -280,7 +254,7 @@ func TestMessageRejectsInvalidAuthenticationSecrets(t *testing.T) {
 	for _, secret := range []string{"", "secret-invalid", valid + "=", valid + "\n", "AA"} {
 		registration.Keys.Auth = secret
 
-		err := push.NewMessage(registration, "Ready").Err()
+		err := push.Message{To: registration, Title: "Ready"}.Validate()
 
 		if !errors.Is(err, push.ErrInvalidMessage) {
 			t.Fatal("invalid auth accepted")
@@ -292,101 +266,62 @@ func TestMessageRejectsInvalidAuthenticationSecrets(t *testing.T) {
 	}
 }
 
-func TestMessageOptionsApplyAfterInvalidInput(t *testing.T) {
+func TestMessageValidateOrder(t *testing.T) {
 	t.Parallel()
 
-	message := push.NewMessage(nil, "", {
-		Body: "first",
-	}, {
-		Body: "second",
-	})
-
-	if message.Body() != "second" {
-		t.Fatal("later literal did not replace the body")
+	tests := []struct {
+		name    string
+		message push.Message
+		want    string
+	}{
+		{
+			name:    "recipient before title",
+			message: {Body: "\xff"},
+			want:    "recipient",
+		},
+		{
+			name:    "title before body and data",
+			message: {To: push.Token("native"), Body: "\xff", Data: {"key": "\xff"}},
+			want:    "title",
+		},
+		{
+			name:    "body before data",
+			message: {To: push.Token("native"), Title: "Ready", Body: "\xff", Data: {"\xff": "also invalid"}},
+			want:    "body",
+		},
+		{
+			name:    "metadata key",
+			message: {To: push.Token("native"), Title: "Ready", Data: {"\xff": "valid"}},
+			want:    "metadata",
+		},
+		{
+			name:    "metadata value",
+			message: {To: push.Token("native"), Title: "Ready", Data: {"key": "\xff"}},
+			want:    "metadata",
+		},
 	}
 
-	if !errors.Is(message.Err(), push.ErrInvalidMessage) || !strings.Contains(message.Err().Error(), "recipient") {
-		t.Fatal("required-input validation precedence lost")
-	}
-}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestMessageCopiesDataAtInputAndInspection(t *testing.T) {
-	t.Parallel()
+			err := test.message.Validate()
 
-	data := map[string]string{"order": "42"}
-	message := push.NewMessage(push.Token("native"), "Ready", {
-		Data: data,
-	})
-	data["order"] = "source mutation"
-
-	inspected := message.Data()
-	inspected["order"] = "getter mutation"
-
-	if message.Data()["order"] != "42" || message.Body() != "" {
-		t.Fatal("published message shares mutable state")
-	}
-}
-
-func TestMessageDataReplacesInsteadOfMerging(t *testing.T) {
-	t.Parallel()
-
-	message := push.NewMessage(push.Token("native"), "Ready", {
-		Data: map[string]string{"old": "value"},
-	}, {
-		Data: map[string]string{"new": "value"},
-	})
-
-	if !reflect.DeepEqual(message.Data(), map[string]string{"new": "value"}) {
-		t.Fatal("Data merged instead of replacing")
-	}
-}
-
-func TestMessageReportsFirstInvalidOptionalInput(t *testing.T) {
-	t.Parallel()
-
-	message := push.NewMessage(push.Token("native"), "Ready", {
-		Body: "\xff",
-		Data: map[string]string{"\xff": "also invalid"},
-	})
-
-	if !errors.Is(message.Err(), push.ErrInvalidMessage) || !strings.Contains(message.Err().Error(), "body") {
-		t.Fatal("first invalid optional input was not preserved")
+			if !errors.Is(err, push.ErrInvalidMessage) || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("Validate() = %v, want ErrInvalidMessage mentioning %q", err, test.want)
+			}
+		})
 	}
 }
 
-func TestMessageRejectsInvalidMetadataKeys(t *testing.T) {
+func TestMessageCloneDetachesData(t *testing.T) {
 	t.Parallel()
 
-	message := push.NewMessage(push.Token("native"), "Ready", {
-		Data: map[string]string{"\xff": "valid"},
-	})
+	message := push.Message{To: push.Token("native"), Title: "Ready", Data: {"order": "42"}}
+	clone := message.Clone()
+	message.Data["order"] = "source mutation"
 
-	if !errors.Is(message.Err(), push.ErrInvalidMessage) {
-		t.Fatal("metadata key error not reported")
-	}
-}
-
-func TestMessageRejectsInvalidMetadataValues(t *testing.T) {
-	t.Parallel()
-
-	message := push.NewMessage(push.Token("native"), "Ready", {
-		Data: map[string]string{"key": "\xff"},
-	})
-
-	if !errors.Is(message.Err(), push.ErrInvalidMessage) {
-		t.Fatal("metadata value error not reported")
-	}
-}
-
-func TestMessageKeepsRequiredTitleErrorBeforeOptionalErrors(t *testing.T) {
-	t.Parallel()
-
-	message := push.NewMessage(push.Token("native"), "", {
-		Body: "\xff",
-		Data: map[string]string{"key": "\xff"},
-	})
-
-	if !errors.Is(message.Err(), push.ErrInvalidMessage) || !strings.Contains(message.Err().Error(), "title") {
-		t.Fatal("title error precedence lost")
+	if !reflect.DeepEqual(clone.Data, map[string]string{"order": "42"}) {
+		t.Fatal("clone shares the data map")
 	}
 }

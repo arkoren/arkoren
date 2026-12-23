@@ -22,14 +22,12 @@ func Example() {
 		TTL: time.Hour,
 	})
 
-	message := push.NewMessage(push.Token("device-registration"), "Order ready",
-		{
-			Body: "Collect your order.",
-			Data: map[string]string{"order": "42"},
-		})
-
-	receipt, err := sender.Send(context.Background(), message, {
-		TTL: -1,
+	receipt, err := sender.Send(context.Background(), {
+		To:    push.Token("device-registration"),
+		Title: "Order ready",
+		Body:  "Collect your order.",
+		Data:  {"order": "42"},
+		TTL:   -1,
 	})
 
 	if err != nil {
@@ -46,7 +44,10 @@ func Example() {
 }
 
 func ExampleCheckSend() {
-	message := push.NewMessage(push.Token("native"), "Ready")
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+	}
 
 	err := push.CheckSend(context.Background(), message, push.SendConfig{})
 	fmt.Println(err)
@@ -83,7 +84,10 @@ func TestSenderTelemetryKeepsUnknownAcceptanceAheadOfCancellation(t *testing.T) 
 		Events:    bus,
 	})
 
-	receipt, err := sender.Send(t.Context(), push.NewMessage(push.Token("private-token"), "private-title"))
+	receipt, err := sender.Send(t.Context(), {
+		To:    push.Token("private-token"),
+		Title: "private-title",
+	})
 
 	for _, target := range []error{context.Canceled, push.ErrUnavailable, cause, push.ErrOutcomeUnknown} {
 		if !errors.Is(err, target) {
@@ -117,7 +121,10 @@ func TestSenderTelemetryKeepsUnknownAcceptanceAheadOfDeadline(t *testing.T) {
 		Telemetry: traces.Telemetry(t),
 	})
 
-	_, err := sender.Send(t.Context(), push.NewMessage(push.Token("native-token"), "Ready"))
+	_, err := sender.Send(t.Context(), {
+		To:    push.Token("native-token"),
+		Title: "Ready",
+	})
 
 	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, push.ErrOutcomeUnknown) {
 		t.Fatalf("Send lost deadline or uncertainty: %v", err)
@@ -138,11 +145,12 @@ func TestSenderTelemetryRecordsOnlyBoundedOperation(t *testing.T) {
 		Telemetry: instrumentation,
 	})
 
-	_, err := sender.Send(t.Context(), push.NewMessage(browserSubscription(t), "private-title",
-		{
-			Body: "private-body",
-			Data: map[string]string{"private-key": "private-data"},
-		}))
+	_, err := sender.Send(t.Context(), {
+		To:    browserSubscription(t),
+		Title: "private-title",
+		Body:  "private-body",
+		Data:  map[string]string{"private-key": "private-data"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +193,10 @@ func TestSenderTelemetryClassifiesWithoutErrorTextOrToken(t *testing.T) {
 		Telemetry: instrumentation,
 	})
 
-	_, err := sender.Send(t.Context(), push.NewMessage(push.Token("private-native-token"), "private-title"))
+	_, err := sender.Send(t.Context(), {
+		To:    push.Token("private-native-token"),
+		Title: "private-title",
+	})
 
 	if !errors.Is(err, cause) {
 		t.Fatal("driver cause not preserved")
@@ -233,7 +244,10 @@ func TestSenderResolvesTelemetryDefaultOnEveryCall(t *testing.T) {
 	telemetry.SetDefault(nil)
 
 	sender := push.New(pushtest.New())
-	message := push.NewMessage(push.Token("native"), "Ready")
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+	}
 
 	if _, err := sender.Send(t.Context(), message); err != nil {
 		t.Fatal(err)
@@ -276,7 +290,10 @@ func TestSenderExplicitOffOverridesEnabledDefault(t *testing.T) {
 		Telemetry: telemetry.New(nil),
 	})
 
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
+	if _, err := sender.Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -288,7 +305,10 @@ func TestSenderUsesDefaultTTL(t *testing.T) {
 
 	fake := pushtest.New()
 
-	if _, err := push.New(fake).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
+	if _, err := push.New(fake).Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -305,8 +325,10 @@ func TestSenderZeroTTLInheritsConfiguredDefault(t *testing.T) {
 		TTL: 2 * time.Hour,
 	})
 
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), {
-		TTL: 0,
+	if _, err := sender.Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+		TTL:   0,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +348,10 @@ func TestSenderLaterZeroTTLKeepsEarlierRetention(t *testing.T) {
 		TTL: 0,
 	})
 
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
+	if _, err := sender.Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -343,8 +368,10 @@ func TestSenderNegativeConstructionTTLDisablesRetention(t *testing.T) {
 		TTL: -time.Hour,
 	})
 
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), {
-		TTL: 0,
+	if _, err := sender.Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+		TTL:   0,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -362,8 +389,10 @@ func TestSenderPositiveOptionOverridesNoStoreDefault(t *testing.T) {
 		TTL: -1,
 	})
 
-	_, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), {
-		TTL: time.Hour,
+	_, err := sender.Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+		TTL:   time.Hour,
 	})
 
 	if err != nil {
@@ -375,13 +404,15 @@ func TestSenderPositiveOptionOverridesNoStoreDefault(t *testing.T) {
 	}
 }
 
-func TestSenderNegativeOptionResolvesNoStore(t *testing.T) {
+func TestSenderNegativeTTLResolvesNoStore(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
 
-	_, err := push.New(fake).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), {
-		TTL: -1,
+	_, err := push.New(fake).Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+		TTL:   -1,
 	})
 
 	if err != nil {
@@ -389,22 +420,21 @@ func TestSenderNegativeOptionResolvesNoStore(t *testing.T) {
 	}
 
 	if fake.Sent()[0].Config.TTL != 0 {
-		t.Fatal("negative option did not resolve to no-store")
+		t.Fatal("negative TTL did not resolve to no-store")
 	}
 }
 
-func TestSenderLastOptionWinsWithoutGlobalTTLRestrictions(t *testing.T) {
+func TestSenderMessageTTLHasNoGlobalRestrictions(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
 	ttl := 40*24*time.Hour + time.Nanosecond
 
-	_, err := push.New(fake).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"),
-		{
-			TTL: -1,
-		}, {
-			TTL: ttl,
-		})
+	_, err := push.New(fake).Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+		TTL:   ttl,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -418,7 +448,10 @@ func TestSenderLastOptionWinsWithoutGlobalTTLRestrictions(t *testing.T) {
 func TestSenderRejectsNilDriver(t *testing.T) {
 	t.Parallel()
 
-	receipt, err := push.New(nil).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"))
+	receipt, err := push.New(nil).Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	})
 
 	if !errors.Is(err, push.ErrInvalidMessage) || receipt != (push.Receipt{}) {
 		t.Fatalf("nil driver result = %v, %v", receipt, err)
@@ -445,7 +478,10 @@ func TestSenderRejectsNilContext(t *testing.T) {
 	fake := pushtest.New()
 	var ctx context.Context
 
-	receipt, err := push.New(fake).Send(ctx, push.NewMessage(push.Token("native"), "Ready"))
+	receipt, err := push.New(fake).Send(ctx, {
+		To:    push.Token("native"),
+		Title: "Ready",
+	})
 
 	if !errors.Is(err, push.ErrInvalidMessage) || receipt != (push.Receipt{}) {
 		t.Fatalf("nil context result = %v, %v", receipt, err)
@@ -475,7 +511,10 @@ func TestSenderPreservesErrorIdentityAndDoesNotRetry(t *testing.T) {
 	failure := errors.Join(push.ErrOutcomeUnknown, cause, context.Canceled)
 	fake.FailNext(failure)
 
-	receipt, err := push.New(fake).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"))
+	receipt, err := push.New(fake).Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	})
 
 	if !errors.Is(err, cause) || !errors.Is(err, push.ErrOutcomeUnknown) || !errors.Is(err, context.Canceled) {
 		t.Fatalf("error identities lost: %v", err)
@@ -509,7 +548,10 @@ func TestSenderDiscardsReceiptOnDriverError(t *testing.T) {
 
 	driver := fixedDriver{receipt: push.Receipt{ID: "must-not-escape"}, err: push.ErrUnavailable}
 
-	receipt, err := push.New(driver).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"))
+	receipt, err := push.New(driver).Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	})
 
 	if !errors.Is(err, push.ErrUnavailable) || receipt != (push.Receipt{}) {
 		t.Fatalf("failed result = %v, %v", receipt, err)
@@ -519,7 +561,10 @@ func TestSenderDiscardsReceiptOnDriverError(t *testing.T) {
 func TestSenderAllowsSuccessfulReceiptWithoutID(t *testing.T) {
 	t.Parallel()
 
-	receipt, err := push.New(fixedDriver{}).Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"))
+	receipt, err := push.New(fixedDriver{}).Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	})
 
 	if err != nil || receipt != (push.Receipt{}) {
 		t.Fatalf("empty acceptance result = %v, %v", receipt, err)
@@ -566,14 +611,16 @@ func TestSenderConcurrentSend(t *testing.T) {
 
 	fake := pushtest.New()
 	sender := push.New(fake)
-	message := push.NewMessage(push.Token("native"), "Ready")
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+		TTL:   time.Hour,
+	}
 	var workers sync.WaitGroup
 
 	for range 8 {
 		workers.Go(func() {
-			if _, err := sender.Send(t.Context(), message, {
-				TTL: time.Hour,
-			}); err != nil {
+			if _, err := sender.Send(t.Context(), message); err != nil {
 				t.Error(err)
 			}
 		})
@@ -582,4 +629,48 @@ func TestSenderConcurrentSend(t *testing.T) {
 	workers.Wait()
 
 	fake.AssertSentCount(t, 8)
+}
+
+// TestSenderGivesDriverResolvedRetentionOnly verifies the driver sees the
+// resolved retention in its config and a message whose TTL is cleared, so the
+// facade's inherit/override/no-store request can never be mistaken for it.
+func TestSenderGivesDriverResolvedRetentionOnly(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		ttl  time.Duration
+		want time.Duration
+	}{
+		{name: "zero inherits the sender default", ttl: 0, want: 2 * time.Hour},
+		{name: "positive overrides", ttl: time.Minute, want: time.Minute},
+		{name: "negative requests no-store", ttl: -1, want: 0},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := pushtest.New()
+			sender := push.New(fake, {
+				TTL: 2 * time.Hour,
+			})
+
+			_, err := sender.Send(t.Context(), {
+				To:    push.Token("native"),
+				Title: "Ready",
+				TTL:   test.ttl,
+			})
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			sent := fake.Sent()[0]
+
+			if sent.Config.TTL != test.want || sent.Message.TTL != 0 {
+				t.Fatalf("driver saw config TTL %v and message TTL %v, want %v and 0", sent.Config.TTL, sent.Message.TTL, test.want)
+			}
+		})
+	}
 }

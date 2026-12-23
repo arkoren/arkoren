@@ -10,21 +10,21 @@ import (
 	"arkoren.dev/core/service/push"
 )
 
-// Submission records an accepted immutable message and its resolved policy.
-// Message inspection returns independent data; Config is a plain value.
+// Submission records an accepted message and its resolved policy. The message is
+// a detached copy whose TTL is cleared: the retention is Config.TTL.
 //
 // Example:
 //
 //	for _, submission := range fake.Sent() {
-//		if submission.Config.TTL == 0 { _ = submission.Message.Title() }
+//		if submission.Config.TTL == 0 { _ = submission.Message.Title }
 //	}
 type Submission struct {
-	// Message is the accepted immutable declaration, never a live value of the caller.
+	// Message is a detached copy of the accepted message, never a live value of the caller.
 	// Its content is sensitive and is not printed by assertion failures.
 	//
 	// Example:
 	//
-	//	for _, submission := range fake.Sent() { _ = submission.Message.Title() }
+	//	for _, submission := range fake.Sent() { _ = submission.Message.Title }
 	Message push.Message
 
 	// Config is the exact raw policy received by Fake.Send, with no defaults.
@@ -43,8 +43,13 @@ type Submission struct {
 // Example:
 //
 //	fake := pushtest.New()
-//	_, err := push.New(fake).Send(ctx, push.NewMessage(push.Token("device-registration"), "Ready"))
-//	if err != nil { return err }
+//	_, err := push.New(fake).Send(ctx, {
+//		To:    push.Token("device-registration"),
+//		Title: "Ready",
+//	})
+//	if err != nil {
+//		return err
+//	}
 //	fake.AssertSentCount(t, 1)
 type Fake struct {
 	// mutex guards all recordings and failure settings.
@@ -77,8 +82,11 @@ func New() *Fake {
 //
 // Example:
 //
-//	_, err := fake.Send(ctx, push.NewMessage(push.Token("device-registration"), "Ready"), push.SendConfig{})
-//	if err != nil { return err }
+//	message := push.Message{To: push.Token("device-registration"), Title: "Ready"}
+//	_, err := fake.Send(ctx, message, push.SendConfig{})
+//	if err != nil {
+//		return err
+//	}
 //	fake.AssertSent(t)
 func (fake *Fake) Send(ctx context.Context, message push.Message, config push.SendConfig) (push.Receipt, error) {
 	if err := push.CheckSend(ctx, message, config); err != nil {
@@ -92,7 +100,7 @@ func (fake *Fake) Send(ctx context.Context, message push.Message, config push.Se
 		return push.Receipt{}, err
 	}
 
-	fake.sent = append(fake.sent, Submission{Message: message, Config: config})
+	fake.sent = append(fake.sent, Submission{Message: message.Clone(), Config: config})
 
 	return push.Receipt{ID: fmt.Sprintf("fake-%d", len(fake.sent))}, nil
 }
@@ -153,8 +161,8 @@ func (fake *Fake) Reset() {
 }
 
 // Sent returns an independent slice in acceptance order, or nil when empty.
-// Message values are immutable and their metadata getters clone; changing a
-// returned record, Config, or inspected map cannot alter future snapshots.
+// Each message is a detached copy, so changing a returned record, its Data map
+// or Config cannot alter future snapshots.
 //
 // Example:
 //
@@ -163,7 +171,13 @@ func (fake *Fake) Sent() []Submission {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 
-	return slices.Clone(fake.sent)
+	sent := slices.Clone(fake.sent)
+
+	for index := range sent {
+		sent[index].Message = sent[index].Message.Clone()
+	}
+
+	return sent
 }
 
 // AssertSent reports failure unless one accepted submission matches all
@@ -173,7 +187,7 @@ func (fake *Fake) Sent() []Submission {
 // Example:
 //
 //	fake.AssertSent(t, func(submission pushtest.Submission) bool {
-//		return submission.Message.Title() == "Ready"
+//		return submission.Message.Title == "Ready"
 //	})
 func (fake *Fake) AssertSent(t testing.TB, predicates ...func(Submission) bool) {
 	t.Helper()
@@ -190,7 +204,7 @@ func (fake *Fake) AssertSent(t testing.TB, predicates ...func(Submission) bool) 
 // Example:
 //
 //	fake.AssertNotSent(t, func(submission pushtest.Submission) bool {
-//		return submission.Message.Title() == "Unexpected"
+//		return submission.Message.Title == "Unexpected"
 //	})
 func (fake *Fake) AssertNotSent(t testing.TB, predicates ...func(Submission) bool) {
 	t.Helper()

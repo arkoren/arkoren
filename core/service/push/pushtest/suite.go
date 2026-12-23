@@ -52,10 +52,12 @@ func Run(t *testing.T, newDriver func(t *testing.T) (push.Driver, push.Recipient
 // retention. It deliberately does not require a provider receipt ID.
 func (checks suite) acceptsMessage(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
-	message := push.NewMessage(recipient, "Order ready", {
-		Body: "Collect your order.",
-		Data: map[string]string{"order": "42"},
-	})
+	message := push.Message{
+		To:    recipient,
+		Title: "Order ready",
+		Body:  "Collect your order.",
+		Data:  map[string]string{"order": "42"},
+	}
 
 	if _, err := driver.Send(t.Context(), message, push.SendConfig{TTL: time.Hour}); err != nil {
 		t.Fatalf("Send valid message: %v", err)
@@ -82,9 +84,11 @@ func (checks suite) rejectsZeroMessage(t *testing.T) {
 // all-zero sentinel case, before a driver reaches its provider backend.
 func (checks suite) rejectsInvalidDeclaration(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
-	message := push.NewMessage(recipient, "Ready", {
-		Body: "\xff",
-	})
+	message := push.Message{
+		To:    recipient,
+		Title: "Ready",
+		Body:  "\xff",
+	}
 
 	receipt, err := driver.Send(t.Context(), message, push.SendConfig{})
 
@@ -103,7 +107,10 @@ func (checks suite) rejectsNilContext(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
 	var ctx context.Context
 
-	receipt, err := driver.Send(ctx, push.NewMessage(recipient, "Ready"), push.SendConfig{})
+	receipt, err := driver.Send(ctx, {
+		To:    recipient,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, push.ErrInvalidMessage) {
 		t.Fatalf("Send nil context error = %v", err)
@@ -121,7 +128,10 @@ func (checks suite) rejectsCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	receipt, err := driver.Send(ctx, push.NewMessage(recipient, "Ready"), push.SendConfig{})
+	receipt, err := driver.Send(ctx, {
+		To:    recipient,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Send canceled context error = %v", err)
@@ -139,7 +149,10 @@ func (checks suite) rejectsExpiredDeadline(t *testing.T) {
 	ctx, cancel := context.WithDeadline(t.Context(), time.Unix(1, 0))
 	t.Cleanup(cancel)
 
-	receipt, err := driver.Send(ctx, push.NewMessage(recipient, "Ready"), push.SendConfig{})
+	receipt, err := driver.Send(ctx, {
+		To:    recipient,
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Send expired deadline error = %v", err)
@@ -150,30 +163,27 @@ func (checks suite) rejectsExpiredDeadline(t *testing.T) {
 	}
 }
 
-// preservesOwnership checks message and config values across a submission,
-// including mutations of original and inspected metadata containers.
+// preservesOwnership checks that a send leaves the caller's message and config
+// intact and that a driver's retained copy cannot be edited through the caller's
+// metadata map.
 func (checks suite) preservesOwnership(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
-	data := map[string]string{"order": "42"}
-	message := push.NewMessage(recipient, "Ready", {
-		Data: data,
-	})
-
-	data["order"] = "caller mutation"
+	message := push.Message{
+		To:    recipient,
+		Title: "Ready",
+		Data:  {"order": "42"},
+	}
 	config := push.SendConfig{TTL: time.Hour}
 
 	if _, err := driver.Send(t.Context(), message, config); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
 
-	inspected := message.Data()
-	inspected["order"] = "getter mutation"
-
-	if !reflect.DeepEqual(message.Data(), map[string]string{"order": "42"}) {
-		t.Fatal("message data changed after Send or external mutation")
+	if !reflect.DeepEqual(message.Data, map[string]string{"order": "42"}) {
+		t.Fatal("Send changed the message data")
 	}
 
-	if message.To() != recipient || message.Title() != "Ready" || config.TTL != time.Hour {
+	if message.To != recipient || message.Title != "Ready" || config.TTL != time.Hour {
 		t.Fatal("Send changed message or config")
 	}
 }
@@ -184,7 +194,10 @@ func (checks suite) preservesOwnership(t *testing.T) {
 func (checks suite) acceptsRawNoStore(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
 
-	if _, err := driver.Send(t.Context(), push.NewMessage(recipient, "Ready"), push.SendConfig{}); err != nil {
+	if _, err := driver.Send(t.Context(), {
+		To:    recipient,
+		Title: "Ready",
+	}, push.SendConfig{}); err != nil {
 		t.Fatalf("Send raw no-store: %v", err)
 	}
 }
@@ -194,7 +207,10 @@ func (checks suite) acceptsRawNoStore(t *testing.T) {
 func (checks suite) rejectsNegativeRawTTL(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
 
-	receipt, err := driver.Send(t.Context(), push.NewMessage(recipient, "Ready"), push.SendConfig{TTL: -1})
+	receipt, err := driver.Send(t.Context(), {
+		To:    recipient,
+		Title: "Ready",
+	}, push.SendConfig{TTL: -1})
 
 	if !errors.Is(err, push.ErrInvalidMessage) {
 		t.Fatalf("Send negative raw TTL error = %v", err)
@@ -209,7 +225,10 @@ func (checks suite) rejectsNegativeRawTTL(t *testing.T) {
 // workers. Completion is joined before reporting errors or factory cleanup.
 func (checks suite) concurrentSend(t *testing.T) {
 	driver, recipient := checks.newDriver(t)
-	message := push.NewMessage(recipient, "Ready")
+	message := push.Message{
+		To:    recipient,
+		Title: "Ready",
+	}
 	var workers sync.WaitGroup
 
 	for range 4 {

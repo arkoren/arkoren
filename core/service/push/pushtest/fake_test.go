@@ -15,8 +15,10 @@ func ExampleFake() {
 	fake := pushtest.New()
 	sender := push.New(fake)
 
-	_, err := sender.Send(context.Background(), push.NewMessage(push.Token("native"), "Ready"), {
-		TTL: time.Hour,
+	_, err := sender.Send(context.Background(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+		TTL:   time.Hour,
 	})
 
 	if err != nil {
@@ -26,7 +28,7 @@ func ExampleFake() {
 	}
 
 	for _, submission := range fake.Sent() {
-		fmt.Println(submission.Message.Title(), submission.Config.TTL)
+		fmt.Println(submission.Message.Title, submission.Config.TTL)
 	}
 	// Output: Ready 1h0m0s
 }
@@ -44,9 +46,11 @@ func TestFakeRecordsExactRawPolicyAndIndependentSnapshots(t *testing.T) {
 
 	fake := pushtest.New()
 	data := map[string]string{"order": "42"}
-	message := push.NewMessage(push.Token("native"), "Ready", {
-		Data: data,
-	})
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+		Data:  data,
+	}
 
 	config := push.SendConfig{}
 
@@ -62,12 +66,12 @@ func TestFakeRecordsExactRawPolicyAndIndependentSnapshots(t *testing.T) {
 
 	data["order"] = "source mutation"
 	sent := fake.Sent()
-	sent[0].Message.Data()["order"] = "getter mutation"
+	sent[0].Message.Data["order"] = "getter mutation"
 	sent[0].Config.TTL = time.Hour
 	sent[0].Message = push.Message{}
 	config.TTL = time.Minute
 
-	if fake.Sent()[0].Config.TTL != 0 || fake.Sent()[0].Message.Data()["order"] != "42" {
+	if fake.Sent()[0].Config.TTL != 0 || fake.Sent()[0].Message.Data["order"] != "42" {
 		t.Fatal("fake recording was mutated through external state")
 	}
 
@@ -78,7 +82,10 @@ func TestFakeFailurePrecedenceAndClearing(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
-	message := push.NewMessage(push.Token("native"), "Ready")
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+	}
 	fake.FailWith(push.ErrRateLimited)
 	fake.FailNext(push.ErrUnavailable)
 
@@ -116,7 +123,10 @@ func TestFakeInvalidPreflightDoesNotConsumeFailure(t *testing.T) {
 		t.Fatalf("invalid message error = %v", err)
 	}
 
-	message := push.NewMessage(push.Token("native"), "Ready")
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+	}
 
 	if _, err := fake.Send(t.Context(), message, push.SendConfig{}); !errors.Is(err, push.ErrUnavailable) {
 		t.Fatalf("one-shot failure was consumed by preflight: %v", err)
@@ -133,7 +143,10 @@ func TestFakeAssertionsMatchAllPredicatesOutsideLock(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
-	message := push.NewMessage(push.Token("native"), "Ready")
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+	}
 
 	if _, err := fake.Send(t.Context(), message, push.SendConfig{TTL: time.Hour}); err != nil {
 		t.Fatal(err)
@@ -141,14 +154,14 @@ func TestFakeAssertionsMatchAllPredicatesOutsideLock(t *testing.T) {
 
 	fake.AssertSent(t,
 		func(submission pushtest.Submission) bool {
-			return submission.Message.Title() == "Ready" && len(fake.Sent()) == 1
+			return submission.Message.Title == "Ready" && len(fake.Sent()) == 1
 		},
 		func(submission pushtest.Submission) bool {
 			return submission.Config.TTL == time.Hour
 		})
 	fake.AssertNotSent(t,
 		func(submission pushtest.Submission) bool {
-			return submission.Message.Title() == "Ready"
+			return submission.Message.Title == "Ready"
 		},
 		func(submission pushtest.Submission) bool {
 			return submission.Config.TTL == 0
@@ -161,7 +174,10 @@ func TestFakeResetClearsRecordingsAndFailures(t *testing.T) {
 	t.Parallel()
 
 	fake := pushtest.New()
-	message := push.NewMessage(push.Token("native"), "Ready")
+	message := push.Message{
+		To:    push.Token("native"),
+		Title: "Ready",
+	}
 
 	if _, err := fake.Send(t.Context(), message, push.SendConfig{}); err != nil {
 		t.Fatal(err)
@@ -190,7 +206,10 @@ func TestFakeZeroValueWorks(t *testing.T) {
 
 	var fake pushtest.Fake
 
-	_, err := fake.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready"), push.SendConfig{})
+	_, err := fake.Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	}, push.SendConfig{})
 
 	if err != nil {
 		t.Fatal(err)

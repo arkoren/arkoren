@@ -1,19 +1,17 @@
 // Package push provides portable outbound push submission, not delivery.
-// A Sender validates an immutable Message, resolves retention policy, and calls
+// A Sender copies and validates a Message, resolves retention policy, and calls
 // one Driver exactly once. Applications own registration storage, authorization,
 // retries, reconciliation, and cleanup of registrations confirmed invalid.
 //
-// Construct messages with a value Subscription or Token and a nonempty title:
+// A message is a plain struct written where it is sent, with a value
+// Subscription or Token as To and a nonempty Title:
 //
-//	message := push.NewMessage(push.Token("device-registration"), "Order ready", {
-//		Body: "Your order is ready.",
-//		Data: map[string]string{"order": "42"},
-//	})
-//	if err := message.Err(); err != nil {
-//		return err
-//	}
-//	receipt, err := push.New(driver).Send(ctx, message, {
-//		TTL: time.Hour,
+//	receipt, err := push.New(driver).Send(ctx, {
+//		To:    push.Token("device-registration"),
+//		Title: "Order ready",
+//		Body:  "Your order is ready.",
+//		Data:  map[string]string{"order": "42"},
+//		TTL:   time.Hour,
 //	})
 //	if err != nil {
 //		return err
@@ -26,13 +24,14 @@
 // SSRF, including redirects, private DNS results, and application allowlists.
 // Driver-specific payload limits and reserved metadata keys belong in drivers.
 //
-// DefaultTTL is applied only by Sender. Raw SendConfig.TTL is already resolved:
-// zero means no storage and drivers never apply a default. No-store does not
+// DefaultTTL is applied only by Sender. Message.TTL is the facade request: zero
+// inherits the sender default, positive overrides it, negative means no storage.
+// Drivers receive the resolved SendConfig.TTL, where zero means no storage and
+// no default is ever applied, and a message whose TTL is cleared. No-store does not
 // prevent immediate delivery. Positive retention is not a delivery guarantee.
 //
-// Sender and published messages are safe for concurrent use with a conforming
-// Driver. Message containers are copied on input and inspection; live services are
-// shared.
+// Sender is safe for concurrent use with a conforming Driver. Send copies the
+// message before validating it; live services are shared.
 //
 // Each instrumented Send emits a "push send" client span and the
 // arkoren.push.operations and arkoren.push.operation.duration metrics. Only

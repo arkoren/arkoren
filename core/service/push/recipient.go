@@ -11,14 +11,16 @@ import (
 
 // Recipient is a sealed push destination: use a Subscription or Token value.
 // Pointers, including typed nil pointers, and embedded foreign variants are
-// rejected by NewMessage. Value forms keep published messages independent of
+// rejected by [Message.Validate]. Value forms keep sent messages independent of
 // caller mutation. Recipients contain secrets and must not enter telemetry.
 //
 // Example:
 //
 //	var recipient push.Recipient = push.Token("device-registration")
-//	message := push.NewMessage(recipient, "Ready")
-//	if err := message.Err(); err != nil { return err }
+//	message := push.Message{To: recipient, Title: "Ready"}
+//	if err := message.Validate(); err != nil {
+//		return err
+//	}
 type Recipient interface {
 	// recipient marks the canonical destination variants. Construction also
 	// checks concrete value types so embedded interfaces cannot bypass policy.
@@ -32,8 +34,10 @@ type Recipient interface {
 // Example:
 //
 //	registration := push.Subscription{Endpoint: endpoint, Keys: keys}
-//	message := push.NewMessage(registration, "Ready")
-//	if err := message.Err(); err != nil { return err }
+//	message := push.Message{To: registration, Title: "Ready"}
+//	if err := message.Validate(); err != nil {
+//		return err
+//	}
 type Subscription struct {
 	// Endpoint is the sensitive absolute HTTPS push-service URL. Credentials
 	// and fragments, including an empty trailing #, are rejected. Encoded %23
@@ -62,8 +66,10 @@ type Subscription struct {
 // Example:
 //
 //	keys := push.SubscriptionKeys{P256DH: browserPublicKey, Auth: browserAuthSecret}
-//	message := push.NewMessage(push.Subscription{Endpoint: endpoint, Keys: keys}, "Ready")
-//	if err := message.Err(); err != nil { return err }
+//	message := push.Message{To: push.Subscription{Endpoint: endpoint, Keys: keys}, Title: "Ready"}
+//	if err := message.Validate(); err != nil {
+//		return err
+//	}
 type SubscriptionKeys struct {
 	// P256DH encodes a valid 65-byte uncompressed P-256 public point.
 	// Compressed points, padding, and noncanonical base64 are invalid.
@@ -90,11 +96,13 @@ type SubscriptionKeys struct {
 //
 // Example:
 //
-//	message := push.NewMessage(push.Token("device-registration"), "Ready")
-//	if err := message.Err(); err != nil { return err }
+//	message := push.Message{To: push.Token("device-registration"), Title: "Ready"}
+//	if err := message.Validate(); err != nil {
+//		return err
+//	}
 type Token string
 
-// recipient seals the value variant; actual validation occurs at construction.
+// recipient seals the value variant; validation occurs in [Message.Validate].
 func (Subscription) recipient() {
 }
 

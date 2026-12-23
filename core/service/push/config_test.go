@@ -19,7 +19,10 @@ func TestSenderLaterLiteralReplacesTelemetry(t *testing.T) {
 		Telemetry: traces.Telemetry(t),
 	})
 
-	if _, err := sender.Send(t.Context(), push.NewMessage(push.Token("native"), "Ready")); err != nil {
+	if _, err := sender.Send(t.Context(), {
+		To:    push.Token("native"),
+		Title: "Ready",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
