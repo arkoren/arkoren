@@ -62,7 +62,9 @@ var (
 	//
 	// Example:
 	//
-	//	_, err := cloudflarequeue.New("", "account-id", map[string]string{"emails": "queue-id"})
+	//	_, err := cloudflarequeue.New("", "account-id", {
+	//		Queues: {"emails": "queue-id"},
+	//	})
 	//	if errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
 	//		// Load the required API token before starting the worker.
 	//	}
@@ -106,7 +108,9 @@ var (
 //
 // Example:
 //
-//	driver, err := cloudflarequeue.New(token, accountID, map[string]string{"emails": "queue-id"})
+//	driver, err := cloudflarequeue.New(token, accountID, {
+//		Queues: {"emails": "queue-id"},
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -150,7 +154,9 @@ var _ queue.ConsumerDriver = (*Driver)(nil)
 // Example:
 //
 //	native := cloudflare.NewClient(option.WithAPIToken(token))
-//	driver, err := cloudflarequeue.NewFrom(native, accountID, routes)
+//	driver, err := cloudflarequeue.NewFrom(native, accountID, {
+//		Queues: routes,
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -174,9 +180,11 @@ func (driver *Driver) Client() *cloudflare.Client {
 //
 //	driver, err := cloudflarequeue.New(os.Getenv("CLOUDFLARE_API_TOKEN"), os.Getenv("CLOUDFLARE_ACCOUNT_ID"), {
 //		Queues: {
-//			"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c",
+//			Queues: {
+//				"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c",
+//			},
+//			BatchSize: 10,
 //		},
-//		BatchSize: 10,
 //	})
 //	if err != nil {
 //		return err
@@ -212,7 +220,9 @@ func New(apiToken, accountID string, layers ...Options) (*Driver, error) {
 //	client := cloudflare.NewClient(option.WithAPIToken(token))
 //	driver, err := cloudflarequeue.NewFrom(client, accountID, {
 //		Queues: {
-//			"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c",
+//			Queues: {
+//				"emails": "6b8f3a0c2d1e4f5a8b7c9d0e1f2a3b4c",
+//			},
 //		},
 //	})
 //	if err != nil {

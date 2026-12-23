@@ -33,9 +33,8 @@ func TestConformance(t *testing.T) {
 		}
 
 		name := hex.EncodeToString(id)
-		driver, err := rabbitmqqueue.New(
-			amqpTestURL,
-			map[string]rabbitmqqueue.Queue{
+		driver, err := rabbitmqqueue.New(amqpTestURL, {
+			Queues: {
 				"conformance": {
 					Name:       "conformance." + name + ".main",
 					RoutingKey: "main",
@@ -45,10 +44,8 @@ func TestConformance(t *testing.T) {
 					RoutingKey: "other",
 				},
 			},
-			{
-				Exchange: "conformance." + name,
-			},
-		)
+			Exchange: "conformance." + name,
+		})
 
 		if err != nil {
 			t.Fatal(err)
@@ -82,7 +79,8 @@ func ExampleNew() {
 		},
 	}
 
-	driver, err := rabbitmqqueue.New("amqp://localhost/", queues, {
+	driver, err := rabbitmqqueue.New("amqp://localhost/", {
+		Queues:        queues,
 		Prefetch:      16,
 		RetryDelay:    5 * time.Second,
 		MaxRetryDelay: time.Hour,
@@ -115,10 +113,12 @@ func TestRetryReturnDoesNotAcknowledgeSource(t *testing.T) {
 		peer.Send(1, frame.Channel, []byte{0, 20, 0, 41})
 		peer.Read()
 	})
-	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-		"work": {
-			Name:       "jobs",
-			RoutingKey: "work",
+	driver, err := rabbitmqqueue.New(url, {
+		Queues: {
+			"work": {
+				Name:       "jobs",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -167,7 +167,8 @@ func TestFailureReturnDoesNotAcknowledgeSource(t *testing.T) {
 			RoutingKey: "work",
 		},
 	}
-	driver, err := rabbitmqqueue.New(url, queues, {
+	driver, err := rabbitmqqueue.New(url, {
+		Queues:       queues,
 		FailureQueue: "failed",
 	})
 
@@ -208,10 +209,12 @@ func TestStartCancellationInterruptsTopology(t *testing.T) {
 		close(entered)
 		<-release
 	})
-	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-		"work": {
-			Name:       "jobs",
-			RoutingKey: "work",
+	driver, err := rabbitmqqueue.New(url, {
+		Queues: {
+			"work": {
+				Name:       "jobs",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -258,7 +261,9 @@ func TestNewRequiresPositionalQueues(t *testing.T) {
 			RoutingKey: "work",
 		},
 	}
-	driver, err := rabbitmqqueue.New("amqp://localhost/", queues)
+	driver, err := rabbitmqqueue.New("amqp://localhost/", {
+		Queues: queues,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -290,10 +295,12 @@ func TestPingCancellationInterruptsChannelOpen(t *testing.T) {
 		close(entered)
 		<-release
 	})
-	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-		"work": {
-			Name:       "jobs",
-			RoutingKey: "work",
+	driver, err := rabbitmqqueue.New(url, {
+		Queues: {
+			"work": {
+				Name:       "jobs",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -346,10 +353,12 @@ func TestExpiredStopReleasesUnconfirmedPublish(t *testing.T) {
 		close(published)
 		<-release
 	})
-	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-		"work": {
-			Name:       "jobs",
-			RoutingKey: "work",
+	driver, err := rabbitmqqueue.New(url, {
+		Queues: {
+			"work": {
+				Name:       "jobs",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -403,10 +412,12 @@ func TestDeliveryMessageDetachesMetadata(t *testing.T) {
 		peer.Send(1, frame.Channel, []byte{0, 20, 0, 41})
 		peer.Read()
 	})
-	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-		"work": {
-			Name:       "jobs",
-			RoutingKey: "work",
+	driver, err := rabbitmqqueue.New(url, {
+		Queues: {
+			"work": {
+				Name:       "jobs",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -452,10 +463,12 @@ func TestConsumeReturnsHandlerError(t *testing.T) {
 		peer.Send(1, frame.Channel, []byte{0, 20, 0, 41})
 		peer.Read()
 	})
-	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-		"work": {
-			Name:       "jobs",
-			RoutingKey: "work",
+	driver, err := rabbitmqqueue.New(url, {
+		Queues: {
+			"work": {
+				Name:       "jobs",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -493,10 +506,12 @@ func TestDispatchRejectsReturnedPublish(t *testing.T) {
 		peer.ReturnPublication(frame, 1)
 		peer.Read() // Keep the socket alive until the test closes the driver.
 	})
-	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-		"work": {
-			Name:       "jobs",
-			RoutingKey: "work",
+	driver, err := rabbitmqqueue.New(url, {
+		Queues: {
+			"work": {
+				Name:       "jobs",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -533,10 +548,12 @@ func TestStartCancellationInterruptsHandshake(t *testing.T) {
 		close(accepted)
 		<-release
 	})
-	driver, err := rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
-		"work": {
-			Name:       "jobs",
-			RoutingKey: "work",
+	driver, err := rabbitmqqueue.New(url, {
+		Queues: {
+			"work": {
+				Name:       "jobs",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -584,7 +601,8 @@ func TestNewRejectsPrefetchOverflow(t *testing.T) {
 		},
 	}
 
-	_, err := rabbitmqqueue.New("amqp://localhost/", queues, {
+	_, err := rabbitmqqueue.New("amqp://localhost/", {
+		Queues:   queues,
 		Prefetch: 65536,
 	})
 
@@ -608,7 +626,8 @@ func TestNewRejectsDefaultRetryBeyondMaximum(t *testing.T) {
 		},
 	}
 
-	_, err := rabbitmqqueue.New("amqp://localhost/", queues, {
+	_, err := rabbitmqqueue.New("amqp://localhost/", {
+		Queues:        queues,
 		MaxRetryDelay: time.Millisecond,
 	})
 
@@ -622,14 +641,16 @@ func TestNewRejectsDefaultRetryBeyondMaximum(t *testing.T) {
 func TestNewRejectsSharedPhysicalQueues(t *testing.T) {
 	t.Parallel()
 
-	_, err := rabbitmqqueue.New("amqp://localhost/", map[string]rabbitmqqueue.Queue{
-		"first": {
-			Name:       "jobs",
-			RoutingKey: "first",
-		},
-		"second": {
-			Name:       "jobs",
-			RoutingKey: "second",
+	_, err := rabbitmqqueue.New("amqp://localhost/", {
+		Queues: {
+			"first": {
+				Name:       "jobs",
+				RoutingKey: "first",
+			},
+			"second": {
+				Name:       "jobs",
+				RoutingKey: "second",
+			},
 		},
 	})
 
@@ -643,14 +664,16 @@ func TestNewRejectsSharedPhysicalQueues(t *testing.T) {
 func TestNewRejectsSharedRoutingKeys(t *testing.T) {
 	t.Parallel()
 
-	_, err := rabbitmqqueue.New("amqp://localhost/", map[string]rabbitmqqueue.Queue{
-		"first": {
-			Name:       "first",
-			RoutingKey: "work",
-		},
-		"second": {
-			Name:       "second",
-			RoutingKey: "work",
+	_, err := rabbitmqqueue.New("amqp://localhost/", {
+		Queues: {
+			"first": {
+				Name:       "first",
+				RoutingKey: "work",
+			},
+			"second": {
+				Name:       "second",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -674,7 +697,8 @@ func TestNewRejectsFailureWorkLoop(t *testing.T) {
 		},
 	}
 
-	_, err := rabbitmqqueue.New("amqp://localhost/", queues, {
+	_, err := rabbitmqqueue.New("amqp://localhost/", {
+		Queues:       queues,
 		FailureQueue: "jobs",
 	})
 

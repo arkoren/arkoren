@@ -17,7 +17,9 @@ func TestNewDetachesOwnedQueueMap(t *testing.T) {
 			RoutingKey: "work",
 		},
 	}
-	driver, err := New("amqp://localhost:5672/", queues)
+	driver, err := New("amqp://localhost:5672/", {
+		Queues: queues,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +37,8 @@ func TestNewDetachesOwnedQueueMap(t *testing.T) {
 func TestNewRejectsBlankURLBeforeSettings(t *testing.T) {
 	t.Parallel()
 
-	_, err := New(" ", nil, {
+	_, err := New(" ", {
+		Queues:   nil,
 		Prefetch: -1,
 	})
 
@@ -49,12 +52,13 @@ func TestNewRejectsBlankURLBeforeSettings(t *testing.T) {
 func TestNewLaterLayerReplacesEarlierSettings(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New("amqp://localhost:5672/", map[string]Queue{
-		"work": {
-			Name:       "jobs.work",
-			RoutingKey: "work",
+	driver, err := New("amqp://localhost:5672/", {
+		Queues: {
+			"work": {
+				Name:       "jobs.work",
+				RoutingKey: "work",
+			},
 		},
-	}, {
 		Exchange: "billing:jobs",
 		Prefetch: 4,
 	}, {
@@ -74,10 +78,12 @@ func TestNewLaterLayerReplacesEarlierSettings(t *testing.T) {
 func TestNewAppliesDocumentedDefaults(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New("amqp://localhost:5672/", map[string]Queue{
-		"work": {
-			Name:       "jobs.work",
-			RoutingKey: "work",
+	driver, err := New("amqp://localhost:5672/", {
+		Queues: {
+			"work": {
+				Name:       "jobs.work",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -116,7 +122,9 @@ func TestNewRejectsNegativeLimits(t *testing.T) {
 			MaxRetryDelay: -time.Second,
 		},
 	} {
-		if _, err := New("amqp://localhost:5672/", queues, settings); !errors.Is(err, ErrInvalidConfig) {
+		settings.Queues = queues
+
+		if _, err := New("amqp://localhost:5672/", settings); !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("New(%+v) = %v, want invalid configuration", settings, err)
 		}
 	}

@@ -112,7 +112,9 @@ type client interface {
 //
 // Example:
 //
-//	driver, err := awsqueue.NewFrom(client, map[string]string{"emails": "queue-url"})
+//	driver, err := awsqueue.NewFrom(client, {
+//		Queues: {"emails": "queue-url"},
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -170,9 +172,11 @@ func (driver *Driver) Client() *sqs.Client {
 //
 //	driver, err := awsqueue.New(ctx, {
 //		Queues: {
-//			"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
+//			Queues: {
+//				"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
+//			},
+//			MaxMessages: 5,
 //		},
-//		MaxMessages: 5,
 //	})
 //	if err != nil {
 //		return err
@@ -210,7 +214,9 @@ func New(ctx context.Context, layers ...Options) (*Driver, error) {
 //
 //	driver, err := awsqueue.NewFrom(sqs.NewFromConfig(cfg), {
 //		Queues: {
-//			"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
+//			Queues: {
+//				"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
+//			},
 //		},
 //	})
 //	if err != nil {

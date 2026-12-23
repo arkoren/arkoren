@@ -27,7 +27,8 @@ queues := map[string]rabbitmqqueue.Queue{
 		RoutingKey: "emails",
 	},
 }
-driver, err := rabbitmqqueue.New(url, queues, {
+driver, err := rabbitmqqueue.New(url, {
+	Queues:       queues,
 	Prefetch:     16,
 	FailureQueue: "jobs.failed",
 })

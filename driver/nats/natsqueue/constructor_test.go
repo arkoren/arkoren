@@ -13,7 +13,9 @@ import (
 func TestNewRequiresPositionalTopology(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsqueue.New("JOBS", nil)
+	_, err := natsqueue.New("JOBS", {
+		Queues: nil,
+	})
 
 	if !errors.Is(err, natsqueue.ErrInvalidConfig) {
 		t.Fatalf("New = %v, want invalid topology", err)
@@ -25,12 +27,13 @@ func TestNewRequiresPositionalTopology(t *testing.T) {
 func TestNewRejectsFailureSubjectInWorkTopology(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {
-			Subject: "jobs.work",
-			Durable: "work",
+	_, err := natsqueue.New("JOBS", {
+		Queues: {
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
 		},
-	}, {
 		FailureSubject: "jobs.work",
 	})
 
@@ -43,10 +46,12 @@ func TestNewRejectsFailureSubjectInWorkTopology(t *testing.T) {
 func TestNewRejectsInvalidNativeStreamName(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsqueue.New("invalid.stream", map[string]natsqueue.Queue{
-		"work": {
-			Subject: "jobs.work",
-			Durable: "work",
+	_, err := natsqueue.New("invalid.stream", {
+		Queues: {
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
 		},
 	})
 
@@ -59,10 +64,12 @@ func TestNewRejectsInvalidNativeStreamName(t *testing.T) {
 func TestNewRejectsInvalidNativeDurableName(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {
-			Subject: "jobs.work",
-			Durable: "invalid.durable",
+	_, err := natsqueue.New("JOBS", {
+		Queues: {
+			"work": {
+				Subject: "jobs.work",
+				Durable: "invalid.durable",
+			},
 		},
 	})
 
@@ -76,10 +83,12 @@ func TestNewRejectsInvalidNativeDurableName(t *testing.T) {
 func TestNewRejectsWildcardWorkSubject(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {
-			Subject: "jobs.>",
-			Durable: "work",
+	_, err := natsqueue.New("JOBS", {
+		Queues: {
+			"work": {
+				Subject: "jobs.>",
+				Durable: "work",
+			},
 		},
 	})
 
@@ -93,12 +102,13 @@ func TestNewRejectsWildcardWorkSubject(t *testing.T) {
 func TestNewRejectsZeroHeartbeatInterval(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {
-			Subject: "jobs.work",
-			Durable: "work",
+	_, err := natsqueue.New("JOBS", {
+		Queues: {
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
 		},
-	}, {
 		AckWait: time.Nanosecond,
 	})
 
@@ -112,12 +122,13 @@ func TestNewRejectsZeroHeartbeatInterval(t *testing.T) {
 func TestNewRejectsUnsupportedURLScheme(t *testing.T) {
 	t.Parallel()
 
-	_, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {
-			Subject: "jobs.work",
-			Durable: "work",
+	_, err := natsqueue.New("JOBS", {
+		Queues: {
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
 		},
-	}, {
 		URLs: {
 			"https://localhost:4222",
 		},

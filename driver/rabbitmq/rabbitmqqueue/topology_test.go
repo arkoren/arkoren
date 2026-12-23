@@ -9,7 +9,7 @@ import (
 func TestNormalizeConfigAppliesDefaults(t *testing.T) {
 	t.Parallel()
 
-	config, err := normalizeConfig(settings{
+	config, err := normalizeConfig(Options{
 		Queues: map[string]Queue{
 			"work": {
 				Name:       "jobs.work",
@@ -29,7 +29,7 @@ func TestNormalizeConfigAppliesDefaults(t *testing.T) {
 func TestNormalizeConfigRejectsMissingQueueRoutingKey(t *testing.T) {
 	t.Parallel()
 
-	_, err := normalizeConfig(settings{
+	_, err := normalizeConfig(Options{
 		Queues: map[string]Queue{
 			"work": {
 				Name: "jobs.work",

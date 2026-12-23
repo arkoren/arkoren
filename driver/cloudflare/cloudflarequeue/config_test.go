@@ -19,7 +19,8 @@ func TestLayersMergeAndDetach(t *testing.T) {
 		"work": "original",
 	}
 
-	driver, err := NewFrom(client, "account", routes, {
+	driver, err := NewFrom(client, "account", {
+		Queues:    routes,
 		BatchSize: -1,
 		Endpoint:  ":invalid endpoint ignored",
 	}, {
@@ -50,8 +51,16 @@ func TestOmittedOptionsUseDefaults(t *testing.T) {
 	}
 
 	for _, driver := range []func() (*Driver, error){
-		func() (*Driver, error) { return NewFrom(cloudflare.NewClient(), "account", routes) },
-		func() (*Driver, error) { return NewFrom(cloudflare.NewClient(), "account", routes, {}) },
+		func() (*Driver, error) {
+			return NewFrom(cloudflare.NewClient(), "account", {
+				Queues: routes,
+			})
+		},
+		func() (*Driver, error) {
+			return NewFrom(cloudflare.NewClient(), "account", {
+				Queues: routes,
+			})
+		},
 	} {
 		built, err := driver()
 
@@ -74,13 +83,15 @@ func TestNegativeIntervalsAreRejected(t *testing.T) {
 		"work": "queue",
 	}
 
-	if _, err := NewFrom(cloudflare.NewClient(), "account", routes, {
+	if _, err := NewFrom(cloudflare.NewClient(), "account", {
+		Queues:       routes,
 		PollInterval: -time.Second,
 	}); err == nil {
 		t.Fatal("negative PollInterval accepted")
 	}
 
-	if _, err := NewFrom(cloudflare.NewClient(), "account", routes, {
+	if _, err := NewFrom(cloudflare.NewClient(), "account", {
+		Queues:          routes,
 		MaxPollInterval: -time.Second,
 	}); err == nil {
 		t.Fatal("negative MaxPollInterval accepted")

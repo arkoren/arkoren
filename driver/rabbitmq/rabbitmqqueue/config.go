@@ -17,9 +17,11 @@ import (
 //
 //	driver, err := rabbitmqqueue.New(url, {
 //		Queues: {
-//			"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+//			Queues: {
+//				"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+//			},
+//			Prefetch: 16,
 //		},
-//		Prefetch: 16,
 //	})
 //	if err != nil {
 //		return err

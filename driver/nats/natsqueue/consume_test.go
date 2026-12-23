@@ -34,9 +34,8 @@ func TestConformance(t *testing.T) {
 		}
 
 		name := hex.EncodeToString(id)
-		driver, err := natsqueue.New(
-			"conformance_"+name,
-			map[string]natsqueue.Queue{
+		driver, err := natsqueue.New("conformance_"+name, {
+			Queues: {
 				"conformance": {
 					Subject: "conformance." + name + ".main",
 					Durable: "main_" + name,
@@ -46,13 +45,11 @@ func TestConformance(t *testing.T) {
 					Durable: "other_" + name,
 				},
 			},
-			{
-				URLs: {
-					natsTestURL,
-				},
-				Provision: true,
+			URLs: {
+				natsTestURL,
 			},
-		)
+			Provision: true,
+		})
 
 		if err != nil {
 			t.Fatal(err)
@@ -170,12 +167,13 @@ func integrationDriver(t *testing.T, ackWait time.Duration) *natsqueue.Driver {
 		t.Fatal(err)
 	}
 
-	driver, err := natsqueue.NewFrom(conn, stream, map[string]natsqueue.Queue{
-		"work": {
-			Subject: "jobs." + stream,
-			Durable: "work",
+	driver, err := natsqueue.NewFrom(conn, stream, {
+		Queues: {
+			"work": {
+				Subject: "jobs." + stream,
+				Durable: "work",
+			},
 		},
-	}, {
 		Provision: true,
 		AckWait:   ackWait,
 	})

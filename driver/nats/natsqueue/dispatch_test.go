@@ -10,12 +10,13 @@ import (
 // TestDispatchBeforeStartReturnsErrNotStarted verifies that an unstarted
 // driver refuses to dispatch.
 func TestDispatchBeforeStartReturnsErrNotStarted(t *testing.T) {
-	driver, err := New("s", map[string]Queue{
-		"work": {
-			Subject: "s.work",
-			Durable: "work",
+	driver, err := New("s", {
+		Queues: {
+			"work": {
+				Subject: "s.work",
+				Durable: "work",
+			},
 		},
-	}, {
 		URLs: {
 			"nats://localhost:1",
 		},

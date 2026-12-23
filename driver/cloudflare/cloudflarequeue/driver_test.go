@@ -107,10 +107,14 @@ func newDriver(t *testing.T, api *fakeAPI, layers ...cloudflarequeue.Options) *c
 		},
 	}, layers...)
 
-	driver, err := cloudflarequeue.NewFrom(client, testAccountID, map[string]string{
-		"conformance":       mainQueueID,
-		"conformance-other": otherQueueID,
-	}, layers...)
+	layers = append(layers, cloudflarequeue.Options{
+		Queues: {
+			"conformance":       mainQueueID,
+			"conformance-other": otherQueueID,
+		},
+	})
+
+	driver, err := cloudflarequeue.NewFrom(client, testAccountID, layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -368,14 +372,12 @@ func TestConformanceAgainstCloudflare(t *testing.T) {
 	}
 
 	queuetest.Run(t, func(t *testing.T) queuetest.Driver {
-		driver, err := cloudflarequeue.New(token, accountID,
-			map[string]string{"conformance": queueID, "conformance-other": otherID},
-			{
-				VisibilityTimeout: integrationLease,
-				PollInterval:      500 * time.Millisecond,
-				MaxPollInterval:   2 * time.Second,
-			},
-		)
+		driver, err := cloudflarequeue.New(token, accountID, {
+			Queues:            {"conformance": queueID, "conformance-other": otherID},
+			VisibilityTimeout: integrationLease,
+			PollInterval:      500 * time.Millisecond,
+			MaxPollInterval:   2 * time.Second,
+		})
 
 		if err != nil {
 			t.Fatal(err)
@@ -445,7 +447,8 @@ func TestNewCopiesRouting(t *testing.T) {
 	api := newFakeAPI(t)
 	routes := map[string]string{"conformance": mainQueueID}
 
-	driver, err := cloudflarequeue.New(testToken, testAccountID, routes, {
+	driver, err := cloudflarequeue.New(testToken, testAccountID, {
+		Queues:   routes,
 		Endpoint: api.server.URL,
 	})
 
@@ -475,7 +478,9 @@ func TestNewFromCopiesRouting(t *testing.T) {
 	native := cloudflare.NewClient(option.WithAPIToken(testToken), option.WithBaseURL(api.server.URL))
 	routes := map[string]string{"conformance": mainQueueID}
 
-	driver, err := cloudflarequeue.NewFrom(native, testAccountID, routes)
+	driver, err := cloudflarequeue.NewFrom(native, testAccountID, {
+		Queues: routes,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -524,7 +529,9 @@ func TestSettlementRequiresConfirmedCount(t *testing.T) {
 	})
 	native := cloudflare.NewClient(option.WithAPIToken(testToken), option.WithBaseURL(api.server.URL),
 		option.WithHTTPClient(&http.Client{Transport: transport}), option.WithMaxRetries(0))
-	driver, err := cloudflarequeue.NewFrom(native, testAccountID, map[string]string{"conformance": mainQueueID})
+	driver, err := cloudflarequeue.NewFrom(native, testAccountID, {
+		Queues: {"conformance": mainQueueID},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -571,7 +578,9 @@ func TestRetryRequiresMatchingCount(t *testing.T) {
 	})
 	native := cloudflare.NewClient(option.WithAPIToken(testToken), option.WithBaseURL(api.server.URL),
 		option.WithHTTPClient(&http.Client{Transport: transport}), option.WithMaxRetries(0))
-	driver, err := cloudflarequeue.NewFrom(native, testAccountID, map[string]string{"conformance": mainQueueID})
+	driver, err := cloudflarequeue.NewFrom(native, testAccountID, {
+		Queues: {"conformance": mainQueueID},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -684,7 +693,9 @@ func dispatchTestMessage(t *testing.T, driver *cloudflarequeue.Driver) queue.Mes
 func TestNewRequiresAPIToken(t *testing.T) {
 	t.Parallel()
 
-	_, err := cloudflarequeue.New("", testAccountID, map[string]string{"emails": "queue"})
+	_, err := cloudflarequeue.New("", testAccountID, {
+		Queues: {"emails": "queue"},
+	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
 		t.Fatalf("New without a token = %v, want ErrInvalidConfig", err)
@@ -696,7 +707,9 @@ func TestNewRequiresAPIToken(t *testing.T) {
 func TestNewFromRejectsNilClient(t *testing.T) {
 	t.Parallel()
 
-	_, err := cloudflarequeue.NewFrom(nil, testAccountID, map[string]string{"emails": "queue"})
+	_, err := cloudflarequeue.NewFrom(nil, testAccountID, {
+		Queues: {"emails": "queue"},
+	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
 		t.Fatalf("NewFrom without a client = %v, want ErrInvalidConfig", err)
@@ -710,7 +723,9 @@ func TestNewRejectsInvalidSettings(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", " ", queues)
+	_, err := cloudflarequeue.New("token", " ", {
+		Queues: queues,
+	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
 		t.Errorf("%s: err = %v, want ErrInvalidConfig", "blank account ID", err)
@@ -722,7 +737,9 @@ func TestNewRejectsInvalidSettings(t *testing.T) {
 func TestNewRejectsMissingQueues(t *testing.T) {
 	t.Parallel()
 
-	_, err := cloudflarequeue.New("token", "account", nil)
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues: nil,
+	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
 		t.Errorf("%s: err = %v, want ErrInvalidConfig", "no queues", err)
@@ -734,7 +751,9 @@ func TestNewRejectsMissingQueues(t *testing.T) {
 func TestNewRejectsBlankQueueName(t *testing.T) {
 	t.Parallel()
 
-	_, err := cloudflarequeue.New("token", "account", map[string]string{" ": "queue"})
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues: {" ": "queue"},
+	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
 		t.Errorf("%s: err = %v, want ErrInvalidConfig", "blank queue name", err)
@@ -746,7 +765,9 @@ func TestNewRejectsBlankQueueName(t *testing.T) {
 func TestNewRejectsBlankQueueID(t *testing.T) {
 	t.Parallel()
 
-	_, err := cloudflarequeue.New("token", "account", map[string]string{"emails": ""})
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues: {"emails": ""},
+	})
 
 	if !errors.Is(err, cloudflarequeue.ErrInvalidConfig) {
 		t.Errorf("%s: err = %v, want ErrInvalidConfig", "blank queue ID", err)
@@ -760,7 +781,8 @@ func TestNewRejectsBatchSizeAboveLimit(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, {
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues:    queues,
 		BatchSize: 101,
 	})
 
@@ -776,7 +798,8 @@ func TestNewRejectsNegativeBatchSize(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, {
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues:    queues,
 		BatchSize: -1,
 	})
 
@@ -792,7 +815,8 @@ func TestNewRejectsVisibilityAboveLimit(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, {
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues:            queues,
 		VisibilityTimeout: 13 * time.Hour,
 	})
 
@@ -808,7 +832,8 @@ func TestNewRejectsSubMillisecondVisibility(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, {
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues:            queues,
 		VisibilityTimeout: time.Microsecond,
 	})
 
@@ -824,7 +849,8 @@ func TestNewRejectsNegativePollInterval(t *testing.T) {
 
 	queues := map[string]string{"emails": "queue"}
 
-	_, err := cloudflarequeue.New("token", "account", queues, {
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues:       queues,
 		PollInterval: -time.Second,
 	})
 
@@ -838,14 +864,13 @@ func TestNewRejectsNegativePollInterval(t *testing.T) {
 func TestNewAcceptsValidSettings(t *testing.T) {
 	t.Parallel()
 
-	driver, err := cloudflarequeue.New("token", "account", map[string]string{"emails": "queue"},
-		{
-			BatchSize:         100,
-			VisibilityTimeout: 12 * time.Hour,
-			Endpoint:          "http://127.0.0.1:1/",
-			Logger:            slog.New(slog.DiscardHandler),
-		},
-	)
+	driver, err := cloudflarequeue.New("token", "account", {
+		Queues:            {"emails": "queue"},
+		BatchSize:         100,
+		VisibilityTimeout: 12 * time.Hour,
+		Endpoint:          "http://127.0.0.1:1/",
+		Logger:            slog.New(slog.DiscardHandler),
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -865,7 +890,8 @@ func TestNewAcceptsValidSettings(t *testing.T) {
 func TestLaterLayerReplacesInvalidSetting(t *testing.T) {
 	t.Parallel()
 
-	_, err := cloudflarequeue.New("token", "account", map[string]string{"emails": "queue"}, {
+	_, err := cloudflarequeue.New("token", "account", {
+		Queues:    {"emails": "queue"},
 		BatchSize: -1,
 	}, {
 		BatchSize: 3,
@@ -939,7 +965,9 @@ func TestDispatchReportsAPIError(t *testing.T) {
 
 	client := cloudflare.NewClient(option.WithAPIToken("wrong"), option.WithBaseURL(newFakeAPI(t).server.URL), option.WithMaxRetries(0))
 
-	driver, err := cloudflarequeue.NewFrom(client, testAccountID, map[string]string{"conformance": mainQueueID})
+	driver, err := cloudflarequeue.NewFrom(client, testAccountID, {
+		Queues: {"conformance": mainQueueID},
+	})
 
 	if err != nil {
 		t.Fatal(err)

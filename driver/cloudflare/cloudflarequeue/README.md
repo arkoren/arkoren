@@ -18,7 +18,8 @@ Cloudflare queue IDs. `NewFrom(client, accountID, queues, options...)` wraps a
 caller-owned client. Both take trailing `cloudflarequeue.Options` literals:
 
 ```go
-driver, err := cloudflarequeue.New(token, accountID, queues, {
+driver, err := cloudflarequeue.New(token, accountID, {
+	Queues:    queues,
 	BatchSize: 5,
 })
 ```

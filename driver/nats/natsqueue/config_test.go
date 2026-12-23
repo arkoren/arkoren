@@ -22,7 +22,8 @@ func TestNewDetachesOwnedRoutingState(t *testing.T) {
 	urls := []string{"nats://localhost:4222"}
 	connectOptions := []nats.Option{nats.Name("worker")}
 
-	driver, err := New("JOBS", queues, {
+	driver, err := New("JOBS", {
+		Queues:         queues,
 		URLs:           urls,
 		ConnectOptions: connectOptions,
 	})
@@ -49,12 +50,13 @@ func TestNewDetachesOwnedRoutingState(t *testing.T) {
 func TestNewLaterLayerReplacesEarlierSettings(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New("JOBS", map[string]Queue{
-		"work": {
-			Subject: "jobs.work",
-			Durable: "work",
+	driver, err := New("JOBS", {
+		Queues: {
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
 		},
-	}, {
 		Batch:         2,
 		MaxAckPending: 4,
 	}, {
@@ -74,10 +76,12 @@ func TestNewLaterLayerReplacesEarlierSettings(t *testing.T) {
 func TestNewAppliesDocumentedDefaults(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New("JOBS", map[string]Queue{
-		"work": {
-			Subject: "jobs.work",
-			Durable: "work",
+	driver, err := New("JOBS", {
+		Queues: {
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
 		},
 	})
 
@@ -119,7 +123,9 @@ func TestNewRejectsNegativeDeliveryPolicy(t *testing.T) {
 			AckWait: -1,
 		},
 	} {
-		if _, err := New("JOBS", queues, settings); !errors.Is(err, ErrInvalidConfig) {
+		if _, err := New("JOBS", settings, {
+			Queues: queues,
+		}); !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("New(%+v) = %v, want invalid configuration", settings, err)
 		}
 	}
@@ -130,8 +136,9 @@ func TestNewRejectsNegativeDeliveryPolicy(t *testing.T) {
 func TestNewFromRejectsNilConnectionBeforeValidation(t *testing.T) {
 	t.Parallel()
 
-	_, err := NewFrom(nil, "JOBS", nil, {
-		Batch: -1,
+	_, err := NewFrom(nil, "JOBS", {
+		Queues: nil,
+		Batch:  -1,
 	})
 
 	if !errors.Is(err, ErrInvalidConfig) {

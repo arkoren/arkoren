@@ -28,7 +28,8 @@
 //
 // Example:
 //
-//	driver, err := awsqueue.New(ctx, map[string]string{"emails": "queue-url"}, {
+//	driver, err := awsqueue.New(ctx, {
+//		Queues:      {"emails": "queue-url"},
 //		MaxMessages: 5,
 //	})
 //	if err != nil {

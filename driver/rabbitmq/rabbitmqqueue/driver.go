@@ -82,7 +82,9 @@ var (
 //
 //	driver, err := rabbitmqqueue.New(url, {
 //		Queues: {
-//			"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+//			Queues: {
+//				"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+//			},
 //		},
 //	})
 //	if err != nil {
@@ -113,7 +115,9 @@ type Queue struct {
 //
 //	driver, err := rabbitmqqueue.New(url, {
 //		Queues: {
-//			"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+//			Queues: {
+//				"emails": {Name: "jobs.emails", RoutingKey: "emails"},
+//			},
 //		},
 //	})
 //	if err != nil {
@@ -193,7 +197,9 @@ func (driver *Driver) Connection() *amqp091.Connection {
 //
 //	driver, err := rabbitmqqueue.New("amqp://guest:guest@localhost:5672/", {
 //		Queues: {
-//			"default": {Name: "jobs", RoutingKey: "jobs"},
+//			Queues: {
+//				"default": {Name: "jobs", RoutingKey: "jobs"},
+//			},
 //		},
 //	})
 //	if err != nil {
@@ -241,7 +247,9 @@ func New(url string, layers ...Options) (*Driver, error) {
 //
 //	driver, err := rabbitmqqueue.NewFrom(connection, {
 //		Queues: {
-//			"emails": {Name: "app.emails", RoutingKey: "emails"},
+//			Queues: {
+//				"emails": {Name: "app.emails", RoutingKey: "emails"},
+//			},
 //		},
 //	})
 //	if err != nil {

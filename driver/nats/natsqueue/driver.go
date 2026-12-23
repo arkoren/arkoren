@@ -23,10 +23,12 @@ import (
 //
 //	_, err := natsqueue.New("JOBS", {
 //		Queues: {
-//			"emails": {Subject: "jobs.emails", Durable: "email-workers"},
-//		},
-//		URLs: {
-//			natsqueue.DefaultNATSURL,
+//			Queues: {
+//				"emails": {Subject: "jobs.emails", Durable: "email-workers"},
+//			},
+//			URLs: {
+//				natsqueue.DefaultNATSURL,
+//			},
 //		},
 //	})
 //	if err != nil {
@@ -40,7 +42,9 @@ var (
 	//
 	// Example:
 	//
-	//	_, err := natsqueue.New("", nil)
+	//	_, err := natsqueue.New("", {
+	//		Queues: nil,
+	//	})
 	//	if errors.Is(err, natsqueue.ErrInvalidConfig) {
 	//		return err
 	//	}
@@ -158,7 +162,9 @@ const minimumAckWait = 2 * time.Nanosecond
 //
 //	driver, err := natsqueue.New("JOBS", {
 //		Queues: {
-//			"emails": {Subject: "jobs.emails", Durable: "email-workers"},
+//			Queues: {
+//				"emails": {Subject: "jobs.emails", Durable: "email-workers"},
+//			},
 //		},
 //	})
 //	if err != nil {
@@ -211,7 +217,9 @@ type settings struct {
 //
 //	driver, err := natsqueue.New("JOBS", {
 //		Queues: {
-//			"emails": {Subject: "jobs.emails", Durable: "email-workers"},
+//			Queues: {
+//				"emails": {Subject: "jobs.emails", Durable: "email-workers"},
+//			},
 //		},
 //	})
 //	if err != nil {
@@ -261,9 +269,11 @@ var _ queue.ConsumerDriver = (*Driver)(nil)
 //
 //	driver, err := natsqueue.NewFrom(conn, "JOBS", {
 //		Queues: {
-//			"emails": {Subject: "jobs.emails", Durable: "emails"},
+//			Queues: {
+//				"emails": {Subject: "jobs.emails", Durable: "emails"},
+//			},
+//			Batch: 4,
 //		},
-//		Batch: 4,
 //	})
 //	if err != nil {
 //		return err

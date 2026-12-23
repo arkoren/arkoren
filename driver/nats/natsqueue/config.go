@@ -20,10 +20,12 @@ import (
 //
 //	driver, err := natsqueue.New("JOBS", {
 //		Queues: {
-//			"emails": {Subject: "jobs.emails", Durable: "emails"},
+//			Queues: {
+//				"emails": {Subject: "jobs.emails", Durable: "emails"},
+//			},
+//			Batch:   4,
+//			AckWait: time.Minute,
 //		},
-//		Batch:   4,
-//		AckWait: time.Minute,
 //	})
 //	if err != nil {
 //		return err

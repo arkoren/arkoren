@@ -361,12 +361,13 @@ func assertJetStreamConsumeCanceled(t *testing.T, err error) {
 
 // newJetStreamDriver creates and closes a driver for resources.
 func newJetStreamDriver(t *testing.T, resources jetStreamTestResources, ackWait time.Duration, maxDeliver int) *Driver {
-	driver, err := New(resources.stream, map[string]Queue{
-		jetStreamTestQueue: {
-			Subject: resources.subject,
-			Durable: resources.durable,
+	driver, err := New(resources.stream, {
+		Queues: {
+			jetStreamTestQueue: {
+				Subject: resources.subject,
+				Durable: resources.durable,
+			},
 		},
-	}, {
 		URLs: {
 			fmt.Sprintf("nats://%s", jetStreamTestEndpoint),
 		},

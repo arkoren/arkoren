@@ -29,9 +29,10 @@ queue rather than treating them as ordinary diagnostic logs.
 Pass optional settings as trailing `awsqueue.Options` literals:
 
 ```go
-driver, err := awsqueue.New(ctx, map[string]string{
-	"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
-}, {
+driver, err := awsqueue.New(ctx, {
+	Queues: {
+		"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
+	},
 	MaxMessages: 5,
 })
 ```

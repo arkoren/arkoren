@@ -25,12 +25,13 @@ func TestNativeDeliveryMetadataIsDetached(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		option := newPipeServer(t, nativeQueueResponse)
-		driver, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
+		driver, err := natsqueue.New("JOBS", {
+			Queues: {
+				"work": {
+					Subject: "jobs.work",
+					Durable: "work",
+				},
 			},
-		}, {
 			ConnectOptions: {
 				option,
 			},
@@ -99,12 +100,13 @@ func TestRetryBlocksHeartbeatsBeforeNativeSettlement(t *testing.T) {
 
 			return nativeQueueResponse(request)
 		})
-		driver, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
+		driver, err := natsqueue.New("JOBS", {
+			Queues: {
+				"work": {
+					Subject: "jobs.work",
+					Durable: "work",
+				},
 			},
-		}, {
 			ConnectOptions: {
 				option,
 			},
@@ -189,12 +191,13 @@ func TestStopReportsNativeDrainTimeout(t *testing.T) {
 
 		return nativeQueueResponse(&nats.Msg{Subject: subject}).Data
 	})
-	driver, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-		"work": {
-			Subject: "jobs.work",
-			Durable: "work",
+	driver, err := natsqueue.New("JOBS", {
+		Queues: {
+			"work": {
+				Subject: "jobs.work",
+				Durable: "work",
+			},
 		},
-	}, {
 		URLs: {
 			endpoint,
 		},
@@ -264,12 +267,13 @@ func TestConsumerBindingCancellationDoesNotWaitForNativeTimeout(t *testing.T) {
 
 			return nativeQueueResponse(request)
 		})
-		driver, err := natsqueue.New("JOBS", map[string]natsqueue.Queue{
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
+		driver, err := natsqueue.New("JOBS", {
+			Queues: {
+				"work": {
+					Subject: "jobs.work",
+					Durable: "work",
+				},
 			},
-		}, {
 			ConnectOptions: {
 				option,
 			},
@@ -321,12 +325,13 @@ func TestHeartbeatFailureIsLoggedOnce(t *testing.T) {
 
 		t.Cleanup(conn.Close)
 		var logs bytes.Buffer
-		driver, err := natsqueue.NewFrom(conn, "JOBS", map[string]natsqueue.Queue{
-			"work": {
-				Subject: "jobs.work",
-				Durable: "work",
+		driver, err := natsqueue.NewFrom(conn, "JOBS", {
+			Queues: {
+				"work": {
+					Subject: "jobs.work",
+					Durable: "work",
+				},
 			},
-		}, {
 			Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 		})
 

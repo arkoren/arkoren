@@ -24,7 +24,8 @@ func TestQueueLayersPublishDetachedSettings(t *testing.T) {
 		MaxMessages: -1,
 	}
 
-	driver, err := NewFrom(client, routes, base, {
+	driver, err := NewFrom(client, base, {
+		Queues:      routes,
 		MaxMessages: 5,
 	})
 
@@ -58,7 +59,9 @@ func TestQueueOmittedOptionsUseDefaults(t *testing.T) {
 			{},
 		},
 	} {
-		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, layers...)
+		driver, err := NewFrom(client, append(layers, Options{
+			Queues: {"work": "https://sqs.example/work"},
+		})...)
 
 		if err != nil {
 			t.Fatal(err)
@@ -84,7 +87,8 @@ func TestQueueNewFromRejectsUnsupportedVisibilityTimeouts(t *testing.T) {
 		13 * time.Hour, time.Duration(math.MaxInt32) * time.Second,
 		(time.Duration(math.MaxInt32) + 1) * time.Second, math.MaxInt64,
 	} {
-		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, {
+		driver, err := NewFrom(client, {
+			Queues:            {"work": "https://sqs.example/work"},
 			VisibilityTimeout: timeout,
 		})
 
@@ -106,7 +110,8 @@ func TestQueueNewRejectsUnsupportedVisibilityBeforeAWSConfiguration(t *testing.T
 		13 * time.Hour, time.Duration(math.MaxInt32) * time.Second,
 		(time.Duration(math.MaxInt32) + 1) * time.Second, math.MaxInt64,
 	} {
-		driver, err := New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, {
+		driver, err := New(t.Context(), {
+			Queues:            {"work": "https://sqs.example/work"},
 			VisibilityTimeout: timeout,
 		})
 
@@ -128,13 +133,17 @@ func TestQueueConstructorsRejectUnsupportedPollingWaits(t *testing.T) {
 			WaitTimeSeconds: seconds,
 		}
 
-		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, settings)
+		driver, err := NewFrom(client, settings, {
+			Queues: {"work": "https://sqs.example/work"},
+		})
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("NewFrom wait %d: driver = %v, error = %v; want nil, ErrInvalidConfig", seconds, driver, err)
 		}
 
-		driver, err = New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, settings)
+		driver, err = New(t.Context(), settings, {
+			Queues: {"work": "https://sqs.example/work"},
+		})
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("New wait %d: driver = %v, error = %v; want nil, ErrInvalidConfig", seconds, driver, err)
@@ -153,13 +162,17 @@ func TestQueueConstructorsRejectUnsupportedBatchSizes(t *testing.T) {
 			MaxMessages: count,
 		}
 
-		driver, err := NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, settings)
+		driver, err := NewFrom(client, settings, {
+			Queues: {"work": "https://sqs.example/work"},
+		})
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("NewFrom batch %d: driver = %v, error = %v; want nil, ErrInvalidConfig", count, driver, err)
 		}
 
-		driver, err = New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, settings)
+		driver, err = New(t.Context(), settings, {
+			Queues: {"work": "https://sqs.example/work"},
+		})
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("New batch %d: driver = %v, error = %v; want nil, ErrInvalidConfig", count, driver, err)
@@ -189,13 +202,17 @@ func TestQueueConstructorsRejectIncompleteRoutes(t *testing.T) {
 			"work": " \t",
 		},
 	} {
-		driver, err := NewFrom(client, routes)
+		driver, err := NewFrom(client, {
+			Queues: routes,
+		})
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("NewFrom routes %v: driver = %v, error = %v; want nil, ErrInvalidConfig", routes, driver, err)
 		}
 
-		driver, err = New(t.Context(), routes)
+		driver, err = New(t.Context(), {
+			Queues: routes,
+		})
 
 		if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("New routes %v: driver = %v, error = %v; want nil, ErrInvalidConfig", routes, driver, err)
@@ -208,7 +225,9 @@ func TestQueueConstructorsRejectIncompleteRoutes(t *testing.T) {
 func TestQueueNewFromRejectsNilNativeClient(t *testing.T) {
 	t.Parallel()
 
-	driver, err := NewFrom(nil, map[string]string{"work": "https://sqs.example/work"})
+	driver, err := NewFrom(nil, {
+		Queues: {"work": "https://sqs.example/work"},
+	})
 
 	if driver != nil || !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("NewFrom nil client: driver = %v, error = %v; want nil, ErrInvalidConfig", driver, err)
@@ -230,7 +249,8 @@ func TestQueueNewAcceptsSupportedVisibilityTimeouts(t *testing.T) {
 		0, time.Second, time.Second + time.Nanosecond, 1500 * time.Millisecond,
 		12*time.Hour - time.Nanosecond, 12 * time.Hour,
 	} {
-		driver, err := New(t.Context(), map[string]string{"work": "https://sqs.example/work"}, {
+		driver, err := New(t.Context(), {
+			Queues:            {"work": "https://sqs.example/work"},
 			VisibilityTimeout: timeout,
 		})
 

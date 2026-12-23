@@ -19,10 +19,12 @@ import (
 func TestNewRequiresURL(t *testing.T) {
 	t.Parallel()
 
-	_, err := New(" ", map[string]Queue{
-		"work": {
-			Name:       "jobs.work",
-			RoutingKey: "work",
+	_, err := New(" ", {
+		Queues: {
+			"work": {
+				Name:       "jobs.work",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -47,10 +49,12 @@ func TestNewFromRejectsConfiguredAutomaticRecovery(t *testing.T) {
 		},
 	}
 
-	driver, err := NewFrom(connection, map[string]Queue{
-		"work": {
-			Name:       "jobs.work",
-			RoutingKey: "work",
+	driver, err := NewFrom(connection, {
+		Queues: {
+			"work": {
+				Name:       "jobs.work",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -68,10 +72,12 @@ func TestNewFromRejectsConfiguredAutomaticRecovery(t *testing.T) {
 func TestNewFromRejectsNilConnection(t *testing.T) {
 	t.Parallel()
 
-	_, err := NewFrom(nil, map[string]Queue{
-		"work": {
-			Name:       "jobs.work",
-			RoutingKey: "work",
+	_, err := NewFrom(nil, {
+		Queues: {
+			"work": {
+				Name:       "jobs.work",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -86,7 +92,9 @@ func TestNewFromRejectsNilConnection(t *testing.T) {
 func TestNewFromRejectsInvalidConfig(t *testing.T) {
 	t.Parallel()
 
-	driver, err := NewFrom(&amqp091.Connection{}, nil)
+	driver, err := NewFrom(&amqp091.Connection{}, {
+		Queues: nil,
+	})
 
 	if !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("error = %v, want ErrInvalidConfig", err)
@@ -113,10 +121,12 @@ func TestNewFromAcceptsDisabledRecovery(t *testing.T) {
 		},
 	}
 
-	driver, err := NewFrom(connection, map[string]Queue{
-		"work": {
-			Name:       "jobs.work",
-			RoutingKey: "work",
+	driver, err := NewFrom(connection, {
+		Queues: {
+			"work": {
+				Name:       "jobs.work",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -169,10 +179,12 @@ func TestNewFromRejectsUnsafeAutomaticRecovery(t *testing.T) {
 	recovery := connection.Config.Recovery
 	reconnection := *recovery.ReconnectionConfig
 
-	driver, err := NewFrom(connection, map[string]Queue{
-		"work": {
-			Name:       testRabbitMQResourceName(t),
-			RoutingKey: "work",
+	driver, err := NewFrom(connection, {
+		Queues: {
+			"work": {
+				Name:       testRabbitMQResourceName(t),
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -218,7 +230,7 @@ func TestNewFromPreservesCallerConnection(t *testing.T) {
 	t.Cleanup(cancel)
 	connection := newRabbitMQConnection(t, rabbitMQURL)
 	resourceName := testRabbitMQResourceName(t)
-	config := settings{
+	config := Options{
 		Exchange: resourceName + ".exchange",
 		Queues: map[string]Queue{
 			"work": {
@@ -228,14 +240,7 @@ func TestNewFromPreservesCallerConnection(t *testing.T) {
 		},
 	}
 
-	driver, err := NewFrom(connection, config.Queues, {
-		Exchange:      config.Exchange,
-		Prefetch:      config.Prefetch,
-		RetryDelay:    config.RetryDelay,
-		MaxRetryDelay: config.MaxRetryDelay,
-		FailureQueue:  config.FailureQueue,
-		Logger:        config.Logger,
-	})
+	driver, err := NewFrom(connection, config)
 
 	if err != nil {
 		t.Fatal(err)
@@ -376,17 +381,10 @@ func TestDriverConsumeAcknowledgesMessage(t *testing.T) {
 }
 
 // newRabbitMQDriver creates a test-local driver for the shared RabbitMQ endpoint.
-func newRabbitMQDriver(t *testing.T, config settings) (*Driver, string) {
+func newRabbitMQDriver(t *testing.T, config Options) (*Driver, string) {
 	t.Helper()
 
-	driver, err := New(rabbitMQURL, config.Queues, {
-		Exchange:      config.Exchange,
-		Prefetch:      config.Prefetch,
-		RetryDelay:    config.RetryDelay,
-		MaxRetryDelay: config.MaxRetryDelay,
-		FailureQueue:  config.FailureQueue,
-		Logger:        config.Logger,
-	})
+	driver, err := New(rabbitMQURL, config)
 
 	if err != nil {
 		t.Fatal(err)
@@ -455,7 +453,7 @@ func testRabbitMQResourceName(t *testing.T) string {
 func newRabbitMQIntegrationDriver(t *testing.T) (*Driver, string, string, string) {
 	resourceName := testRabbitMQResourceName(t)
 	queueName := resourceName + ".queue"
-	driver, url := newRabbitMQDriver(t, settings{
+	driver, url := newRabbitMQDriver(t, Options{
 		Exchange: resourceName + ".exchange",
 		Queues: map[string]Queue{
 			"work": {
@@ -610,7 +608,7 @@ func closeRabbitMQDriver(t *testing.T, driver *Driver) {
 }
 
 // deleteRabbitMQResources removes the driver's test queues and exchange.
-func deleteRabbitMQResources(t *testing.T, driver *Driver, config settings) {
+func deleteRabbitMQResources(t *testing.T, driver *Driver, config Options) {
 	for _, consumer := range config.Queues {
 		deleteRabbitMQQueue(t, driver, consumer.Name)
 	}
@@ -638,7 +636,7 @@ func rabbitMQResourceCharacter(character rune) bool {
 }
 
 // assertDefaultAMQPConfig verifies the defaults assigned to a valid AMQP configuration.
-func assertDefaultAMQPConfig(t *testing.T, config settings) {
+func assertDefaultAMQPConfig(t *testing.T, config Options) {
 	if config.Exchange != DefaultExchange {
 		t.Fatalf("exchange = %q, want %q", config.Exchange, DefaultExchange)
 	}
@@ -726,10 +724,12 @@ func assertAMQPConsumerMessageContent(t *testing.T, got, want queue.Message) {
 // TestDispatchBeforeStartReturnsErrNotStarted verifies that an unstarted
 // driver refuses to publish.
 func TestDispatchBeforeStartReturnsErrNotStarted(t *testing.T) {
-	driver, err := New("amqp://guest:guest@localhost:1/", map[string]Queue{
-		"work": {
-			Name:       "jobs.work",
-			RoutingKey: "work",
+	driver, err := New("amqp://guest:guest@localhost:1/", {
+		Queues: {
+			"work": {
+				Name:       "jobs.work",
+				RoutingKey: "work",
+			},
 		},
 	})
 
@@ -750,10 +750,12 @@ func TestDispatchBeforeStartReturnsErrNotStarted(t *testing.T) {
 
 // TestPingBeforeStartReturnsErrNotStarted verifies Ping before Start.
 func TestPingBeforeStartReturnsErrNotStarted(t *testing.T) {
-	driver, err := New("amqp://guest:guest@localhost:1/", map[string]Queue{
-		"work": {
-			Name:       "jobs.work",
-			RoutingKey: "work",
+	driver, err := New("amqp://guest:guest@localhost:1/", {
+		Queues: {
+			"work": {
+				Name:       "jobs.work",
+				RoutingKey: "work",
+			},
 		},
 	})
 

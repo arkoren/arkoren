@@ -99,7 +99,8 @@ func TestFIFOFailureReportingOnDisposableSQS(t *testing.T) {
 	source := disposableFIFOQueue(t, native)
 	failures := disposableFIFOQueue(t, native)
 
-	driver, err := awsqueue.NewFrom(native, map[string]string{"work": source}, {
+	driver, err := awsqueue.NewFrom(native, {
+		Queues:          {"work": source},
 		FailureQueueURL: failures,
 		WaitTimeSeconds: 1,
 	})
@@ -304,7 +305,11 @@ func newProtocolDriver(t *testing.T, protocol *sqsProtocol, layers ...awsqueue.O
 		RetryMaxAttempts: 1,
 	})
 
-	driver, err := awsqueue.NewFrom(client, map[string]string{"work": "https://sqs.example/work"}, layers...)
+	layers = append([]awsqueue.Options{{
+		Queues: {"work": "https://sqs.example/work"},
+	}}, layers...)
+
+	driver, err := awsqueue.NewFrom(client, layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -1008,7 +1013,9 @@ func TestDeliveryRetainsNativeRemainingVisibilityError(t *testing.T) {
 		}),
 	})
 
-	driver, err := awsqueue.NewFrom(native, map[string]string{"work": "https://sqs.example/work"})
+	driver, err := awsqueue.NewFrom(native, {
+		Queues: {"work": "https://sqs.example/work"},
+	})
 
 	if err != nil {
 		t.Fatal(err)

@@ -34,7 +34,8 @@ func TestConformance(t *testing.T) {
 	queuetest.Run(t, func(t *testing.T) queuetest.Driver {
 		_, awsConfig, _, queueURL := newMiniStackSQS(t)
 		_, _, _, otherURL := newMiniStackSQS(t)
-		driver, err := NewFrom(sqs.NewFromConfig(awsConfig), map[string]string{"conformance": queueURL, "conformance-other": otherURL}, {
+		driver, err := NewFrom(sqs.NewFromConfig(awsConfig), {
+			Queues:          {"conformance": queueURL, "conformance-other": otherURL},
 			WaitTimeSeconds: 1,
 		})
 
@@ -236,7 +237,8 @@ func TestDriverDispatchConsumeAcknowledgesMiniStackMessage(t *testing.T) {
 	t.Parallel()
 
 	ctx, awsConfig, client, queueURL := newMiniStackSQS(t)
-	driver, err := NewFrom(sqs.NewFromConfig(awsConfig), map[string]string{"work": queueURL}, {
+	driver, err := NewFrom(sqs.NewFromConfig(awsConfig), {
+		Queues:          {"work": queueURL},
 		WaitTimeSeconds: 1,
 	})
 
@@ -269,7 +271,8 @@ func TestDriverConsumesSNSMiniStackMessage(t *testing.T) {
 	t.Parallel()
 
 	ctx, awsConfig, _, queueURL := newMiniStackSQS(t)
-	driver, err := NewFrom(sqs.NewFromConfig(awsConfig), map[string]string{"work": queueURL}, {
+	driver, err := NewFrom(sqs.NewFromConfig(awsConfig), {
+		Queues:          {"work": queueURL},
 		WaitTimeSeconds: 1,
 	})
 
@@ -554,12 +557,13 @@ func TestDriverLogsHandlerFailureToConfiguredLogger(t *testing.T) {
 	logs := make(chan string, 1)
 	client := receivedClient(t)
 	config := Options{
+		Queues: {"work": "https://sqs.example/work"},
 		Logger: slog.New(channelHandler{
 			errors: logs,
 		}),
 	}
 
-	driver, err := newFrom(client, map[string]string{"work": "https://sqs.example/work"}, config)
+	driver, err := newFrom(client, config)
 
 	check.NoError(t, err)
 
@@ -658,7 +662,9 @@ func TestDriverRejectsUnknownQueueAndInvalidConfiguration(t *testing.T) {
 
 	client := &fakeClient{}
 
-	_, err := New(t.Context(), nil)
+	_, err := New(t.Context(), {
+		Queues: nil,
+	})
 
 	check.ErrorIs(t, err, ErrInvalidConfig)
 
@@ -676,7 +682,7 @@ func TestDriverRejectsUnknownQueueAndInvalidConfiguration(t *testing.T) {
 func TestDriverRejectsNilClient(t *testing.T) {
 	t.Parallel()
 
-	_, err := newFrom(nil, map[string]string{"work": "https://sqs.example/work"}, Options{})
+	_, err := newFrom(nil, Options{})
 
 	check.ErrorIs(t, err, ErrInvalidConfig)
 }
@@ -701,12 +707,9 @@ func TestDriverConsumeReturnsCanceledContext(t *testing.T) {
 func newDriver(t *testing.T, client *fakeClient) *Driver {
 	t.Helper()
 
-	config := Options{}
-	queues := map[string]string{
-		"work": "https://sqs.example/work",
-	}
-
-	driver, err := newFrom(client, queues, config)
+	driver, err := newFrom(client, Options{
+		Queues: {"work": "https://sqs.example/work"},
+	})
 
 	check.NoError(t, err)
 
@@ -718,14 +721,10 @@ func newDriver(t *testing.T, client *fakeClient) *Driver {
 func newFailureDriver(t *testing.T, client *fakeClient) *Driver {
 	t.Helper()
 
-	config := Options{
+	driver, err := newFrom(client, Options{
+		Queues:          {"work": "https://sqs.example/work"},
 		FailureQueueURL: "https://sqs.example/failures",
-	}
-	queues := map[string]string{
-		"work": "https://sqs.example/work",
-	}
-
-	driver, err := newFrom(client, queues, config)
+	})
 
 	check.NoError(t, err)
 

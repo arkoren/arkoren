@@ -15,11 +15,13 @@
 // and call [Driver.Start] before dispatching or consuming:
 //
 //	err := app.Run(ctx, func(compose *application.Composer) {
-//		driver := compose.Must(rabbitmqqueue.New(url, map[string]rabbitmqqueue.Queue{
+//		driver := compose.Must(rabbitmqqueue.New(url, {
+//			Queues: {
 //				"emails": {
 //					Name:       "app.emails",
 //					RoutingKey: "emails",
 //				},
+//			},
 //		}))
 //		compose.Cleanup(driver.Stop)
 //		compose.Startup(driver.Start)

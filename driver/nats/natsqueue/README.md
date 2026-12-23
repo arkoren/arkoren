@@ -16,7 +16,8 @@ Pass the required stream and queue map directly to `New` or
 `NewFrom(connection, stream, queues, ...)`. For an existing `queues` map:
 
 ```go
-driver, err := natsqueue.New("JOBS", queues, {
+driver, err := natsqueue.New("JOBS", {
+	Queues:  queues,
 	AckWait: time.Minute,
 })
 ```
