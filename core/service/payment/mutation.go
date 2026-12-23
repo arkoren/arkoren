@@ -3,101 +3,73 @@ package payment
 import (
 	"context"
 	"encoding/json/v2"
-
-	"arkoren.dev/core/options"
 )
 
-// CompleteCheckoutRequest immutably identifies an explicit completion attempt.
-// It cannot establish approval; the zero request is invalid.
+// CompleteCheckoutRequest identifies an explicit completion attempt, written
+// where it is sent. It cannot establish approval; the zero request is invalid.
+// The client validates CheckoutID, then IdempotencyKey, before any driver runs.
+// JSON uses the existing tags and refuses invalid values.
 //
 // Example:
 //
-//	request := payment.NewCompleteCheckoutRequest("cs_example", "capture-1")
-//	if err := request.Err(); err != nil { return err }
+//	checkout, err := client.CompleteCheckout(ctx, {
+//		CheckoutID:     "cs_example",
+//		IdempotencyKey: "capture-1",
+//	})
 type CompleteCheckoutRequest struct {
-	// payload owns the single private completion wire representation.
-	payload completeCheckoutPayload
-}
-
-// completeCheckoutPayload preserves completion JSON without a public DTO twin.
-// Required identity and key are checked at every dispatch and codec boundary.
-type completeCheckoutPayload struct {
-	// CheckoutID identifies the hosted checkout within the same driver.
+	// CheckoutID identifies the hosted checkout within the same driver. It is
+	// opaque, not a payment identity, and must not be used to infer success.
 	CheckoutID CheckoutID `json:"checkout_id"`
-	// IdempotencyKey deduplicates completion, not approval creation.
+
+	// IdempotencyKey deduplicates completion, not approval creation. Reuse it
+	// only for the same request within provider retention limits.
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
-// NewCompleteCheckoutRequest snapshots completion identity and key without I/O.
-// Invalid values remain observable through Err and fail validation or JSON.
-//
-// Example:
-//
-//	request := payment.NewCompleteCheckoutRequest("cs_example", "capture-1")
-//	if err := request.Err(); err != nil { return err }
-func NewCompleteCheckoutRequest(id CheckoutID, key string) CompleteCheckoutRequest {
-	return CompleteCheckoutRequest{payload: completeCheckoutPayload{CheckoutID: id, IdempotencyKey: key}}
+// completeCheckoutWire has CompleteCheckoutRequest's fields and tags but none of
+// its methods, so the JSON methods cannot recurse.
+type completeCheckoutWire CompleteCheckoutRequest
+
+// check validates identity and key without a context or I/O, reporting domain
+// errors under ErrInvalidRequest and performing no approval-state lookup.
+func (completeCheckoutRequest CompleteCheckoutRequest) check() error {
+	return firstError(checkIdentity(string(completeCheckoutRequest.CheckoutID), "checkout_id"),
+		checkKey(completeCheckoutRequest.IdempotencyKey))
 }
 
-// CheckoutID returns the opaque hosted identity verbatim. It is not a payment
-// identity and must not be used to infer financial success.
+// Validate checks the context first, then the identity and key. Provider
+// approval requirements remain the driver's responsibility after this pure
+// preflight check.
 //
 // Example:
 //
-//	_ = request.CheckoutID()
-func (completeCheckoutRequest CompleteCheckoutRequest) CheckoutID() CheckoutID {
-	return completeCheckoutRequest.payload.CheckoutID
-}
-
-// IdempotencyKey returns this completion attempt's key without normalization.
-// Reuse it only for the same request within provider retention limits.
-//
-// Example:
-//
-//	_ = request.IdempotencyKey()
-func (completeCheckoutRequest CompleteCheckoutRequest) IdempotencyKey() string {
-	return completeCheckoutRequest.payload.IdempotencyKey
-}
-
-// Err validates identity and key without requiring a context. It reports domain
-// errors under ErrInvalidRequest and performs no approval-state lookup.
-//
-// Example:
-//
-//	if err := request.Err(); err != nil { return err }
-func (completeCheckoutRequest CompleteCheckoutRequest) Err() error {
-	return firstError(checkIdentity(string(completeCheckoutRequest.payload.CheckoutID), "checkout_id"),
-		checkKey(completeCheckoutRequest.payload.IdempotencyKey))
-}
-
-// Validate checks context first, then Err. Provider approval requirements remain
-// the driver's responsibility after this pure preflight check.
-//
-// Example:
-//
-//	if err := request.Validate(ctx); err != nil { return err }
+//	if err := request.Validate(ctx); err != nil {
+//		return err
+//	}
 func (completeCheckoutRequest CompleteCheckoutRequest) Validate(ctx context.Context) error {
 	if err := CheckContext(ctx); err != nil {
 		return err
 	}
 
-	return completeCheckoutRequest.Err()
+	return completeCheckoutRequest.check()
 }
 
-// MarshalJSON encodes only valid completion requests with the existing tags.
-// Encoding an invalid zero value returns its domain validation error.
+// MarshalJSON encodes only valid completion requests with the existing tags; an
+// invalid one returns its validation error.
 //
 // Example:
 //
 //	data, err := json.Marshal(request)
-//	if err != nil { return err }
+//	if err != nil {
+//		return err
+//	}
 //	_ = data
 func (completeCheckoutRequest CompleteCheckoutRequest) MarshalJSON() ([]byte, error) {
-	if err := completeCheckoutRequest.Err(); err != nil {
+	if err := completeCheckoutRequest.check(); err != nil {
 		return nil, err
 	}
 
-	return json.Marshal(completeCheckoutRequest.payload)
+	return json.Marshal(completeCheckoutWire(completeCheckoutRequest))
 }
 
 // UnmarshalJSON validates temporary state before replacing the request. Failed
@@ -105,15 +77,18 @@ func (completeCheckoutRequest CompleteCheckoutRequest) MarshalJSON() ([]byte, er
 //
 // Example:
 //
-//	if err := json.Unmarshal(data, &request); err != nil { return err }
+//	var request payment.CompleteCheckoutRequest
+//	if err := json.Unmarshal(data, &request); err != nil {
+//		return err
+//	}
 func (completeCheckoutRequest *CompleteCheckoutRequest) UnmarshalJSON(data []byte) error {
 	var next CompleteCheckoutRequest
 
-	if err := json.Unmarshal(data, &next.payload); err != nil {
+	if err := json.Unmarshal(data, (*completeCheckoutWire)(&next)); err != nil {
 		return err
 	}
 
-	if err := next.Err(); err != nil {
+	if err := next.check(); err != nil {
 		return err
 	}
 
@@ -122,105 +97,76 @@ func (completeCheckoutRequest *CompleteCheckoutRequest) UnmarshalJSON(data []byt
 	return nil
 }
 
-// RefundRequest immutably requests a positive explicit refund. Zero never means
-// a full refund; the provider enforces remaining balance and currency agreement.
+// RefundRequest requests a positive explicit refund, written where it is sent.
+// Zero never means a full refund; the provider enforces the remaining balance
+// and currency agreement. The client validates PaymentID, Amount, then
+// IdempotencyKey before any driver runs. JSON uses the existing tags and refuses
+// invalid values, so a zero-amount full refund can never be encoded.
 //
 // Example:
 //
-//	request := payment.NewRefundRequest("pi_example", payment.Money{Amount: 500, Currency: "USD"}, "refund-1")
-//	if err := request.Err(); err != nil { return err }
+//	refund, err := client.RefundPayment(ctx, {
+//		PaymentID:      "pi_example",
+//		Amount:         {Amount: 500, Currency: "USD"},
+//		IdempotencyKey: "refund-1",
+//	})
 type RefundRequest struct {
-	// payload owns payment identity, Money value, and mutation key.
-	payload refundPayload
-}
-
-// refundPayload is the single private tagged refund representation. No mutable
-// Money pointer or caller-owned container is retained.
-type refundPayload struct {
-	// PaymentID identifies the original refundable money movement.
+	// PaymentID identifies the original refundable money movement. It does not
+	// identify a checkout and does not guarantee a refundable balance.
 	PaymentID ID `json:"payment_id"`
-	// Amount is an explicit positive amount in the original currency.
+
+	// Amount is an explicit positive amount in the original currency. Zero is
+	// invalid here even though it is valid in a general Money observation.
 	Amount Money `json:"amount"`
-	// IdempotencyKey identifies the refund, not the original payment.
+
+	// IdempotencyKey identifies the refund, not the original payment. Reuse with
+	// a different amount is invalid even when the provider retains the original.
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
-// NewRefundRequest copies its explicit amount and identities without I/O.
-// Invalid inputs fail Err, dispatch validation, and JSON encoding.
-//
-// Example:
-//
-//	request := payment.NewRefundRequest("pi_example", payment.Money{Amount: 500, Currency: "USD"}, "refund-1")
-//	if err := request.Err(); err != nil { return err }
-func NewRefundRequest(id ID, amount Money, key string) RefundRequest {
-	return RefundRequest{payload: refundPayload{PaymentID: id, Amount: amount, IdempotencyKey: key}}
-}
+// refundWire has RefundRequest's fields and tags but none of its methods, so the
+// JSON methods cannot recurse.
+type refundWire RefundRequest
 
-// PaymentID returns the opaque original money-movement identity. It does not
-// identify a checkout and does not guarantee refundable balance.
-//
-// Example:
-//
-//	_ = request.PaymentID()
-func (refundRequest RefundRequest) PaymentID() ID { return refundRequest.payload.PaymentID }
-
-// Amount returns a Money copy, never an alias into the request. Zero is invalid
-// here even though it is valid in a general Money observation.
-//
-// Example:
-//
-//	_ = request.Amount().Currency
-func (refundRequest RefundRequest) Amount() Money { return refundRequest.payload.Amount }
-
-// IdempotencyKey returns this refund's key verbatim. Reuse with a different
-// amount is invalid even when the provider retains the original request.
-//
-// Example:
-//
-//	_ = request.IdempotencyKey()
-func (refundRequest RefundRequest) IdempotencyKey() string {
-	return refundRequest.payload.IdempotencyKey
-}
-
-// Err checks identity, positive money, and key without I/O or a context. It
+// check validates identity, positive money and key without a context or I/O. It
 // cannot check provider balance and never performs an implicit full refund.
-//
-// Example:
-//
-//	if err := request.Err(); err != nil { return err }
-func (refundRequest RefundRequest) Err() error {
-	return firstError(checkIdentity(string(refundRequest.payload.PaymentID), "payment_id"),
-		checkPositiveMoney(refundRequest.payload.Amount), checkKey(refundRequest.payload.IdempotencyKey))
+func (refundRequest RefundRequest) check() error {
+	return firstError(checkIdentity(string(refundRequest.PaymentID), "payment_id"),
+		checkPositiveMoney(refundRequest.Amount), checkKey(refundRequest.IdempotencyKey))
 }
 
-// Validate preserves context failures before domain errors. Provider balance
-// checks occur only after portable validation succeeds.
+// Validate checks the context first, preserving context failures before domain
+// errors. Provider balance checks occur only after portable validation succeeds.
 //
 // Example:
 //
-//	if err := request.Validate(ctx); err != nil { return err }
+//	if err := request.Validate(ctx); err != nil {
+//		return err
+//	}
 func (refundRequest RefundRequest) Validate(ctx context.Context) error {
 	if err := CheckContext(ctx); err != nil {
 		return err
 	}
 
-	return refundRequest.Err()
+	return refundRequest.check()
 }
 
-// MarshalJSON preserves the refund wire shape and rejects invalid values.
-// In particular it cannot encode an implicit zero-amount full refund.
+// MarshalJSON preserves the refund wire shape and rejects invalid values; in
+// particular it cannot encode an implicit zero-amount full refund.
 //
 // Example:
 //
 //	data, err := json.Marshal(request)
-//	if err != nil { return err }
+//	if err != nil {
+//		return err
+//	}
 //	_ = data
 func (refundRequest RefundRequest) MarshalJSON() ([]byte, error) {
-	if err := refundRequest.Err(); err != nil {
+	if err := refundRequest.check(); err != nil {
 		return nil, err
 	}
 
-	return json.Marshal(refundRequest.payload)
+	return json.Marshal(refundWire(refundRequest))
 }
 
 // UnmarshalJSON validates fresh state and commits only on success. Malformed or
@@ -228,15 +174,18 @@ func (refundRequest RefundRequest) MarshalJSON() ([]byte, error) {
 //
 // Example:
 //
-//	if err := json.Unmarshal(data, &request); err != nil { return err }
+//	var request payment.RefundRequest
+//	if err := json.Unmarshal(data, &request); err != nil {
+//		return err
+//	}
 func (refundRequest *RefundRequest) UnmarshalJSON(data []byte) error {
 	var next RefundRequest
 
-	if err := json.Unmarshal(data, &next.payload); err != nil {
+	if err := json.Unmarshal(data, (*refundWire)(&next)); err != nil {
 		return err
 	}
 
-	if err := next.Err(); err != nil {
+	if err := next.check(); err != nil {
 		return err
 	}
 
@@ -246,140 +195,89 @@ func (refundRequest *RefundRequest) UnmarshalJSON(data []byte) error {
 }
 
 // CancelSubscriptionRequest requests immediate cancellation without refunds or
-// proration. Construct it explicitly; the zero request is invalid.
+// proration, written where it is sent. There is no scheduled end-of-period or
+// hidden refund setting; the zero request is invalid. The client validates
+// SubscriptionID, then Reason, before any driver runs. JSON uses the existing
+// tags, omits an empty reason and refuses invalid values.
 //
 // Example:
 //
-//	request := payment.NewCancelSubscriptionRequest("sub_example")
-//	if err := request.Err(); err != nil { return err }
+//	err := client.CancelSubscription(ctx, {
+//		SubscriptionID: "sub_example",
+//		Reason:         "Customer request",
+//	})
 type CancelSubscriptionRequest struct {
-	// payload owns the cancellation's scalar wire values.
-	payload cancelSubscriptionPayload
-	// err remembers invalid optional reason input across replacements.
-	err error
-}
-
-// cancelSubscriptionPayload preserves the cancellation wire shape privately.
-// There is no scheduled end-of-period or hidden refund setting.
-type cancelSubscriptionPayload struct {
-	// SubscriptionID identifies the subscription to cancel, not its plan.
+	// SubscriptionID identifies the subscription to cancel, not its plan. It is
+	// opaque and does not prove that cancellation is currently allowed.
 	SubscriptionID SubscriptionID `json:"subscription_id"`
-	// Reason is optional provider-visible text, at most 128 runes.
+
+	// Reason is optional provider-visible text, at most 128 runes with no
+	// controls. Empty means no reason; none is fabricated.
 	Reason string `json:"reason,omitzero"`
 }
 
-// CancelSubscriptionRequestOptions configures the optional parts of
-// [NewCancelSubscriptionRequest]. When several literals are given, each non-zero
-// field of a later one replaces the earlier value (see [options.Merge]).
-//
-// Example:
-//
-//	request := payment.NewCancelSubscriptionRequest("sub_example", {
-//		Reason: "Customer request",
-//	})
-//	_ = request.Reason()
-type CancelSubscriptionRequestOptions struct {
-	// Reason is optional provider-visible text, at most 128 runes with no
-	// controls. Empty means no reason.
-	Reason string
+// cancelSubscriptionWire has CancelSubscriptionRequest's fields and tags but none
+// of its methods, so the JSON methods cannot recurse.
+type cancelSubscriptionWire CancelSubscriptionRequest
+
+// check validates the identity and reason without a context or I/O. It does not
+// infer lifecycle, calculate proration or issue refunds.
+func (cancelSubscriptionRequest CancelSubscriptionRequest) check() error {
+	return firstError(checkIdentity(string(cancelSubscriptionRequest.SubscriptionID), "subscription_id"),
+		checkText(cancelSubscriptionRequest.Reason, "reason", 128))
 }
 
-// NewCancelSubscriptionRequest snapshots an immediate-cancellation request.
-// The identity is validated first, then Reason; the first error is kept and
-// reported by [CancelSubscriptionRequest.Err]. No I/O occurs.
+// Validate checks the context first, so an expired operation never reaches the
+// driver even if the request also contains invalid input, then the fields.
 //
 // Example:
 //
-//	request := payment.NewCancelSubscriptionRequest("sub_example")
-//	if err := request.Err(); err != nil { return err }
-func NewCancelSubscriptionRequest(id SubscriptionID, layers ...CancelSubscriptionRequestOptions) CancelSubscriptionRequest {
-	settings := options.Merge(layers)
-	request := CancelSubscriptionRequest{
-		payload: cancelSubscriptionPayload{SubscriptionID: id},
-	}
-	request.err = request.Err()
-	request.err = firstError(request.err, checkText(settings.Reason, "reason", 128))
-	request.payload.Reason = settings.Reason
-
-	return request
-}
-
-// SubscriptionID returns the opaque subscription identity without a lookup.
-// It is not a plan reference or proof that cancellation is currently allowed.
-//
-// Example:
-//
-//	_ = request.SubscriptionID()
-func (cancelSubscriptionRequest CancelSubscriptionRequest) SubscriptionID() SubscriptionID {
-	return cancelSubscriptionRequest.payload.SubscriptionID
-}
-
-// Reason returns optional provider-visible cancellation text verbatim. Empty
-// means omitted; no default explanation is fabricated.
-//
-// Example:
-//
-//	_ = request.Reason()
-func (cancelSubscriptionRequest CancelSubscriptionRequest) Reason() string {
-	return cancelSubscriptionRequest.payload.Reason
-}
-
-// Err checks identity and sticky reason validation without context or I/O.
-// It does not infer lifecycle, calculate proration, or issue refunds.
-//
-// Example:
-//
-//	if err := request.Err(); err != nil { return err }
-func (cancelSubscriptionRequest CancelSubscriptionRequest) Err() error {
-	return firstError(cancelSubscriptionRequest.err,
-		checkIdentity(string(cancelSubscriptionRequest.payload.SubscriptionID), "subscription_id"),
-		checkText(cancelSubscriptionRequest.payload.Reason, "reason", 128))
-}
-
-// Validate checks context first, then Err. An expired operation never reaches
-// the driver even if the request also contains invalid input.
-//
-// Example:
-//
-//	if err := request.Validate(ctx); err != nil { return err }
+//	if err := request.Validate(ctx); err != nil {
+//		return err
+//	}
 func (cancelSubscriptionRequest CancelSubscriptionRequest) Validate(ctx context.Context) error {
 	if err := CheckContext(ctx); err != nil {
 		return err
 	}
 
-	return cancelSubscriptionRequest.Err()
+	return cancelSubscriptionRequest.check()
 }
 
-// MarshalJSON preserves cancellation tags and omits empty reason. Any remembered
-// construction error prevents encoding, even after a later valid replacement.
+// MarshalJSON preserves the cancellation tags and omits an empty reason. An
+// invalid request returns its validation error rather than being serialized.
 //
 // Example:
 //
 //	data, err := json.Marshal(request)
-//	if err != nil { return err }
+//	if err != nil {
+//		return err
+//	}
 //	_ = data
 func (cancelSubscriptionRequest CancelSubscriptionRequest) MarshalJSON() ([]byte, error) {
-	if err := cancelSubscriptionRequest.Err(); err != nil {
+	if err := cancelSubscriptionRequest.check(); err != nil {
 		return nil, err
 	}
 
-	return json.Marshal(cancelSubscriptionRequest.payload)
+	return json.Marshal(cancelSubscriptionWire(cancelSubscriptionRequest))
 }
 
 // UnmarshalJSON validates a fresh temporary value before replacing the receiver.
-// A failure leaves its previous payload and validation state untouched.
+// A failure leaves the previous value untouched.
 //
 // Example:
 //
-//	if err := json.Unmarshal(data, &request); err != nil { return err }
+//	var request payment.CancelSubscriptionRequest
+//	if err := json.Unmarshal(data, &request); err != nil {
+//		return err
+//	}
 func (cancelSubscriptionRequest *CancelSubscriptionRequest) UnmarshalJSON(data []byte) error {
 	var next CancelSubscriptionRequest
 
-	if err := json.Unmarshal(data, &next.payload); err != nil {
+	if err := json.Unmarshal(data, (*cancelSubscriptionWire)(&next)); err != nil {
 		return err
 	}
 
-	if err := next.Err(); err != nil {
+	if err := next.check(); err != nil {
 		return err
 	}
 

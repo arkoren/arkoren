@@ -15,12 +15,15 @@ import (
 func TestCheckoutUnsupportedCurrencyPreservesIdentity(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCheckoutRequest(payment.Money{Amount: 100, Currency: "XYZ"},
-		"https://shop.example/paid", "order-unsupported")
+	request := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "XYZ"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-unsupported",
+	}
 
 	_, err := json.Marshal(request)
 
-	for _, failure := range []error{request.Err(), request.Validate(t.Context()), err} {
+	for _, failure := range []error{request.Validate(t.Context()), request.Validate(t.Context()), err} {
 		if !errors.Is(failure, payment.ErrUnsupported) {
 			t.Fatalf("currency failure = %v, want ErrUnsupported", failure)
 		}
@@ -87,15 +90,18 @@ func TestRequestCancellationRetainsContextCause(t *testing.T) {
 func TestCheckoutAcceptsLiteralSessionPlaceholder(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"},
-		"https://shop.example/paid?checkout={CHECKOUT_SESSION_ID}", "8a72151e-c161-4a7e-873f-36a8fe2f706c")
+	request := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid?checkout={CHECKOUT_SESSION_ID}",
+		IdempotencyKey: "8a72151e-c161-4a7e-873f-36a8fe2f706c",
+	}
 
 	if err := request.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	if request.ReturnURL() != "https://shop.example/paid?checkout={CHECKOUT_SESSION_ID}" {
-		t.Fatalf("mutated return URL: %q", request.ReturnURL())
+	if request.ReturnURL != "https://shop.example/paid?checkout={CHECKOUT_SESSION_ID}" {
+		t.Fatalf("mutated return URL: %q", request.ReturnURL)
 	}
 }
 
@@ -103,10 +109,12 @@ func TestCheckoutAcceptsLocalDevelopmentRedirects(t *testing.T) {
 	t.Parallel()
 
 	for _, location := range []string{"http://localhost:8080/paid", "http://127.0.0.1/paid", "http://[::1]/paid"} {
-		request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"}, location, "order-123",
-			{
-				CancelURL: location,
-			})
+		request := payment.CheckoutRequest{
+			Amount:         payment.Money{Amount: 1, Currency: "USD"},
+			ReturnURL:      location,
+			IdempotencyKey: "order-123",
+			CancelURL:      location,
+		}
 
 		if err := request.Validate(t.Context()); err != nil {
 			t.Fatalf("Validate(%q) = %v", location, err)
@@ -121,7 +129,11 @@ func TestCheckoutRejectsUnsafeRedirects(t *testing.T) {
 		"https://user:password@shop.example/paid", "https://shop.example/paid#fragment",
 		"https://shop.example/paid#", "https://shop.example/\npaid", "https://shop.example/%0Apaid",
 		"https://shop.example/paid?value=%00", "http://127.0.0.1.example/paid", "javascript:alert(1)"} {
-		request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"}, location, "order-123")
+		request := payment.CheckoutRequest{
+			Amount:         payment.Money{Amount: 1, Currency: "USD"},
+			ReturnURL:      location,
+			IdempotencyKey: "order-123",
+		}
 
 		if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 			t.Fatalf("Validate(%q) = %v", location, err)
@@ -132,10 +144,12 @@ func TestCheckoutRejectsUnsafeRedirects(t *testing.T) {
 func TestCheckoutRejectsUnsafeCancelRedirect(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"}, "https://shop.example/paid", "order-123",
-		{
-			CancelURL: "http://shop.example/cart",
-		})
+	request := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-123",
+		CancelURL:      "http://shop.example/cart",
+	}
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("Validate = %v", err)
@@ -146,8 +160,11 @@ func TestCheckoutRejectsEncodedRedirectControls(t *testing.T) {
 	t.Parallel()
 
 	for _, control := range []string{"%00", "%09", "%0a", "%0D%0a", "%7f", "%C2%85"} {
-		request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"},
-			"https://shop.example/paid?value="+control, "order-123")
+		request := payment.CheckoutRequest{
+			Amount:         payment.Money{Amount: 1, Currency: "USD"},
+			ReturnURL:      "https://shop.example/paid?value=" + control,
+			IdempotencyKey: "order-123",
+		}
 
 		if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 			t.Fatalf("Validate(%q) = %v", control, err)
@@ -159,7 +176,11 @@ func TestCheckoutRejectsNonpositiveAmounts(t *testing.T) {
 	t.Parallel()
 
 	for _, amount := range []int64{0, -1} {
-		request := payment.NewCheckoutRequest(payment.Money{Amount: amount, Currency: "USD"}, "https://shop.example/paid", "order-123")
+		request := payment.CheckoutRequest{
+			Amount:         payment.Money{Amount: amount, Currency: "USD"},
+			ReturnURL:      "https://shop.example/paid",
+			IdempotencyKey: "order-123",
+		}
 
 		if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 			t.Fatalf("Validate(%d) = %v", amount, err)
@@ -171,7 +192,11 @@ func TestCheckoutRejectsInvalidIdempotencyKeys(t *testing.T) {
 	t.Parallel()
 
 	for _, key := range []string{"", "a/b", "space key", "é", strings.Repeat("a", 39)} {
-		request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"}, "https://shop.example/paid", key)
+		request := payment.CheckoutRequest{
+			Amount:         payment.Money{Amount: 1, Currency: "USD"},
+			ReturnURL:      "https://shop.example/paid",
+			IdempotencyKey: key,
+		}
 
 		if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 			t.Fatalf("Validate(key %q) = %v", key, err)
@@ -182,19 +207,24 @@ func TestCheckoutRejectsInvalidIdempotencyKeys(t *testing.T) {
 func TestCheckoutTextLimitsCountRunes(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"},
-		"https://shop.example/paid", strings.Repeat("a", 38), {
-			Description: strings.Repeat("é", 127),
-			Reference:   strings.Repeat("é", 127),
-		})
+	request := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: strings.Repeat("a", 38),
+		Description:    strings.Repeat("é", 127),
+		Reference:      strings.Repeat("é", 127),
+	}
 
 	if err := request.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	request = payment.NewCheckoutRequest(request.Amount(), request.ReturnURL(), request.IdempotencyKey(), {
-		Description: strings.Repeat("é", 128),
-	})
+	request = payment.CheckoutRequest{
+		Amount:         request.Amount,
+		ReturnURL:      request.ReturnURL,
+		IdempotencyKey: request.IdempotencyKey,
+		Description:    strings.Repeat("é", 128),
+	}
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("Validate = %v", err)
@@ -204,10 +234,12 @@ func TestCheckoutTextLimitsCountRunes(t *testing.T) {
 func TestCheckoutRejectsOverlongReference(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"}, "https://shop.example/paid", "order-123",
-		{
-			Reference: strings.Repeat("é", 128),
-		})
+	request := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-123",
+		Reference:      strings.Repeat("é", 128),
+	}
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("Validate = %v", err)
@@ -217,13 +249,21 @@ func TestCheckoutRejectsOverlongReference(t *testing.T) {
 func TestSubscriptionCheckoutValidatesPlanAndRedirects(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewSubscriptionCheckoutRequest("price_monthly", "https://shop.example/account", "signup-123")
+	request := payment.SubscriptionCheckoutRequest{
+		PlanReference:  "price_monthly",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "signup-123",
+	}
 
 	if err := request.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	request = payment.NewSubscriptionCheckoutRequest("", request.ReturnURL(), request.IdempotencyKey())
+	request = payment.SubscriptionCheckoutRequest{
+		PlanReference:  "",
+		ReturnURL:      request.ReturnURL,
+		IdempotencyKey: request.IdempotencyKey,
+	}
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("Validate = %v", err)
@@ -235,12 +275,14 @@ func TestSubscriptionCheckoutValidatesPlanAndRedirects(t *testing.T) {
 func TestCheckoutRequestCodec(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCheckoutRequest(payment.Money{Amount: 1200, Currency: "USD"}, "https://shop.example/paid", "order-1",
-		{
-			Description: "Book",
-			CancelURL:   "https://shop.example/cart",
-			Reference:   "order-1",
-		})
+	request := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-1",
+		Description:    "Book",
+		CancelURL:      "https://shop.example/cart",
+		Reference:      "order-1",
+	}
 
 	checkRequestCodec(t, request, `{"amount":{"amount":1200,"currency":"USD"},"description":"Book","return_url":"https://shop.example/paid","cancel_url":"https://shop.example/cart","reference":"order-1","idempotency_key":"order-1"}`)
 }
@@ -250,11 +292,13 @@ func TestCheckoutRequestCodec(t *testing.T) {
 func TestSubscriptionCheckoutRequestCodec(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-1",
-		{
-			CancelURL: "https://shop.example/plans",
-			Reference: "signup-1",
-		})
+	request := payment.SubscriptionCheckoutRequest{
+		PlanReference:  "plan-1",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "signup-1",
+		CancelURL:      "https://shop.example/plans",
+		Reference:      "signup-1",
+	}
 
 	checkRequestCodec(t, request, `{"plan_reference":"plan-1","return_url":"https://shop.example/account","cancel_url":"https://shop.example/plans","reference":"signup-1","idempotency_key":"signup-1"}`)
 }
@@ -321,25 +365,27 @@ func TestRequestZeroValuesCannotEncode(t *testing.T) {
 	}
 }
 
-// TestStickyRequestErrorPreventsEncoding checks that an invalid request
-// cannot be encoded through the private JSON payload.
-func TestStickyRequestErrorPreventsEncoding(t *testing.T) {
+// TestInvalidRequestCannotEncode checks that an invalid request is refused by the
+// encoder and that a later successful decode replaces the whole value.
+func TestInvalidRequestCannotEncode(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCheckoutRequest(payment.Money{Amount: 100, Currency: "USD"}, "https://shop.example/paid", "order-1",
-		{
-			Description: "invalid\n",
-		})
+	request := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-1",
+		Description:    "invalid\n",
+	}
 
 	if _, err := json.Marshal(request); !errors.Is(err, payment.ErrInvalidRequest) {
-		t.Fatal("sticky request encoded")
+		t.Fatal("invalid request encoded")
 	}
 
 	if err := json.Unmarshal([]byte(`{"amount":{"amount":100,"currency":"USD"},"return_url":"https://shop.example/paid","idempotency_key":"order-2"}`), &request); err != nil {
 		t.Fatal(err)
 	}
 
-	if request.Description() != "" || request.Err() != nil {
+	if request.Description != "" || request.Validate(t.Context()) != nil {
 		t.Fatal("successful decode retained old state")
 	}
 }
@@ -349,39 +395,126 @@ func TestStickyRequestErrorPreventsEncoding(t *testing.T) {
 func TestHostedCheckoutStillRejectsNativeCallbacks(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCheckoutRequest(payment.Money{Amount: 100, Currency: "USD"}, "myapp:/payment", "order-1")
+	request := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		ReturnURL:      "myapp:/payment",
+		IdempotencyKey: "order-1",
+	}
 
-	if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
+	if !errors.Is(request.Validate(t.Context()), payment.ErrInvalidRequest) {
 		t.Fatal("hosted native callback accepted")
 	}
 }
 
-// TestSubscriptionOptionsApplyAndReportInvalidInput checks optional subscription
-// settings, later literals winning, and invalid input being reported.
-func TestSubscriptionOptionsApplyAndReportInvalidInput(t *testing.T) {
+// TestSubscriptionCheckoutReportsInvalidOptionalFields checks that optional
+// subscription fields are validated, cancel URL before reference.
+func TestSubscriptionCheckoutReportsInvalidOptionalFields(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-1", {
-		Reference: "first",
-	}, {
-		Reference: "second",
-		CancelURL: "https://shop.example/plans",
-	})
-
-	if request.Reference() != "second" {
-		t.Fatal("later literal did not replace the reference")
+	request := payment.SubscriptionCheckoutRequest{
+		PlanReference:  "plan-1",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "signup-1",
+		CancelURL:      "https://shop.example/plans",
+		Reference:      "signup-1",
 	}
 
-	if request.CancelURL() != "https://shop.example/plans" || request.Err() != nil {
-		t.Fatal("options changed published subscription")
+	if err := request.Validate(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 
-	invalid := payment.NewSubscriptionCheckoutRequest("plan-1", "https://shop.example/account", "signup-2", {
-		CancelURL: "javascript:alert(1)",
-		Reference: "bad\n",
-	})
+	request.CancelURL = "javascript:alert(1)"
+	request.Reference = "bad\n"
+	err := request.Validate(t.Context())
 
-	if !errors.Is(invalid.Err(), payment.ErrInvalidRequest) {
-		t.Fatal("invalid subscription options accepted")
+	if !errors.Is(err, payment.ErrInvalidRequest) || strings.Contains(err.Error(), "reference") {
+		t.Fatalf("Validate = %v, want the cancel URL error first", err)
+	}
+}
+
+// TestRequestJSONIsByteStable pins the exact JSON of every request type, with
+// and without optional fields. Applications persist these documents for retries,
+// so the bytes must never change for valid values.
+func TestRequestJSONIsByteStable(t *testing.T) {
+	t.Parallel()
+
+	money := payment.Money{Amount: 2500, Currency: "USD"}
+	tests := []struct {
+		request any
+		want    string
+	}{
+		{
+			payment.CheckoutRequest{Amount: money, ReturnURL: "https://shop.example/paid", IdempotencyKey: "order-1"},
+			`{"amount":{"amount":2500,"currency":"USD"},"return_url":"https://shop.example/paid","idempotency_key":"order-1"}`,
+		},
+		{
+			payment.CheckoutRequest{
+				Amount:         money,
+				ReturnURL:      "https://shop.example/paid",
+				IdempotencyKey: "order-1",
+				Description:    "Book",
+				CancelURL:      "https://shop.example/cancel",
+				Reference:      "ref-1",
+			},
+			`{"amount":{"amount":2500,"currency":"USD"},"description":"Book","return_url":"https://shop.example/paid","cancel_url":"https://shop.example/cancel","reference":"ref-1","idempotency_key":"order-1"}`,
+		},
+		{
+			payment.SubscriptionCheckoutRequest{PlanReference: "plan-1", ReturnURL: "https://shop.example/a", IdempotencyKey: "signup-1"},
+			`{"plan_reference":"plan-1","return_url":"https://shop.example/a","idempotency_key":"signup-1"}`,
+		},
+		{
+			payment.SubscriptionCheckoutRequest{
+				PlanReference:  "plan-1",
+				ReturnURL:      "https://shop.example/a",
+				IdempotencyKey: "signup-1",
+				CancelURL:      "https://shop.example/c",
+				Reference:      "r",
+			},
+			`{"plan_reference":"plan-1","return_url":"https://shop.example/a","cancel_url":"https://shop.example/c","reference":"r","idempotency_key":"signup-1"}`,
+		},
+		{
+			payment.PreparePaymentRequest{Amount: money, IdempotencyKey: "order-1"},
+			`{"amount":{"amount":2500,"currency":"USD"},"idempotency_key":"order-1"}`,
+		},
+		{
+			payment.PreparePaymentRequest{
+				Amount:          money,
+				IdempotencyKey:  "order-1",
+				Description:     "d",
+				Reference:       "r",
+				Channel:         payment.ClientChannelIOS,
+				ReturnURL:       "com.example.shop:/payment",
+				DeviceReference: "dev-1",
+			},
+			`{"amount":{"amount":2500,"currency":"USD"},"idempotency_key":"order-1","description":"d","reference":"r","channel":"ios","return_url":"com.example.shop:/payment","device_reference":"dev-1"}`,
+		},
+		{
+			payment.CompleteCheckoutRequest{CheckoutID: "cs_example", IdempotencyKey: "capture-1"},
+			`{"checkout_id":"cs_example","idempotency_key":"capture-1"}`,
+		},
+		{
+			payment.RefundRequest{PaymentID: "pi_example", Amount: payment.Money{Amount: 500, Currency: "USD"}, IdempotencyKey: "refund-1"},
+			`{"payment_id":"pi_example","amount":{"amount":500,"currency":"USD"},"idempotency_key":"refund-1"}`,
+		},
+		{
+			payment.CancelSubscriptionRequest{SubscriptionID: "sub_example"},
+			`{"subscription_id":"sub_example"}`,
+		},
+		{
+			payment.CancelSubscriptionRequest{SubscriptionID: "sub_example", Reason: "Customer request"},
+			`{"subscription_id":"sub_example","reason":"Customer request"}`,
+		},
+	}
+
+	for _, test := range tests {
+		got, err := json.Marshal(test.request)
+
+		if err != nil {
+			t.Fatalf("%T: %v", test.request, err)
+		}
+
+		if string(got) != test.want {
+			t.Errorf("%T JSON = %s, want %s", test.request, got, test.want)
+		}
 	}
 }

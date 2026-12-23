@@ -16,8 +16,11 @@
 // Example:
 //
 //	driver := memorypayment.New()
-//	request := payment.NewCheckoutRequest(payment.Money{Amount: 1200, Currency: "USD"},
-//		"https://shop.example/paid", "order-1")
+//	request := payment.CheckoutRequest{
+//		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+//		ReturnURL:      "https://shop.example/paid",
+//		IdempotencyKey: "order-1",
+//	}
 //	checkout, err := driver.CreateCheckout(ctx, request)
 //	if err != nil { return err }
 //	if err := driver.ApproveCheckout(ctx, checkout.ID); err != nil { return err }

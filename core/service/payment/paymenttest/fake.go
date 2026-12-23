@@ -319,7 +319,7 @@ func assertRecorded[Request any](t testing.TB, requests []Request, predicates []
 // Example:
 //
 //	fake.AssertCreatedCheckout(t, func(request payment.CheckoutRequest) bool {
-//		return request.Reference() == "order-1"
+//		return request.Reference == "order-1"
 //	})
 func (fake *Fake) AssertCreatedCheckout(t testing.TB, predicates ...func(payment.CheckoutRequest) bool) {
 	t.Helper()
@@ -396,7 +396,7 @@ func (fake *Fake) PreparedPayments() []payment.PreparePaymentRequest {
 // Example:
 //
 //	fake.AssertPreparedPayment(t, func(request payment.PreparePaymentRequest) bool {
-//		return request.Reference() == "order-1"
+//		return request.Reference == "order-1"
 //	})
 func (fake *Fake) AssertPreparedPayment(t testing.TB, predicates ...func(payment.PreparePaymentRequest) bool) {
 	t.Helper()

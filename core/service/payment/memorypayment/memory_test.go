@@ -108,7 +108,10 @@ func TestCompletionRequiresApprovalThenCreatesPending(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request := payment.NewCompleteCheckoutRequest(checkout.ID, "complete-1")
+	request := payment.CompleteCheckoutRequest{
+		CheckoutID:     checkout.ID,
+		IdempotencyKey: "complete-1",
+	}
 
 	_, err = driver.CompleteCheckout(t.Context(), request)
 
@@ -181,9 +184,13 @@ func TestCreationKeyCannotChangeRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	amount := request.Amount()
+	amount := request.Amount
 	amount.Amount++
-	request = payment.NewCheckoutRequest(amount, request.ReturnURL(), request.IdempotencyKey())
+	request = payment.CheckoutRequest{
+		Amount:         amount,
+		ReturnURL:      request.ReturnURL,
+		IdempotencyKey: request.IdempotencyKey,
+	}
 
 	_, err = driver.CreateCheckout(t.Context(), request)
 
@@ -210,7 +217,10 @@ func TestCompletionReplayKeepsOriginalPendingResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request := payment.NewCompleteCheckoutRequest(checkout.ID, "complete-1")
+	request := payment.CompleteCheckoutRequest{
+		CheckoutID:     checkout.ID,
+		IdempotencyKey: "complete-1",
+	}
 
 	replayed, err := driver.CompleteCheckout(t.Context(), request)
 
@@ -218,7 +228,10 @@ func TestCompletionReplayKeepsOriginalPendingResponse(t *testing.T) {
 		t.Fatalf("completion replay changed original response: %v", err)
 	}
 
-	request = payment.NewCompleteCheckoutRequest(request.CheckoutID(), "complete-2")
+	request = payment.CompleteCheckoutRequest{
+		CheckoutID:     request.CheckoutID,
+		IdempotencyKey: "complete-2",
+	}
 
 	observed, err := driver.CompleteCheckout(t.Context(), request)
 
@@ -243,7 +256,11 @@ func TestConcurrentRefundReplayMovesMoneyOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request := payment.NewRefundRequest(checkout.PaymentID, payment.Money{Amount: 400, Currency: "USD"}, "refund-1")
+	request := payment.RefundRequest{
+		PaymentID:      checkout.PaymentID,
+		Amount:         payment.Money{Amount: 400, Currency: "USD"},
+		IdempotencyKey: "refund-1",
+	}
 	results := make(chan payment.Refund, 16)
 	var workers sync.WaitGroup
 
@@ -270,7 +287,11 @@ func TestConcurrentRefundReplayMovesMoneyOnce(t *testing.T) {
 		}
 	}
 
-	request = payment.NewRefundRequest(request.PaymentID(), payment.Money{Amount: 600, Currency: "USD"}, "refund-rest")
+	request = payment.RefundRequest{
+		PaymentID:      request.PaymentID,
+		Amount:         payment.Money{Amount: 600, Currency: "USD"},
+		IdempotencyKey: "refund-rest",
+	}
 
 	if _, err := driver.RefundPayment(t.Context(), request); err != nil {
 		t.Fatalf("retries consumed additional balance: %v", err)
@@ -284,7 +305,11 @@ func TestRefundRulesEnforceCurrencyBalanceAndStatus(t *testing.T) {
 
 	driver := memorypayment.New()
 	checkout := completedCheckout(t, driver)
-	request := payment.NewRefundRequest(checkout.PaymentID, payment.Money{Amount: 1000, Currency: "USD"}, "refund-1")
+	request := payment.RefundRequest{
+		PaymentID:      checkout.PaymentID,
+		Amount:         payment.Money{Amount: 1000, Currency: "USD"},
+		IdempotencyKey: "refund-1",
+	}
 
 	_, err := driver.RefundPayment(t.Context(), request)
 
@@ -296,7 +321,11 @@ func TestRefundRulesEnforceCurrencyBalanceAndStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request = payment.NewRefundRequest(request.PaymentID(), payment.Money{Amount: 1000, Currency: "EUR"}, request.IdempotencyKey())
+	request = payment.RefundRequest{
+		PaymentID:      request.PaymentID,
+		Amount:         payment.Money{Amount: 1000, Currency: "EUR"},
+		IdempotencyKey: request.IdempotencyKey,
+	}
 
 	_, err = driver.RefundPayment(t.Context(), request)
 
@@ -304,13 +333,21 @@ func TestRefundRulesEnforceCurrencyBalanceAndStatus(t *testing.T) {
 		t.Fatalf("wrong-currency refund = %v", err)
 	}
 
-	request = payment.NewRefundRequest(request.PaymentID(), payment.Money{Amount: 1000, Currency: "USD"}, request.IdempotencyKey())
+	request = payment.RefundRequest{
+		PaymentID:      request.PaymentID,
+		Amount:         payment.Money{Amount: 1000, Currency: "USD"},
+		IdempotencyKey: request.IdempotencyKey,
+	}
 
 	if _, err := driver.RefundPayment(t.Context(), request); err != nil {
 		t.Fatal(err)
 	}
 
-	request = payment.NewRefundRequest(request.PaymentID(), request.Amount(), "refund-extra")
+	request = payment.RefundRequest{
+		PaymentID:      request.PaymentID,
+		Amount:         request.Amount,
+		IdempotencyKey: "refund-extra",
+	}
 
 	_, err = driver.RefundPayment(t.Context(), request)
 
@@ -337,7 +374,11 @@ func TestRefundKeyCannotChangeAmount(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request := payment.NewRefundRequest(checkout.PaymentID, payment.Money{Amount: 200, Currency: "USD"}, "refund-1")
+	request := payment.RefundRequest{
+		PaymentID:      checkout.PaymentID,
+		Amount:         payment.Money{Amount: 200, Currency: "USD"},
+		IdempotencyKey: "refund-1",
+	}
 
 	refund, err := driver.RefundPayment(t.Context(), request)
 
@@ -345,7 +386,11 @@ func TestRefundKeyCannotChangeAmount(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request = payment.NewRefundRequest(request.PaymentID(), payment.Money{Amount: 300, Currency: "USD"}, request.IdempotencyKey())
+	request = payment.RefundRequest{
+		PaymentID:      request.PaymentID,
+		Amount:         payment.Money{Amount: 300, Currency: "USD"},
+		IdempotencyKey: request.IdempotencyKey,
+	}
 
 	_, err = driver.RefundPayment(t.Context(), request)
 
@@ -433,7 +478,10 @@ func TestSubscriptionCompletionObservesEnrollmentOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	completed, err := driver.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest(checkout.ID, "complete-subscription"))
+	completed, err := driver.CompleteCheckout(t.Context(), {
+		CheckoutID:     checkout.ID,
+		IdempotencyKey: "complete-subscription",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -492,7 +540,9 @@ func TestSubscriptionBillingPointersAreDetached(t *testing.T) {
 		t.Fatalf("lookup exposed stored pointer: %v", err)
 	}
 
-	request := payment.NewCancelSubscriptionRequest(checkout.SubscriptionID)
+	request := payment.CancelSubscriptionRequest{
+		SubscriptionID: checkout.SubscriptionID,
+	}
 
 	if err := driver.CancelSubscription(t.Context(), request); err != nil {
 		t.Fatal(err)
@@ -525,7 +575,11 @@ func TestSubscriptionKeyReplaysOriginalCheckout(t *testing.T) {
 		t.Fatalf("subscription replay = %v", err)
 	}
 
-	request = payment.NewSubscriptionCheckoutRequest("plan-yearly", request.ReturnURL(), request.IdempotencyKey())
+	request = payment.SubscriptionCheckoutRequest{
+		PlanReference:  "plan-yearly",
+		ReturnURL:      request.ReturnURL,
+		IdempotencyKey: request.IdempotencyKey,
+	}
 
 	_, err = driver.CreateSubscriptionCheckout(t.Context(), request)
 
@@ -623,7 +677,10 @@ func TestExpiredCheckoutCannotBeCompleted(t *testing.T) {
 		t.Fatalf("approval after expiry = %v", err)
 	}
 
-	_, err = driver.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest(checkout.ID, "complete-expired"))
+	_, err = driver.CompleteCheckout(t.Context(), {
+		CheckoutID:     checkout.ID,
+		IdempotencyKey: "complete-expired",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidState) {
 		t.Fatalf("completion after expiry = %v", err)
@@ -656,13 +713,21 @@ func TestPaymentResolutionCannotReplaceTerminalOutcome(t *testing.T) {
 // checkoutRequest supplies a positive, explicit one-time amount for isolated
 // scenarios. Every test owns a new driver, so this key is local to that test.
 func checkoutRequest() payment.CheckoutRequest {
-	return payment.NewCheckoutRequest(payment.Money{Amount: 1000, Currency: "USD"}, "https://shop.example/paid", "order-1")
+	return payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1000, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-1",
+	}
 }
 
 // subscriptionRequest supplies an existing synthetic plan, never a price or
 // inferred amount. Simulator plan references do not require a catalog registry.
 func subscriptionRequest() payment.SubscriptionCheckoutRequest {
-	return payment.NewSubscriptionCheckoutRequest("plan-monthly", "https://shop.example/account", "signup-1")
+	return payment.SubscriptionCheckoutRequest{
+		PlanReference:  "plan-monthly",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "signup-1",
+	}
 }
 
 // completedCheckout performs the shared approval-to-pending-money setup used by
@@ -680,7 +745,10 @@ func completedCheckout(t *testing.T, driver *memorypayment.Driver) payment.Check
 		t.Fatal(err)
 	}
 
-	checkout, err = driver.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest(checkout.ID, "complete-1"))
+	checkout, err = driver.CompleteCheckout(t.Context(), {
+		CheckoutID:     checkout.ID,
+		IdempotencyKey: "complete-1",
+	})
 
 	if err != nil {
 		t.Fatal(err)

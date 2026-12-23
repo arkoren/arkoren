@@ -105,7 +105,11 @@ func TestFakeAmbiguousAcceptanceIsExplicit(t *testing.T) {
 	t.Parallel()
 
 	fake := paymenttest.New()
-	request := payment.NewRefundRequest("pi_test", payment.Money{Amount: 100, Currency: "USD"}, "refund-1")
+	request := payment.RefundRequest{
+		PaymentID:      "pi_test",
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "refund-1",
+	}
 	fake.ReplyRefundPayment(payment.Refund{ID: "re_test"}, payment.ErrOutcomeUnknown)
 	fake.ReplyRefundPayment(payment.Refund{}, payment.ErrOutcomeUnknown)
 
@@ -204,15 +208,18 @@ func TestFakeHistoriesAreCopied(t *testing.T) {
 	attempted := fake.Attempted()
 
 	accepted := fake.Accepted()
-	attempted.CreatedCheckouts[0] = payment.NewCheckoutRequest(payment.Money{Amount: 1, Currency: "USD"},
-		"https://shop.example/paid", "rewritten")
+	attempted.CreatedCheckouts[0] = payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "rewritten",
+	}
 	accepted.CreatedCheckouts[0] = attempted.CreatedCheckouts[0]
 
-	if fake.Attempted().CreatedCheckouts[0].IdempotencyKey() != "order-1" {
+	if fake.Attempted().CreatedCheckouts[0].IdempotencyKey != "order-1" {
 		t.Fatal("attempt history was not copied")
 	}
 
-	if fake.Accepted().CreatedCheckouts[0].Amount().Amount != 1000 {
+	if fake.Accepted().CreatedCheckouts[0].Amount.Amount != 1000 {
 		t.Fatal("acceptance history was not copied")
 	}
 
@@ -239,7 +246,10 @@ func TestFakeCompletionAndCheckoutReadQueuesAreIndependent(t *testing.T) {
 		t.Fatalf("first read = %v", err)
 	}
 
-	_, err = fake.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest("cs_test", "complete-1"))
+	_, err = fake.CompleteCheckout(t.Context(), {
+		CheckoutID:     "cs_test",
+		IdempotencyKey: "complete-1",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -262,7 +272,11 @@ func TestFakeSubscriptionAndRefundReadScriptsCompleteSurface(t *testing.T) {
 	fake := paymenttest.New()
 	fake.ReplyCreateSubscriptionCheckout(payment.Checkout{ID: "cs_sub", SubscriptionID: "sub_test"}, nil)
 
-	checkout, err := fake.CreateSubscriptionCheckout(t.Context(), payment.NewSubscriptionCheckoutRequest("plan-test", "https://shop.example/account", "signup-1"))
+	checkout, err := fake.CreateSubscriptionCheckout(t.Context(), {
+		PlanReference:  "plan-test",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "signup-1",
+	})
 
 	if err != nil || checkout.SubscriptionID != "sub_test" {
 		t.Fatalf("subscription creation = %v", err)
@@ -288,7 +302,9 @@ func TestFakeCancellationCanBeAcceptedWithUnknownOutcome(t *testing.T) {
 	fake.ReplyCancelSubscription(payment.ErrUnavailable)
 	fake.ReplyCanceledSubscription(payment.ErrOutcomeUnknown)
 
-	request := payment.NewCancelSubscriptionRequest("sub_test")
+	request := payment.CancelSubscriptionRequest{
+		SubscriptionID: "sub_test",
+	}
 
 	err := fake.CancelSubscription(t.Context(), request)
 
@@ -317,7 +333,9 @@ func TestFakeResetClearsScriptsHistoriesAndFailures(t *testing.T) {
 	fake := paymenttest.New()
 	fake.ReplyCancelSubscription(nil)
 
-	if err := fake.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("sub_test")); err != nil {
+	if err := fake.CancelSubscription(t.Context(), {
+		SubscriptionID: "sub_test",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -376,5 +394,9 @@ func TestFakeConcurrentRepliesAndHistories(t *testing.T) {
 // checkoutRequest gives isolated fake tests valid explicit money and key syntax.
 // Tests do not depend on provider balances or idempotency retention semantics.
 func checkoutRequest() payment.CheckoutRequest {
-	return payment.NewCheckoutRequest(payment.Money{Amount: 1000, Currency: "USD"}, "https://shop.example/paid", "order-1")
+	return payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1000, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-1",
+	}
 }

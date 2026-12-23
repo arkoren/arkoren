@@ -53,10 +53,12 @@ func Run(t *testing.T, factory func(*testing.T) Fixture, config Policy) {
 // and journeys. Fixture.Amount can replace the journey amount. Fresh fixtures
 // keep its deterministic key from colliding with another journey.
 func checkoutRequest() payment.CheckoutRequest {
-	return payment.NewCheckoutRequest(payment.Money{Amount: 1200, Currency: "USD"}, "https://shop.example/paid", "conformance-order",
-		{
-			CancelURL: "https://shop.example/cart",
-		})
+	return payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "conformance-order",
+		CancelURL:      "https://shop.example/cart",
+	}
 }
 
 // requireError checks error identity without relying on vendor error strings.

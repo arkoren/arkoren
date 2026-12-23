@@ -9,8 +9,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"arkoren.dev/core/options"
 )
 
 // ClientChannel describes the intended client platform, not a payment method.
@@ -34,238 +32,125 @@ const (
 	ClientChannelAndroid ClientChannel = "android"
 )
 
-// PreparePaymentRequest immutably requests client-side initialization for a
-// positive explicit amount. It is separate from hosted checkout and completion.
-// Its zero value is invalid; no result or financial state is inferred from it.
+// PreparePaymentRequest requests client-side initialization for a positive
+// explicit amount, written where it is sent. It is separate from hosted checkout
+// and completion, and no result or financial state is inferred from it. Its zero
+// value is invalid. The client validates it before any driver runs, with the
+// checks in this order deciding the first error: Amount, IdempotencyKey,
+// Description, Reference, Channel, ReturnURL, DeviceReference. JSON keeps the
+// existing wire shape and refuses invalid values.
 //
 // Example:
 //
-//	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "order-1")
-//	if err := request.Err(); err != nil { return err }
-type PreparePaymentRequest struct {
-	// payload owns the scalar handoff request and its private JSON shape.
-	payload preparePaymentPayload
-	// err retains the first invalid setting even after subsequent replacement.
-	err error
-}
-
-// preparePaymentPayload is the single private tagged preparation representation.
-// Optional risk correlation is a constrained opaque string, never an arbitrary map.
-type preparePaymentPayload struct {
-	// Amount is positive integer money, never floating point.
-	Amount Money `json:"amount"`
-	// IdempotencyKey deduplicates this preparation within provider limits.
-	IdempotencyKey string `json:"idempotency_key"`
-	// Description is optional provider-visible text, at most 127 runes.
-	Description string `json:"description,omitzero"`
-	// Reference is optional application correlation text, at most 127 runes.
-	Reference string `json:"reference,omitzero"`
-	// Channel optionally names the intended client platform.
-	Channel ClientChannel `json:"channel,omitzero"`
-	// ReturnURL optionally supplies an application-approved client callback URI.
-	ReturnURL string `json:"return_url,omitzero"`
-	// DeviceReference is opaque provider risk correlation, at most 255 bytes.
-	DeviceReference string `json:"device_reference,omitzero"`
-}
-
-// PreparePaymentRequestOptions configures the optional parts of
-// [NewPreparePaymentRequest]. When several literals are given, each non-zero
-// field of a later one replaces the earlier value (see [options.Merge]).
-//
-// Example:
-//
-//	request := payment.NewPreparePaymentRequest(amount, "order-1", {
-//		Channel:   payment.ClientChannelIOS,
-//		ReturnURL: "com.example.shop:/payment",
+//	prepared, err := client.PreparePayment(ctx, {
+//		Amount:         {Amount: 1200, Currency: "USD"},
+//		IdempotencyKey: "order-1",
+//		Channel:        payment.ClientChannelIOS,
+//		ReturnURL:      "com.example.shop:/payment",
 //	})
-//	_ = request.Channel()
-type PreparePaymentRequestOptions struct {
+type PreparePaymentRequest struct {
+	// Amount is the required positive integer money, never floating point.
+	Amount Money `json:"amount"`
+
+	// IdempotencyKey is the required 1-38 byte key that deduplicates this
+	// preparation within provider limits.
+	IdempotencyKey string `json:"idempotency_key"`
+
 	// Description is optional provider-visible text, limited to 127 runes.
 	// Controls and malformed UTF-8 are errors; do not put secrets here.
-	Description string
+	Description string `json:"description,omitzero"`
 
 	// Reference is optional application correlation text, at most 127 runes. It
 	// is not authorization or idempotency and must contain no controls or secrets.
-	Reference string
+	Reference string `json:"reference,omitzero"`
 
 	// Channel is the optional client platform. Empty means unspecified; unknown
 	// values are errors rather than provider-specific escape hatches.
-	Channel ClientChannel
+	Channel ClientChannel `json:"channel,omitzero"`
 
 	// ReturnURL is an optional HTTPS, loopback HTTP, or syntactically valid
 	// custom native callback URI. Dangerous schemes, controls, and credentials
 	// are rejected. The application MUST authorize its own scheme/host allowlist
-	// before construction; syntax validation cannot establish scheme registration
-	// or application ownership. Hosted checkout's stricter redirect policy is
+	// before sending; syntax validation cannot establish scheme registration or
+	// application ownership. Hosted checkout's stricter redirect policy is
 	// unchanged.
-	ReturnURL string
+	ReturnURL string `json:"return_url,omitzero"`
 
 	// DeviceReference is optional opaque provider risk correlation, at most 255
 	// bytes without whitespace, controls, or malformed UTF-8. Empty omits it.
 	// This value is not a general metadata bag, authorization, or payment
 	// instrument.
-	DeviceReference string
+	DeviceReference string `json:"device_reference,omitzero"`
 }
 
-// NewPreparePaymentRequest copies a positive amount and required key, then the
-// optional fields. Required input is validated first, then Description,
-// Reference, Channel, ReturnURL and DeviceReference; the first error is kept and
-// reported by [PreparePaymentRequest.Err]. No I/O or confirmation occurs.
+// preparePaymentWire has PreparePaymentRequest's fields and tags but none of its
+// methods, so the JSON methods cannot recurse.
+type preparePaymentWire PreparePaymentRequest
+
+// check reports the first invalid field, in the documented order, without a
+// context or I/O. Values are not echoed.
+func (preparePaymentRequest PreparePaymentRequest) check() error {
+	return firstError(checkPositiveMoney(preparePaymentRequest.Amount),
+		checkKey(preparePaymentRequest.IdempotencyKey),
+		checkText(preparePaymentRequest.Description, "description", 127),
+		checkText(preparePaymentRequest.Reference, "reference", 127),
+		checkChannel(preparePaymentRequest.Channel),
+		checkCallbackURL(preparePaymentRequest.ReturnURL),
+		checkOptionalIdentity(preparePaymentRequest.DeviceReference, "device_reference"))
+}
+
+// Validate checks the context first. Cancellation never becomes an uncertain
+// mutation outcome before dispatch, even when the request is also invalid. It
+// then checks every field in the order [PreparePaymentRequest] documents.
 //
 // Example:
 //
-//	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "order-1")
-//	if err := request.Err(); err != nil { return err }
-func NewPreparePaymentRequest(amount Money, key string, layers ...PreparePaymentRequestOptions) PreparePaymentRequest {
-	settings := options.Merge(layers)
-	request := PreparePaymentRequest{payload: preparePaymentPayload{
-		Amount: amount, IdempotencyKey: key,
-	}}
-	request.err = request.Err()
-	request.err = firstError(request.err,
-		checkText(settings.Description, "description", 127),
-		checkText(settings.Reference, "reference", 127),
-		checkChannel(settings.Channel),
-		checkCallbackURL(settings.ReturnURL),
-		checkOptionalIdentity(settings.DeviceReference, "device_reference"))
-	request.payload.Description = settings.Description
-	request.payload.Reference = settings.Reference
-	request.payload.Channel = settings.Channel
-	request.payload.ReturnURL = settings.ReturnURL
-	request.payload.DeviceReference = settings.DeviceReference
-
-	return request
-}
-
-// Amount returns a detached Money copy. Mutating it does not change this request
-// or imply that initialization has authorized or transferred any funds.
-//
-// Example:
-//
-//	_ = request.Amount().Currency
-func (preparePaymentRequest PreparePaymentRequest) Amount() Money {
-	return preparePaymentRequest.payload.Amount
-}
-
-// IdempotencyKey returns this preparation's required mutation key verbatim.
-// Deduplication is provider-scoped and bounded by provider retention.
-//
-// Example:
-//
-//	_ = request.IdempotencyKey()
-func (preparePaymentRequest PreparePaymentRequest) IdempotencyKey() string {
-	return preparePaymentRequest.payload.IdempotencyKey
-}
-
-// Description returns optional provider-visible text without normalization.
-// Empty means omitted rather than an inferred product description.
-//
-// Example:
-//
-//	_ = request.Description()
-func (preparePaymentRequest PreparePaymentRequest) Description() string {
-	return preparePaymentRequest.payload.Description
-}
-
-// Reference returns optional application correlation, not a resource identity.
-// No provider lookup or authorization is implied by a nonempty value.
-//
-// Example:
-//
-//	_ = request.Reference()
-func (preparePaymentRequest PreparePaymentRequest) Reference() string {
-	return preparePaymentRequest.payload.Reference
-}
-
-// Channel returns the optional intended client platform. It does not guarantee
-// that a provider enables any particular wallet or payment method.
-//
-// Example:
-//
-//	_ = request.Channel()
-func (preparePaymentRequest PreparePaymentRequest) Channel() ClientChannel {
-	return preparePaymentRequest.payload.Channel
-}
-
-// ReturnURL returns the optional client callback URI verbatim. The application
-// owns its allowlist and must not treat syntax validation as destination trust.
-//
-// Example:
-//
-//	_ = request.ReturnURL()
-func (preparePaymentRequest PreparePaymentRequest) ReturnURL() string {
-	return preparePaymentRequest.payload.ReturnURL
-}
-
-// DeviceReference returns optional opaque provider risk correlation. It is not
-// financial identity and should be excluded from ordinary logs and telemetry.
-//
-// Example:
-//
-//	_ = request.DeviceReference()
-func (preparePaymentRequest PreparePaymentRequest) DeviceReference() string {
-	return preparePaymentRequest.payload.DeviceReference
-}
-
-// Err reports the first construction error or invalid zero value without I/O.
-// Required amount/key validation precedes optional settings; values are not echoed.
-//
-// Example:
-//
-//	if err := request.Err(); err != nil { return err }
-func (preparePaymentRequest PreparePaymentRequest) Err() error {
-	return firstError(preparePaymentRequest.err, checkPositiveMoney(preparePaymentRequest.payload.Amount),
-		checkKey(preparePaymentRequest.payload.IdempotencyKey),
-		checkText(preparePaymentRequest.payload.Description, "description", 127),
-		checkText(preparePaymentRequest.payload.Reference, "reference", 127),
-		checkChannel(preparePaymentRequest.payload.Channel), checkCallbackURL(preparePaymentRequest.payload.ReturnURL),
-		checkOptionalIdentity(preparePaymentRequest.payload.DeviceReference, "device_reference"))
-}
-
-// Validate checks context before Err. Cancellation never becomes an uncertain
-// mutation outcome before dispatch, even when the request is also invalid.
-//
-// Example:
-//
-//	if err := request.Validate(ctx); err != nil { return err }
+//	if err := request.Validate(ctx); err != nil {
+//		return err
+//	}
 func (preparePaymentRequest PreparePaymentRequest) Validate(ctx context.Context) error {
 	if err := CheckContext(ctx); err != nil {
 		return err
 	}
 
-	return preparePaymentRequest.Err()
+	return preparePaymentRequest.check()
 }
 
-// MarshalJSON emits the private snake_case payload only when valid. Remembered
-// invalid settings cannot be erased by serializing their later replacements.
+// MarshalJSON emits the snake_case wire shape only for a valid request; an
+// invalid one returns its validation error.
 //
 // Example:
 //
 //	data, err := json.Marshal(request)
-//	if err != nil { return err }
+//	if err != nil {
+//		return err
+//	}
 //	_ = data
 func (preparePaymentRequest PreparePaymentRequest) MarshalJSON() ([]byte, error) {
-	if err := preparePaymentRequest.Err(); err != nil {
+	if err := preparePaymentRequest.check(); err != nil {
 		return nil, err
 	}
 
-	return json.Marshal(preparePaymentRequest.payload)
+	return json.Marshal(preparePaymentWire(preparePaymentRequest))
 }
 
 // UnmarshalJSON validates fresh temporary state and commits only on success.
-// Errors preserve the receiver's prior payload and validation state.
+// Errors preserve the receiver's prior value.
 //
 // Example:
 //
-//	if err := json.Unmarshal(data, &request); err != nil { return err }
+//	var request payment.PreparePaymentRequest
+//	if err := json.Unmarshal(data, &request); err != nil {
+//		return err
+//	}
 func (preparePaymentRequest *PreparePaymentRequest) UnmarshalJSON(data []byte) error {
 	var next PreparePaymentRequest
 
-	if err := json.Unmarshal(data, &next.payload); err != nil {
+	if err := json.Unmarshal(data, (*preparePaymentWire)(&next)); err != nil {
 		return err
 	}
 
-	if err := next.Err(); err != nil {
+	if err := next.check(); err != nil {
 		return err
 	}
 

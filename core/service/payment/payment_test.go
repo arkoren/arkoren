@@ -200,12 +200,14 @@ func TestClientRejectsNilDriverBeforeTelemetry(t *testing.T) {
 func TestClientForwardsCheckoutVerbatimAndWithoutHydration(t *testing.T) {
 	t.Parallel()
 
-	want := payment.NewCheckoutRequest(payment.Money{Amount: 2500, Currency: "USD"},
-		"https://shop.example/paid?checkout={CHECKOUT_SESSION_ID}", "order-123", {
-			CancelURL:   "https://shop.example/cart",
-			Description: "Books",
-			Reference:   "order-123",
-		})
+	want := payment.CheckoutRequest{
+		Amount:         payment.Money{Amount: 2500, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid?checkout={CHECKOUT_SESSION_ID}",
+		IdempotencyKey: "order-123",
+		CancelURL:      "https://shop.example/cart",
+		Description:    "Books",
+		Reference:      "order-123",
+	}
 
 	calls := 0
 	driver := &checkoutDriver{create: func(_ context.Context, request payment.CheckoutRequest) (payment.Checkout, error) {
@@ -247,8 +249,11 @@ func TestClientDoesNotDispatchBackgroundWork(t *testing.T) {
 			t.Fatalf("construction dispatched %d operations", calls)
 		}
 
-		_, err := client.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
-			payment.Money{Amount: 100, Currency: "USD"}, "https://shop.example/paid", "order-123"))
+		_, err := client.CreateCheckout(t.Context(), {
+			Amount:         payment.Money{Amount: 100, Currency: "USD"},
+			ReturnURL:      "https://shop.example/paid",
+			IdempotencyKey: "order-123",
+		})
 
 		if err != nil {
 			t.Fatal(err)
@@ -295,8 +300,11 @@ func TestClientPreservesDispatchedCancellationCause(t *testing.T) {
 		return payment.Checkout{}, fmt.Errorf("%w: %w", payment.ErrOutcomeUnknown, context.Cause(ctx))
 	}}
 
-	_, err := payment.New(driver).CreateCheckout(ctx, payment.NewCheckoutRequest(
-		payment.Money{Amount: 100, Currency: "USD"}, "https://shop.example/paid", "order-123"))
+	_, err := payment.New(driver).CreateCheckout(ctx, {
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-123",
+	})
 
 	if !errors.Is(err, payment.ErrOutcomeUnknown) {
 		t.Fatalf("CreateCheckout = %v, want ErrOutcomeUnknown", err)
@@ -370,8 +378,11 @@ func TestUnknownOutcomeTelemetryPrecedesJoinedCauses(t *testing.T) {
 		Telemetry: fake.Telemetry(t),
 	})
 
-	_, err := client.CreateCheckout(ctx, payment.NewCheckoutRequest(
-		payment.Money{Amount: 1200, Currency: "USD"}, "https://shop.example/paid", "order-unknown"))
+	_, err := client.CreateCheckout(ctx, {
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "order-unknown",
+	})
 
 	for _, target := range []error{payment.ErrOutcomeUnknown, payment.ErrUnavailable, context.Canceled, cause} {
 		if !errors.Is(err, target) {
@@ -407,13 +418,14 @@ func TestCheckoutTelemetryOmitsRequestAndResponseSecrets(t *testing.T) {
 		Telemetry: fake.Telemetry(t),
 	})
 
-	_, err := client.CreateCheckout(t.Context(), payment.NewCheckoutRequest(
-		payment.Money{Amount: 987654321, Currency: "USD"}, "https://shop.example/private-return", "private-key",
-		{
-			Description: "private-description",
-			Reference:   "private-reference",
-			CancelURL:   "https://shop.example/private-cancel",
-		}))
+	_, err := client.CreateCheckout(t.Context(), {
+		Amount:         payment.Money{Amount: 987654321, Currency: "USD"},
+		ReturnURL:      "https://shop.example/private-return",
+		IdempotencyKey: "private-key",
+		Description:    "private-description",
+		Reference:      "private-reference",
+		CancelURL:      "https://shop.example/private-cancel",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -508,7 +520,10 @@ func TestClientPreparationNilDriverFailsBeforeTelemetry(t *testing.T) {
 		Telemetry: instrumentation.Telemetry(t),
 	})
 
-	_, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1"))
+	_, err := client.PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatal("nil driver accepted")
@@ -525,12 +540,13 @@ func TestClientPreparationForwardsSessionOnlyResultWithoutHydration(t *testing.T
 	t.Parallel()
 
 	backend := paymenttest.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-		{
-			Reference:       "order-1",
-			Channel:         payment.ClientChannelAndroid,
-			DeviceReference: "device-1",
-		})
+	request := payment.PreparePaymentRequest{
+		Amount:          payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey:  "prepare-1",
+		Reference:       "order-1",
+		Channel:         payment.ClientChannelAndroid,
+		DeviceReference: "device-1",
+	}
 
 	want := payment.Preparation{Action: payment.NewClientSession("vendor.session", "session-1", "sdk-data")}
 	backend.ReplyPreparePayment(want, nil)
@@ -568,14 +584,15 @@ func TestClientPreparationTelemetryRedactsBothSides(t *testing.T) {
 		Telemetry: instrumentation.Telemetry(t),
 	})
 
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 987654321, Currency: "USD"}, "private-key",
-		{
-			Description:     "private-description",
-			Reference:       "private-reference",
-			DeviceReference: "private-device",
-			ReturnURL:       "com.example.private:/payment",
-			Channel:         payment.ClientChannelIOS,
-		})
+	request := payment.PreparePaymentRequest{
+		Amount:          payment.Money{Amount: 987654321, Currency: "USD"},
+		IdempotencyKey:  "private-key",
+		Description:     "private-description",
+		Reference:       "private-reference",
+		DeviceReference: "private-device",
+		ReturnURL:       "com.example.private:/payment",
+		Channel:         payment.ClientChannelIOS,
+	}
 
 	if _, err := client.PreparePayment(t.Context(), request); err != nil {
 		t.Fatal(err)
@@ -615,8 +632,10 @@ func TestClientPreparationPreservesUncertainAcceptance(t *testing.T) {
 		Telemetry: instrumentation.Telemetry(t),
 	})
 
-	prepared, err := client.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 100, Currency: "USD"}, "prepare-1"))
+	prepared, err := client.PreparePayment(t.Context(), {
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	})
 
 	for _, target := range []error{payment.ErrOutcomeUnknown, payment.ErrUnavailable, context.Canceled} {
 		if !errors.Is(err, target) {

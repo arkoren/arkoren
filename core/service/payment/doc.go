@@ -31,20 +31,27 @@
 // Example:
 //
 //	client := payment.New(driver)
-//	request := payment.NewCheckoutRequest(payment.Money{Amount: 2500, Currency: "USD"},
-//		"https://shop.example/paid", "order-123")
+//	request := payment.CheckoutRequest{
+//		Amount:         payment.Money{Amount: 2500, Currency: "USD"},
+//		ReturnURL:      "https://shop.example/paid",
+//		IdempotencyKey: "order-123",
+//	}
 //	checkout, err := client.CreateCheckout(ctx, request)
 //	if err != nil {
 //		return err
 //	}
 //	_ = checkout.ApprovalURL
 //
-// Requests are immutable values published by New*Request constructors. Optional
-// settings are an Options literal on the constructor (for example
-// CheckoutRequestOptions); invalid required inputs are reported before optional
-// ones. Err reports the first input error without a context, while
-// Validate checks context first. Money inputs/getters are copied. JSON validates
-// before encoding and decodes temporary state, replacing only on success.
+// Requests are plain structs with exported fields, written where they are sent:
+// there are no constructors, option literals or getters. Pass the literal to the
+// client method, or build it in a variable first. The zero value of each is
+// invalid. Every client method validates its request before any driver or
+// telemetry work, in a documented field order that decides the first error;
+// Validate does the same check, after the context, for direct driver calls and
+// fakes. Requests hold only scalars and Money values, so a copy is always
+// detached. JSON keeps the existing wire shape byte for byte, refuses to encode
+// an invalid value (applications persist requests for retries) and decodes into
+// temporary state, replacing the target only on success.
 // NewMoney validates integer minor units without changing Money's record fields.
 // Hosted return URLs still require HTTPS or loopback HTTP; preparation callbacks
 // additionally allow custom native URI syntax. Applications own the allowlist:

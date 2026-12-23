@@ -255,13 +255,14 @@ func TestPaymentEventsRedactPreparationSecretsAndNativeErrors(t *testing.T) {
 		Events: bus,
 	})
 
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 123456, Currency: "USD"}, "private-key",
-		{
-			Description:     "private-description",
-			Reference:       "private-reference",
-			ReturnURL:       "https://private.example/callback",
-			DeviceReference: "private-device",
-		})
+	request := payment.PreparePaymentRequest{
+		Amount:          payment.Money{Amount: 123456, Currency: "USD"},
+		IdempotencyKey:  "private-key",
+		Description:     "private-description",
+		Reference:       "private-reference",
+		ReturnURL:       "https://private.example/callback",
+		DeviceReference: "private-device",
+	}
 
 	if _, err := client.PreparePayment(t.Context(), request); err != nil {
 		t.Fatal(err)
@@ -358,19 +359,32 @@ func TestPaymentEventsObserveHostedAndSubscriptionCalls(t *testing.T) {
 
 	amount := payment.Money{Amount: 2500, Currency: "USD"}
 
-	if _, err := client.CreateCheckout(t.Context(), payment.NewCheckoutRequest(amount, "https://shop.example/return", "create-key")); err != nil {
+	if _, err := client.CreateCheckout(t.Context(), {
+		Amount:         amount,
+		ReturnURL:      "https://shop.example/return",
+		IdempotencyKey: "create-key",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := client.CreateSubscriptionCheckout(t.Context(), payment.NewSubscriptionCheckoutRequest("private-plan", "https://shop.example/return", "enroll-key")); err != nil {
+	if _, err := client.CreateSubscriptionCheckout(t.Context(), {
+		PlanReference:  "private-plan",
+		ReturnURL:      "https://shop.example/return",
+		IdempotencyKey: "enroll-key",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := client.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest("private-checkout", "complete-key")); err != nil {
+	if _, err := client.CompleteCheckout(t.Context(), {
+		CheckoutID:     "private-checkout",
+		IdempotencyKey: "complete-key",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := client.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("private-subscription")); err != nil {
+	if err := client.CancelSubscription(t.Context(), {
+		SubscriptionID: "private-subscription",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -408,7 +422,11 @@ func TestPaymentEventsRefundReplayReportsCallsNotReturnedFunds(t *testing.T) {
 		Events: bus,
 	})
 
-	request := payment.NewRefundRequest("private-payment", payment.Money{Amount: 500, Currency: "USD"}, "private-key")
+	request := payment.RefundRequest{
+		PaymentID:      "private-payment",
+		Amount:         payment.Money{Amount: 500, Currency: "USD"},
+		IdempotencyKey: "private-key",
+	}
 
 	for range 2 {
 		result, err := client.RefundPayment(t.Context(), request)
@@ -477,7 +495,9 @@ func TestPaymentEventsUnsupportedProviderResultIsClassified(t *testing.T) {
 		Events: bus,
 	})
 
-	if err := client.CancelSubscription(t.Context(), payment.NewCancelSubscriptionRequest("private-subscription")); !errors.Is(err, payment.ErrUnsupported) {
+	if err := client.CancelSubscription(t.Context(), {
+		SubscriptionID: "private-subscription",
+	}); !errors.Is(err, payment.ErrUnsupported) {
 		t.Fatal(err)
 	}
 

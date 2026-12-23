@@ -109,8 +109,10 @@ func checkExpiredContext(t *testing.T, driver payment.Driver) {
 func checkContextErrors(ctx context.Context, t *testing.T, driver payment.Driver, target error) {
 	t.Helper()
 
-	_, err := driver.PreparePayment(ctx, payment.NewPreparePaymentRequest(
-		payment.Money{Amount: 100, Currency: "USD"}, "prepare-test"))
+	_, err := driver.PreparePayment(ctx, {
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-test",
+	})
 
 	requireError(t, err, target)
 
@@ -118,7 +120,11 @@ func checkContextErrors(ctx context.Context, t *testing.T, driver payment.Driver
 
 	requireError(t, err, target)
 
-	_, err = driver.CreateSubscriptionCheckout(ctx, payment.NewSubscriptionCheckoutRequest("plan-test", "https://shop.example/account", "signup-test"))
+	_, err = driver.CreateSubscriptionCheckout(ctx, {
+		PlanReference:  "plan-test",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "signup-test",
+	})
 
 	requireError(t, err, target)
 
@@ -126,7 +132,10 @@ func checkContextErrors(ctx context.Context, t *testing.T, driver payment.Driver
 
 	requireError(t, err, target)
 
-	_, err = driver.CompleteCheckout(ctx, payment.NewCompleteCheckoutRequest("checkout-test", "complete-test"))
+	_, err = driver.CompleteCheckout(ctx, {
+		CheckoutID:     "checkout-test",
+		IdempotencyKey: "complete-test",
+	})
 
 	requireError(t, err, target)
 
@@ -134,7 +143,11 @@ func checkContextErrors(ctx context.Context, t *testing.T, driver payment.Driver
 
 	requireError(t, err, target)
 
-	_, err = driver.RefundPayment(ctx, payment.NewRefundRequest("payment-test", payment.Money{Amount: 100, Currency: "USD"}, "refund-test"))
+	_, err = driver.RefundPayment(ctx, {
+		PaymentID:      "payment-test",
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "refund-test",
+	})
 
 	requireError(t, err, target)
 
@@ -146,7 +159,9 @@ func checkContextErrors(ctx context.Context, t *testing.T, driver payment.Driver
 
 	requireError(t, err, target)
 
-	err = driver.CancelSubscription(ctx, payment.NewCancelSubscriptionRequest("subscription-test"))
+	err = driver.CancelSubscription(ctx, {
+		SubscriptionID: "subscription-test",
+	})
 
 	requireError(t, err, target)
 }

@@ -15,7 +15,10 @@ func TestFakePreparationRequiresExplicitValidReply(t *testing.T) {
 	t.Parallel()
 
 	fake := paymenttest.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	}
 
 	_, err := fake.PreparePayment(t.Context(), request)
 
@@ -42,7 +45,10 @@ func TestFakePreparationUncertaintyIsExplicit(t *testing.T) {
 	t.Parallel()
 
 	fake := paymenttest.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	}
 	want := payment.Preparation{Action: payment.NewClientSession("vendor.session", "session-1", "sdk-data")}
 	cause := errors.New("transport stopped")
 	fake.ReplyPreparePayment(want, errors.Join(payment.ErrOutcomeUnknown, cause))
@@ -65,7 +71,10 @@ func TestFakePreparationUncertaintyIsExplicit(t *testing.T) {
 		t.Fatal("preparation invented a financial read reply")
 	}
 
-	_, err = fake.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest("cs_1", "capture-1"))
+	_, err = fake.CompleteCheckout(t.Context(), {
+		CheckoutID:     "cs_1",
+		IdempotencyKey: "capture-1",
+	})
 
 	if !errors.Is(err, paymenttest.ErrUnexpectedCall) {
 		t.Fatal("preparation invented a completion reply")
@@ -78,7 +87,10 @@ func TestFakePreparationPreflightDoesNotConsumeQueues(t *testing.T) {
 	t.Parallel()
 
 	fake := paymenttest.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	}
 	want := payment.Preparation{Action: payment.NewClientOrder("paypal.order", "ORDER-1")}
 	fake.ReplyPreparePayment(want, nil)
 	fake.FailNext(payment.ErrUnavailable)
@@ -115,7 +127,10 @@ func TestFakePreparationHistoryAndResetDetach(t *testing.T) {
 	t.Parallel()
 
 	fake := paymenttest.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	}
 	fake.ReplyPreparePayment(payment.Preparation{Action: payment.NewClientOrder("paypal.order", "ORDER-1")}, nil)
 
 	if _, err := fake.PreparePayment(t.Context(), request); err != nil {
@@ -125,7 +140,7 @@ func TestFakePreparationHistoryAndResetDetach(t *testing.T) {
 	history := fake.PreparedPayments()
 	history[0] = payment.PreparePaymentRequest{}
 
-	if fake.PreparedPayments()[0].IdempotencyKey() != "prepare-1" {
+	if fake.PreparedPayments()[0].IdempotencyKey != "prepare-1" {
 		t.Fatal("history slice aliased fake")
 	}
 

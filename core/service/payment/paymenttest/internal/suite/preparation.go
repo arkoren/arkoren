@@ -14,7 +14,10 @@ func checkPreparation(t *testing.T, harness Fixture, config Policy) {
 	t.Helper()
 
 	amount := cmp.Or(harness.Amount, payment.Money{Amount: 1200, Currency: "USD"})
-	request := payment.NewPreparePaymentRequest(amount, "conformance-prepare")
+	request := payment.PreparePaymentRequest{
+		Amount:         amount,
+		IdempotencyKey: "conformance-prepare",
+	}
 
 	prepared, err := harness.Driver.PreparePayment(t.Context(), request)
 

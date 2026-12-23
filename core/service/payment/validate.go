@@ -41,8 +41,8 @@ func checkID(ctx context.Context, value, field string) error {
 	return checkIdentity(value, field)
 }
 
-// checkIdentity is context-free opaque identity validation shared by immutable
-// request construction and contextual driver preflight. It never echoes input.
+// checkIdentity is context-free opaque identity validation shared by request
+// validation and contextual driver preflight. It never echoes input.
 func checkIdentity(value, field string) error {
 	if value == "" || len(value) > 255 {
 		return fmt.Errorf("%w: %s length", ErrInvalidRequest, field)
@@ -91,32 +91,14 @@ func checkPositiveMoney(money Money) error {
 	return err
 }
 
-// checkCheckoutText validates the shared optional checkout text and required
-// mutation key. Description may be empty for subscription checkouts.
-func checkCheckoutText(description, reference, key string) error {
-	if err := checkText(description, "description", 127); err != nil {
-		return err
-	}
-
-	if err := checkText(reference, "reference", 127); err != nil {
-		return err
-	}
-
-	return checkKey(key)
-}
-
-// checkRedirects requires a return URL and validates the optional cancellation
-// URL with the same policy. It leaves both input strings unchanged.
-func checkRedirects(returnURL, cancelURL string) error {
-	if err := checkURL(returnURL); err != nil {
+// checkReturnURL requires a hosted return URL, naming the field in the error so
+// it can be told apart from an optional cancellation URL.
+func checkReturnURL(value string) error {
+	if err := checkURL(value); err != nil {
 		return fmt.Errorf("return_url: %w", err)
 	}
 
-	if cancelURL == "" {
-		return nil
-	}
-
-	return checkURL(cancelURL)
+	return nil
 }
 
 // checkURL rejects controls, credentials and fragments before enforcing HTTPS,

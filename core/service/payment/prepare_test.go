@@ -10,61 +10,42 @@ import (
 	"arkoren.dev/core/service/payment"
 )
 
-// TestPrepareOptionsPublishDetachedValues checks the Money ownership boundaries
-// and that every optional preparation setting is captured.
-func TestPrepareOptionsPublishDetachedValues(t *testing.T) {
+// TestPrepareAcceptsEveryField checks that a request using every optional field
+// is valid and that Money is a value, so editing a copy cannot change it.
+func TestPrepareAcceptsEveryField(t *testing.T) {
 	t.Parallel()
 
-	amount := payment.Money{Amount: 1200, Currency: "USD"}
-	request := payment.NewPreparePaymentRequest(amount, "prepare-1", {
+	request := payment.PreparePaymentRequest{
+		Amount:          {Amount: 1200, Currency: "USD"},
+		IdempotencyKey:  "prepare-1",
 		Description:     "Book",
 		Reference:       "order-1",
 		Channel:         payment.ClientChannelIOS,
 		ReturnURL:       "com.example.shop:/payment",
 		DeviceReference: "device-1",
-	})
-
+	}
+	amount := request.Amount
 	amount.Amount = 1
-	copy := request.Amount()
-	copy.Amount = 2
 
-	if copy.Amount == request.Amount().Amount {
-		t.Fatal("Money getter did not detach")
+	if request.Amount.Amount != 1200 {
+		t.Fatal("Money was shared")
 	}
 
-	if request.Amount().Amount != 1200 || request.Description() != "Book" {
-		t.Fatal("owned values changed")
-	}
-
-	if request.Reference() != "order-1" || request.Channel() != payment.ClientChannelIOS {
-		t.Fatal("options changed publication")
-	}
-
-	if request.ReturnURL() != "com.example.shop:/payment" || request.DeviceReference() != "device-1" {
-		t.Fatal("callback or device reference changed")
-	}
-
-	if request.IdempotencyKey() != "prepare-1" || request.Err() != nil {
-		t.Fatal("published required values changed")
+	if err := request.Validate(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// TestPrepareOptionsApplyOnInvalidInput checks that later literals win and that
-// required-input errors keep precedence, including after valid optional input.
-func TestPrepareOptionsApplyOnInvalidInput(t *testing.T) {
+// TestPrepareRequiredErrorsPrecedeOptional checks that an invalid amount is
+// reported ahead of invalid optional text.
+func TestPrepareRequiredErrorsPrecedeOptional(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewPreparePaymentRequest(payment.Money{}, "", {
-		Description: "first",
-	}, {
-		Description: "second",
-	})
-
-	if request.Description() != "second" {
-		t.Fatal("later literal did not replace the description")
+	request := payment.PreparePaymentRequest{
+		Description: "bad\n",
 	}
 
-	if !strings.Contains(request.Err().Error(), "positive") {
+	if !strings.Contains(request.Validate(t.Context()).Error(), "positive") {
 		t.Fatal("required error lost precedence")
 	}
 }
@@ -74,17 +55,19 @@ func TestPrepareOptionsApplyOnInvalidInput(t *testing.T) {
 func TestPrepareFirstInvalidSettingIsReported(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1", {
-		Reference: "bad\n",
-		Channel:   "unknown",
-		ReturnURL: "javascript:alert(1)",
-	})
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+		Reference:      "bad\n",
+		Channel:        "unknown",
+		ReturnURL:      "javascript:alert(1)",
+	}
 
-	if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
+	if !errors.Is(request.Validate(t.Context()), payment.ErrInvalidRequest) {
 		t.Fatal("invalid settings accepted")
 	}
 
-	if !strings.Contains(request.Err().Error(), "reference") {
+	if !strings.Contains(request.Validate(t.Context()).Error(), "reference") {
 		t.Fatal("first invalid setting replaced")
 	}
 }
@@ -96,16 +79,17 @@ func TestPrepareAcceptsOptionalCallbackURIs(t *testing.T) {
 
 	for _, location := range []string{"", "https://shop.example/paid", "http://localhost:8080/paid",
 		"http://127.0.0.1/paid", "http://[::1]/paid", "com.example.shop:/payment", "myapp://payment/return", "myapp:payment"} {
-		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-			{
-				ReturnURL: location,
-			})
+		request := payment.PreparePaymentRequest{
+			Amount:         payment.Money{Amount: 100, Currency: "USD"},
+			IdempotencyKey: "prepare-1",
+			ReturnURL:      location,
+		}
 
-		if err := request.Err(); err != nil {
+		if err := request.Validate(t.Context()); err != nil {
 			t.Fatalf("callback %q: %v", location, err)
 		}
 
-		if request.ReturnURL() != location {
+		if request.ReturnURL != location {
 			t.Fatal("callback normalized")
 		}
 	}
@@ -121,12 +105,13 @@ func TestPrepareRejectsUnsafeCallbackURIs(t *testing.T) {
 		"myapp://user:password@host/paid", "myapp://host/%0a", "myapp://host/%C2%85", "myapp://host/\n",
 		"myapp://host/paid#", "myapp://host/paid#fragment",
 		"myapp:", "myapp://host/with space", "myapp://host/%zz", "https://user:password@shop.example/paid"} {
-		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-			{
-				ReturnURL: location,
-			})
+		request := payment.PreparePaymentRequest{
+			Amount:         payment.Money{Amount: 100, Currency: "USD"},
+			IdempotencyKey: "prepare-1",
+			ReturnURL:      location,
+		}
 
-		if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
+		if !errors.Is(request.Validate(t.Context()), payment.ErrInvalidRequest) {
 			t.Fatalf("unsafe callback accepted: %q", location)
 		}
 	}
@@ -138,12 +123,13 @@ func TestPrepareRejectsUnsafeDeviceReferences(t *testing.T) {
 	t.Parallel()
 
 	for _, reference := range []string{"two words", "device\n", "device\x00", "device\u2003", "\xff", strings.Repeat("a", 256)} {
-		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-			{
-				DeviceReference: reference,
-			})
+		request := payment.PreparePaymentRequest{
+			Amount:          payment.Money{Amount: 100, Currency: "USD"},
+			IdempotencyKey:  "prepare-1",
+			DeviceReference: reference,
+		}
 
-		if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
+		if !errors.Is(request.Validate(t.Context()), payment.ErrInvalidRequest) {
 			t.Fatal("unsafe device reference accepted")
 		}
 	}
@@ -155,23 +141,25 @@ func TestPrepareDeviceReferenceAndChannelLimits(t *testing.T) {
 	t.Parallel()
 
 	for _, channel := range []payment.ClientChannel{"", payment.ClientChannelWeb, payment.ClientChannelIOS, payment.ClientChannelAndroid} {
-		request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-			{
-				Channel:         channel,
-				DeviceReference: strings.Repeat("a", 255),
-			})
+		request := payment.PreparePaymentRequest{
+			Amount:          payment.Money{Amount: 100, Currency: "USD"},
+			IdempotencyKey:  "prepare-1",
+			Channel:         channel,
+			DeviceReference: strings.Repeat("a", 255),
+		}
 
-		if err := request.Err(); err != nil {
+		if err := request.Validate(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 100, Currency: "USD"}, "prepare-1",
-		{
-			Channel: "windows",
-		})
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+		Channel:        "windows",
+	}
 
-	if !errors.Is(request.Err(), payment.ErrInvalidRequest) {
+	if !errors.Is(request.Validate(t.Context()), payment.ErrInvalidRequest) {
 		t.Fatal("unknown platform accepted")
 	}
 }
@@ -212,14 +200,15 @@ func TestPreparationContextPrecedesInvalidRequest(t *testing.T) {
 func TestPreparePaymentRequestCodec(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-1",
-		{
-			Description:     "Book",
-			Reference:       "order-1",
-			Channel:         payment.ClientChannelIOS,
-			ReturnURL:       "com.example.shop:/payment",
-			DeviceReference: "device-1",
-		})
+	request := payment.PreparePaymentRequest{
+		Amount:          payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey:  "prepare-1",
+		Description:     "Book",
+		Reference:       "order-1",
+		Channel:         payment.ClientChannelIOS,
+		ReturnURL:       "com.example.shop:/payment",
+		DeviceReference: "device-1",
+	}
 
 	checkRequestCodec(t, request, `{"amount":{"amount":1200,"currency":"USD"},"idempotency_key":"prepare-1","description":"Book","reference":"order-1","channel":"ios","return_url":"com.example.shop:/payment","device_reference":"device-1"}`)
 }

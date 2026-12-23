@@ -11,13 +11,19 @@ import (
 func TestCompleteCheckoutRequiresKey(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCompleteCheckoutRequest("cs_example", "complete-123")
+	request := payment.CompleteCheckoutRequest{
+		CheckoutID:     "cs_example",
+		IdempotencyKey: "complete-123",
+	}
 
 	if err := request.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	request = payment.NewCompleteCheckoutRequest(request.CheckoutID(), "")
+	request = payment.CompleteCheckoutRequest{
+		CheckoutID:     request.CheckoutID,
+		IdempotencyKey: "",
+	}
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("Validate = %v", err)
@@ -27,20 +33,28 @@ func TestCompleteCheckoutRequiresKey(t *testing.T) {
 func TestRefundRequiresPositiveExplicitAmount(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewRefundRequest("pi_example", payment.Money{Amount: 500, Currency: "USD"}, "refund-123")
+	request := payment.RefundRequest{
+		PaymentID:      "pi_example",
+		Amount:         payment.Money{Amount: 500, Currency: "USD"},
+		IdempotencyKey: "refund-123",
+	}
 
 	if err := request.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	amount := request.Amount()
+	amount := request.Amount
 	amount.Amount = 0
 
-	if request.Amount().Amount != 500 {
+	if request.Amount.Amount != 500 {
 		t.Fatal("getter aliased Money")
 	}
 
-	request = payment.NewRefundRequest(request.PaymentID(), amount, request.IdempotencyKey())
+	request = payment.RefundRequest{
+		PaymentID:      request.PaymentID,
+		Amount:         amount,
+		IdempotencyKey: request.IdempotencyKey,
+	}
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("Validate = %v", err)
@@ -50,17 +64,19 @@ func TestRefundRequiresPositiveExplicitAmount(t *testing.T) {
 func TestCancelSubscriptionReasonLimit(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCancelSubscriptionRequest("sub_example", {
-		Reason: strings.Repeat("é", 128),
-	})
+	request := payment.CancelSubscriptionRequest{
+		SubscriptionID: "sub_example",
+		Reason:         strings.Repeat("é", 128),
+	}
 
 	if err := request.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	request = payment.NewCancelSubscriptionRequest(request.SubscriptionID(), {
-		Reason: strings.Repeat("é", 129),
-	})
+	request = payment.CancelSubscriptionRequest{
+		SubscriptionID: request.SubscriptionID,
+		Reason:         strings.Repeat("é", 129),
+	}
 
 	if err := request.Validate(t.Context()); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatalf("Validate = %v", err)
@@ -72,7 +88,10 @@ func TestCancelSubscriptionReasonLimit(t *testing.T) {
 func TestCompleteCheckoutRequestCodec(t *testing.T) {
 	t.Parallel()
 
-	checkRequestCodec(t, payment.NewCompleteCheckoutRequest("cs_1", "capture-1"),
+	checkRequestCodec(t, payment.CompleteCheckoutRequest{
+		CheckoutID:     "cs_1",
+		IdempotencyKey: "capture-1",
+	},
 		`{"checkout_id":"cs_1","idempotency_key":"capture-1"}`)
 }
 
@@ -81,7 +100,11 @@ func TestCompleteCheckoutRequestCodec(t *testing.T) {
 func TestRefundRequestCodec(t *testing.T) {
 	t.Parallel()
 
-	checkRequestCodec(t, payment.NewRefundRequest("pi_1", payment.Money{Amount: 100, Currency: "USD"}, "refund-1"),
+	checkRequestCodec(t, payment.RefundRequest{
+		PaymentID:      "pi_1",
+		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+		IdempotencyKey: "refund-1",
+	},
 		`{"payment_id":"pi_1","amount":{"amount":100,"currency":"USD"},"idempotency_key":"refund-1"}`)
 }
 
@@ -90,25 +113,32 @@ func TestRefundRequestCodec(t *testing.T) {
 func TestCancelSubscriptionRequestCodec(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCancelSubscriptionRequest("sub_1", {
-		Reason: "Customer request",
-	})
+	request := payment.CancelSubscriptionRequest{
+		SubscriptionID: "sub_1",
+		Reason:         "Customer request",
+	}
 
 	checkRequestCodec(t, request, `{"subscription_id":"sub_1","reason":"Customer request"}`)
 }
 
-// TestCancellationOptionsApplyOnInvalidIdentity checks that the optional reason
-// is still captured when the identity is invalid, and that later literals win.
-func TestCancellationOptionsApplyOnInvalidIdentity(t *testing.T) {
+// TestCancellationReasonIsCheckedAfterIdentity checks that an invalid identity
+// is reported ahead of an invalid reason, and that a reason alone is also caught.
+func TestCancellationReasonIsCheckedAfterIdentity(t *testing.T) {
 	t.Parallel()
 
-	request := payment.NewCancelSubscriptionRequest("", {
-		Reason: "first",
-	}, {
-		Reason: "second",
-	})
+	request := payment.CancelSubscriptionRequest{
+		Reason: "invalid\n",
+	}
+	err := request.Validate(t.Context())
 
-	if request.Reason() != "second" || request.Err() == nil {
-		t.Fatal("cancellation options or identity error changed")
+	if !errors.Is(err, payment.ErrInvalidRequest) || !strings.Contains(err.Error(), "subscription_id") {
+		t.Fatalf("Validate = %v, want the identity error first", err)
+	}
+
+	request.SubscriptionID = "sub_example"
+	err = request.Validate(t.Context())
+
+	if !errors.Is(err, payment.ErrInvalidRequest) || !strings.Contains(err.Error(), "reason") {
+		t.Fatalf("Validate = %v, want the reason error", err)
 	}
 }

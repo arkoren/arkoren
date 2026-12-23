@@ -13,8 +13,11 @@ import (
 //
 // Example:
 //
-//	request := payment.NewCheckoutRequest(payment.Money{Amount: 1000, Currency: "USD"},
-//		"https://shop.example/paid", "order-1")
+//	request := payment.CheckoutRequest{
+//		Amount:         payment.Money{Amount: 1000, Currency: "USD"},
+//		ReturnURL:      "https://shop.example/paid",
+//		IdempotencyKey: "order-1",
+//	}
 //	checkout, err := driver.CreateCheckout(ctx, request)
 //	if err != nil { return err }
 //	_ = checkout.ApprovalURL
@@ -27,21 +30,21 @@ func (driver *Driver) CreateCheckout(
 
 	driver.mutex.Lock()
 	defer driver.mutex.Unlock()
-	prior, found, err := recalled(driver.created, request.IdempotencyKey(), request)
+	prior, found, err := recalled(driver.created, request.IdempotencyKey, request)
 
 	if found {
 		return cloneCheckout(prior), err
 	}
 
-	amount := request.Amount()
+	amount := request.Amount
 	checkout := payment.Checkout{
 		ID: payment.CheckoutID(driver.nextID("checkout")), Kind: payment.CheckoutKindPayment,
 		Status: payment.CheckoutStatusOpen, NativeStatus: "open",
-		Amount: &amount, Reference: request.Reference(),
+		Amount: &amount, Reference: request.Reference,
 	}
 	checkout.ApprovalURL = "https://test.invalid/approve/" + string(checkout.ID)
 	driver.checkouts[checkout.ID] = cloneCheckout(checkout)
-	driver.created[request.IdempotencyKey()] = replay[payment.CheckoutRequest, payment.Checkout]{request, checkout}
+	driver.created[request.IdempotencyKey] = replay[payment.CheckoutRequest, payment.Checkout]{request, checkout}
 
 	return cloneCheckout(checkout), nil
 }
@@ -52,7 +55,11 @@ func (driver *Driver) CreateCheckout(
 //
 // Example:
 //
-//	request := payment.NewSubscriptionCheckoutRequest("plan-monthly", "https://shop.example/account", "signup-1")
+//	request := payment.SubscriptionCheckoutRequest{
+//		PlanReference:  "plan-monthly",
+//		ReturnURL:      "https://shop.example/account",
+//		IdempotencyKey: "signup-1",
+//	}
 //	checkout, err := driver.CreateSubscriptionCheckout(ctx, request)
 //	if err != nil { return err }
 //	_ = checkout.SubscriptionID
@@ -65,25 +72,25 @@ func (driver *Driver) CreateSubscriptionCheckout(
 
 	driver.mutex.Lock()
 	defer driver.mutex.Unlock()
-	prior, found, err := recalled(driver.subscribed, request.IdempotencyKey(), request)
+	prior, found, err := recalled(driver.subscribed, request.IdempotencyKey, request)
 
 	if found {
 		return cloneCheckout(prior), err
 	}
 
 	subscription := payment.Subscription{
-		ID: payment.SubscriptionID(driver.nextID("subscription")), PlanReference: request.PlanReference(),
-		Status: payment.SubscriptionStatusPending, NativeStatus: "pending", Reference: request.Reference(),
+		ID: payment.SubscriptionID(driver.nextID("subscription")), PlanReference: request.PlanReference,
+		Status: payment.SubscriptionStatusPending, NativeStatus: "pending", Reference: request.Reference,
 	}
 	checkout := payment.Checkout{
 		ID: payment.CheckoutID(driver.nextID("checkout")), Kind: payment.CheckoutKindSubscription,
-		Status: payment.CheckoutStatusOpen, NativeStatus: "open", Reference: request.Reference(),
+		Status: payment.CheckoutStatusOpen, NativeStatus: "open", Reference: request.Reference,
 		SubscriptionID: subscription.ID,
 	}
 	checkout.ApprovalURL = "https://test.invalid/approve/" + string(checkout.ID)
 	driver.checkouts[checkout.ID] = checkout
 	driver.subscriptions[subscription.ID] = subscription
-	driver.subscribed[request.IdempotencyKey()] = replay[payment.SubscriptionCheckoutRequest, payment.Checkout]{
+	driver.subscribed[request.IdempotencyKey] = replay[payment.SubscriptionCheckoutRequest, payment.Checkout]{
 		request, checkout,
 	}
 
@@ -98,7 +105,10 @@ func (driver *Driver) CreateSubscriptionCheckout(
 //
 // Example:
 //
-//	checkout, err := driver.CompleteCheckout(ctx, payment.NewCompleteCheckoutRequest(id, "capture-1"))
+//	checkout, err := driver.CompleteCheckout(ctx, {
+//		CheckoutID:     id,
+//		IdempotencyKey: "capture-1",
+//	})
 //	if err != nil { return err }
 //	_ = checkout.PaymentID
 func (driver *Driver) CompleteCheckout(
@@ -110,13 +120,13 @@ func (driver *Driver) CompleteCheckout(
 
 	driver.mutex.Lock()
 	defer driver.mutex.Unlock()
-	prior, found, err := recalled(driver.completed, request.IdempotencyKey(), request)
+	prior, found, err := recalled(driver.completed, request.IdempotencyKey, request)
 
 	if found {
 		return cloneCheckout(prior), err
 	}
 
-	checkout, err := driver.completable(request.CheckoutID())
+	checkout, err := driver.completable(request.CheckoutID)
 
 	if err != nil {
 		return payment.Checkout{}, err
@@ -134,7 +144,7 @@ func (driver *Driver) CompleteCheckout(
 		driver.checkouts[checkout.ID] = checkout
 	}
 
-	driver.completed[request.IdempotencyKey()] = replay[payment.CompleteCheckoutRequest, payment.Checkout]{
+	driver.completed[request.IdempotencyKey] = replay[payment.CompleteCheckoutRequest, payment.Checkout]{
 		request, checkout,
 	}
 
@@ -166,7 +176,10 @@ func (driver *Driver) completable(id payment.CheckoutID) (payment.Checkout, erro
 //
 // Example:
 //
-//	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "order-1")
+//	request := payment.PreparePaymentRequest{
+//		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+//		IdempotencyKey: "order-1",
+//	}
 //	prepared, err := driver.PreparePayment(ctx, request)
 //	if err != nil { return err }
 //	if err := driver.ResolvePayment(ctx, prepared.PaymentID, payment.StatusSucceeded); err != nil { return err }
@@ -179,14 +192,14 @@ func (driver *Driver) PreparePayment(
 
 	driver.mutex.Lock()
 	defer driver.mutex.Unlock()
-	prior, found, err := recalled(driver.prepared, request.IdempotencyKey(), request)
+	prior, found, err := recalled(driver.prepared, request.IdempotencyKey, request)
 
 	if found {
 		return prior, err
 	}
 
 	result := payment.Payment{
-		ID: payment.ID(driver.nextID("payment")), Amount: request.Amount(),
+		ID: payment.ID(driver.nextID("payment")), Amount: request.Amount,
 		Status: payment.StatusPending, NativeStatus: "unconfirmed",
 	}
 	prepared := payment.Preparation{
@@ -195,7 +208,7 @@ func (driver *Driver) PreparePayment(
 			"inert_"+driver.nextID("authorization")),
 	}
 	driver.payments[result.ID] = result
-	driver.prepared[request.IdempotencyKey()] = replay[payment.PreparePaymentRequest, payment.Preparation]{request, prepared}
+	driver.prepared[request.IdempotencyKey] = replay[payment.PreparePaymentRequest, payment.Preparation]{request, prepared}
 
 	return prepared, nil
 }
@@ -207,7 +220,11 @@ func (driver *Driver) PreparePayment(
 //
 // Example:
 //
-//	request := payment.NewRefundRequest(id, payment.Money{Amount: 100, Currency: "USD"}, "refund-1")
+//	request := payment.RefundRequest{
+//		PaymentID:      id,
+//		Amount:         payment.Money{Amount: 100, Currency: "USD"},
+//		IdempotencyKey: "refund-1",
+//	}
 //	refund, err := driver.RefundPayment(ctx, request)
 //	if err != nil { return err }
 //	_ = refund.Status
@@ -220,7 +237,7 @@ func (driver *Driver) RefundPayment(
 
 	driver.mutex.Lock()
 	defer driver.mutex.Unlock()
-	prior, found, err := recalled(driver.returned, request.IdempotencyKey(), request)
+	prior, found, err := recalled(driver.returned, request.IdempotencyKey, request)
 
 	if found {
 		return prior, err
@@ -231,12 +248,12 @@ func (driver *Driver) RefundPayment(
 	}
 
 	refund := payment.Refund{
-		ID: payment.RefundID(driver.nextID("refund")), PaymentID: request.PaymentID(),
-		Amount: request.Amount(), Status: payment.RefundStatusSucceeded, NativeStatus: "succeeded",
+		ID: payment.RefundID(driver.nextID("refund")), PaymentID: request.PaymentID,
+		Amount: request.Amount, Status: payment.RefundStatusSucceeded, NativeStatus: "succeeded",
 	}
-	driver.refunded[request.PaymentID()] += request.Amount().Amount
+	driver.refunded[request.PaymentID] += request.Amount.Amount
 	driver.refunds[refund.ID] = refund
-	driver.returned[request.IdempotencyKey()] = replay[payment.RefundRequest, payment.Refund]{request, refund}
+	driver.returned[request.IdempotencyKey] = replay[payment.RefundRequest, payment.Refund]{request, refund}
 
 	return refund, nil
 }
@@ -244,7 +261,7 @@ func (driver *Driver) RefundPayment(
 // refundable enforces provider-local refund rules under mutex. Subtraction
 // avoids overflowing when a caller supplies a very large positive amount.
 func (driver *Driver) refundable(request payment.RefundRequest) error {
-	result, found := driver.payments[request.PaymentID()]
+	result, found := driver.payments[request.PaymentID]
 
 	if !found {
 		return payment.ErrNotFound
@@ -254,11 +271,11 @@ func (driver *Driver) refundable(request payment.RefundRequest) error {
 		return payment.ErrInvalidState
 	}
 
-	if request.Amount().Currency != result.Amount.Currency {
+	if request.Amount.Currency != result.Amount.Currency {
 		return payment.ErrInvalidRequest
 	}
 
-	if request.Amount().Amount > result.Amount.Amount-driver.refunded[result.ID] {
+	if request.Amount.Amount > result.Amount.Amount-driver.refunded[result.ID] {
 		return payment.ErrInvalidState
 	}
 
@@ -270,7 +287,9 @@ func (driver *Driver) refundable(request payment.RefundRequest) error {
 //
 // Example:
 //
-//	err := driver.CancelSubscription(ctx, payment.NewCancelSubscriptionRequest(id))
+//	err := driver.CancelSubscription(ctx, {
+//		SubscriptionID: id,
+//	})
 //	if err != nil { return err }
 func (driver *Driver) CancelSubscription(
 	ctx context.Context, request payment.CancelSubscriptionRequest,
@@ -281,7 +300,7 @@ func (driver *Driver) CancelSubscription(
 
 	driver.mutex.Lock()
 	defer driver.mutex.Unlock()
-	subscription, found := driver.subscriptions[request.SubscriptionID()]
+	subscription, found := driver.subscriptions[request.SubscriptionID]
 
 	if !found {
 		return payment.ErrNotFound

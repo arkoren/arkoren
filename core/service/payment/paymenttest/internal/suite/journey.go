@@ -19,10 +19,12 @@ func runPayment(t *testing.T, harness Fixture, config Policy) {
 
 	ctx := t.Context()
 	request := checkoutRequest()
-	request = payment.NewCheckoutRequest(cmp.Or(harness.Amount, request.Amount()), request.ReturnURL(), request.IdempotencyKey(),
-		{
-			CancelURL: request.CancelURL(),
-		})
+	request = payment.CheckoutRequest{
+		Amount:         cmp.Or(harness.Amount, request.Amount),
+		ReturnURL:      request.ReturnURL,
+		IdempotencyKey: request.IdempotencyKey,
+		CancelURL:      request.CancelURL,
+	}
 
 	checkout, err := harness.Driver.CreateCheckout(ctx, request)
 
@@ -86,7 +88,10 @@ func completePayment(
 ) payment.Checkout {
 	t.Helper()
 
-	request := payment.NewCompleteCheckoutRequest(checkout.ID, "conformance-complete")
+	request := payment.CompleteCheckoutRequest{
+		CheckoutID:     checkout.ID,
+		IdempotencyKey: "conformance-complete",
+	}
 
 	if config.WithoutCompletion {
 		_, err := driver.CompleteCheckout(t.Context(), request)
@@ -124,9 +129,13 @@ func completePayment(
 func checkRefund(t *testing.T, driver payment.Driver, result payment.Payment, config Policy) {
 	t.Helper()
 
-	request := payment.NewRefundRequest(result.ID, payment.Money{
-		Amount: min(100, result.Amount.Amount), Currency: result.Amount.Currency,
-	}, "conformance-refund")
+	request := payment.RefundRequest{
+		PaymentID: result.ID,
+		Amount: payment.Money{
+			Amount: min(100, result.Amount.Amount), Currency: result.Amount.Currency,
+		},
+		IdempotencyKey: "conformance-refund",
+	}
 
 	refund, err := driver.RefundPayment(t.Context(), request)
 
@@ -169,11 +178,11 @@ func checkRefund(t *testing.T, driver payment.Driver, result payment.Payment, co
 func checkRefundSnapshot(t *testing.T, refund payment.Refund, request payment.RefundRequest) {
 	t.Helper()
 
-	if refund.ID == "" || refund.Amount != request.Amount() {
+	if refund.ID == "" || refund.Amount != request.Amount {
 		t.Fatal("refund identity or explicit amount mismatch")
 	}
 
-	if refund.PaymentID != "" && refund.PaymentID != request.PaymentID() {
+	if refund.PaymentID != "" && refund.PaymentID != request.PaymentID {
 		t.Fatal("refund observed a conflicting original payment")
 	}
 }
@@ -209,10 +218,12 @@ func runSubscription(t *testing.T, harness Fixture) {
 
 	ctx := t.Context()
 
-	checkout, err := harness.Driver.CreateSubscriptionCheckout(ctx, payment.NewSubscriptionCheckoutRequest(
-		harness.PlanReference, "https://shop.example/account", "conformance-signup", {
-			CancelURL: "https://shop.example/plans",
-		}))
+	checkout, err := harness.Driver.CreateSubscriptionCheckout(ctx, {
+		PlanReference:  harness.PlanReference,
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "conformance-signup",
+		CancelURL:      "https://shop.example/plans",
+	})
 
 	requireSuccess(t, err)
 
@@ -242,7 +253,9 @@ func runSubscription(t *testing.T, harness Fixture) {
 
 	checkBillingOwnership(t, harness.Driver, subscription)
 
-	request := payment.NewCancelSubscriptionRequest(subscription.ID)
+	request := payment.CancelSubscriptionRequest{
+		SubscriptionID: subscription.ID,
+	}
 
 	requireSuccess(t, harness.Driver.CancelSubscription(ctx, request))
 	requireSuccess(t, harness.Driver.CancelSubscription(ctx, request))

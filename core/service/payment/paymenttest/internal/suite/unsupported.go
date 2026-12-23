@@ -13,7 +13,11 @@ func checkUnsupportedSubscriptions(t *testing.T, driver payment.Driver) {
 	t.Helper()
 
 	ctx := t.Context()
-	request := payment.NewSubscriptionCheckoutRequest("plan-test", "https://shop.example/account", "unsupported-signup")
+	request := payment.SubscriptionCheckoutRequest{
+		PlanReference:  "plan-test",
+		ReturnURL:      "https://shop.example/account",
+		IdempotencyKey: "unsupported-signup",
+	}
 
 	for range 2 {
 		checkout, err := driver.CreateSubscriptionCheckout(ctx, request)
@@ -32,7 +36,9 @@ func checkUnsupportedSubscriptions(t *testing.T, driver payment.Driver) {
 			t.Fatal("unsupported subscription lookup returned a resource")
 		}
 
-		err = driver.CancelSubscription(ctx, payment.NewCancelSubscriptionRequest("subscription-test"))
+		err = driver.CancelSubscription(ctx, {
+			SubscriptionID: "subscription-test",
+		})
 
 		requireError(t, err, payment.ErrUnsupported)
 	}

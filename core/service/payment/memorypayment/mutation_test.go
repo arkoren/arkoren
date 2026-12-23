@@ -16,7 +16,10 @@ func TestPreparationCreatesOnlyUnconfirmedPendingPayment(t *testing.T) {
 	t.Parallel()
 
 	driver := memorypayment.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-1")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	}
 
 	prepared, err := driver.PreparePayment(t.Context(), request)
 
@@ -44,7 +47,7 @@ func TestPreparationCreatesOnlyUnconfirmedPendingPayment(t *testing.T) {
 		t.Fatal("preparation implied confirmation or settlement")
 	}
 
-	if observed.Amount != request.Amount() {
+	if observed.Amount != request.Amount {
 		t.Fatal("prepared amount changed")
 	}
 }
@@ -55,7 +58,10 @@ func TestPreparationResolutionIsExplicit(t *testing.T) {
 	t.Parallel()
 
 	driver := memorypayment.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-1")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	}
 
 	prepared, err := driver.PreparePayment(t.Context(), request)
 
@@ -86,14 +92,15 @@ func TestPreparationReplaysSemanticDecodedPayload(t *testing.T) {
 	t.Parallel()
 
 	driver := memorypayment.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-1",
-		{
-			Description:     "Book",
-			Reference:       "order-1",
-			Channel:         payment.ClientChannelIOS,
-			ReturnURL:       "com.example.shop:/payment",
-			DeviceReference: "device-1",
-		})
+	request := payment.PreparePaymentRequest{
+		Amount:          payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey:  "prepare-1",
+		Description:     "Book",
+		Reference:       "order-1",
+		Channel:         payment.ClientChannelIOS,
+		ReturnURL:       "com.example.shop:/payment",
+		DeviceReference: "device-1",
+	}
 
 	original, err := driver.PreparePayment(t.Context(), request)
 
@@ -128,15 +135,20 @@ func TestPreparationChangedOptionalPayloadRejectsKeyReuse(t *testing.T) {
 	driver := memorypayment.New()
 	amount := payment.Money{Amount: 1200, Currency: "USD"}
 
-	_, err := driver.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(amount, "prepare-1"))
+	_, err := driver.PreparePayment(t.Context(), {
+		Amount:         amount,
+		IdempotencyKey: "prepare-1",
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	changed := payment.NewPreparePaymentRequest(amount, "prepare-1", {
+	changed := payment.PreparePaymentRequest{
+		Amount:          amount,
+		IdempotencyKey:  "prepare-1",
 		DeviceReference: "different-device",
-	})
+	}
 
 	if _, err := driver.PreparePayment(t.Context(), changed); !errors.Is(err, payment.ErrInvalidRequest) {
 		t.Fatal("changed preparation payload replayed")
@@ -149,7 +161,10 @@ func TestConcurrentPreparationReplaysOnePayment(t *testing.T) {
 	t.Parallel()
 
 	driver := memorypayment.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-1")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	}
 	results := make(chan payment.Preparation, 16)
 	var workers sync.WaitGroup
 
@@ -190,13 +205,20 @@ func TestPreparationDoesNotCompleteHostedCheckout(t *testing.T) {
 	driver := memorypayment.New()
 	amount := payment.Money{Amount: 1200, Currency: "USD"}
 
-	checkout, err := driver.CreateCheckout(t.Context(), payment.NewCheckoutRequest(amount, "https://shop.example/paid", "shared-key"))
+	checkout, err := driver.CreateCheckout(t.Context(), {
+		Amount:         amount,
+		ReturnURL:      "https://shop.example/paid",
+		IdempotencyKey: "shared-key",
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	prepared, err := driver.PreparePayment(t.Context(), payment.NewPreparePaymentRequest(amount, "shared-key"))
+	prepared, err := driver.PreparePayment(t.Context(), {
+		Amount:         amount,
+		IdempotencyKey: "shared-key",
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +234,10 @@ func TestPreparationDoesNotCompleteHostedCheckout(t *testing.T) {
 		t.Fatal("SDK preparation changed hosted approval")
 	}
 
-	_, err = driver.CompleteCheckout(t.Context(), payment.NewCompleteCheckoutRequest(checkout.ID, "capture-1"))
+	_, err = driver.CompleteCheckout(t.Context(), {
+		CheckoutID:     checkout.ID,
+		IdempotencyKey: "capture-1",
+	})
 
 	if !errors.Is(err, payment.ErrInvalidState) {
 		t.Fatal("SDK preparation authorized hosted completion")
@@ -225,7 +250,10 @@ func TestResetForgetsPreparationKeys(t *testing.T) {
 	t.Parallel()
 
 	driver := memorypayment.New()
-	request := payment.NewPreparePaymentRequest(payment.Money{Amount: 1200, Currency: "USD"}, "prepare-1")
+	request := payment.PreparePaymentRequest{
+		Amount:         payment.Money{Amount: 1200, Currency: "USD"},
+		IdempotencyKey: "prepare-1",
+	}
 
 	original, err := driver.PreparePayment(t.Context(), request)
 

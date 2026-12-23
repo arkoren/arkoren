@@ -94,7 +94,10 @@ func (client *Client) DriverAs[T any]() (T, bool) {
 //
 // Example:
 //
-//	prepared, err := client.PreparePayment(ctx, payment.NewPreparePaymentRequest(amount, "order-1"))
+//	prepared, err := client.PreparePayment(ctx, {
+//		Amount:         amount,
+//		IdempotencyKey: "order-1",
+//	})
 //	if err != nil { return err }
 //	_ = prepared.Action.Kind()
 func (client *Client) PreparePayment(ctx context.Context, request PreparePaymentRequest) (Preparation, error) {

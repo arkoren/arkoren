@@ -195,7 +195,10 @@ func (fake *Fake) CancelSubscription(ctx context.Context, request payment.Cancel
 // Example:
 //
 //	fake.ReplyPreparePayment(payment.Preparation{Action: payment.NewClientOrder("paypal.order", "ORDER-1")}, nil)
-//	prepared, err := fake.PreparePayment(ctx, payment.NewPreparePaymentRequest(amount, "order-1"))
+//	prepared, err := fake.PreparePayment(ctx, {
+//		Amount:         amount,
+//		IdempotencyKey: "order-1",
+//	})
 //	if err != nil { return err }
 //	_ = prepared.Action.Kind()
 func (fake *Fake) PreparePayment(
