@@ -34,7 +34,8 @@ func TestServerSubsecondValidity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = certificate.GenerateServer(root, []string{"localhost"}, {
+	_, err = certificate.GenerateServer(root, {
+		Hosts:    {"localhost"},
 		Validity: time.Millisecond,
 	})
 
@@ -74,7 +75,8 @@ func TestServerZeroValidityDefault(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		leaf, err := certificate.GenerateServer(root, []string{"localhost"}, {
+		leaf, err := certificate.GenerateServer(root, {
+			Hosts:    {"localhost"},
 			Validity: 0,
 		})
 
@@ -122,7 +124,8 @@ func TestServerLaterLayerWins(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		leaf, err := certificate.GenerateServer(root, []string{"localhost"}, {
+		leaf, err := certificate.GenerateServer(root, {
+			Hosts:    {"localhost"},
 			Validity: time.Hour,
 		}, {
 			Validity: 2 * time.Hour,
@@ -159,11 +162,49 @@ func TestNegativeValidityIsInvalid(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = certificate.GenerateServer(root, []string{"localhost"}, {
+	_, err = certificate.GenerateServer(root, {
+		Hosts:    {"localhost"},
 		Validity: -time.Hour,
 	})
 
 	if !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("negative server validity: %v", err)
+	}
+}
+
+// TestServerLaterLayerReplacesHostsWhole verifies that the last non-empty Hosts
+// list wins as a whole, that an empty later list leaves it in place, and that
+// omitting hosts entirely is an error rather than a certificate for no names.
+func TestServerLaterLayerReplacesHostsWhole(t *testing.T) {
+	t.Parallel()
+
+	root, err := certificate.GenerateRoot("Example")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"first.example.test", "second.example.test"},
+	}, {
+		Hosts: {"last.example.test"},
+	}, {
+		Hosts: {},
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := leaf.Bundle().Certificates()[0].DNSNames
+
+	if len(names) != 1 || names[0] != "last.example.test" {
+		t.Fatalf("DNS names = %v, want only the last layer's list", names)
+	}
+
+	if _, err := certificate.GenerateServer(root, {
+		Validity: time.Hour,
+	}); !errors.Is(err, certificate.ErrInvalid) {
+		t.Fatalf("GenerateServer without hosts error = %v, want ErrInvalid", err)
 	}
 }

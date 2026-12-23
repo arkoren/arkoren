@@ -19,7 +19,9 @@
 //	if err != nil {
 //		return err
 //	}
-//	server, err := certificate.GenerateServer(root, []string{"localhost", "127.0.0.1"})
+//	server, err := certificate.GenerateServer(root, {
+//		Hosts: {"localhost", "127.0.0.1"},
+//	})
 //	if err != nil {
 //		return err
 //	}

@@ -59,7 +59,9 @@ func TestGenerateServerExternalConstrainedRoot(t *testing.T) {
 	t.Parallel()
 
 	root := importedRoot(t, rootTemplate())
-	leaf, err := certificate.GenerateServer(root, []string{"localhost"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +87,9 @@ func TestGenerateServerNotYetValidIssuer(t *testing.T) {
 	template.NotBefore = time.Now().Add(time.Hour)
 	root := importedRoot(t, template)
 
-	if _, err := certificate.GenerateServer(root, []string{"localhost"}); !errors.Is(err, certificate.ErrInvalid) {
+	if _, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	}); !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("future issuer: %v", err)
 	}
 }
@@ -97,7 +101,9 @@ func TestGenerateServerNonCAIssuer(t *testing.T) {
 
 	root := importedRoot(t, clientTemplate())
 
-	if _, err := certificate.GenerateServer(root, []string{"localhost"}); !errors.Is(err, certificate.ErrInvalid) {
+	if _, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	}); !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("non-CA issuer: %v", err)
 	}
 }
@@ -111,7 +117,9 @@ func TestGenerateServerIssuerRequiresCertificateSigning(t *testing.T) {
 	template.KeyUsage = x509.KeyUsageDigitalSignature
 	root := importedRoot(t, template)
 
-	if _, err := certificate.GenerateServer(root, []string{"localhost"}); !errors.Is(err, certificate.ErrInvalid) {
+	if _, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	}); !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("unauthorized CA key usage: %v", err)
 	}
 }
@@ -126,7 +134,9 @@ func TestGenerateServerIssuerRequiresPathLengthZero(t *testing.T) {
 	template.MaxPathLen = -1
 	root := importedRoot(t, template)
 
-	if _, err := certificate.GenerateServer(root, []string{"localhost"}); !errors.Is(err, certificate.ErrInvalid) {
+	if _, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	}); !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("unconstrained CA issuer: %v", err)
 	}
 }
@@ -152,7 +162,9 @@ func TestGenerateServerIssuerRequiresSelfSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := certificate.GenerateServer(root, []string{"localhost"}); !errors.Is(err, certificate.ErrInvalid) {
+	if _, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	}); !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("invalid self-signature: %v", err)
 	}
 }
@@ -166,7 +178,9 @@ func ExampleGenerateServer() {
 		log.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"localhost", "127.0.0.1"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost", "127.0.0.1"},
+	})
 
 	if err != nil {
 		log.Fatal(err)
@@ -256,7 +270,9 @@ func TestGenerateServerProfile(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		leaf, err := certificate.GenerateServer(root, []string{"localhost", "127.0.0.1", "::1"})
+		leaf, err := certificate.GenerateServer(root, {
+			Hosts: {"localhost", "127.0.0.1", "::1"},
+		})
 
 		if err != nil {
 			t.Fatal(err)
@@ -315,7 +331,9 @@ func TestGenerateServerVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"localhost"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -348,7 +366,9 @@ func TestGenerateServerOnlyRequestedHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"api.example.test"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"api.example.test"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -376,7 +396,9 @@ func TestGenerateServerWildcard(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"*.example.test"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"*.example.test"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -398,7 +420,9 @@ func TestGenerateServerIPOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"::1"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"::1"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -424,7 +448,9 @@ func TestGenerateServerDefaultClamps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"localhost"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -450,7 +476,8 @@ func TestGenerateServerExplicitExcessiveValidity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = certificate.GenerateServer(root, []string{"localhost"}, {
+	_, err = certificate.GenerateServer(root, {
+		Hosts:    {"localhost"},
 		Validity: 2 * time.Hour,
 	})
 
@@ -479,7 +506,9 @@ func TestGenerateServerExpiredIssuer(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if _, err := certificate.GenerateServer(root, []string{"localhost"}); !errors.Is(err, certificate.ErrInvalid) {
+		if _, err := certificate.GenerateServer(root, {
+			Hosts: {"localhost"},
+		}); !errors.Is(err, certificate.ErrInvalid) {
 			t.Fatalf("expired issuer: %v", err)
 		}
 	})
@@ -496,13 +525,17 @@ func TestGenerateServerRejectsLeafIssuer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"localhost"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := certificate.GenerateServer(leaf, []string{"localhost"}); !errors.Is(err, certificate.ErrInvalid) {
+	if _, err := certificate.GenerateServer(leaf, {
+		Hosts: {"localhost"},
+	}); !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("leaf issuer: %v", err)
 	}
 }
@@ -524,7 +557,9 @@ func TestGenerateServerInvalidHosts(t *testing.T) {
 	}
 
 	for _, host := range invalidHosts {
-		if _, err := certificate.GenerateServer(root, []string{host}); !errors.Is(err, certificate.ErrInvalid) {
+		if _, err := certificate.GenerateServer(root, {
+			Hosts: {host},
+		}); !errors.Is(err, certificate.ErrInvalid) {
 			t.Fatalf("invalid host %q: %v", host, err)
 		}
 	}
@@ -541,7 +576,9 @@ func TestGenerateServerRequiresHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := certificate.GenerateServer(root, nil); !errors.Is(err, certificate.ErrInvalid) {
+	if _, err := certificate.GenerateServer(root, {
+		Hosts: nil,
+	}); !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("missing hosts: %v", err)
 	}
 }

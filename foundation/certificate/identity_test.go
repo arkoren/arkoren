@@ -37,7 +37,9 @@ func ExampleIdentity_TLS() {
 		log.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"localhost"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	})
 
 	if err != nil {
 		log.Fatal(err)
@@ -169,7 +171,9 @@ func TestParseIdentityWrongChainSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"localhost"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -397,7 +401,9 @@ func TestParseIdentityLeafFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"localhost"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -422,7 +428,9 @@ func TestParseIdentityIncompleteChain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	leaf, err := certificate.GenerateServer(root, []string{"localhost"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -606,7 +614,9 @@ func TestIdentityZero(t *testing.T) {
 		t.Fatal("zero identity has a valid bundle")
 	}
 
-	if _, err := certificate.GenerateServer(identity, []string{"localhost"}); !errors.Is(err, certificate.ErrInvalid) {
+	if _, err := certificate.GenerateServer(identity, {
+		Hosts: {"localhost"},
+	}); !errors.Is(err, certificate.ErrInvalid) {
 		t.Fatalf("zero issuer: %v", err)
 	}
 }

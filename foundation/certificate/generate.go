@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"math/big"
 	"net"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -86,10 +87,11 @@ func GenerateRoot(name string, layers ...RootOptions) (Identity, error) {
 	return issue(template, template, private, private)
 }
 
-// GenerateServer provisions an ECDSA P-256 server-auth-only leaf for explicit
-// DNS names or IP addresses. Hosts must be nonempty bare names/addresses, not
-// URLs or host:port values. DNS names use ASCII labels; a leading *. wildcard
-// is allowed. No localhost, loopback, or other SAN is added implicitly.
+// GenerateServer provisions an ECDSA P-256 server-auth-only leaf for the
+// explicit DNS names or IP addresses of [ServerOptions.Hosts], which are
+// required: they must be nonempty bare names/addresses, not URLs or host:port
+// values. DNS names use ASCII labels; a leading *. wildcard is allowed. No
+// localhost, loopback, or other SAN is added implicitly.
 //
 // issuer must be one currently valid, self-signed root with matching key,
 // certificate-signing usage, and CA pathLen=0 constraints. The default expiry
@@ -98,8 +100,9 @@ func GenerateRoot(name string, layers ...RootOptions) (Identity, error) {
 // precedes the issuer. The returned chain is leaf then root. Issuance does not
 // install trust, write files, renew certificates, or validate DNS ownership.
 //
-// layers are merged first to last, so the last non-zero Validity wins; see
-// [ServerOptions]. Invalid inputs return ErrInvalid; crypto errors propagate.
+// layers are merged first to last, so the last non-empty Hosts and the last
+// non-zero Validity win; see [ServerOptions]. Invalid inputs, including missing
+// hosts, return ErrInvalid; crypto errors propagate.
 //
 // Example:
 //
@@ -107,17 +110,22 @@ func GenerateRoot(name string, layers ...RootOptions) (Identity, error) {
 //	if err != nil {
 //		return err
 //	}
-//	leaf, err := certificate.GenerateServer(root, []string{"localhost", "127.0.0.1", "::1"}, {
+//	leaf, err := certificate.GenerateServer(root, {
+//		Hosts:    {"localhost", "127.0.0.1", "::1"},
 //		Validity: 24 * time.Hour,
 //	})
 //	if err != nil {
 //		return err
 //	}
 //	_ = leaf.Bundle().Certificates()[0].DNSNames
-func GenerateServer(issuer Identity, hosts []string, layers ...ServerOptions) (Identity, error) {
+func GenerateServer(issuer Identity, layers ...ServerOptions) (Identity, error) {
 	var settings ServerOptions
 
 	for _, layer := range layers {
+		if len(layer.Hosts) > 0 {
+			settings.Hosts = slices.Clone(layer.Hosts)
+		}
+
 		settings.Validity = cmp.Or(layer.Validity, settings.Validity)
 	}
 
@@ -138,7 +146,7 @@ func GenerateServer(issuer Identity, hosts []string, layers ...ServerOptions) (I
 		return Identity{}, err
 	}
 
-	if err := setHosts(template, hosts); err != nil {
+	if err := setHosts(template, settings.Hosts); err != nil {
 		return Identity{}, err
 	}
 

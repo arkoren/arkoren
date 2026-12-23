@@ -23,9 +23,9 @@ type RootOptions struct {
 	Validity time.Duration
 }
 
-// ServerOptions configures one [GenerateServer] call. A later layer's non-zero
-// field replaces the earlier one, so the zero value of a field means "not set"
-// and selects the default.
+// ServerOptions configures one [GenerateServer] call. Hosts is required; every
+// other field is optional. A later layer's non-zero field replaces the earlier
+// one, a list whole, so the zero value of a field means "not set".
 //
 // Example:
 //
@@ -33,7 +33,8 @@ type RootOptions struct {
 //	if err != nil {
 //		return err
 //	}
-//	leaf, err := certificate.GenerateServer(root, []string{"localhost"}, {
+//	leaf, err := certificate.GenerateServer(root, {
+//		Hosts:    {"localhost", "127.0.0.1", "::1"},
 //		Validity: 24 * time.Hour,
 //	})
 //	if err != nil {
@@ -41,6 +42,14 @@ type RootOptions struct {
 //	}
 //	_ = leaf
 type ServerOptions struct {
+	// Hosts lists the explicit DNS names and IP addresses the leaf is valid
+	// for. It is required: an omitted or empty list makes generation fail with
+	// [ErrInvalid], so a certificate never covers every host by default. Each
+	// entry must be a bare name or address, not a URL or host:port value. DNS
+	// names use ASCII labels; a leading *. wildcard is allowed. No localhost,
+	// loopback or other name is added implicitly.
+	Hosts []string
+
 	// Validity is the server lifetime from generation time. Zero selects 90
 	// days, clamped to the issuer's remaining lifetime. An explicit positive
 	// lifetime must be at least one second and must not exceed the issuer's

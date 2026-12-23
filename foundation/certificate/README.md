@@ -34,7 +34,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	leaf, err := certificate.GenerateServer(root, []string{"localhost", "127.0.0.1"})
+	leaf, err := certificate.GenerateServer(root, {
+		Hosts: {"localhost", "127.0.0.1"},
+	})
 	if err != nil {
 		log.Fatal(err)
 	}
