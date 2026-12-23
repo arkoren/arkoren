@@ -199,7 +199,9 @@ type Issuer struct {
 // Example:
 //
 //	issuer, err := apitoken.NewIssuer(provider, db, store, {
-//		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read"}),
+//		Grants: apitoken.NewGrants(apitoken.AnyScope, {
+//			Scopes: {"posts:read"},
+//		}),
 //	})
 func NewIssuer(provider *auth.UserProvider, db *database.Database, store *cache.Cache, layers ...Options) (*Issuer, error) {
 	if provider == nil || db == nil || store == nil {

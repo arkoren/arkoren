@@ -185,7 +185,9 @@ func TestTokensExchangeAndBearer(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		sys := newApp(t, db, instance, with({
 			Tokens: iam.NewTokens({
-				Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read"}),
+				Grants: apitoken.NewGrants(apitoken.AnyScope, {
+					Scopes: {"posts:read"},
+				}),
 			}),
 		}), registering())
 		device := sys.client.NewDevice()

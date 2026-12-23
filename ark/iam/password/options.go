@@ -209,17 +209,15 @@ func NewReset(signer *link.Signer, mailer *mail.Mailer, page string, layers ...R
 // Example:
 //
 //	var resetEmail password.ResetEmailFunc = func(message password.ResetMessage, href string) mail.Message {
-//		return mail.NewMessage({
+//		return mail.Message{
 //			To: {
 //				{
 //					Email: message.Address,
 //				},
 //			},
-//		}, {
-//			Text: href,
-//		}, {
+//			Text:    href,
 //			Subject: "Reset your password",
-//		})
+//		}
 //	}
 type ResetEmailFunc = func(message ResetMessage, href string) mail.Message
 

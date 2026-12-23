@@ -188,16 +188,14 @@ func (verification *Verification) validate(dispatcher *queue.Dispatcher) error {
 // Example:
 //
 //	var verifyEmail account.VerifyEmailFunc = func(message account.VerifyMessage, href string) mail.Message {
-//		return mail.NewMessage({
+//		return mail.Message{
 //			To: {
 //				{
 //					Email: message.Address,
 //				},
 //			},
-//		}, {
-//			Text: href,
-//		}, {
+//			Text:    href,
 //			Subject: "Confirm your email address",
-//		})
+//		}
 //	}
 type VerifyEmailFunc = func(message VerifyMessage, href string) mail.Message

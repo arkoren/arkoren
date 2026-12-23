@@ -58,7 +58,9 @@
 // Example:
 //
 //	issuer, err := apitoken.NewIssuer(provider, db, store, {
-//		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read", "posts:write"}),
+//		Grants: apitoken.NewGrants(apitoken.AnyScope, {
+//			Scopes: {"posts:read", "posts:write"},
+//		}),
 //	})
 //	if err != nil {
 //		return err

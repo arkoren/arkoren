@@ -80,10 +80,10 @@ func TestDefaultEmailsCarryLinksThatWork(t *testing.T) {
 		}
 		for index, base := range []string{verifyPage, resetPage} {
 			message := sent[index]
-			if len(message.To()) != 1 || message.To()[0].Email != "ada@example.com" || message.Subject() == "" {
-				t.Fatalf("email %d = to %v subject %q, want the stored address and a subject", index, message.To(), message.Subject())
+			if len(message.To) != 1 || message.To[0].Email != "ada@example.com" || message.Subject == "" {
+				t.Fatalf("email %d = to %v subject %q, want the stored address and a subject", index, message.To, message.Subject)
 			}
-			fragment := linkFragment(t, message.TextBody(), base)
+			fragment := linkFragment(t, message.Text, base)
 			if index == 0 {
 				if reply := sys.client.Post("/email/verify", `{"token":"`+fragment+`"}`); reply.Status != http.StatusNoContent {
 					t.Fatalf("verify with the emailed value = %d %s", reply.Status, reply.Body)
@@ -230,7 +230,7 @@ func TestInvalidCustomEmailFailsPermanently(t *testing.T) {
 				Directory: iam.NewDirectory({
 					Verification: iam.NewVerification(box.signer, box.mailer, verifyPage, {
 						Email: func(account.VerifyMessage, string) mail.Message {
-							return mail.NewMessage({}, {})
+							return mail.Message{}
 						},
 					}),
 				}),

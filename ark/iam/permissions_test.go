@@ -192,7 +192,9 @@ func TestPermissionsExplicitGrantsReplacesCeiling(t *testing.T) {
 
 	sys := newApp(t, memoryDatabase(t), "", withPermissions(with({
 		Tokens: iam.NewTokens({
-			Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:write"}),
+			Grants: apitoken.NewGrants(apitoken.AnyScope, {
+				Scopes: {"posts:write"},
+			}),
 		}),
 	}))...)
 	device, _ := signedUp(t, sys, viewer)

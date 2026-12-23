@@ -467,7 +467,7 @@ func TestDefaultVerificationEmail(t *testing.T) {
 			t.Fatalf("SendVerification: %v", err)
 		}
 		sent := box.mail.Sent()
-		if len(sent) != 1 || sent[0].To()[0].Email != "ada@example.com" || sent[0].Subject() == "" || !strings.Contains(sent[0].TextBody(), verifyPage+"#") {
+		if len(sent) != 1 || sent[0].To[0].Email != "ada@example.com" || sent[0].Subject == "" || !strings.Contains(sent[0].Text, verifyPage+"#") {
 			t.Fatalf("sent = %+v, want one email to the stored address with the page link", sent)
 		}
 	})
@@ -486,7 +486,7 @@ func TestInvalidEmailFailsPermanently(t *testing.T) {
 			Queue:    box.dispatcher,
 			Verification: account.NewVerification(newSigner(t, ""), box.mailer, verifyPage, {
 				Email: func(account.VerifyMessage, string) mail.Message {
-					return mail.NewMessage({}, {})
+					return mail.Message{}
 				},
 			}),
 		})

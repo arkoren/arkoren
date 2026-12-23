@@ -228,7 +228,9 @@ type Tokens struct {
 // Example:
 //
 //	tokens := iam.NewTokens({
-//		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read", "posts:write"}),
+//		Grants: apitoken.NewGrants(apitoken.AnyScope, {
+//			Scopes: {"posts:read", "posts:write"},
+//		}),
 //	})
 func NewTokens(layers ...apitoken.Options) *Tokens {
 	return &Tokens{options: options.Merge(layers), built: true}
@@ -270,7 +272,9 @@ type Permissions struct {
 //     user's expanded roles and permissions for gate.HasPermission and
 //     gate.HasRole; this setting wins over [Options.Guard];
 //   - with [Options.Tokens], the token ceiling becomes
-//     apitoken.NewGrants(store.Permissions, store.Catalog()), unless the tokens
+//     apitoken.NewGrants(store.Permissions, {
+//     	Scopes: store.Catalog(),
+//     }), unless the tokens
 //     literal names its own Grants, so a token never carries more than its owner
 //     holds. A positive [apitoken.GrantsOptions.TTL] caches the ceiling on top
 //     of [permission.Options.CacheTTL], so a revoke can take both lifetimes to

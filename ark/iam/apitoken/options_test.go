@@ -29,7 +29,9 @@ func TestGrantsRequireAGrantFunctionWithACatalog(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		_, err := newIssuerWith(t, db, instance, {
 			Instance: instance,
-			Grants:   apitoken.NewGrants(nil, []string{"posts:read"}),
+			Grants: apitoken.NewGrants(nil, {
+				Scopes: {"posts:read"},
+			}),
 		})
 		if !errors.Is(err, apitoken.ErrInvalidConfig) {
 			t.Fatalf("catalog without a grant function error = %v, want ErrInvalidConfig", err)
@@ -51,7 +53,9 @@ func TestGrantsRejectInvalidCatalog(t *testing.T) {
 		}} {
 			_, err := newIssuerWith(t, db, instance, {
 				Instance: instance,
-				Grants:   apitoken.NewGrants(apitoken.AnyScope, catalog),
+				Grants: apitoken.NewGrants(apitoken.AnyScope, {
+					Scopes: catalog,
+				}),
 			})
 			if !errors.Is(err, apitoken.ErrInvalidConfig) {
 				t.Errorf("catalog %q error = %v, want ErrInvalidConfig", catalog, err)
@@ -125,8 +129,9 @@ func TestOnlyMinusOneTurnsALimitOff(t *testing.T) {
 			},
 			{
 				Instance: instance,
-				Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read"}, {
-					TTL: -2,
+				Grants: apitoken.NewGrants(apitoken.AnyScope, {
+					Scopes: {"posts:read"},
+					TTL:    -2,
 				}),
 			},
 		}

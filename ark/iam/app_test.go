@@ -200,15 +200,14 @@ func (box *outbox) verifyEmail(message account.VerifyMessage, href string) mail.
 
 // emailTo returns a minimal email to address whose body is text.
 func emailTo(address, text string) mail.Message {
-	return mail.NewMessage({
+	return mail.Message{
 		To: {
 			{
 				Email: address,
 			},
 		},
-	}, {
 		Text: text,
-	})
+	}
 }
 
 // dispatchedResets returns the reset requests stored on the queue so far, in

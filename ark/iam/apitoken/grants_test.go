@@ -67,8 +67,9 @@ func (list *grantList) called() int {
 // capped by list, with the given GrantTTL.
 func grantsOf(list *grantList, ttl time.Duration) apitoken.Options {
 	return {
-		Grants: apitoken.NewGrants(list.grant, []string{"posts:read", "posts:write"}, {
-			TTL: ttl,
+		Grants: apitoken.NewGrants(list.grant, {
+			Scopes: {"posts:read", "posts:write"},
+			TTL:    ttl,
 		}),
 	}
 }
@@ -398,7 +399,9 @@ func TestStarFromAGrantFunctionIsNotTheWildcard(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		star := func(context.Context, string) ([]string, error) { return []string{"*"}, nil }
 		sys := newSystem(t, db, instance, apitoken.Options{
-			Grants: apitoken.NewGrants(star, []string{"posts:read", "posts:write"}),
+			Grants: apitoken.NewGrants(star, {
+				Scopes: {"posts:read", "posts:write"},
+			}),
 		})
 		token, _, err := sys.issuer.IssueDevice(testContext(t), "1", "Pixel 9")
 		if err != nil || len(token.Scopes) != 0 {
@@ -418,7 +421,9 @@ func TestStarIsAScopeNameInTheCatalog(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db *database.Database, instance string) {
 		star := func(context.Context, string) ([]string, error) { return []string{"*"}, nil }
 		sys := newSystem(t, db, instance, apitoken.Options{
-			Grants: apitoken.NewGrants(star, []string{"*", "posts:write"}),
+			Grants: apitoken.NewGrants(star, {
+				Scopes: {"*", "posts:write"},
+			}),
 		})
 		token, _, err := sys.issuer.IssueDevice(testContext(t), "1", "Pixel 9")
 		if err != nil || strings.Join(token.Scopes, ",") != "*" {

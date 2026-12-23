@@ -226,17 +226,15 @@ func (directory *Directory) SendVerification(ctx context.Context, request Verify
 func defaultVerifyEmail(message VerifyMessage, href string) mail.Message {
 	body := "Confirm your email address with the link below.\n\n" + href + "\n\nThe link works until " + message.ExpiresAt.UTC().Format(time.RFC1123) + " and only once. If you did not create an account, you can ignore this email."
 
-	return mail.NewMessage({
+	return mail.Message{
 		To: {
 			{
 				Email: message.Address,
 			},
 		},
-	}, {
-		Text: body,
-	}, {
+		Text:    body,
 		Subject: "Confirm your email address",
-	})
+	}
 }
 
 // Verify checks a signed verification link and marks the user's email

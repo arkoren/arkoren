@@ -164,8 +164,9 @@ func TestRegisterNeverPanicsOnAcceptedConfiguration(t *testing.T) {
 		return []layer{
 			with({
 				Tokens: iam.NewTokens({
-					Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read"}, {
-						TTL: time.Minute,
+					Grants: apitoken.NewGrants(apitoken.AnyScope, {
+						Scopes: {"posts:read"},
+						TTL:    time.Minute,
 					}),
 				}),
 			}),

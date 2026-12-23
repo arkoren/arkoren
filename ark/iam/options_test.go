@@ -136,7 +136,9 @@ func TestTokenCatalogWithoutGrantsIsInvalid(t *testing.T) {
 
 	_, err := newFacadeWith(t, wire{reset: true}, with({
 		Tokens: iam.NewTokens({
-			Grants: apitoken.NewGrants(nil, []string{"posts:read"}),
+			Grants: apitoken.NewGrants(nil, {
+				Scopes: {"posts:read"},
+			}),
 		}),
 	}))
 	if !errors.Is(err, iam.ErrInvalidConfig) {

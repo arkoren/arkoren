@@ -252,15 +252,14 @@ func newSignedSystem(t *testing.T, db *database.Database, instance string, signe
 
 				*sent = append(*sent, message)
 
-				return mail.NewMessage({
+				return mail.Message{
 					To: {
 						{
 							Email: message.Address,
 						},
 					},
-				}, {
 					Text: href,
-				})
+				}
 			},
 		}),
 	}, configure)

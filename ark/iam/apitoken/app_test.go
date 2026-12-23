@@ -43,7 +43,9 @@ func newSystemOn(t *testing.T, db *database.Database, instance string, store *ca
 
 	defaults := apitoken.Options{
 		Instance: instance,
-		Grants:   apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read", "posts:write"}),
+		Grants: apitoken.NewGrants(apitoken.AnyScope, {
+			Scopes: {"posts:read", "posts:write"},
+		}),
 	}
 
 	return startSystem(t, db, store, append([]apitoken.Options{defaults}, configure...))

@@ -220,17 +220,15 @@ func defaultResetEmail(message ResetMessage, href string) mail.Message {
 	}
 	body := reason + "\n\n" + href + "\n\nThe link works until " + message.ExpiresAt.UTC().Format(time.RFC1123) + " and only once. If you did not ask for this, you can ignore this email."
 
-	return mail.NewMessage({
+	return mail.Message{
 		To: {
 			{
 				Email: message.Address,
 			},
 		},
-	}, {
-		Text: body,
-	}, {
+		Text:    body,
 		Subject: subject,
-	})
+	}
 }
 
 // resetLink returns the path and query that a reset link of subject is signed

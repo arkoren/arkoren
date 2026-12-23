@@ -30,14 +30,16 @@ func Account(instance string) []migrate.Definition {
 
 	return storage.Group("account", instance).Migrations(
 		migrate.NewMigration("users-create-table", {
-			schema.Create(users, func(table *schema.Table) {
-				table.String("id", 255).Bytewise().Primary()
-				table.String("email", 255).Bytewise().Unique()
-				table.BigInteger("version").Default(0)
-				table.BigInteger("verified_at").Default(0)
-				table.BigInteger("disabled_at").Default(0)
-				table.BigInteger("created_at")
-			}),
+			Steps: {
+				schema.Create(users, func(table *schema.Table) {
+					table.String("id", 255).Bytewise().Primary()
+					table.String("email", 255).Bytewise().Unique()
+					table.BigInteger("version").Default(0)
+					table.BigInteger("verified_at").Default(0)
+					table.BigInteger("disabled_at").Default(0)
+					table.BigInteger("created_at")
+				}),
+			},
 		}),
 	)
 }
@@ -49,11 +51,13 @@ func Password(instance string) []migrate.Definition {
 
 	return storage.Group("password", instance).Migrations(
 		migrate.NewMigration("hashes-create-table", {
-			schema.Create(hashes, func(table *schema.Table) {
-				table.String("subject", 255).Bytewise().Primary()
-				table.Text("hash")
-				table.BigInteger("changed_at")
-			}),
+			Steps: {
+				schema.Create(hashes, func(table *schema.Table) {
+					table.String("subject", 255).Bytewise().Primary()
+					table.Text("hash")
+					table.BigInteger("changed_at")
+				}),
+			},
 		}),
 	)
 }
@@ -66,21 +70,25 @@ func TwoFactor(instance string) []migrate.Definition {
 
 	return storage.Group("twofactor", instance).Migrations(
 		migrate.NewMigration("secrets-create-table", {
-			schema.Create(secrets, func(table *schema.Table) {
-				table.String("subject", 255).Bytewise().Primary()
-				table.Text("secret")
-				table.BigInteger("last_step").Default(0)
-				table.BigInteger("confirmed_at").Default(0)
-			}),
+			Steps: {
+				schema.Create(secrets, func(table *schema.Table) {
+					table.String("subject", 255).Bytewise().Primary()
+					table.Text("secret")
+					table.BigInteger("last_step").Default(0)
+					table.BigInteger("confirmed_at").Default(0)
+				}),
+			},
 		}),
 		migrate.NewMigration("recovery-codes-create-table", {
-			schema.Create(codes, func(table *schema.Table) {
-				table.String("subject", 255).Bytewise()
-				table.SmallInteger("slot")
-				table.String("code_hash", 64).Bytewise()
-				table.BigInteger("used_at").Default(0)
-				table.Primary("subject", "slot")
-			}),
+			Steps: {
+				schema.Create(codes, func(table *schema.Table) {
+					table.String("subject", 255).Bytewise()
+					table.SmallInteger("slot")
+					table.String("code_hash", 64).Bytewise()
+					table.BigInteger("used_at").Default(0)
+					table.Primary("subject", "slot")
+				}),
+			},
 		}),
 	)
 }
@@ -92,19 +100,21 @@ func Tokens(instance string) []migrate.Definition {
 
 	return storage.Group("apitoken", instance).Migrations(
 		migrate.NewMigration("api-tokens-create-table", {
-			schema.Create(tokens, func(table *schema.Table) {
-				table.String("id", 32).Bytewise().Primary()
-				table.String("subject", 255).Bytewise()
-				table.String("kind", 16)
-				table.String("name", TokenNameLength)
-				table.String("secret_hash", 64).Bytewise()
-				table.String("user_version", 64).Bytewise()
-				table.Text("scopes")
-				table.BigInteger("last_used_at").Default(0)
-				table.BigInteger("expires_at").Default(0)
-				table.BigInteger("created_at")
-				table.Index("subject", "created_at")
-			}),
+			Steps: {
+				schema.Create(tokens, func(table *schema.Table) {
+					table.String("id", 32).Bytewise().Primary()
+					table.String("subject", 255).Bytewise()
+					table.String("kind", 16)
+					table.String("name", TokenNameLength)
+					table.String("secret_hash", 64).Bytewise()
+					table.String("user_version", 64).Bytewise()
+					table.Text("scopes")
+					table.BigInteger("last_used_at").Default(0)
+					table.BigInteger("expires_at").Default(0)
+					table.BigInteger("created_at")
+					table.Index("subject", "created_at")
+				}),
+			},
 		}),
 	)
 }
@@ -116,21 +126,25 @@ func Links(instance string) []migrate.Definition {
 
 	return storage.Group("federation", instance).Migrations(
 		migrate.NewMigration("links-create-table", {
-			schema.Create(links, func(table *schema.Table) {
-				table.String("id", 32).Bytewise().Primary()
-				table.String("subject", 255).Bytewise()
-				table.String("issuer", 255).Bytewise()
-				table.String("external", 255).Bytewise()
-				table.BigInteger("created_at")
-				table.BigInteger("last_used_at").Default(0)
-				table.Unique("issuer", "external")
-				table.Unique("subject", "issuer")
-			}),
+			Steps: {
+				schema.Create(links, func(table *schema.Table) {
+					table.String("id", 32).Bytewise().Primary()
+					table.String("subject", 255).Bytewise()
+					table.String("issuer", 255).Bytewise()
+					table.String("external", 255).Bytewise()
+					table.BigInteger("created_at")
+					table.BigInteger("last_used_at").Default(0)
+					table.Unique("issuer", "external")
+					table.Unique("subject", "issuer")
+				}),
+			},
 		}),
 		migrate.NewMigration("links-add-claims", {
-			schema.Alter(links, func(table *schema.Table) {
-				table.JSON("claims").Nullable()
-			}),
+			Steps: {
+				schema.Alter(links, func(table *schema.Table) {
+					table.JSON("claims").Nullable()
+				}),
+			},
 		}),
 	)
 }
@@ -142,14 +156,16 @@ func Permissions(instance string) []migrate.Definition {
 
 	return storage.Group("permission", instance).Migrations(
 		migrate.NewMigration("permission-grants-create-table", {
-			schema.Create(grants, func(table *schema.Table) {
-				table.String("subject", 255).Bytewise()
-				table.String("kind", 16).Bytewise()
-				table.String("name", 128).Bytewise()
-				table.BigInteger("created_at")
-				table.Primary("subject", "kind", "name")
-				table.Index("kind", "name")
-			}),
+			Steps: {
+				schema.Create(grants, func(table *schema.Table) {
+					table.String("subject", 255).Bytewise()
+					table.String("kind", 16).Bytewise()
+					table.String("name", 128).Bytewise()
+					table.BigInteger("created_at")
+					table.Primary("subject", "kind", "name")
+					table.Index("kind", "name")
+				}),
+			},
 		}),
 	)
 }

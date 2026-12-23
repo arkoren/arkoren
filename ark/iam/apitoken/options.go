@@ -31,7 +31,9 @@ const unlimited = -1
 // Example:
 //
 //	issuer, err := apitoken.NewIssuer(provider, db, store, {
-//		Grants: apitoken.NewGrants(apitoken.AnyScope, []string{"posts:read", "posts:write"}),
+//		Grants: apitoken.NewGrants(apitoken.AnyScope, {
+//			Scopes: {"posts:read", "posts:write"},
+//		}),
 //		MaxTTL: 90 * 24 * time.Hour,
 //	})
 type Options struct {
@@ -118,7 +120,9 @@ type Options struct {
 // Example:
 //
 //	grants := apitoken.NewGrants(apitoken.AnyScope, {
-//		Scopes: {"posts:read"},
+//		Scopes: {
+//			Scopes: {"posts:read"},
+//		},
 //	})
 type Grants struct {
 	// grantable returns the catalog scopes a subject may hold now.
@@ -136,8 +140,10 @@ type Grants struct {
 // Example:
 //
 //	grants := apitoken.NewGrants(grantable, {
-//		Scopes: {"posts:read", "posts:write"},
-//		TTL:    time.Minute,
+//		Scopes: {
+//			Scopes: {"posts:read", "posts:write"},
+//			TTL:    time.Minute,
+//		},
 //	})
 type GrantsOptions struct {
 	// Scopes is the catalog of scope names a token may carry. Names must be
@@ -181,7 +187,9 @@ type GrantsOptions struct {
 // Example:
 //
 //	grants := apitoken.NewGrants(grantableScopes, {
-//		Scopes: {"posts:read", "posts:write", "users:write"},
+//		Scopes: {
+//			Scopes: {"posts:read", "posts:write", "users:write"},
+//		},
 //	})
 //
 // where grantableScopes is a named function:

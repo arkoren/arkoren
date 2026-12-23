@@ -77,15 +77,14 @@ func (box *outbox) email(message account.VerifyMessage, href string) mail.Messag
 
 	box.delivered = append(box.delivered, message)
 
-	return mail.NewMessage({
+	return mail.Message{
 		To: {
 			{
 				Email: message.Address,
 			},
 		},
-	}, {
 		Text: href,
-	})
+	}
 }
 
 // sent returns a copy of the delivered messages.

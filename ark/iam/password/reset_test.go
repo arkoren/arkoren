@@ -478,12 +478,12 @@ func TestDefaultResetEmails(t *testing.T) {
 			t.Fatalf("sent %d emails, want 2", len(sent))
 		}
 		for _, message := range sent {
-			if message.To()[0].Email != "ada@example.com" || message.Subject() == "" || !strings.Contains(message.TextBody(), resetPage+"#") {
-				t.Fatalf("email = to %v subject %q body %q, want the stored address, a subject and the page link", message.To(), message.Subject(), message.TextBody())
+			if message.To[0].Email != "ada@example.com" || message.Subject == "" || !strings.Contains(message.Text, resetPage+"#") {
+				t.Fatalf("email = to %v subject %q body %q, want the stored address, a subject and the page link", message.To, message.Subject, message.Text)
 			}
 		}
-		if sent[0].Subject() == sent[1].Subject() {
-			t.Fatalf("the reset and the notice share the subject %q", sent[0].Subject())
+		if sent[0].Subject == sent[1].Subject {
+			t.Fatalf("the reset and the notice share the subject %q", sent[0].Subject)
 		}
 	})
 }
@@ -497,7 +497,7 @@ func TestInvalidResetEmailFailsPermanently(t *testing.T) {
 		sys := newConfiguredSystem(t, db, instance, {
 			Reset: password.NewReset(newSigner(t, ""), newMailer(mailtest.New()), resetPage, {
 				Email: func(password.ResetMessage, string) mail.Message {
-					return mail.NewMessage({}, {})
+					return mail.Message{}
 				},
 			}),
 		})

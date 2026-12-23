@@ -194,7 +194,9 @@ func (identity *IAM) buildTokens(settings Options) error {
 	tokens.Events = cmp.Or(tokens.Events, settings.Events)
 	tokens.Verified = web.All(identity.verified, tokens.Verified)
 	if store := identity.permissions; store != nil && tokens.Grants == nil {
-		tokens.Grants = apitoken.NewGrants(store.Permissions, store.Catalog())
+		tokens.Grants = apitoken.NewGrants(store.Permissions, {
+			Scopes: store.Catalog(),
+		})
 	}
 	issuer, err := apitoken.NewIssuer(identity.provider, identity.db, identity.store, tokens)
 	if err != nil {
