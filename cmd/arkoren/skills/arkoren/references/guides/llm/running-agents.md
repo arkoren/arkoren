@@ -82,10 +82,8 @@ When the answer needs a live schedule, attach the `lookupWindow` tool from
 
 ```go
 var assistant = llm.NewAgent[string]("maintenance-assistant", {
-	Instructions: "Look up maintenance windows before reporting their times.",
-	Tools: {
-		lookupWindow,
-	},
+	Instructions:    "Look up maintenance windows before reporting their times.",
+	Tools:           {lookupWindow},
 	ToolConcurrency: 2,
 })
 ```

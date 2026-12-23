@@ -36,9 +36,7 @@ Attach it to a stable migration identity. A migration is an ID and a
 
 ```go
 createUsers := migrate.NewMigration("create-users", {
-	Steps: {
-		users,
-	},
+	Steps: {users},
 })
 ```
 
@@ -63,9 +61,7 @@ normalize existing values:
 
 ```go
 normalizeEmails := migrate.NewMigration("normalize-user-emails", {
-	Steps: {
-		query.Raw("UPDATE users SET email = LOWER(email)"),
-	},
+	Steps: {query.Raw("UPDATE users SET email = LOWER(email)")},
 })
 ```
 
@@ -107,13 +103,9 @@ skipping it, and rejects a list that is set but empty:
 
 ```go
 indexEmails := migrate.NewMigration("index-users-email", {
-	Steps: {
-		query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
-	},
+	Steps:              {query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)")},
 	DisableTransaction: true,
-	Only: {
-		query.Postgres,
-	},
+	Only:               {query.Postgres},
 })
 ```
 

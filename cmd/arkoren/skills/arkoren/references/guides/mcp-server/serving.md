@@ -33,9 +33,7 @@ as the `mcp.Tool` defined in the [Tools guide](../mcp/tools.md#input-rules):
 
 ```go
 endpoint, err := mcpserver.New("shipping", "1.0.0", {
-	Tools: {
-		shipping,
-	},
+	Tools: {shipping},
 })
 ```
 

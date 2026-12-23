@@ -100,9 +100,7 @@ registration, not an additional tracing layer:
 
 ```go
 r.Use(handle.Middleware({
-	TrustedNetworks: {
-		netip.MustParsePrefix("10.42.0.0/16"),
-	},
+	TrustedNetworks: {netip.MustParsePrefix("10.42.0.0/16")},
 }))
 ```
 

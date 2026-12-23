@@ -36,9 +36,7 @@ identity rules:
 var (
 	PostsWrite = gate.NewPermission("posts:write")
 	Editor     = gate.NewRole("editor", {
-		Grants: {
-			PostsWrite,
-		},
+		Grants: {PostsWrite},
 	})
 )
 

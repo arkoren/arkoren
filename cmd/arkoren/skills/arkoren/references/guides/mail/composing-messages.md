@@ -112,15 +112,9 @@ containing the authorized report:
 
 ```go
 message := mail.Message{
-	To:   {notice.Recipient},
-	Text: "Your weekly report is attached.",
-	Attachments: {
-		{
-			Filename:    "weekly-report.pdf",
-			ContentType: "application/pdf",
-			Data:        reportPDF,
-		},
-	},
+	To:          {notice.Recipient},
+	Text:        "Your weekly report is attached.",
+	Attachments: {{Filename: "weekly-report.pdf", ContentType: "application/pdf", Data: reportPDF}},
 }
 ```
 

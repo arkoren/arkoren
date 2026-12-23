@@ -120,9 +120,7 @@ submission to Google's origin, replace the defaults at construction:
 
 ```go
 driver, err := webpushpush.New(identity, "mailto:push@example.com", {
-	AllowedOrigins: {
-		"https://fcm.googleapis.com",
-	},
+	AllowedOrigins: {"https://fcm.googleapis.com"},
 })
 ```
 

@@ -81,11 +81,7 @@ To replace the default plain-text wording, set `Email` in the options of `iam.Ne
 reset := iam.NewReset(signer, mailer, resetPage, {
 	Email: func(message password.ResetMessage, href string) mail.Message {
 		return mail.Message{
-			To: {
-				{
-					Email: message.Address,
-				},
-			},
+			To:   {{Email: message.Address}},
 			Text: "Reset your password: " + href,
 		}
 	},

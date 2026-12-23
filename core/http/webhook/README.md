@@ -19,9 +19,7 @@ provider's envelope type is `Envelope`; the imported package is
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(InvoicePaid, acceptInvoice),
-	},
+	Bindings:    {webhook.Handle(InvoicePaid, acceptInvoice)},
 	MaxBodySize: 256 << 10,
 })
 r.Post("/webhooks/billing", handler)

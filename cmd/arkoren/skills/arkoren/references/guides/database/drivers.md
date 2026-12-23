@@ -226,12 +226,8 @@ column and import `github.com/jackc/pgx/v5`:
 
 ```go
 rows := [][]any{
-	{
-		"ada@example.com",
-	},
-	{
-		"grace@example.com",
-	},
+	{"ada@example.com"},
+	{"grace@example.com"},
 }
 copied, err := driver.DB().CopyFrom(ctx, pgx.Identifier{"imports"}, []string{"email"}, pgx.CopyFromRows(rows))
 ```

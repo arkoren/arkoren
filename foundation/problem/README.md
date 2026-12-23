@@ -18,6 +18,7 @@ the template. Import `arkoren.dev/foundation/problem` and the standard-library
 `net/http` package:
 
 ```go
+
 var ErrNotFound = problem.New({
 	Type:   "https://api.example.com/problems/not-found",
 	Title:  "Resource Not Found",
@@ -26,9 +27,7 @@ var ErrNotFound = problem.New({
 
 func handler(w http.ResponseWriter, r *http.Request) {
 	ErrNotFound.Derive({
-		Extensions: {
-			"resource_id": "123",
-		},
+		Extensions: {"resource_id": "123"},
 	}).ServeHTTP(w, r)
 }
 ```
@@ -99,12 +98,8 @@ later layer replaces all inherited headers:
 ```go
 problem.BadRequest().Derive({
 	Headers: {
-		"Cache-Control": {
-			"no-store",
-		},
-		"Vary": {
-			"Accept-Language",
-		},
+		"Cache-Control": {"no-store"},
+		"Vary":          {"Accept-Language"},
 	},
 })
 ```

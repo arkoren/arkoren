@@ -83,9 +83,7 @@ This sets the maximum lifetime; idle expiry, cache eviction, manual revocation, 
 
 ```go
 identity, err := iam.New(db, store, {
-	Session: {
-		Name: "__Host-acme.session",
-	},
+	Session: {Name: "__Host-acme.session"},
 })
 ```
 

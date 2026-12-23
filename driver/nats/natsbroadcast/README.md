@@ -15,9 +15,7 @@ Set `DisableReconnect` to turn reconnection off:
 
 ```go
 driver, err := natsbroadcast.New({
-	URLs: {
-		"nats://localhost:4222",
-	},
+	URLs:             {"nats://localhost:4222"},
 	DisableReconnect: true,
 })
 ```

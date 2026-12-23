@@ -359,13 +359,9 @@ Pass that option to a new driver, using your TLS-protected `serverURL`:
 
 ```go
 driver, err := natsqueue.New("REPORTS", {
-	Queues: routes,
-	URLs: {
-		serverURL,
-	},
-	ConnectOptions: {
-		authentication,
-	},
+	Queues:         routes,
+	URLs:           {serverURL},
+	ConnectOptions: {authentication},
 })
 ```
 

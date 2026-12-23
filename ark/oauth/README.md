@@ -170,9 +170,7 @@ audience, not the browser client ID:
 
 ```go
 verifier := compose.Must(oauth.New(oauth.OIDC("https://id.example.com/realms/app"), cipher, "api", {
-	Audiences: {
-		"https://api.example.com",
-	},
+	Audiences: {"https://api.example.com"},
 }))
 compose.Startup(verifier.Start)
 ```

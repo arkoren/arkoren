@@ -136,14 +136,8 @@ uses `arkoren.dev/core/http/router`:
 
 ```go
 admin.Get(application.InfoPath, app.InfoHandler(), application.InfoOperation, router.Operation{
-	Tags: {
-		"operations",
-	},
-	Security: {
-		{
-			Name: "operatorBearer",
-		},
-	},
+	Tags:     {"operations"},
+	Security: {{Name: "operatorBearer"}},
 })
 ```
 

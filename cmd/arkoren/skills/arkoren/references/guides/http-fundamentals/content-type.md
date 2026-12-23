@@ -68,9 +68,7 @@ policy above, with an existing `uploadAttachment` handler:
 
 ```go
 routes.With(contenttype.Middleware({
-	Allowed: {
-		"multipart/form-data",
-	},
+	Allowed: {"multipart/form-data"},
 })).Post("/attachments", uploadAttachment)
 ```
 

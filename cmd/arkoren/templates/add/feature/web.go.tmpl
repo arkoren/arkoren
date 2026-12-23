@@ -40,13 +40,9 @@ func (handlers *Handlers) Register(routes *router.Router) {
 var listOperation = router.Operation{
 	Summary:     "List {{.Feature}}",
 	Description: "Placeholder collection route of the {{.Feature}} feature; it answers an empty list until it calls the Service.",
-	Tags: {
-		"{{.Feature}}",
-	},
+	Tags: {"{{.Feature}}"},
 	Responses: {
-		http.StatusOK: {
-			Schema: router.RawSchema(`{"type":"array","items":{}}`),
-		},
+		http.StatusOK: {Schema: router.RawSchema(`{"type":"array","items":{}}`)},
 	},
 }
 

@@ -25,8 +25,6 @@ var Mailer = application.Provide(func(compose *application.Composer) *mail.Maile
 	return mail.New(slogmail.New({
 		Detail: detail,
 	}), {
-		From: {
-			Email: cmp.Or(os.Getenv("MAIL_FROM"), "noreply@example.com"),
-		},
+		From: {Email: cmp.Or(os.Getenv("MAIL_FROM"), "noreply@example.com")},
 	})
 })

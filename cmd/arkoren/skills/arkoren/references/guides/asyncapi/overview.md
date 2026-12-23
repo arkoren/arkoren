@@ -72,18 +72,14 @@ var Document = asyncapi.New("Reporting events", "1.0.0", {
 		"reports": {
 			Address: "production.reports",
 			Messages: {
-				"ready": {
-					Envelope: asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]()),
-				},
+				"ready": {Envelope: asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]())},
 			},
 		},
 	},
 	Send: {
 		"announce-report": {
-			Channel: "reports",
-			Messages: {
-				"ready",
-			},
+			Channel:  "reports",
+			Messages: {"ready"},
 		},
 	},
 })

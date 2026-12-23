@@ -30,9 +30,7 @@ register this before authentication, body checks, and routes:
 
 ```go
 routes.Use(cors.Middleware({
-	AllowedOrigins: {
-		"https://portal.example.com",
-	},
+	AllowedOrigins: {"https://portal.example.com"},
 	AllowedMethods: {
 		http.MethodGet,
 		http.MethodPatch,
@@ -107,16 +105,12 @@ this cookie-backed variant:
 
 ```go
 routes.Use(cors.Middleware({
-	AllowedOrigins: {
-		"https://portal.example.com",
-	},
+	AllowedOrigins: {"https://portal.example.com"},
 	AllowedMethods: {
 		http.MethodGet,
 		http.MethodPatch,
 	},
-	AllowedHeaders: {
-		"Content-Type",
-	},
+	AllowedHeaders:   {"Content-Type"},
 	AllowCredentials: true,
 }))
 ```
@@ -141,12 +135,8 @@ already sets `X-Request-ID`:
 
 ```go
 routes.Use(cors.Middleware({
-	AllowedOrigins: {
-		"https://portal.example.com",
-	},
-	ExposedHeaders: {
-		"X-Request-ID",
-	},
+	AllowedOrigins: {"https://portal.example.com"},
+	ExposedHeaders: {"X-Request-ID"},
 }))
 ```
 

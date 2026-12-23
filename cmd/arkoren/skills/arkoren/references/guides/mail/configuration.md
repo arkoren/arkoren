@@ -31,12 +31,7 @@ mailer := mail.New(driver, {
 		Name:  "Acme",
 		Email: "notifications@acme.test",
 	},
-	ReplyTo: {
-		{
-			Name:  "Acme Support",
-			Email: "support@acme.test",
-		},
-	},
+	ReplyTo: {{Name: "Acme Support", Email: "support@acme.test"}},
 })
 ```
 
@@ -83,14 +78,10 @@ submit it with your nonnil request or job context `ctx`:
 
 ```go
 message := mail.Message{
-	To: {
-		reply.Recipient,
-	},
-	Text: reply.Text,
-	From: reply.Sender,
-	ReplyTo: {
-		reply.ReplyTo,
-	},
+	To:      {reply.Recipient},
+	Text:    reply.Text,
+	From:    reply.Sender,
+	ReplyTo: {reply.ReplyTo},
 	Subject: "Your support request",
 }
 receipt, err := mailer.Send(ctx, message)
@@ -122,10 +113,8 @@ and `support`:
 
 ```go
 policy := mail.Options{
-	From: from,
-	ReplyTo: {
-		support,
-	},
+	From:    from,
+	ReplyTo: {support},
 }
 mailer := mail.New(driver, policy, {
 	From: mail.Address{

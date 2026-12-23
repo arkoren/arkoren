@@ -276,9 +276,7 @@ the one `Values` returns:
 
 ```go
 query.Table("posts").Insert(query.Values(post, {
-	Except: {
-		"id",
-	},
+	Except: {"id"},
 })).Returning("id")
 query.RawNamed("UPDATE posts SET title = :title WHERE id = :id", query.Values(post))
 ```

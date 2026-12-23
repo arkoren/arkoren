@@ -16,7 +16,7 @@ Choose Log when development mail must not leave the process, SMTP for a relay or
 local inbox, or an API driver for an existing Resend, Mailgun, Postmark, or
 Amazon SES account. Provider credentials, verified senders, and account sending
 limits remain provider-specific even though your application sends the same
-immutable `mail.Message`.
+plain `mail.Message` struct.
 
 ## Compatibility Matrix
 
@@ -297,9 +297,7 @@ Bind delivery events, check the receiver, then mount it on the existing router `
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(resendwebhook.EmailDelivered, accept),
-	},
+	Bindings: {webhook.Handle(resendwebhook.EmailDelivered, accept)},
 })
 if err != nil {
 	return err
@@ -398,9 +396,7 @@ Bind it using the [shared receiver prerequisites](#provider-notifications):
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(mailgunwebhook.Delivered, accept),
-	},
+	Bindings: {webhook.Handle(mailgunwebhook.Delivered, accept)},
 })
 if err != nil {
 	return err
@@ -447,7 +443,7 @@ driver, err := postmarkmail.New(os.Getenv("POSTMARK_TOKEN"))
 Wrap it and use the [welcome send](overview.md#sending-mail). The receipt contains
 Postmark's `MessageID`. For [inline images](composing-messages.md#inline-images),
 keep the portable `ContentID` bare. The driver adds `cid:` only in its API
-payload; it does not change the immutable message or prove rendering.
+payload; it does not change your message or prove rendering.
 
 ### HTTP Policy
 
@@ -502,9 +498,7 @@ Bind delivery notifications and mount the receiver:
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(postmarkwebhook.Delivered, accept),
-	},
+	Bindings: {webhook.Handle(postmarkwebhook.Delivered, accept)},
 })
 if err != nil {
 	return err
@@ -542,9 +536,7 @@ Bind the parsed inbound message. This example raises the body allowance to
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(postmarkwebhook.Inbound, acceptEmail),
-	},
+	Bindings:    {webhook.Handle(postmarkwebhook.Inbound, acceptEmail)},
 	MaxBodySize: 10 << 20,
 })
 if err != nil {

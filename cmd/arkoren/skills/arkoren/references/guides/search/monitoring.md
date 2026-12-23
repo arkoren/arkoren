@@ -25,9 +25,7 @@ imported from `arkoren.dev/core/service/search`:
 
 ```go
 engine := search.New(driver, {
-	Indexes: {
-		Products,
-	},
+	Indexes:   {Products},
 	Telemetry: app.Telemetry(),
 	Name:      "catalog",
 })
@@ -64,10 +62,8 @@ Import `event` from `arkoren.dev/core/event`:
 ```go
 events := event.New()
 engine := search.New(driver, {
-	Indexes: {
-		Products,
-	},
-	Events: events,
+	Indexes: {Products},
+	Events:  events,
 })
 ```
 

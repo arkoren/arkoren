@@ -719,9 +719,7 @@ queue instead of adding an SNS topic. With its URL named `queueURL`:
 
 ```go
 outbox, err := awsbroadcast.NewSQS(ctx, {
-	Queues: {
-		"order.created": queueURL,
-	},
+	Queues: {"order.created": queueURL},
 })
 publisher := broadcast.NewPublisher(outbox)
 ```

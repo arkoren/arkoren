@@ -7,9 +7,7 @@ allow credentialed requests from one frontend:
 
 ```go
 r.Use(cors.Middleware({
-	AllowedOrigins: {
-		"https://app.example",
-	},
+	AllowedOrigins:   {"https://app.example"},
 	AllowCredentials: true,
 }))
 ```

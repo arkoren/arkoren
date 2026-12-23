@@ -16,18 +16,12 @@ import (
 var Roles = application.Provide(func(*application.Composer) *iam.Permissions {
 	manage := gate.NewPermission("users:manage")
 	admin := gate.NewRole("admin", {
-		Grants: {
-			manage,
-		},
+		Grants: {manage},
 	})
 
 	return iam.NewPermissions({
-		Roles: {
-			admin,
-		},
-		KeepOne: {
-			admin,
-		},
+		Roles:       {admin},
+		KeepOne:     {admin},
 		Management:  manage,
 		SelfService: true,
 	})

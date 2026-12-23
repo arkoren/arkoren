@@ -129,9 +129,7 @@ Once construction succeeds, register the typed definition:
 
 ```go
 engine := search.New(driver, {
-	Indexes: {
-		Products,
-	},
+	Indexes: {Products},
 })
 ```
 
@@ -252,9 +250,7 @@ After checking construction, register your indexes:
 
 ```go
 engine := search.New(driver, {
-	Indexes: {
-		Products,
-	},
+	Indexes: {Products},
 })
 ```
 
@@ -384,9 +380,7 @@ your `*application.Composer` named `composer`:
 
 ```go
 engine := search.New(driver, {
-	Indexes: {
-		Products,
-	},
+	Indexes: {Products},
 })
 composer.Cleanup(driver.Stop)
 composer.Startup(driver.Start)

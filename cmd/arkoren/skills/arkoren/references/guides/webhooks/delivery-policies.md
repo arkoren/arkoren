@@ -49,9 +49,7 @@ With your existing `*cache.Cache` named `store`, attach the receipts:
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(resendwebhook.EmailDelivered, accept),
-	},
+	Bindings: {webhook.Handle(resendwebhook.EmailDelivered, accept)},
 	Deduplicate: {
 		Cache:     store,
 		Namespace: receipts,
@@ -126,9 +124,7 @@ named `dispatcher`, declare a typed job and bind it with `webhook.Dispatch` inst
 ```go
 job := queue.NewJob[webhook.Delivery[DeliveredEmail]]("email-delivered")
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Dispatch(delivered, dispatcher, job),
-	},
+	Bindings: {webhook.Dispatch(delivered, dispatcher, job)},
 })
 ```
 
@@ -201,15 +197,11 @@ signature, with `net/http` imported:
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(resendwebhook.EmailDelivered, accept),
-	},
+	Bindings: {webhook.Handle(resendwebhook.EmailDelivered, accept)},
 	Reject: {
 		{
 			Status: http.StatusUnauthorized,
-			Errors: {
-				resendwebhook.ErrInvalidSignature,
-			},
+			Errors: {resendwebhook.ErrInvalidSignature},
 		},
 	},
 })
@@ -232,9 +224,7 @@ within a smaller allowance, lower it while constructing the receiver:
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(resendwebhook.EmailDelivered, accept),
-	},
+	Bindings:    {webhook.Handle(resendwebhook.EmailDelivered, accept)},
 	MaxBodySize: 256 << 10,
 })
 ```
@@ -255,11 +245,9 @@ With an existing bus named `bus`:
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(resendwebhook.EmailDelivered, accept),
-	},
-	Events: bus,
-	Label:  "resend-primary",
+	Bindings: {webhook.Handle(resendwebhook.EmailDelivered, accept)},
+	Events:   bus,
+	Label:    "resend-primary",
 })
 ```
 

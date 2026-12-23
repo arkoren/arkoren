@@ -62,9 +62,7 @@ Bind that function in `Bindings` while constructing the receiver:
 
 ```go
 handler, err := webhook.Handler(source, {
-	Bindings: {
-		webhook.Handle(resendwebhook.EmailDelivered, accept),
-	},
+	Bindings: {webhook.Handle(resendwebhook.EmailDelivered, accept)},
 })
 ```
 

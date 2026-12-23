@@ -59,10 +59,8 @@ For a deferred start, pass `workflow.StartOptions` to add a delay without sleepi
 
 ```go
 run, err := client.Start(ctx, Onboard, "user-42", user, {
-	Delay: time.Minute,
-	Metadata: {
-		"source": "signup",
-	},
+	Delay:    time.Minute,
+	Metadata: {"source": "signup"},
 })
 ```
 

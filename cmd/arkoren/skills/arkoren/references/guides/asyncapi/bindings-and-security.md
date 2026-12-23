@@ -47,15 +47,9 @@ least one in its `Servers` list:
 
 ```go
 var work = asyncapi.Channel{
-	Address: "production.report-work",
-	Servers: {
-		"primary",
-	},
-	Messages: {
-		"build": {
-			Envelope: asyncapi.JSONJob(Build, validate.Infer[BuildReport]()),
-		},
-	},
+	Address:  "production.report-work",
+	Servers:  {"primary"},
+	Messages: {"build": {Envelope: asyncapi.JSONJob(Build, validate.Infer[BuildReport]())}},
 }
 ```
 
@@ -73,16 +67,12 @@ both maps; a later literal replaces each map whole, so it replaces the earlier
 
 ```go
 var login = asyncapi.Options{
-	SecuritySchemes: {
-		"login": asyncapi.RawObject(`{"type":"userPassword"}`),
-	},
+	SecuritySchemes: {"login": asyncapi.RawObject(`{"type":"userPassword"}`)},
 	Servers: {
 		"primary": {
 			Host:     "broker.example:5672",
 			Protocol: "amqp",
-			Security: {
-				"login",
-			},
+			Security: {"login"},
 		},
 	},
 }

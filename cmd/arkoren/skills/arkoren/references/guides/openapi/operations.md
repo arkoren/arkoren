@@ -60,15 +60,9 @@ is keyed by status:
 
 ```go
 createGreetingOperation := router.Operation{
-	ID: "createGreeting",
-	Body: {
-		Schema: greetingInput,
-	},
-	Responses: {
-		http.StatusOK: {
-			Schema: validate.Infer[Greeting](),
-		},
-	},
+	ID:        "createGreeting",
+	Body:      {Schema: greetingInput},
+	Responses: {http.StatusOK: {Schema: validate.Infer[Greeting]()}},
 }
 
 routes.Post("/greeting", createGreeting, createGreetingOperation)
@@ -162,9 +156,7 @@ redirect := router.Operation{
 	Responses: {
 		http.StatusSeeOther: {
 			Description: "Continue at the returned location",
-			Headers: {
-				"Location": router.RawSchema(`{"type":"string","format":"uri-reference"}`),
-			},
+			Headers:     {"Location": router.RawSchema(`{"type":"string","format":"uri-reference"}`)},
 		},
 	},
 }
@@ -180,11 +172,9 @@ For a binary download, describe the media type rather than inventing a JSON body
 download := router.Operation{
 	Responses: {
 		http.StatusOK: {
-			Media:  "application/octet-stream",
-			Schema: router.RawSchema(`{"type":"string","format":"binary"}`),
-			Headers: {
-				"Content-Disposition": router.RawSchema(`{"type":"string"}`),
-			},
+			Media:   "application/octet-stream",
+			Schema:  router.RawSchema(`{"type":"string","format":"binary"}`),
+			Headers: {"Content-Disposition": router.RawSchema(`{"type":"string"}`)},
 		},
 	},
 }
@@ -208,10 +198,8 @@ To show clients a valid greeting request, add a named example to the body:
 ```go
 withExample := router.Operation{
 	Body: {
-		Schema: greetingInput,
-		Examples: {
-			"personalGreeting": GreetingInput{Name: "Ada"},
-		},
+		Schema:   greetingInput,
+		Examples: {"personalGreeting": GreetingInput{Name: "Ada"}},
 	},
 }
 ```
@@ -227,9 +215,7 @@ options:
 
 ```go
 document, err := routes.OpenAPI("Greeting API", "1.0.0", {
-	SecuritySchemes: {
-		"bearer": router.RawSchema(`{"type":"http","scheme":"bearer"}`),
-	},
+	SecuritySchemes: {"bearer": router.RawSchema(`{"type":"http","scheme":"bearer"}`)},
 })
 ```
 
@@ -237,11 +223,7 @@ Then reference it in each protected route's operation:
 
 ```go
 protected := router.Operation{
-	Security: {
-		{
-			Name: "bearer",
-		},
-	},
+	Security: {{Name: "bearer"}},
 }
 ```
 

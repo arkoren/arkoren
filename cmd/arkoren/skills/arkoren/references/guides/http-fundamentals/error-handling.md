@@ -146,14 +146,8 @@ Use extensions for small, client-safe fields, not arbitrary diagnostic objects:
 
 ```go
 return ErrInvoiceClosed.Derive({
-	Extensions: {
-		"invoice_id": invoice.ID,
-	},
-	Headers: {
-		"Cache-Control": {
-			"no-store",
-		},
-	},
+	Extensions: {"invoice_id": invoice.ID},
+	Headers:    {"Cache-Control": {"no-store"}},
 })
 ```
 

@@ -7,9 +7,7 @@ origin in addition to same-origin requests:
 
 ```go
 r.Use(csrf.Middleware({
-	TrustedOrigins: {
-		"https://partner.example",
-	},
+	TrustedOrigins: {"https://partner.example"},
 }))
 ```
 

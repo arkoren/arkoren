@@ -82,9 +82,7 @@ your application's package, and keep the operation name fixed:
 ```go
 tracer := app.Telemetry().Tracer("example.com/reports")
 ctx, span := tracer.Start(ctx, "report render", {
-	Attrs: {
-		telemetry.String("format", format),
-	},
+	Attrs: {telemetry.String("format", format)},
 })
 defer span.End()
 ```
@@ -131,9 +129,7 @@ report renderer, count completions by the bounded format value:
 meter := app.Telemetry().Meter("example.com/reports")
 renders := meter.Counter("reports.renders", {
 	Unit: "{render}",
-	Keys: {
-		"format",
-	},
+	Keys: {"format"},
 })
 ```
 
@@ -150,9 +146,7 @@ gauge for a current value. To record rendering duration, import standard-library
 ```go
 duration := meter.Histogram("reports.render.duration", {
 	Unit: "s",
-	Keys: {
-		"format",
-	},
+	Keys: {"format"},
 })
 duration.Record(ctx, time.Since(startedAt).Seconds(), telemetry.String("format", format))
 ```

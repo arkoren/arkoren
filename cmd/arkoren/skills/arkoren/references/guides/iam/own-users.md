@@ -131,12 +131,8 @@ If your application or another module provides an extra `auth.Credential` (such 
 
 ```go
 identity, err := iam.New(db, store, {
-	SecondFactor: {
-		credential,
-	},
-	StepUp: {
-		credential,
-	},
+	SecondFactor:  {credential},
+	StepUp:        {credential},
 	OnEmailProven: removeCredentials,
 })
 ```

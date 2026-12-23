@@ -69,9 +69,7 @@ var (
 	BillingExport = gate.NewPermission("billing:export")
 
 	Accountant = gate.NewRole("accountant", {
-		Grants: {
-			BillingExport,
-		},
+		Grants: {BillingExport},
 	})
 )
 ```

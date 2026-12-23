@@ -89,12 +89,7 @@ var ready = asyncapi.Message{
 	Summary:     "A report is ready",
 	Description: "Published after the report artifact is stored.",
 	Envelope:    asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]()),
-	Examples: {
-		{
-			Name:    "completed-report",
-			Payload: example,
-		},
-	},
+	Examples:    {{Name: "completed-report", Payload: example}},
 }
 ```
 
@@ -131,12 +126,7 @@ envelope. Declare a `Message` with the actual wire schema as its `Payload`:
 var status = asyncapi.Message{
 	Payload:     asyncapi.RawSchema(`{"type":"string"}`),
 	ContentType: "text/plain",
-	Examples: {
-		{
-			Name:    "completed",
-			Payload: "ready",
-		},
-	},
+	Examples:    {{Name: "completed", Payload: "ready"}},
 }
 ```
 

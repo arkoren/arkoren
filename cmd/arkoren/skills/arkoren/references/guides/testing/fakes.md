@@ -37,13 +37,10 @@ Paths in this table are below `arkoren.dev/core/service/`; each package exposes 
 Keep the operation being tested real. This small application function constructs a welcome message using `context` and `arkoren.dev/core/service/mail`:
 
 ```go
+
 func sendWelcome(ctx context.Context, mailer *mail.Mailer, address string) error {
 	message := mail.Message{
-		To: {
-			{
-				Email: address,
-			},
-		},
+		To:      {{Email: address}},
 		Text:    "Your account is ready.",
 		Subject: "Welcome",
 	}

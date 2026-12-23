@@ -610,18 +610,12 @@ import (
 var Roles = application.Provide(func(*application.Composer) *iam.Permissions {
 	manage := gate.NewPermission("users:manage")
 	admin := gate.NewRole("admin", {
-		Grants: {
-			manage,
-		},
+		Grants: {manage},
 	})
 
 	return iam.NewPermissions({
-		Roles: {
-			admin,
-		},
-		KeepOne: {
-			admin,
-		},
+		Roles:       {admin},
+		KeepOne:     {admin},
 		Management:  manage,
 		SelfService: true,
 	})
@@ -893,9 +887,7 @@ var Mailer = application.Provide(func(compose *application.Composer) *mail.Maile
 	return mail.New(slogmail.New({
 		Detail: detail,
 	}), {
-		From: {
-			Email: cmp.Or(os.Getenv("MAIL_FROM"), "noreply@example.com"),
-		},
+		From: {Email: cmp.Or(os.Getenv("MAIL_FROM"), "noreply@example.com")},
 	})
 })
 ```

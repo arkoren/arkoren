@@ -102,11 +102,10 @@ import (
 Add a constructor that explicitly registers the tool:
 
 ```go
+
 func newEndpoint() (*mcpserver.Server, error) {
 	return mcpserver.New("parcel-demo", "1.0.0", {
-		Tools: {
-			describe,
-		},
+		Tools: {describe},
 	})
 }
 ```

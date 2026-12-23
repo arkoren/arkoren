@@ -54,9 +54,7 @@ To shorten or lengthen the default freshness window, set `FreshFor` in the `Guar
 
 ```go
 identity, err := iam.New(db, store, {
-	Guard: {
-		FreshFor: 5 * time.Minute,
-	},
+	Guard: {FreshFor: 5 * time.Minute},
 })
 ```
 

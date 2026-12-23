@@ -145,9 +145,7 @@ Session cookies are `Secure` by default and require HTTPS in production. For loc
 
 ```go
 identity, err := iam.New(db, store, {
-	Session: {
-		AllowInsecure: true,
-	},
+	Session: {AllowInsecure: true},
 })
 ```
 

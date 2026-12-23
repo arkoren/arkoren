@@ -63,12 +63,8 @@ var Document = asyncapi.New("Reporting worker", "1.0.0", {
 		"work": {
 			Address: "production.report-work",
 			Messages: {
-				"build": {
-					Envelope: asyncapi.JSONJob(Build, validate.Infer[BuildReport]()),
-				},
-				"remove": {
-					Envelope: asyncapi.JSONJob(Remove, validate.Infer[RemoveReport]()),
-				},
+				"build":  {Envelope: asyncapi.JSONJob(Build, validate.Infer[BuildReport]())},
+				"remove": {Envelope: asyncapi.JSONJob(Remove, validate.Infer[RemoveReport]())},
 			},
 		},
 	},
@@ -114,11 +110,9 @@ channels in one shared literal and pass this one after it:
 var requests = asyncapi.Options{
 	Send: {
 		"request-report": {
-			Summary: "Request report creation",
-			Channel: "work",
-			Messages: {
-				"build",
-			},
+			Summary:  "Request report creation",
+			Channel:  "work",
+			Messages: {"build"},
 		},
 	},
 }
@@ -151,20 +145,14 @@ var Worker = asyncapi.New("Reporting worker", "1.0.0", {
 		"work": {
 			Address: "production.report-work",
 			Messages: {
-				"build": {
-					Envelope: asyncapi.JSONJob(Build, validate.Infer[BuildReport]()),
-				},
-				"remove": {
-					Envelope: asyncapi.JSONJob(Remove, validate.Infer[RemoveReport]()),
-				},
+				"build":  {Envelope: asyncapi.JSONJob(Build, validate.Infer[BuildReport]())},
+				"remove": {Envelope: asyncapi.JSONJob(Remove, validate.Infer[RemoveReport]())},
 			},
 		},
 		"events": {
 			Address: "production.reports",
 			Messages: {
-				"ready": {
-					Envelope: asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]()),
-				},
+				"ready": {Envelope: asyncapi.JSONTopic(Ready, validate.Infer[ReportReady]())},
 			},
 		},
 	},
@@ -179,10 +167,8 @@ var Worker = asyncapi.New("Reporting worker", "1.0.0", {
 	},
 	Send: {
 		"announce-report": {
-			Channel: "events",
-			Messages: {
-				"ready",
-			},
+			Channel:  "events",
+			Messages: {"ready"},
 		},
 	},
 })

@@ -242,11 +242,9 @@ var shipping = mcp.NewTool("shipping.quote", quote, {
 	ReadOnly:    true,
 	ClosedWorld: true,
 	CLI: {
-		Group:     "shipping",
-		Operation: "quote",
-		Positional: {
-			"weight_grams",
-		},
+		Group:      "shipping",
+		Operation:  "quote",
+		Positional: {"weight_grams"},
 		Examples: {
 			{
 				Description: "Quote a 1200-gram parcel",

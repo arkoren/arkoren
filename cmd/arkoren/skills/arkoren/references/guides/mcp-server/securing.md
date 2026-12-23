@@ -101,12 +101,8 @@ For a trusted browser application on another origin, configure
 
 ```go
 routes.Use(cors.Middleware({
-	AllowedOrigins: {
-		"https://app.example.com",
-	},
-	AllowedMethods: {
-		http.MethodPost,
-	},
+	AllowedOrigins: {"https://app.example.com"},
+	AllowedMethods: {http.MethodPost},
 	AllowedHeaders: {
 		"Accept",
 		"Content-Type",
@@ -131,9 +127,7 @@ the browser origin that needs access:
 
 ```go
 routes.Use(csrf.Middleware({
-	TrustedOrigins: {
-		"https://app.example.com",
-	},
+	TrustedOrigins: {"https://app.example.com"},
 }))
 ```
 

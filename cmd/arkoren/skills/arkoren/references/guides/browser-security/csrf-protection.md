@@ -97,9 +97,7 @@ CSRF registration in the account group with:
 
 ```go
 account.Use(csrf.Middleware({
-	TrustedOrigins: {
-		"https://portal.example.com",
-	},
+	TrustedOrigins: {"https://portal.example.com"},
 }), requireAccount)
 ```
 

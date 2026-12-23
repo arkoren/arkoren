@@ -93,17 +93,11 @@ var (
 	ReportsExport = gate.NewPermission("reports:export")
 
 	Viewer = gate.NewRole("viewer", {
-		Grants: {
-			ReportsRead,
-		},
+		Grants: {ReportsRead},
 	})
 	Analyst = gate.NewRole("analyst", {
-		Includes: {
-			Viewer,
-		},
-		Grants: {
-			ReportsExport,
-		},
+		Includes: {Viewer},
+		Grants:   {ReportsExport},
 	})
 )
 ```

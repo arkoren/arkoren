@@ -54,9 +54,7 @@ generation needs dedicated workers, restrict an alternative consumer constructio
 
 ```go
 consumer := queue.NewConsumer(driver, {
-	Queues: {
-		"reports",
-	},
+	Queues: {"reports"},
 })
 ```
 

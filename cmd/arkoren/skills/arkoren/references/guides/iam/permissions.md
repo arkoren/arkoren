@@ -28,25 +28,15 @@ var (
 	BillingExport = gate.NewPermission("billing:export")
 
 	Viewer = gate.NewRole("viewer", {
-		Grants: {
-			PostsRead,
-		},
+		Grants: {PostsRead},
 	})
 	Editor = gate.NewRole("editor", {
-		Includes: {
-			Viewer,
-		},
-		Grants: {
-			PostsWrite,
-		},
+		Includes: {Viewer},
+		Grants:   {PostsWrite},
 	})
 	Admin = gate.NewRole("admin", {
-		Includes: {
-			Editor,
-		},
-		Grants: {
-			UsersManage,
-		},
+		Includes: {Editor},
+		Grants:   {UsersManage},
 	})
 )
 ```
@@ -56,12 +46,8 @@ Because `Admin` includes `Editor` and `Editor` includes `Viewer`, listing the to
 ```go
 identity, err := iam.New(db, store, {
 	Permissions: iam.NewPermissions({
-		Roles: {
-			Admin,
-		},
-		Define: {
-			BillingExport,
-		},
+		Roles:  {Admin},
+		Define: {BillingExport},
 	}),
 })
 ```
@@ -88,12 +74,8 @@ Some roles, such as `Admin`, should never become empty, or no one will be left t
 ```go
 identity, err := iam.New(db, store, {
 	Permissions: iam.NewPermissions({
-		Roles: {
-			Admin,
-		},
-		KeepOne: {
-			Admin,
-		},
+		Roles:   {Admin},
+		KeepOne: {Admin},
 	}),
 })
 ```
@@ -130,9 +112,7 @@ Changes apply on the user's very next request. If the database cannot be read, t
 ```go
 identity, err := iam.New(db, store, {
 	Permissions: iam.NewPermissions({
-		Roles: {
-			Admin,
-		},
+		Roles:    {Admin},
 		CacheTTL: time.Minute,
 	}),
 })
@@ -169,9 +149,7 @@ Both route groups are off by default. Set `SelfService: true` to mount `GET /me/
 ```go
 identity, err := iam.New(db, store, {
 	Permissions: iam.NewPermissions({
-		Roles: {
-			Admin,
-		},
+		Roles:       {Admin},
 		SelfService: true,
 	}),
 })
@@ -182,12 +160,8 @@ Set `Management` to the permission that administrators hold, here `UsersManage`,
 ```go
 identity, err := iam.New(db, store, {
 	Permissions: iam.NewPermissions({
-		Roles: {
-			Admin,
-		},
-		KeepOne: {
-			Admin,
-		},
+		Roles:      {Admin},
+		KeepOne:    {Admin},
 		Management: UsersManage,
 	}),
 })

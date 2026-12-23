@@ -75,9 +75,7 @@ Register the client with IAM, leaving `SignUp` off by default:
 
 ```go
 identity, err := iam.New(db, store, {
-	Providers: {
-		iam.NewProvider(work),
-	},
+	Providers: {iam.NewProvider(work)},
 })
 ```
 

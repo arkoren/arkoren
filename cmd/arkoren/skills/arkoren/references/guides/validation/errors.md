@@ -73,12 +73,8 @@ than changing global state:
 catalog := validate.Catalog{
 	Default: "en",
 	Locales: {
-		"en": {
-			"username.reserved": "This username is reserved.",
-		},
-		"es": {
-			"username.reserved": "Este nombre de usuario está reservado.",
-		},
+		"en": {"username.reserved": "This username is reserved."},
+		"es": {"username.reserved": "Este nombre de usuario está reservado."},
 	},
 }
 ctx = validate.NewCatalogContext(ctx, catalog)

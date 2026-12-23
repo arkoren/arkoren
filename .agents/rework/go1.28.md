@@ -157,13 +157,9 @@ var AddSlug = migrate.NewMigration("add-slug", {
 })
 
 var IndexEmails = migrate.NewMigration("index-emails", {
-	Steps: {
-		query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)"),
-	},
+	Steps:              {query.Raw("CREATE INDEX CONCURRENTLY users_email ON users (email)")},
 	DisableTransaction: true,
-	Only: {
-		query.Postgres,
-	},
+	Only:               {query.Postgres},
 })
 ```
 

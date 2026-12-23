@@ -45,12 +45,8 @@ Register it with an operation on your existing `routes` router:
 
 ```go
 routes.Get("/greeting", greet, router.Operation{
-	Summary: "Read a greeting",
-	Responses: {
-		http.StatusOK: {
-			Schema: validate.Infer[Greeting](),
-		},
-	},
+	Summary:   "Read a greeting",
+	Responses: {http.StatusOK: {Schema: validate.Infer[Greeting]()}},
 })
 ```
 

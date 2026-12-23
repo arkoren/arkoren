@@ -30,9 +30,7 @@ Pass optional settings as trailing `awsqueue.Options` literals:
 
 ```go
 driver, err := awsqueue.New(ctx, {
-	Queues: {
-		"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails",
-	},
+	Queues:      {"emails": "https://sqs.eu-west-1.amazonaws.com/123456789012/emails"},
 	MaxMessages: 5,
 })
 ```

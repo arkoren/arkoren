@@ -88,12 +88,8 @@ inside a `migrate.Run` step instead.
 
 ```go
 migrate.NewMigration("create-cache", {
-	Steps: {
-		query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)"),
-	},
-	Only: {
-		query.Postgres,
-	},
+	Steps: {query.Raw("CREATE UNLOGGED TABLE cache (id INTEGER)")},
+	Only:  {query.Postgres},
 })
 ```
 

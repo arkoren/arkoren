@@ -164,12 +164,10 @@ Bind only needed events and mount the checked handler:
 
 ```go
 handler, err := webhook.Handler(source, {
-    Bindings: {
-        webhook.Handle(stripewebhook.PaymentIntentSucceeded, accept),
-    },
+	Bindings: {webhook.Handle(stripewebhook.PaymentIntentSucceeded, accept)},
 })
 if err != nil {
-    return err
+	return err
 }
 r.Post("/payments/stripe/events", handler)
 ```
@@ -294,12 +292,10 @@ Bind capture completion when your application needs collection observations:
 
 ```go
 handler, err := webhook.Handler(source, {
-    Bindings: {
-        webhook.Handle(paypalwebhook.PaymentCaptureCompleted, accept),
-    },
+	Bindings: {webhook.Handle(paypalwebhook.PaymentCaptureCompleted, accept)},
 })
 if err != nil {
-    return err
+	return err
 }
 r.Post("/payments/paypal/events", handler)
 ```

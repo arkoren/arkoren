@@ -12,8 +12,8 @@ summary:
 # Mail Overview
 
 A welcome email or receipt starts with application data and ends with a request
-to submit mail. Arkoren separates those responsibilities: an immutable
-`mail.Message` describes the email, and a `*mail.Mailer` applies sender defaults,
+to submit mail. Arkoren separates those responsibilities: a plain
+`mail.Message` struct describes the email, and a `*mail.Mailer` applies sender defaults,
 validates it, and passes it to a driver.
 
 The mailer sends one message synchronously per call. It does not render templates,
@@ -37,16 +37,11 @@ type WelcomeEmail struct {
 welcome := WelcomeEmail{Name: "Ada", Email: "ada@example.com"}
 ```
 
-Construct the recipient list and body together, then add the optional subject:
+Write the recipients and body together with the optional subject:
 
 ```go
 message := mail.Message{
-	To: {
-		{
-			Name:  welcome.Name,
-			Email: welcome.Email,
-		},
-	},
+	To:      {{Name: welcome.Name, Email: welcome.Email}},
 	Text:    "Your account is ready.",
 	Subject: "Welcome to Acme",
 }
@@ -54,7 +49,7 @@ message := mail.Message{
 
 At least one address across `To`, `CC`, and `BCC`, and at least one nonempty text
 or HTML body, are required. The omitted sender comes from the mailer. The zero
-`mail.Message` is invalid; use `NewMessage` rather than a struct literal.
+`mail.Message` is invalid.
 
 Submit that value through the facade:
 
