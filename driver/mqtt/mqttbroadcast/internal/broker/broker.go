@@ -54,7 +54,9 @@ const defaultMaxConcurrentDeliveries = 1024
 //
 // Example:
 //
-//	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"})
+//	driver, err := mqttbroadcast.New({
+//		URLs: {"mqtt://localhost:1883"},
+//	})
 //	if err != nil {
 //		return err
 //	}
@@ -203,8 +205,9 @@ const DefaultMQTTKeepAlive time.Duration = 30 * time.Second
 //
 // Example:
 //
-//	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
-//		QoS: 1,
+//	driver, err := mqttbroadcast.New({
+//		URLs: {"mqtt://localhost:1883"},
+//		QoS:  1,
 //	})
 //	if err != nil {
 //		return err

@@ -27,7 +27,9 @@ func TestNewCopiesURLs(t *testing.T) {
 	t.Parallel()
 
 	urls := []string{"mqtt://localhost:1883"}
-	driver, err := New(urls)
+	driver, err := New({
+		URLs: urls,
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +47,9 @@ func TestNewCopiesURLs(t *testing.T) {
 func TestQoSZeroSelectsAtLeastOnce(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New([]string{"mqtt://localhost:1883"})
+	driver, err := New({
+		URLs: {"mqtt://localhost:1883"},
+	})
 
 	if err != nil {
 		t.Fatal(err)
@@ -61,8 +65,9 @@ func TestQoSZeroSelectsAtLeastOnce(t *testing.T) {
 func TestQoSMinusOneSelectsAtMostOnce(t *testing.T) {
 	t.Parallel()
 
-	driver, err := New([]string{"mqtt://localhost:1883"}, {
-		QoS: 2,
+	driver, err := New({
+		URLs: {"mqtt://localhost:1883"},
+		QoS:  2,
 	}, {
 		QoS: -1,
 	})
@@ -82,8 +87,9 @@ func TestInvalidQoSNeverWrapsToValidLevel(t *testing.T) {
 	t.Parallel()
 
 	for _, qos := range []int{-2, 3, 256, 257, 258, -255} {
-		if _, err := New([]string{"mqtt://localhost:1883"}, Options{
-			QoS: qos,
+		if _, err := New({
+			URLs: {"mqtt://localhost:1883"},
+			QoS:  qos,
 		}); err == nil {
 			t.Fatalf("New accepted QoS %d", qos)
 		}
@@ -116,7 +122,9 @@ func TestNewFromAppliesOnlyBorrowedClientSettings(t *testing.T) {
 func TestNewRejectsMissingURLs(t *testing.T) {
 	t.Parallel()
 
-	if _, err := New(nil); err == nil {
+	if _, err := New({
+		URLs: nil,
+	}); err == nil {
 		t.Fatal("empty URL list accepted")
 	}
 }

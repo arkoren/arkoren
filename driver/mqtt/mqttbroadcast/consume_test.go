@@ -28,7 +28,9 @@ func TestNativePublishCannotForgeEnvelopeName(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	t.Cleanup(cancel)
 
-	driver, err := mqttbroadcast.New([]string{mqttTestURL})
+	driver, err := mqttbroadcast.New({
+		URLs: {mqttTestURL},
+	})
 
 	if err != nil {
 		t.Fatal(err)

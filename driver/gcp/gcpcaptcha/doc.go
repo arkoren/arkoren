@@ -5,8 +5,9 @@
 //
 // Example:
 //
-//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, {
-//		APIKey: apiKey,
+//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", {
+//		Hostnames: {"shop.example"},
+//		APIKey:    apiKey,
 //	})
 //	if err != nil {
 //		return err

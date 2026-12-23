@@ -7,7 +7,9 @@
 //
 // Example:
 //
-//	verifier, err := cloudflarecaptcha.New("server-secret", []string{"example.com"})
+//	verifier, err := cloudflarecaptcha.New("server-secret", {
+//		Hostnames: {"example.com"},
+//	})
 //	if err != nil {
 //		return err
 //	}

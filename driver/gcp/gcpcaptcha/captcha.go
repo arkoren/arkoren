@@ -119,7 +119,9 @@ type Assessment struct {
 //
 // Example:
 //
-//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"})
+//	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", {
+//		Hostnames: {"shop.example"},
+//	})
 //	if err != nil {
 //		return err
 //	}

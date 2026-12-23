@@ -21,7 +21,9 @@ type rawHandler = func([]byte)
 //
 // Example:
 //
-//	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"})
+//	driver, err := mqttbroadcast.New({
+//		URLs: {"mqtt://localhost:1883"},
+//	})
 //	if err != nil {
 //		return err
 //	}

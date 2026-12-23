@@ -23,8 +23,10 @@ const invalidQoS = 255
 // Example:
 //
 //	driver, err := mqttbroadcast.New({
-//		URLs: {"mqtt://localhost:1883"},
-//		QoS:  2,
+//		URLs: {
+//			URLs: {"mqtt://localhost:1883"},
+//			QoS:  2,
+//		},
 //	})
 //	if err != nil {
 //		return err

@@ -19,9 +19,11 @@ import (
 // Example:
 //
 //	driver, err := mqttbroadcast.New({
-//		URLs:      {"mqtt://localhost:1883"},
-//		QoS:       2,
-//		KeepAlive: 45 * time.Second,
+//		URLs: {
+//			URLs:      {"mqtt://localhost:1883"},
+//			QoS:       2,
+//			KeepAlive: 45 * time.Second,
+//		},
 //	})
 //	if err != nil {
 //		return err

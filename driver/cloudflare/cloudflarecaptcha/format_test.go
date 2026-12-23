@@ -12,7 +12,9 @@ import (
 func TestOwnedVerifierFormattingRedactsSecret(t *testing.T) {
 	t.Parallel()
 
-	verifier, err := cloudflarecaptcha.New("synthetic-owned-secret", []string{"example.com"})
+	verifier, err := cloudflarecaptcha.New("synthetic-owned-secret", {
+		Hostnames: {"example.com"},
+	})
 
 	if err != nil {
 		t.Fatal(err)

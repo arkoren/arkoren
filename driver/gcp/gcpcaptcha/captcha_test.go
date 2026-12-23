@@ -298,7 +298,8 @@ func response(status int, body string) *http.Response {
 func newVerifier(t *testing.T, transport http.RoundTripper) *gcpcaptcha.Verifier {
 	t.Helper()
 
-	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", []string{"shop.example"}, {
+	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", {
+		Hostnames: {"shop.example"},
 		HTTPClient: &http.Client{
 			Transport: transport,
 		},
@@ -348,7 +349,8 @@ func TestVerifySendsCurrentAssessment(t *testing.T) {
 		return response(http.StatusOK, validResponse), nil
 	})}
 
-	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", []string{"shop.example"}, {
+	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", {
+		Hostnames:  {"shop.example"},
 		APIKey:     "api-secret",
 		HTTPClient: client,
 	})
@@ -726,8 +728,9 @@ func TestNewCopiesAllowlistAndClient(t *testing.T) {
 		HTTPClient: client,
 	}
 
-	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", hostnames, initial, {
-		APIKey: "final-key",
+	verifier, err := gcpcaptcha.New(t.Context(), "shop-prod", "site-key", initial, {
+		Hostnames: hostnames,
+		APIKey:    "final-key",
 	})
 
 	if err != nil {
@@ -752,8 +755,9 @@ func TestNewCopiesAllowlistAndClient(t *testing.T) {
 func TestNewInvalidConfigIsConfigurationError(t *testing.T) {
 	t.Parallel()
 
-	_, err := gcpcaptcha.New(t.Context(), "../secret-project", "", nil, {
-		APIKey: "key",
+	_, err := gcpcaptcha.New(t.Context(), "../secret-project", "", {
+		Hostnames: nil,
+		APIKey:    "key",
 	})
 
 	if !errors.Is(err, gcpcaptcha.ErrConfiguration) {
@@ -787,8 +791,9 @@ func TestNewRequiresTrustedHostnames(t *testing.T) {
 			"shop.example.",
 		},
 	} {
-		_, err := gcpcaptcha.New(t.Context(), "shop-prod", "key", hostnames, {
-			APIKey: "key",
+		_, err := gcpcaptcha.New(t.Context(), "shop-prod", "key", {
+			Hostnames: hostnames,
+			APIKey:    "key",
 		})
 
 		if !errors.Is(err, gcpcaptcha.ErrConfiguration) {
@@ -940,8 +945,9 @@ func TestNewAPIKeyDoesNotDiscoverCredentials(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", []string{"shop.example"}, {
-		APIKey: "api-key",
+	_, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", {
+		Hostnames: {"shop.example"},
+		APIKey:    "api-key",
 	})
 
 	if err != nil {

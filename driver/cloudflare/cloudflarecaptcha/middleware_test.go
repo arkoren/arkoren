@@ -20,7 +20,8 @@ func TestMiddlewareLeavesJSONBodyUntouched(t *testing.T) {
 
 	calls := 0
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+	verifier, err := cloudflarecaptcha.New("secret", {
+		Hostnames: {"example.com"},
 		HTTPClient: &http.Client{
 			Transport: transport(func(request *http.Request) (*http.Response, error) {
 				calls++
@@ -216,7 +217,8 @@ func TestMiddlewareExtractionUnavailable(t *testing.T) {
 func TestMiddlewareExtractionCanceled(t *testing.T) {
 	t.Parallel()
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+	verifier, err := cloudflarecaptcha.New("secret", {
+		Hostnames: {"example.com"},
 		HTTPClient: &http.Client{
 			Transport: transport(func(*http.Request) (*http.Response, error) {
 				t.Fatal("provider called after extraction cancellation")
@@ -257,7 +259,8 @@ func TestMiddlewareExtractionCanceled(t *testing.T) {
 func TestMiddlewareExtractionDeadline(t *testing.T) {
 	t.Parallel()
 
-	verifier, err := cloudflarecaptcha.New("secret", []string{"example.com"}, {
+	verifier, err := cloudflarecaptcha.New("secret", {
+		Hostnames: {"example.com"},
 		HTTPClient: &http.Client{
 			Transport: transport(func(*http.Request) (*http.Response, error) {
 				t.Fatal("provider called after extraction deadline")

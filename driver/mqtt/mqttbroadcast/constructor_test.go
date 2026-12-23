@@ -22,7 +22,9 @@ func TestNewRejectsMalformedBrokerURLs(t *testing.T) {
 		"mqtt://localhost:1883?ignored=true", "mqtt://localhost:1883#ignored",
 		"wss://localhost:65536/mqtt", "wss://localhost/mqtt#ignored",
 	} {
-		if _, err := mqttbroadcast.New([]string{address}); err == nil {
+		if _, err := mqttbroadcast.New({
+			URLs: {address},
+		}); err == nil {
 			t.Fatalf("New(%q) succeeded", address)
 		}
 	}
@@ -39,7 +41,9 @@ func TestNewAcceptsPinnedPahoTransports(t *testing.T) {
 		"tcps://localhost:8883", "ws://localhost/mqtt?mode=events", "wss://localhost/mqtt",
 		"mqtt://[::1]:1883",
 	} {
-		if _, err := mqttbroadcast.New([]string{address}); err != nil {
+		if _, err := mqttbroadcast.New({
+			URLs: {address},
+		}); err != nil {
 			t.Fatalf("New(%q): %v", address, err)
 		}
 	}
@@ -55,7 +59,9 @@ func TestNewURLFailuresDoNotExposeCredentials(t *testing.T) {
 		"mqtt://private-user:private-password@localhost:1883",
 		"mqtt://private-user:private-password@%zz:1883",
 	} {
-		_, err := mqttbroadcast.New([]string{address})
+		_, err := mqttbroadcast.New({
+			URLs: {address},
+		})
 
 		if err == nil {
 			t.Fatal("credential URL was accepted")
@@ -73,8 +79,9 @@ func TestNewRejectsInvalidQoS(t *testing.T) {
 	t.Parallel()
 
 	for _, qos := range []int{-2, 3, 127, 255, 256, 257} {
-		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
-			QoS: qos,
+		_, err := mqttbroadcast.New({
+			URLs: {"mqtt://localhost:1883"},
+			QoS:  qos,
 		})
 
 		if err == nil {
@@ -112,7 +119,8 @@ func TestNewRejectsUnrepresentableKeepAlive(t *testing.T) {
 	t.Parallel()
 
 	for _, interval := range []time.Duration{time.Nanosecond, 1500 * time.Millisecond, 65536 * time.Second} {
-		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+		_, err := mqttbroadcast.New({
+			URLs:      {"mqtt://localhost:1883"},
 			KeepAlive: interval,
 		})
 
@@ -128,7 +136,8 @@ func TestNewAcceptsKeepAlivePolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, interval := range []time.Duration{0, -time.Second, time.Second, 45 * time.Second, 65535 * time.Second} {
-		_, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+		_, err := mqttbroadcast.New({
+			URLs:      {"mqtt://localhost:1883"},
 			KeepAlive: interval,
 		})
 

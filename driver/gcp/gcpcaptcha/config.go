@@ -20,8 +20,10 @@ import (
 // Example:
 //
 //	verifier, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", {
-//		Hostnames: {"shop.example"},
-//		APIKey:    "restricted-key",
+//		Hostnames: {
+//			Hostnames: {"shop.example"},
+//			APIKey:    "restricted-key",
+//		},
 //	})
 //	if err != nil {
 //		return err
@@ -92,8 +94,10 @@ var hostnameLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z
 // Example:
 //
 //	v, err := gcpcaptcha.New(ctx, "shop-prod", "site-key", {
-//		Hostnames: {"shop.example"},
-//		APIKey:    apiKey,
+//		Hostnames: {
+//			Hostnames: {"shop.example"},
+//			APIKey:    apiKey,
+//		},
 //	})
 //	if err != nil {
 //		return err

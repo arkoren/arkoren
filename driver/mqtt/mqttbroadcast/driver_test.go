@@ -180,7 +180,11 @@ func newOwnedProtocolDriver(t *testing.T, peer *protocolBroker, layers ...mqttbr
 		peer.read(conn)
 	})
 
-	driver, err := mqttbroadcast.New([]string{"mqtt://" + listener.Addr().String()}, layers...)
+	layers = append(layers, mqttbroadcast.Options{
+		URLs: {"mqtt://" + listener.Addr().String()},
+	})
+
+	driver, err := mqttbroadcast.New(layers...)
 
 	if err != nil {
 		t.Fatal(err)
@@ -304,7 +308,9 @@ func (peer *protocolBroker) acknowledgeUnsubscribe(t *testing.T, request *packet
 // Cleanup is registered before startup and joins errors with the named result.
 func Example() {
 	run := func(ctx context.Context) (err error) {
-		driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"})
+		driver, err := mqttbroadcast.New({
+			URLs: {"mqtt://localhost:1883"},
+		})
 
 		if err != nil {
 			return err
@@ -333,7 +339,8 @@ func Example() {
 // ExampleOptions uses a duration at the public construction boundary.
 // Construction validates policy but performs no native lifecycle I/O.
 func ExampleOptions() {
-	driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"}, {
+	driver, err := mqttbroadcast.New({
+		URLs:      {"mqtt://localhost:1883"},
 		KeepAlive: 45 * time.Second,
 	})
 
@@ -393,7 +400,9 @@ func TestConformance(t *testing.T) {
 	}
 
 	broadcasttest.Run(t, func(t *testing.T) broadcasttest.Driver {
-		driver, err := mqttbroadcast.New([]string{mqttTestURL})
+		driver, err := mqttbroadcast.New({
+			URLs: {mqttTestURL},
+		})
 
 		if err != nil {
 			t.Fatal(err)

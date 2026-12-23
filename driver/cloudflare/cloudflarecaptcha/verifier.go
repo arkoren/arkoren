@@ -122,7 +122,9 @@ type Result struct {
 //
 // Example:
 //
-//	v, err := cloudflarecaptcha.New("secret", []string{"example.com"})
+//	v, err := cloudflarecaptcha.New("secret", {
+//		Hostnames: {"example.com"},
+//	})
 //	if err != nil {
 //		return err
 //	}

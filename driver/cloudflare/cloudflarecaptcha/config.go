@@ -20,8 +20,10 @@ import (
 // Example:
 //
 //	verifier, err := cloudflarecaptcha.New("secret", {
-//		Hostnames: {"example.com"},
-//		Timeout:   3 * time.Second,
+//		Hostnames: {
+//			Hostnames: {"example.com"},
+//			Timeout:   3 * time.Second,
+//		},
 //	})
 //	_, _ = verifier, err
 type Options struct {
@@ -73,7 +75,9 @@ type Options struct {
 // Example:
 //
 //	v, err := cloudflarecaptcha.New("server-secret", {
-//		Hostnames: {"example.com"},
+//		Hostnames: {
+//			Hostnames: {"example.com"},
+//		},
 //	})
 //	if err != nil {
 //		return err

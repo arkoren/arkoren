@@ -56,7 +56,8 @@ func TestNativeRefreshUsesVerifyDeadline(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		verifier, err := New(t.Context(), "shop-prod", "site-key", []string{"shop.example"}, {
+		verifier, err := New(t.Context(), "shop-prod", "site-key", {
+			Hostnames:  {"shop.example"},
 			HTTPClient: client,
 		})
 
@@ -215,7 +216,9 @@ func TestADCDiscoveryCanceledBeforeLookup(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := New(ctx, "shop-prod", "site-key", []string{"shop.example"})
+	_, err := New(ctx, "shop-prod", "site-key", {
+		Hostnames: {"shop.example"},
+	})
 
 	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrConfiguration) {
 		t.Fatalf("discovery cancellation lost: %v", err)
@@ -234,7 +237,9 @@ func TestADCDiscoveryDoesNotRefreshTokens(t *testing.T) {
 
 	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", path)
 
-	verifier, err := New(t.Context(), "shop-prod", "site-key", []string{"shop.example"})
+	verifier, err := New(t.Context(), "shop-prod", "site-key", {
+		Hostnames: {"shop.example"},
+	})
 
 	if err != nil {
 		t.Fatal(err)

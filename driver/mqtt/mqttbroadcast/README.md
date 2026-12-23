@@ -59,8 +59,9 @@ import (
 )
 
 driver, err := mqttbroadcast.New({
-	"mqtt://localhost:1883",
-}, {
+	URLs: {
+		"mqtt://localhost:1883",
+	},
 	QoS:       -1,
 	KeepAlive: 45 * time.Second,
 })

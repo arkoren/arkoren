@@ -37,7 +37,9 @@
 // its caller supplies the operation context and registers typed listeners:
 //
 //	run := func(ctx context.Context) (err error) {
-//		driver, err := mqttbroadcast.New([]string{"mqtt://localhost:1883"})
+//		driver, err := mqttbroadcast.New({
+//			URLs: {"mqtt://localhost:1883"},
+//		})
 //		if err != nil {
 //			return err
 //		}
